@@ -1,0 +1,14 @@
+# 合规关键字豁免的集中登记（R5 §7.3）。
+# 每条豁免必须同时满足：
+#   1. 命中行（或其上一行）写有行内注释 `compliance-allow(<规则编号>): <理由>`；
+#   2. 在这里登记 path + rule + reason + pr。
+# check-compliance 会拒绝：没有集中登记的行内豁免；集中登记了但已不再命中的陈旧条目。
+#
+# 示例：
+# [[allow]]
+# path = "crates/api/src/wbi.rs"
+# rule = "A2"
+# reason = "Web 端 wbi 重排表，见 R5 §7.3"
+# pr = "#123"
+
+allow = []

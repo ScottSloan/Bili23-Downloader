@@ -1,0 +1,59 @@
+# 依赖规则（ADR-004 §3），由 `cargo xtask check-deps` 读取。
+# 修改本文件需要在 PR 中写明理由。名称支持末尾 `*` 通配，例如 `tauri-*`。
+
+# D1 / D2：纯逻辑 crate 的直接依赖只能来自内部白名单或纯数据类 crate；
+# 整个依赖闭包（normal + build，不含 dev）中不得出现 forbidden_transitive。
+[pure]
+pure_data = ["serde", "bitflags", "thiserror", "uuid"]
+forbidden_transitive = [
+  "tokio", "tokio-*", "async-std", "smol", "mio",
+  "reqwest", "hyper", "hyper-*", "ureq",
+  "rusqlite", "libsqlite3-sys", "sqlx",
+  "walkdir", "notify", "tempfile", "fs-err",
+]
+
+[[pure.crates]]
+rule = "D1"
+name = "bili23-domain"
+internal = []
+
+[[pure.crates]]
+rule = "D2"
+name = "bili23-naming"
+internal = ["bili23-domain"]
+
+# D3：除 apps/ 下的 crate 外，任何 crate 的依赖闭包（normal + build）中都不得出现以下 crate
+[frontend]
+forbidden = [
+  "tauri", "tauri-*", "wry", "tao",
+  "clap", "clap_*", "indicatif", "dialoguer", "console", "ratatui", "crossterm",
+]
+
+# D4：apps/ 下的 crate 只能直接依赖以下内部 crate
+[apps]
+allowed_internal = ["bili23-app", "bili23-domain"]
+
+# D5：适配器 crate 之间（含 dev 依赖）不得成环；适配器之间的直接依赖只允许 allowed_edges 中登记的
+# 【推断】ADR-004 要求跨 crate 协作经 bili23-app 编排或经 domain 中的 trait 完成，
+# 所以适配器之间的直接依赖默认不允许，确有需要时在此登记并写明理由。
+[adapters]
+crates = [
+  "bili23-api", "bili23-download", "bili23-media",
+  "bili23-library", "bili23-store", "bili23-platform",
+]
+allowed_edges = []
+# 示例：
+# [[adapters.allowed_edges]]
+# from = "bili23-store"
+# to = "bili23-platform"
+# reason = "……"
+
+# D6：平台相关的条件编译（cfg(target_os / target_family / windows / unix)）
+# 只允许出现在以下 crate 中；其他位置需要逐文件登记豁免
+[platform_cfg]
+allowed_crates = ["bili23-platform", "bili23-gui"]
+exemptions = []
+# 示例：
+# [[platform_cfg.exemptions]]
+# path = "crates/media/src/ffmpeg.rs"
+# reason = "……"

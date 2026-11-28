@@ -1,0 +1,70 @@
+# cargo-deny 配置：许可证、安全公告、禁用 crate、来源（ADR-004 §3、R4 §3.5）。
+# 按 crate 区分的依赖方向规则不在这里，见 xtask/deps-rules.toml。
+
+[graph]
+# 只检查实际发布的 7 个 target，wasm32 / Android 专用依赖不参与检查（R4 §3.5）
+targets = [
+  "x86_64-pc-windows-msvc",
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-unknown-linux-musl",
+  "aarch64-unknown-linux-musl",
+]
+all-features = false
+
+[licenses]
+# 全局白名单（R4 §3.5）。双许可、多许可的包命中其中一项即可
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "BSL-1.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "CC0-1.0",
+  "0BSD",
+  "MIT-0",
+]
+confidence-threshold = 0.8
+# 白名单是长期策略，暂时没有依赖使用某项许可证时不告警
+unused-allowed-license = "allow"
+# MPL-2.0 不进全局白名单，逐个 crate 设例外；新出现的 MPL 依赖会被拦下，需要人工复核。
+# 理由（R4 §3.1）：均为间接依赖，本项目不修改其源码，源码可从 crates.io 公开获取。
+exceptions = [
+  # 由 dirs-sys 引入（tauri → dirs）
+  { crate = "option-ext", allow = ["MPL-2.0"] },
+  # 由 tauri-utils / wry → dom_query 引入
+  { crate = "cssparser", allow = ["MPL-2.0"] },
+  { crate = "cssparser-macros", allow = ["MPL-2.0"] },
+  { crate = "selectors", allow = ["MPL-2.0"] },
+  { crate = "dtoa-short", allow = ["MPL-2.0"] },
+]
+
+[licenses.private]
+# 本项目自己的 crate 都是 publish = false，不参与许可证检查
+ignore = true
+
+[advisories]
+# 每条忽略都要写明理由与复审日期，并在每个大版本发布前复审（R4 §3.5）
+ignore = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+  { name = "openssl", reason = "统一使用 rustls（ADR-003）" },
+  { name = "openssl-sys", reason = "统一使用 rustls（ADR-003）" },
+  { name = "native-tls", reason = "统一使用 rustls（ADR-003）" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
