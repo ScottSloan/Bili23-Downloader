@@ -1,0 +1,53 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/cli", "apps/gui/src-tauri", "xtask"]
+
+[workspace.package]
+version = "3.0.0-alpha.0"
+edition = "2024"
+# MSRV 与 rust-toolchain.toml 固定的版本保持一致，升级工具链时一起改（ADR-004）
+rust-version = "1.98"
+license = "GPL-3.0-only"
+repository = "https://github.com/ScottSloan/Bili23-Downloader"
+publish = false
+
+# 依赖版本统一在这里指定，各 crate 只写 `xxx.workspace = true`（ADR-004 §4）
+[workspace.dependencies]
+# 内部 crate
+bili23-domain = { path = "crates/domain" }
+bili23-naming = { path = "crates/naming" }
+bili23-store = { path = "crates/store" }
+bili23-platform = { path = "crates/platform" }
+bili23-media = { path = "crates/media" }
+
+# GUI 空壳
+tauri = { version = "2.13", features = [] }
+tauri-build = { version = "2.8", features = [] }
+
+# xtask
+anyhow = "1"
+cargo_metadata = "0.23"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+toml = "1"
+walkdir = "2"
+
+[workspace.lints.rust]
+# unsafe 默认禁止；确需使用时（例如 platform 中的 DPAPI、FFI）逐处 #[allow] 并写明理由（ADR-004 §4）。
+# 用 deny 而不是 forbid，是为了让逐处豁免成为可能。
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# 以下 pedantic 规则暂时放行，P1 结束时复审
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

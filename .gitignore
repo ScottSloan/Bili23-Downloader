@@ -26,3 +26,6 @@ Thumbs.db
 cookies*.txt
 .env
 .env.*
+
+# 发布流程中放入的 CLI sidecar（ADR-005：GUI 安装包附带 CLI）
+/apps/gui/src-tauri/binaries/
