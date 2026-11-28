@@ -1,0 +1,456 @@
+# 3.x 发布工作流（ADR-005、ADR-007）。
+# 只响应 v3.* tag；2.x 的 publish.yml 不在本分支，不会被 v3.* tag 触发（ADR-007 §3）。
+# P0 阶段产出的是空壳程序，只上传为 Actions artifact，不创建 GitHub Release。
+#
+# 签名 job 使用 signing / apple_signing 两个 environment，需要审批人在 GitHub 上批准后才会运行。
+name: Release
+
+on:
+  push:
+    tags: ["v3.*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TAURI_CLI_VERSION: 2.13.0
+
+jobs:
+  version:
+    name: 版本号
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        name: 核对 tag 与 Cargo.toml、tauri.conf.json 中的版本号
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          TAURI_VERSION="$(python3 -c 'import json; print(json.load(open("apps/gui/src-tauri/tauri.conf.json"))["version"])')"
+          echo "tag=$TAG_VERSION cargo=$CARGO_VERSION tauri=$TAURI_VERSION"
+          if [ "$TAG_VERSION" != "$CARGO_VERSION" ] || [ "$TAG_VERSION" != "$TAURI_VERSION" ]; then
+            echo "::error::tag 版本与 Cargo.toml / tauri.conf.json 不一致"
+            exit 1
+          fi
+          echo "version=$TAG_VERSION" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # Windows x64：NSIS 安装包 + 便携 zip + CLI zip，Certum SimplySign 签名
+  # ---------------------------------------------------------------------------
+  windows:
+    name: windows x64
+    needs: version
+    runs-on: windows-latest
+    environment: signing
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TARGET: x86_64-pc-windows-msvc
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 安装工具链
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: tauri-cli@${{ env.TAURI_CLI_VERSION }}
+
+      - name: 构建 CLI，放入 sidecar 目录
+        run: |
+          cargo build --release --locked -p bili23-cli --target $env:TARGET
+          New-Item -ItemType Directory -Force apps/gui/src-tauri/binaries | Out-Null
+          Copy-Item "target/$env:TARGET/release/bili23.exe" "apps/gui/src-tauri/binaries/bili23-$env:TARGET.exe"
+          & "target/$env:TARGET/release/bili23.exe" --version
+
+      - name: 构建 GUI（不打包）
+        working-directory: apps/gui/src-tauri
+        run: cargo tauri build --no-bundle --target $env:TARGET --config tauri.release.conf.json -- --locked
+
+      # 主程序与 CLI 在打包前签名，安装包里装进去的就是已签名的文件
+      - name: 签名主程序与 CLI
+        uses: IvanHanloth/super-simply-sign@5cc1417f169e01640ae1627d5d3d9d687bb237c6 # 0.1.1
+        with:
+          files: |
+            target/x86_64-pc-windows-msvc/release/Bili23 Downloader Next.exe
+            target/x86_64-pc-windows-msvc/release/bili23.exe
+            apps/gui/src-tauri/binaries/bili23-x86_64-pc-windows-msvc.exe
+          description: Bili23 Downloader Next
+          url: https://github.com/ScottSloan/Bili23-Downloader
+          email: ${{ secrets.CERTUM_EMAIL }}
+          otp-seed: ${{ secrets.CERTUM_OTP }}
+
+      - name: 打包 NSIS 安装包
+        working-directory: apps/gui/src-tauri
+        run: cargo tauri bundle --bundles nsis --target $env:TARGET --config tauri.release.conf.json
+
+      - name: 整理产物
+        run: |
+          $dist = New-Item -ItemType Directory -Force dist
+          $rel = "target/$env:TARGET/release"
+          $setup = Get-ChildItem "$rel/bundle/nsis/*.exe" | Select-Object -First 1
+          Copy-Item $setup.FullName "dist/Bili23-Downloader-Next_${env:VERSION}_windows_x64_setup.exe"
+
+          # 便携版（ADR-002 §6）：exe 同目录的 portable 标记文件触发便携模式。
+          # P0 尚无 FFmpeg（ffmpeg-build 还没有 Release，STATUS E5），P3 前补上
+          $portable = New-Item -ItemType Directory -Force "portable/Bili23-Downloader-Next"
+          Copy-Item "$rel/Bili23 Downloader Next.exe" "$portable/Bili23 Downloader Next.exe"
+          Copy-Item "$rel/bili23.exe" "$portable/bili23.exe"
+          New-Item -ItemType File "$portable/portable" | Out-Null
+          Compress-Archive -Path "$portable/*" -DestinationPath "dist/Bili23-Downloader-Next_${env:VERSION}_windows_x64_portable.zip"
+
+          $cli = New-Item -ItemType Directory -Force "cli"
+          Copy-Item "$rel/bili23.exe" "$cli/bili23.exe"
+          Copy-Item LICENSE "$cli/LICENSE"
+          Compress-Archive -Path "$cli/*" -DestinationPath "dist/bili23-cli_${env:VERSION}_windows_x64.zip"
+
+      - name: 签名安装包
+        uses: IvanHanloth/super-simply-sign@5cc1417f169e01640ae1627d5d3d9d687bb237c6 # 0.1.1
+        with:
+          files: dist/*_setup.exe
+          description: Bili23 Downloader Next Setup
+          url: https://github.com/ScottSloan/Bili23-Downloader
+          email: ${{ secrets.CERTUM_EMAIL }}
+          otp-seed: ${{ secrets.CERTUM_OTP }}
+
+      - name: 验证签名
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          $rel = "target/$env:TARGET/release"
+          $checks = @(
+            @{ name = "Bili23-Downloader-Next_${env:VERSION}_windows_x64_setup.exe"; path = "dist/Bili23-Downloader-Next_${env:VERSION}_windows_x64_setup.exe" },
+            @{ name = "Bili23-Downloader-Next_${env:VERSION}_windows_x64_portable.zip"; path = "$rel/Bili23 Downloader Next.exe" },
+            @{ name = "bili23-cli_${env:VERSION}_windows_x64.zip"; path = "$rel/bili23.exe" }
+          )
+          $failed = $false
+          foreach ($c in $checks) {
+            & $signtool.FullName verify /pa /v $c.path | Out-Host
+            $result = if ($LASTEXITCODE -eq 0) { "signed" } else { $failed = $true; "NOT signed" }
+            "$($c.name)`tauthenticode`t$result ($(Split-Path $c.path -Leaf))" | Add-Content dist/verification.tsv
+          }
+          if ($failed) { throw "存在未通过签名验证的文件" }
+
+      - name: 上传产物
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-windows-x64
+          path: dist/
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # macOS：dmg + CLI tar.gz，Developer ID 签名 + Hardened Runtime + 公证（先提交、再轮询）
+  # ---------------------------------------------------------------------------
+  macos:
+    name: macos ${{ matrix.arch }}
+    needs: version
+    environment: apple_signing
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            os: macos-latest
+            target: aarch64-apple-darwin
+          - arch: x86_64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TARGET: ${{ matrix.target }}
+      DMG: Bili23-Downloader-Next_${{ needs.version.outputs.version }}_macos_${{ matrix.arch }}.dmg
+      CLI_TGZ: bili23-cli_${{ needs.version.outputs.version }}_macos_${{ matrix.arch }}.tar.gz
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 安装工具链
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: tauri-cli@${{ env.TAURI_CLI_VERSION }}
+
+      - name: 导入签名证书（临时钥匙串）
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY || vars.MACOS_SIGN_IDENTITY }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -f pkcs12 \
+            -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          if [ -z "$MACOS_SIGN_IDENTITY" ]; then
+            MACOS_SIGN_IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" \
+              | grep -o '"Developer ID Application: [^"]*"' | head -n 1 | tr -d '"')"
+          fi
+          if [ -z "$MACOS_SIGN_IDENTITY" ]; then
+            echo "::error::证书中没有找到 Developer ID Application 签名身份"
+            exit 1
+          fi
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          echo "SIGN_IDENTITY=$MACOS_SIGN_IDENTITY" >> "$GITHUB_ENV"
+
+      - name: 构建并签名 CLI
+        run: |
+          cargo build --release --locked -p bili23-cli --target "$TARGET"
+          BIN="target/$TARGET/release/bili23"
+          codesign --force --options runtime --timestamp --keychain "$KEYCHAIN" --sign "$SIGN_IDENTITY" "$BIN"
+          codesign --verify --strict --verbose=2 "$BIN"
+          "$BIN" --version
+          mkdir -p apps/gui/src-tauri/binaries dist
+          cp "$BIN" "apps/gui/src-tauri/binaries/bili23-$TARGET"
+          mkdir -p cli && cp "$BIN" LICENSE cli/
+          tar -czf "dist/$CLI_TGZ" -C cli .
+
+      # 由 Tauri bundler 签名 .app（含 sidecar），开启 Hardened Runtime。
+      # 不设置 APPLE_API_KEY 等变量，Tauri 不会自行公证；公证由下面的步骤先提交、再轮询
+      - name: 构建并签名 app 与 dmg
+        working-directory: apps/gui/src-tauri
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ env.SIGN_IDENTITY }}
+        run: cargo tauri build --target "$TARGET" --bundles app,dmg --config tauri.release.conf.json -- --locked
+
+      - name: 校验签名并签名 dmg
+        run: |
+          BUNDLE="target/$TARGET/release/bundle"
+          APP="$(ls -d "$BUNDLE"/macos/*.app | head -n 1)"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign --display --verbose=2 "$APP" 2>&1 | tee "$RUNNER_TEMP/app-sign.txt"
+          grep -q "flags=.*runtime" "$RUNNER_TEMP/app-sign.txt" || { echo "::error::主程序未开启 Hardened Runtime"; exit 1; }
+          codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/bili23"
+          cp "$(ls "$BUNDLE"/dmg/*.dmg | head -n 1)" "dist/$DMG"
+          codesign --force --timestamp --keychain "$KEYCHAIN" --sign "$SIGN_IDENTITY" "dist/$DMG"
+          codesign --verify --verbose=2 "dist/$DMG"
+          printf '%s\tcodesign\tDeveloper ID + Hardened Runtime\n' "$DMG" >> dist/verification.tsv
+          printf '%s\tcodesign\tDeveloper ID + Hardened Runtime\n' "$CLI_TGZ" >> dist/verification.tsv
+
+      - name: 提交公证（不等待）
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          KEY_FILE="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          echo "$APPLE_API_KEY_P8" | base64 --decode > "$KEY_FILE"
+          echo "KEY_FILE=$KEY_FILE" >> "$GITHUB_ENV"
+          AUTH=(--key "$KEY_FILE" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID")
+
+          # CLI 是裸 Mach-O，无法 staple，按 zip 提交公证，Gatekeeper 联网校验
+          ditto -c -k --keepParent "target/$TARGET/release/bili23" "$RUNNER_TEMP/bili23-cli.zip"
+
+          submit() {
+            xcrun notarytool submit "$1" "${AUTH[@]}" --output-format json > "$RUNNER_TEMP/submit.json"
+            cat "$RUNNER_TEMP/submit.json" >&2
+            python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$RUNNER_TEMP/submit.json"
+          }
+          DMG_ID="$(submit "dist/$DMG")"
+          CLI_ID="$(submit "$RUNNER_TEMP/bili23-cli.zip")"
+          echo "dmg submission: $DMG_ID"
+          echo "cli submission: $CLI_ID"
+          echo "DMG_ID=$DMG_ID" >> "$GITHUB_ENV"
+          echo "CLI_ID=$CLI_ID" >> "$GITHUB_ENV"
+          printf 'dmg\t%s\ncli\t%s\n' "$DMG_ID" "$CLI_ID" > dist/notary-submissions-${{ matrix.arch }}.tsv
+
+      - name: 轮询公证结果
+        timeout-minutes: 120
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          AUTH=(--key "$KEY_FILE" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID")
+          status_of() {
+            xcrun notarytool info "$1" "${AUTH[@]}" --output-format json 2>/dev/null \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' || echo ""
+          }
+          DEADLINE=$(( $(date +%s) + 110 * 60 ))
+          for pair in "dmg:$DMG_ID:$DMG" "cli:$CLI_ID:$CLI_TGZ"; do
+            IFS=: read -r kind id file <<< "$pair"
+            while :; do
+              s="$(status_of "$id")"
+              echo "$(date -u +%H:%M:%S) $kind $id: ${s:-查询失败}"
+              case "$s" in
+                Accepted) printf '%s\tnotarize\tAccepted (%s)\n' "$file" "$id" >> dist/verification.tsv; break ;;
+                Invalid|Rejected)
+                  echo "::error::$kind 公证被拒（$id），日志如下"
+                  xcrun notarytool log "$id" "${AUTH[@]}" | tee "dist/notary-log-${{ matrix.arch }}-$kind.json"
+                  printf '%s\tnotarize\t%s (%s)\n' "$file" "$s" "$id" >> dist/verification.tsv
+                  exit 1 ;;
+              esac
+              if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+                echo "::error::$kind 公证超时（$id）。这不代表被拒，可稍后用 xcrun notarytool info $id 重新查询"
+                printf '%s\tnotarize\ttimeout (%s)\n' "$file" "$id" >> dist/verification.tsv
+                exit 1
+              fi
+              sleep 30
+            done
+          done
+
+      - name: 装订票据并模拟 Gatekeeper 首次打开
+        run: |
+          xcrun stapler staple "dist/$DMG"
+          xcrun stapler validate "dist/$DMG"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "dist/$DMG"
+
+          # 挂载 dmg，复制出 app，加上 quarantine 属性，模拟用户从浏览器下载后首次打开
+          MNT="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "dist/$DMG"
+          APP_NAME="$(ls "$MNT" | grep '\.app$' | head -n 1)"
+          cp -R "$MNT/$APP_NAME" "$RUNNER_TEMP/"
+          hdiutil detach "$MNT"
+          xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$RUNNER_TEMP/$APP_NAME"
+          spctl --assess --type execute --verbose=4 "$RUNNER_TEMP/$APP_NAME" 2>&1 | tee "$RUNNER_TEMP/gatekeeper.txt"
+          grep -q "source=Notarized Developer ID" "$RUNNER_TEMP/gatekeeper.txt"
+          printf '%s\tgatekeeper\taccepted (Notarized Developer ID)\n' "$DMG" >> dist/verification.tsv
+
+      - name: 清理签名材料
+        if: always()
+        run: |
+          if [ -n "$KEYCHAIN" ]; then security delete-keychain "$KEYCHAIN" || true; fi
+          rm -f "$RUNNER_TEMP"/cert.p12 "$RUNNER_TEMP"/AuthKey_*.p8
+
+      - name: 上传产物
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-macos-${{ matrix.arch }}
+          path: dist/
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Linux：AppImage / deb / rpm（gnu）+ 静态 musl CLI，生成 SHA-256
+  # glibc 基线：ubuntu-22.04（glibc 2.35），见 ADR-005 / STATUS W9
+  # ---------------------------------------------------------------------------
+  linux:
+    name: linux ${{ matrix.arch }}
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-22.04
+          - arch: aarch64
+            os: ubuntu-22.04-arm
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GNU: ${{ matrix.arch }}-unknown-linux-gnu
+      MUSL: ${{ matrix.arch }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 安装系统依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev \
+            musl-tools libfuse2 file
+
+      - name: 安装工具链
+        run: |
+          rustup toolchain install
+          rustup target add "$GNU" "$MUSL"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: tauri-cli@${{ env.TAURI_CLI_VERSION }}
+
+      - name: 构建静态 CLI（musl）
+        run: |
+          cargo build --release --locked -p bili23-cli --target "$MUSL"
+          BIN="target/$MUSL/release/bili23"
+          file "$BIN" | tee "$RUNNER_TEMP/file.txt"
+          grep -q "statically linked\|static-pie linked" "$RUNNER_TEMP/file.txt"
+          "$BIN" --version
+          mkdir -p apps/gui/src-tauri/binaries dist cli
+          # GUI 安装包附带的 CLI 也用静态 musl 版本；sidecar 文件名必须带 GUI 的 target triple
+          cp "$BIN" "apps/gui/src-tauri/binaries/bili23-$GNU"
+          cp "$BIN" LICENSE cli/
+          tar -czf "dist/bili23-cli_${VERSION}_linux_${{ matrix.arch }}.tar.gz" -C cli .
+
+      - name: 构建 GUI 安装包
+        working-directory: apps/gui/src-tauri
+        run: cargo tauri build --target "$GNU" --bundles appimage,deb,rpm --config tauri.release.conf.json -- --locked
+
+      - name: 整理与检查产物
+        run: |
+          B="target/$GNU/release/bundle"
+          A="${{ matrix.arch }}"
+          cp "$(ls "$B"/appimage/*.AppImage | head -n 1)" "dist/Bili23-Downloader-Next_${VERSION}_linux_${A}.AppImage"
+          cp "$(ls "$B"/deb/*.deb | head -n 1)" "dist/Bili23-Downloader-Next_${VERSION}_linux_${A}.deb"
+          cp "$(ls "$B"/rpm/*.rpm | head -n 1)" "dist/Bili23-Downloader-Next_${VERSION}_linux_${A}.rpm"
+          # deb 中应同时包含 GUI 与 CLI（ADR-005）
+          dpkg-deb -c "dist/Bili23-Downloader-Next_${VERSION}_linux_${A}.deb" | tee "$RUNNER_TEMP/deb.txt"
+          grep -q "usr/bin/bili23$" "$RUNNER_TEMP/deb.txt"
+          # 记录 GUI 二进制所需的最高 glibc 版本
+          GLIBC="$(objdump -T target/$GNU/release/bili23-gui | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)"
+          echo "GUI 需要的最高 glibc 符号版本：$GLIBC"
+          for ext in AppImage deb rpm; do
+            printf '%s\tglibc\t%s\n' "Bili23-Downloader-Next_${VERSION}_linux_${A}.${ext}" "$GLIBC" >> dist/verification.tsv
+          done
+          printf '%s\tlinkage\tstatic (musl)\n' "bili23-cli_${VERSION}_linux_${A}.tar.gz" >> dist/verification.tsv
+
+      - name: 上传产物
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist/
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # 汇总：SHA256SUMS 与产物清单
+  # ---------------------------------------------------------------------------
+  manifest:
+    name: 产物清单
+    needs: [windows, macos, linux]
+    if: always()
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 安装工具链
+        run: rustup toolchain install
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: downloaded
+
+      - name: 生成清单
+        run: |
+          mkdir -p dist
+          find downloaded -type f -name verification.tsv -exec cat {} + > verification.tsv || true
+          find downloaded -type f ! -name verification.tsv ! -name 'notary-*' -exec cp {} dist/ \;
+          cargo xtask artifacts-manifest dist --verification verification.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-manifest
+          path: |
+            dist/SHA256SUMS
+            dist/manifest.md
+          retention-days: 7
