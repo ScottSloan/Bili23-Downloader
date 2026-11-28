@@ -29,3 +29,6 @@ cookies*.txt
 
 # 发布流程中放入的 CLI sidecar（ADR-005：GUI 安装包附带 CLI）
 /apps/gui/src-tauri/binaries/
+
+# Tauri 构建时生成的 schema
+/apps/gui/src-tauri/gen/

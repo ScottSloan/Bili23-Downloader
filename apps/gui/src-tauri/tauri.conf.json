@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Bili23 Downloader Next",
+  "version": "3.0.0-alpha.0",
+  "identifier": "com.scottsloan.bili23.next",
+  "build": {
+    "frontendDist": "../shell-web"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Bili23 Downloader Next",
+        "width": 800,
+        "height": 560
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "app", "dmg", "appimage", "deb", "rpm"],
+    "publisher": "ScottSloan",
+    "homepage": "https://github.com/ScottSloan/Bili23-Downloader",
+    "license": "GPL-3.0-only",
+    "shortDescription": "Bili23 Downloader 3.x",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    }
+  }
+}
