@@ -1,0 +1,103 @@
+# ADR-004 Workspace 布局、crate 划分与依赖规则
+
+| 项 | 内容 |
+|---|---|
+| 状态 | **提议** |
+| 日期 | 2026-11-28 |
+| 关联 | Plan 7.2、7.3；ADR-003、ADR-006、ADR-007、ADR-008 |
+
+## 背景
+
+- core 要同时服务 CLI、GUI，以及以后的 RPC 和 daemon。
+- 依赖方向必须是"前端 → core"，core 不能反向依赖任何前端。
+- 2.x 的教训：
+  - Qt 通过 `CheckState`、`QConfig`、`tr()` 等少数几个点"传染"到了 116 个模块；
+  - GUI 层直接调用 parser、直接写数据库。
+- 所以 3.x 的依赖规则要靠**机器检查**来保证，而不是靠约定。
+
+## 决策
+
+### 1. 目录布局（`next` 分支根目录）
+
+```
+.
+├─ Cargo.toml              # workspace：统一版本（[workspace.dependencies]）、lints、profile
+├─ rust-toolchain.toml     # 固定工具链；MSRV 写在 workspace.package.rust-version
+├─ crates/
+│  ├─ domain/              # bili23-domain
+│  ├─ naming/              # bili23-naming
+│  ├─ store/               # bili23-store
+│  ├─ platform/            # bili23-platform
+│  ├─ api/                 # bili23-api
+│  ├─ download/            # bili23-download
+│  ├─ media/               # bili23-media
+│  ├─ library/             # bili23-library
+│  ├─ app/                 # bili23-app（Application Service）
+│  └─ rpc/                 # bili23-rpc（P7，3.0 之后）
+├─ apps/
+│  ├─ cli/                 # bili23-cli → 可执行文件 `bili23`
+│  └─ gui/                 # Tauri 2
+│     ├─ src-tauri/        # bili23-gui → 可执行文件 `bili23-gui` / `Bili23 Downloader Next.exe`
+│     └─ web/              # React + TS + Vite（ADR-008）
+├─ xtask/                  # 依赖规则检查、黄金样例比对、代码生成、发布辅助
+├─ tools/
+│  └─ golden-export/       # Python，只读调用 v2.22（ADR-001）
+├─ fixtures/               # 黄金样例与录制的接口响应（脱敏，体积受控，不用 LFS）
+└─ docs/                   # Plan、ADR、porting-ledger、接口目录
+```
+
+### 2. crate 职责与阶段
+
+| crate | 职责 | 引入阶段 |
+|---|---|---|
+| `bili23-domain` | 领域类型、内容类型位标记、SourceKey、ID 类型、错误码枚举、事件类型 | P1 |
+| `bili23-naming` | 命名模板 AST、格式化器、变量目录、清洗、预览与校验 | P1 |
+| `bili23-store` | 配置 schema 与迁移；SQLite 封装（单写者 actor、迁移、备份） | P1 / P3 |
+| `bili23-platform` | 路径（ADR-002 的唯一实现）、凭据存储、系统代理探测、在文件管理器中显示文件、卷识别、进程标志 | P1 / P3 |
+| `bili23-api` | HTTP 客户端、wbi、风控、登录、各 parser、取流、接口目录（ADR-000） | P2 |
+| `bili23-download` | 下载状态机、分片、限速、续传、校验、CDN、调度；Source 抽象（预留直播流） | P3 |
+| `bili23-media` | FFmpeg 命令构造与运行、弹幕、字幕、NFO、章节、ffprobe | P1（纯函数部分）/ P3 |
+| `bili23-library` | 媒体清单、文件状态、重定位、去重查询、MetadataProvider | P3 / P6 |
+| `bili23-app` | 用例编排、多会话管理、事件总线、退出协议、合规检查点；对外 API（ADR-006） | P2 起 |
+| `bili23-cli` / `bili23-gui` / `bili23-rpc` | 三种前端或传输层 | P2/P4、P5、P7 |
+
+起步遵循"先少后多"：P1 只建 domain、naming、store、platform、media 五个 crate，其余到对应阶段再建。不为了"将来可能拆分"而提前拆。
+
+### 3. 依赖规则（由 `cargo xtask check-deps` 读取 `cargo metadata` 检查，CI 强制执行）
+
+| 规则 | 说明 |
+|---|---|
+| D1 | `bili23-domain` 只允许依赖纯数据类 crate（白名单，例如 serde、bitflags、thiserror、uuid）。**禁止**依赖 tokio、reqwest、rusqlite、文件系统 IO 类 crate |
+| D2 | `bili23-naming` 只依赖 domain 和纯数据类 crate，不做 IO。预览所需的数据由调用方传入 |
+| D3 | 除 `apps/*` 外，任何 crate 都不得依赖 `tauri*`、`clap`、`indicatif` 等前端或终端 UI 类 crate |
+| D4 | `apps/*` 只能依赖 `bili23-app`，以及 `bili23-domain` 中的 DTO 和 ID 类型；**禁止**直接依赖 api、download、store 等实现层 crate |
+| D5 | 适配器 crate（api、download、media、library、store、platform）之间不能形成环；跨 crate 协作通过 `bili23-app` 编排，或者通过 domain 中定义的 trait（端口）完成 |
+| D6 | 平台相关代码只允许出现在 `bili23-platform`（以及 `apps/gui` 中与窗口相关的部分），其他 crate 中出现 `cfg(target_os)` 时视为违规，需要豁免说明 |
+
+> cargo-deny 的 `bans` 只能做全局禁用，做不到"按 crate 区分"。所以 D1–D6 用 xtask 实现。cargo-deny 仍然负责许可证、安全公告和重复依赖的检查。许可证白名单和 advisory 忽略清单的初稿见 [R4 第 3.5 节](../research/R4-dependencies-licenses.md)。MPL-2.0 不加入全局白名单，而是逐个 crate 设例外：目前依赖图中有 7 个 MPL-2.0 包，都是经 Tauri / wry 和 `dirs-sys` 间接引入的。
+
+### 4. 工程约定
+
+- **edition 2024**；`[workspace.lints]` 中统一开启 clippy 的 `pedantic` 子集，具体清单在 P0 定。`unsafe` 默认禁止，确实需要时（例如 platform 中的 DPAPI、FFI）要单独豁免并写注释。
+- 依赖版本统一放在 `[workspace.dependencies]`，各 crate 不单独指定版本。
+- 每个公开 API 都要有文档注释，`cargo doc` 不允许有警告。
+- 测试分布：单元测试放在 crate 内；跨 crate 的集成测试放在各 crate 的 `tests/` 目录；黄金样例放在 `fixtures/` 下，由 xtask 和各 crate 的测试共同读取。
+- 命名约定：包名统一为 `bili23-*`，目录名用短名称。
+
+## 考虑过的替代方案
+
+| 方案 | 不采用的原因 |
+|---|---|
+| 单个大 crate，按 mod 分层 | 依赖方向无法由编译器或工具强制，迟早会退化成 2.x 的局面 |
+| 一开始就细拆到 15 个以上 crate | 编译图和版本维护的成本过高，而且边界还没有经过实践检验 |
+| 前端直接依赖实现层 crate（省去 app 这一层） | CLI 和 GUI 的行为会各自分叉，违背"行为一致"的目标 |
+
+## 后果
+
+- 新增功能时，常常要先在 `bili23-app` 中定义用例，再由前端调用，路径比较长，但换来了 CLI 和 GUI 的一致性。
+- xtask 的依赖检查要随 crate 增加同步维护。
+
+## 验证方式
+
+- CI 中运行 `cargo xtask check-deps`，违反规则时构建失败。
+- P1 结束时，`bili23-domain` 和 `bili23-naming` 能在没有 tokio 的环境下编译并通过测试。

@@ -1,0 +1,28 @@
+# 本地草稿，不提交（ADR-007）
+/_scratch/
+
+# Rust
+/target/
+
+# 本地缓存：2.x 对照副本、Python 虚拟环境、性能基线备份等
+/.cache/
+
+# 前端
+node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 凭据（任何时候都不应出现在仓库中）
+*.cookie
+cookies*.txt
+.env
+.env.*

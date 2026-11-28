@@ -1,0 +1,44 @@
+# 架构决策记录（ADR）
+
+这里记录 Bili23 Downloader 3.x（代号 Next）的架构决策。每份 ADR 回答四个问题：为什么要做这个决定、决定是什么、考虑过哪些替代方案、会带来什么后果。
+
+- 总体规划见 [../00-refactor-research-plan.md](../00-refactor-research-plan.md)（下文简称 Plan）。
+- ADR 一经"已接受"，不在原文上改写结论。要推翻时，新开一份 ADR 并标注"取代 ADR-xxx"，原 ADR 的状态改为"已被取代"。
+- 状态取值：
+  - **提议**：草案，等待评审。
+  - **已接受**：结论已定。
+  - **部分接受**：一部分条目已定，其余待确认，正文中逐条标注。
+  - **已被取代**：由更新的 ADR 替代。
+
+## 索引
+
+| 编号 | 标题 | 状态 | 依据 |
+|---|---|---|---|
+| [ADR-000](ADR-000-compliance.md) | 合规原则与红线 | 已接受（R1–R6 全部采纳） | 补充 7 |
+| [ADR-001](ADR-001-coexistence-and-oracle.md) | 共存路线 D 与行为对照范围 | 已接受 | 补充 3/4/5、Plan 9.1 |
+| [ADR-002](ADR-002-identity-and-data.md) | 应用标识、数据目录，以及不继承 2.x 数据 | 已接受（含 Windows 便携版） | 补充 4、P0-1、P1-15、P1-16 |
+| [ADR-003](ADR-003-runtime-http-storage.md) | 异步运行时、HTTP 与存储栈 | 提议（其中已定：手动代理只做 HTTP；风控错误按错误码分别处理；迁移库用 rusqlite_migration） | Plan A5、#509 |
+| [ADR-004](ADR-004-workspace-and-dependency-rules.md) | Workspace 布局、crate 划分与依赖规则 | 提议 | Plan 7.2/7.3 |
+| [ADR-005](ADR-005-platforms-and-artifacts.md) | 平台、产物与签名矩阵 | 部分接受（平台、便携版、FFmpeg 与 ffprobe 来源已定，不做自动更新；签名流程等为提议） | P0-3、签名试运行 |
+| [ADR-006](ADR-006-core-api-and-errors.md) | Core API 形态（Command / Query / Event）与错误码 | 提议 | Plan 7.7、9.3 |
+| [ADR-007](ADR-007-repository-and-branching.md) | 仓库与分支策略 | 已接受 | P0-2 |
+| [ADR-008](ADR-008-frontend-stack.md) | 前端技术栈 | 部分接受（React 与 Fluent UI 已定，其余库为提议） | P1-8 |
+
+## 模板
+
+```markdown
+# ADR-xxx 标题
+
+| 项 | 内容 |
+|---|---|
+| 状态 | 提议 / 已接受 / 部分接受 / 已被取代（由 ADR-yyy） |
+| 日期 | YYYY-MM-DD |
+| 关联 | Plan 章节、issue、其他 ADR |
+
+## 背景
+## 决策
+## 考虑过的替代方案
+## 后果
+## 验证方式（怎么判断这个决策在执行中成立）
+## 待定事项
+```

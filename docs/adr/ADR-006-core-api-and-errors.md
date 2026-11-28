@@ -1,0 +1,147 @@
+# ADR-006 Core API 形态（Command / Query / Event）与错误码
+
+| 项 | 内容 |
+|---|---|
+| 状态 | **提议** |
+| 日期 | 2026-11-28 |
+| 关联 | Plan 7.4、7.7、9.2、9.3；ADR-003、ADR-004、ADR-008 |
+
+## 背景
+
+- 同一套 core 要服务三个调用方：CLI（终端进度条和 `--json`）、GUI（Tauri command 与 event），以及 3.0 之后的 RPC / MCP / daemon。
+- 2.x 的跨层通信依赖 35 个 Qt Signal 加一张全局的 EpisodeData 表。新的解析会覆盖旧的，GUI 与业务逻辑也耦合在一起。
+- 3.x 需要一套**与传输方式无关、可序列化、可做契约测试**的接口。
+
+## 决策
+
+### 1. 对外只有一个入口：`App`
+
+- `App` 是一个可以廉价克隆的句柄（内部是 `Arc`），满足 `Send + Sync`，所有方法都是 `async`。
+- 只提供三类接口：
+  - **Command**：改变状态，返回结果 DTO，或者返回一个"操作 ID"。
+  - **Query**：只读，返回快照 DTO。
+  - **Event**：通过 `subscribe(filter)` 得到事件流。
+- 三类接口的参数和返回值都是 `bili23-domain` 中定义的 **DTO**，都能用 serde 序列化，并带 `schema_version`。领域内部类型不对外暴露。
+
+### 2. 用例清单草案（P1/P2 细化）
+
+| 分组 | Command | Query |
+|---|---|---|
+| 解析会话 | `parse.open_session`、`parse.add_urls`、`parse.load_more`、`parse.refresh`、`parse.close_session` | `parse.session_snapshot`、`parse.list_sessions` |
+| 选择 | — | `selection.resolve(expr \| node_ids)`：把选择表达式或节点 ID 展开为具体条目，CLI 的 `--select` 和 GUI 的勾选都调用它 |
+| 任务 | `task.create(nodes, options)`、`task.pause/resume/cancel/retry`、`task.remove`、`task.redownload`、`task.resolve_conflicts(decisions[])`（批量回答查重和冲突问题） | `task.list(filter, sort, page)`、`task.get`、`task.counts`（各状态的任务数） |
+| 媒体信息（R2 新增） | — | `media.stream_options(node)`（可选的清晰度、编码、音质，以及预计大小）。2.x 把"媒体信息预览"作为能否下载的前置条件，3.x 需要单独提供这组接口 |
+| 登录与账号 | `login.qr.start`、`login.qr.cancel`、`login.captcha.start`（**由 core 请求 B 站接口获取 challenge**）、`login.sms.send(captcha_result)`、`login.sms.verify`、`login.cookie.import`、`login.logout` | `login.status`、`account.profile` |
+| 通知 | `notice.dismiss(id)` | `notice.pending()`（取回尚未处理的 sticky 通知） |
+| 命名 | — | `naming.variables`（变量目录）、`naming.preview(template, sample)`、`naming.validate` |
+| 配置 | `config.set`、`config.reset` | `config.get`、`config.schema`（GUI 设置页可以由 schema 驱动生成） |
+| 媒体库 | `library.scan`、`library.relocate`、`library.refresh_metadata` | `library.lookup(source_key)`、`library.list`、`library.status` |
+| 系统 | `system.shutdown` | `system.doctor`、`system.version`、`system.check_update` |
+
+> geetest 的分工：challenge 由 core 获取（这是网络职责），前端只负责在 WebView 中渲染验证码并完成交互，再把结果回传给 core（R2）。
+
+### 3. 标识符
+
+- 对外的 ID（`SessionId`、`NodeId`、`TaskId`、`OperationId`、`MediaItemId`）都是带类型前缀的字符串，例如 `ses_…`、`tsk_…`。内部用 UUIDv7，按时间有序。
+- 解析树的 `NodeId` 在同一个会话内保持稳定。会话刷新后，同一个来源条目尽量复用原来的 ID，保证前端的勾选状态不丢失。
+
+### 4. 事件模型
+
+- 统一的事件封套：`{ schema_version, seq, ts, scope: { session_id? task_id? operation_id? login_id? }, kind, payload }`。
+  - `operation_id` 把长操作的结果和发起它的那次调用关联起来。2.x 的 MCP 只能靠"临时连接上广播的信号，再加超时"来等待结果，3.x 要避免这种做法（R2）。
+  - `login_id` 区分不同的登录尝试。
+- **`kind` 的字符串形式**：Rust 枚举的变体用 PascalCase（例如 `SourceAdded`）；封套中的 `kind` 是点分 snake 形式（例如 `parse.source_added`、`task.state_changed`），两者的对应关系由 schema 固定。CLI 的 `--jsonl` 和 JSON-RPC 通知都使用后一种形式。
+- `seq` 在每个订阅中单调递增。
+- **先取快照，再接增量**：订阅时先返回当前快照对应的 `seq`，之后只推送比它新的事件，避免"先取快照、后订阅"之间漏掉变化。
+- **事件分为四类**（R2 修订，原为两类）：
+
+| 类别 | 例子 | 规则 |
+|---|---|---|
+| 状态迁移类 | 任务开始、暂停、完成、失败；会话新增条目 | **不丢、不覆盖**。允许在一条事件里批量携带多项，例如批量创建或批量取消 1600 个任务时，合并成少数几条事件推送 |
+| 进度类 | 下载进度、合并进度 | 在 core 内按任务合并为"最新值"，按 tick 批量推送。**默认每个任务 4 Hz**，另有全局总上限。中间值可以丢，最后一个值必须送达。**进度落盘与推送频率无关** |
+| 聚合值类 | 各状态的任务数、配置版本 | 可以合并，最后一个值必须送达，并且必须有对应的快照字段可供查询，例如 `task.counts` |
+| 通知类 | Notice、UpdateAvailable、TaskQueueDrained | 不合并，但可以按 `group_key` 聚合。**sticky 通知**会进入收件箱，能通过 `notice.pending()` 取回，启动、重连时不会漏掉；非 sticky 的瞬时通知允许丢失 |
+
+- **Notice 只携带 `code + context`**，不携带文案。凡是能用状态事件表达的失败（例如任务失败），就不再另发通知，避免像 2.x 那样先改状态、再弹 toast，同一件事报两次（R2）。
+- **长操作的进度**（`OperationProgress`）的 payload 只允许结构化字段：`done`、`total`、`unit`、`current`（当前对象的 ID）、`stage`。禁止携带文案。
+- **过滤**：订阅时可以按 `scope` 和 `kind` 过滤，例如 GUI 的某个标签页只订阅自己的 `session_id`。
+- **映射范围**：映射的对象不只是 2.x 的 35 个 signal_bus 信号，还包括 worker 信号、`invokeMethod`、dispatcher 派发和 MCP 的 `call_in_main_thread`。完整映射见 [R2](../research/R2-signal-event-mapping.md)，新增了 11 个事件。
+- **调度归属 core**：任务并发调度，以及"全部下载完成"的判定，都在 core 中完成，并以事件形式通知前端。2.x 是由 GUI 扫描自己的任务列表来判断的（R2）。
+
+### 5. 长操作
+
+- 解析、批量创建任务、媒体库扫描这类长操作，Command 会立即返回 `OperationId`，之后通过事件报告进度和结果，并且可以用 `operation.cancel(id)` 取消。
+- 所有长操作在内部都持有 `CancellationToken`（ADR-003）。
+
+### 6. 错误模型
+
+```
+CoreError {
+  code:      ErrorCode,          // 稳定的字符串码，例如 "RISK_412"
+  category:  ErrorCategory,      // 用于 CLI 退出码映射与 UI 分组
+  retryable: bool,
+  context:   Map<String, Value>, // 结构化参数（bvid、http_status、path…），前端拼文案时用
+  dev_message: String,           // 英文，只用于日志和诊断，不直接展示给用户
+}
+```
+
+| 类别 | 码前缀 | 示例 | CLI 退出码（Plan 9.3） |
+|---|---|---|---|
+| 用法 / 参数 | `ARG_` | `ARG_INVALID_URL`、`ARG_BAD_SELECTION` | 2 |
+| 网络 | `NET_` | `NET_TIMEOUT`、`NET_PROXY_TUNNEL`、`NET_TLS` | 3 |
+| 鉴权 | `AUTH_` | `AUTH_REQUIRED`、`AUTH_EXPIRED`、`AUTH_PERMISSION` | 4 |
+| 风控 | `RISK_` | `RISK_412`、`RISK_CAPTCHA_REQUIRED` | 5 |
+| 资源 | `RES_` | `RES_NOT_FOUND`、`RES_REGION_LOCKED`、`RES_PAID_ONLY` | 8 |
+| 解析 | `PARSE_` | `PARSE_UNSUPPORTED`、`PARSE_SCHEMA_CHANGED` | 1 |
+| 下载 | `DL_` | `DL_ALL_CDN_FAILED`、`DL_INTEGRITY`、`DL_DISK_FULL` | 1 / 6（批量中部分失败） |
+| 媒体处理 | `MEDIA_` | `MEDIA_FFMPEG_MISSING`、`MEDIA_FFMPEG_FAILED`、`MEDIA_WATCHDOG` | 7 |
+| 媒体库 | `LIB_` | `LIB_ROOT_UNREACHABLE`、`LIB_DUPLICATE` | 9（去重命中且未指定覆盖） |
+| 配置 / 存储 | `CFG_`、`IO_` | `CFG_INVALID`、`IO_PERMISSION` | 1 |
+| 合规 | `POLICY_` | `POLICY_BLOCKED`（ADR-000） | 1 |
+| 内部 | `INTERNAL` | — | 1 |
+
+规则：
+
+1. 错误码一经发布就**永不改义、永不复用**。废弃的码保留在枚举中，并标记为 deprecated。
+2. core **不生成面向用户的文案**。前端按 `code` 加 `context` 去查翻译。查不到时显示通用文案，并附上错误码，方便用户反馈问题。
+3. 日志里记录完整的错误原因链。传给前端的 `context` 不得包含 Cookie、令牌、带签名的 URL 等敏感信息（脱敏规则见 Plan 10.3）。
+
+### 7. 传输映射
+
+| 传输 | 映射方式 |
+|---|---|
+| CLI | 直接调用 `App`；`--json` 输出结果 DTO 或 `CoreError`；`--jsonl` 逐行输出事件封套 |
+| Tauri | 每个 Command / Query 对应一个 `#[tauri::command]` 薄封装；事件通过 `emit` 转发；用 tauri-specta 生成 TS 类型（ADR-008） |
+| RPC（P7） | JSON-RPC 方法名与用例名一一对应（例如 `task.create`）；事件走通知（notification）；MCP 的 tools 由这些用例组合而成 |
+
+### 8. 版本与契约
+
+- DTO 遵循"只增不改"：新增字段时要有默认值，这类变化不需要升级 `schema_version`。删除字段、改变字段含义属于破坏性变化，必须升级 `schema_version`，并在 3.x 内提供兼容期。
+- 用 `schemars` 导出 JSON Schema，用 `insta` 做快照测试。schema 一旦发生变化，必须在 PR 中显式更新快照。
+- **用例契约测试**：同一组场景分别经由 App 直接调用、CLI、Tauri command 运行，断言三者的结果一致（Plan 8.1 "CLI 与 GUI 行为一致性"）。
+
+## 考虑过的替代方案
+
+| 方案 | 不采用的原因 |
+|---|---|
+| 按界面设计 API（每个页面一组专用接口） | UI 会反复调整（补充 3），API 会跟着频繁变动，CLI 也难以复用 |
+| core 直接产出用户文案 | 文案只能在 core 里翻译，前端失去对措辞和语境的控制，2.x 中 util 层的 248 处 `tr()` 就是这样形成的 |
+| 进度事件不节流、全量推送 | 1600 个任务同时运行时，事件量会压垮前端渲染 |
+| 用 gRPC / protobuf 做内部契约 | 进程内调用用不上；Tauri 和 JSON-RPC 都基于 JSON，再引入 protobuf 只会增加转换环节 |
+
+## 后果
+
+- 前端只能看到 DTO，看不到领域内部细节。偶尔要为某个界面需求在 Query 中增加字段，但这比把领域类型直接暴露出去更可控。
+- 事件模型（快照 + seq + 节流）有一定的实现成本，但它是多标签解析和大任务队列能够正常工作的前提。
+
+## 验证方式
+
+- P2：多会话并发解析时，每个标签页只收到自己的事件，快照与增量之间不缺失、不重复。
+- P3：1600 个任务同时运行时，前端收到的事件总频率在上限之内，每个任务的最终状态都正确送达。
+- P4/P5：契约测试在三种传输方式下全部通过。
+
+## 待定事项
+
+- 进度事件的默认频率暂定为每个任务 4 Hz（R2 建议），P5 实测后可能调整。
+- `NET_*` 的细分（代理、TLS、超时等）在 P2 与 2.x 的 `util/network/error.py` 中 `NetworkErrorKind` 的分类逐项对齐（R2）。
+- `config.schema` 驱动生成设置页的程度：是全部自动生成，还是只用来提供校验和元数据。
