@@ -14,10 +14,122 @@ exclude_files = ["xtask/compliance-rules.toml", "xtask/compliance-allowlist.toml
 
 # A2：已知公开 App / TV 端 appkey、appsec 的 SHA-256 摘要（小写十六进制）。
 # 只存摘要，不存原值（ADR-000 R5）。由维护者在本地计算后填入。
-# 扫描时对源码中所有 16 位、32 位十六进制字面量计算摘要后比对。
+# 扫描时提取源码中所有 16 位、32 位字母数字串（单词边界内的 [0-9A-Za-z]+，长度见 hex_lengths），计算摘要后比对。
+# 规范形式：sha256(小写化后的字符串本身的 ASCII 字节)，结果为小写十六进制；不是对解码后的字节计算。
+# 来源：bilibili-API-collect `docs/misc/sign/APPKey.md`（@ cfc5fdd，CC BY-NC 4.0），只从中派生摘要，不复制内容。
+# 收录表中全部非 Web 端条目（27 对，其中 2 对不是十六进制）；表中用于 Web 端（游戏详情页）的条目不收录。
 [a2]
 hex_lengths = [16, 32]
-digests = []
+digests = [
+    # appkey · android Ai4cCreatorAndroid · APPKey.md 表第 1 行
+    "5fbca46283e19d44d12c85c147a07d47e896cb3d758b11fd570de9a71467e7c2",
+    # appsec · android Ai4cCreatorAndroid · APPKey.md 表第 1 行
+    "43eaaa88bbf3f26a39afbefd9452ededc59c4ecbd56ed4cea5e87c119c362348",
+    # appkey · android 粉版（获取资源通用） · APPKey.md 表第 2 行
+    "74bd951610d07820f062275f5552a01ee775695b0f183190b2deff58152f52f8",
+    # appsec · android 粉版（获取资源通用） · APPKey.md 表第 2 行
+    "1e33e31a5dcd2204540906e419b49dbf7b7b6ad388ae55c1c504717079407663",
+    # appkey · android 粉版（获取用户信息） · APPKey.md 表第 3 行
+    "dc865559f8f2a6d1ad1f80785a2a167379b9d11750c55728da12884dc0ec4baf",
+    # appsec · android 粉版（获取用户信息） · APPKey.md 表第 3 行
+    "26d61bb1730aefabccdd60eccf745205b486df2335a3911b2d22a4d9aac5da7a",
+    # appkey · android 粉版（旧版） · APPKey.md 表第 4 行
+    "24bfb0935d682c679f3117ab2a5413a0df0e250dcdd8c4dd845623c60b4c1961",
+    # appsec · android 粉版（旧版） · APPKey.md 表第 4 行
+    "7ab5cefcbdd561ca9964419768bf8970b1520db6965974826eaf88b9eb801f62",
+    # appkey · android_b 概念版 · APPKey.md 表第 5 行
+    "185aecf26a57e81db87c489f9a35c9bf94352e87de66309f216b5bbac0801e78",
+    # appsec · android_b 概念版 · APPKey.md 表第 5 行
+    "806dbf2a30769da10dd17696570f6edb5325d6429ebb50118ad595ec735f8d9b",
+    # appkey · android_b 概念版（获取用户信息） · APPKey.md 表第 6 行
+    "89a9a351d8e38c31146a8079a5d5e27dcb25e0345b2b609ffb97d5f4da746625",
+    # appsec · android_b 概念版（获取用户信息） · APPKey.md 表第 6 行
+    "a6c910e7320bc759f2202c7f68fad2cebac1e240f4ea5aa910be3afc05dba48a",
+    # appkey · android_b 概念版（旧版） · APPKey.md 表第 7 行
+    "fb3d1878d5096408f0989faa0dfadd843b8e67f55483e8ef9cde466c6b43f0ff",
+    # appsec · android_b 概念版（旧版） · APPKey.md 表第 7 行
+    "e226c2dcb648ff2d51f21ed992b9fb4d1678e4b765c9a62b982137daa390d694",
+    # appkey · android_b 概念版（旧版） · APPKey.md 表第 8 行
+    "c676aa65ef9206f2b184e4b8d0dc61582684863817c5829b63d5def0078bd431",
+    # appsec · android_b 概念版（旧版） · APPKey.md 表第 8 行
+    "f265ba49c4189fa0fda5732d77d9d50759e651d1222c139a864b76133c727ecb",
+    # appkey · android_hd HD 版 · APPKey.md 表第 9 行
+    "a84f12ebab1ba03a46c240007601abd040398bb1511a837fdd18504ea248e12c",
+    # appsec · android_hd HD 版 · APPKey.md 表第 9 行
+    "ff87b95dc748761b7aecbcfaf00fa764104256f35efc83f911ef04c989bdd8c6",
+    # appkey · android_i 白版 · APPKey.md 表第 10 行
+    "a716fbd47ba0b5db3c0bb7a87f2466b10e01f17736c27683fafa357465561777",
+    # appsec · android_i 白版 · APPKey.md 表第 10 行
+    "7a2b83653cc8c35c1c38dc59687ca04e567fabaa5744f6068c3b044fc1490e08",
+    # appkey · android_i 白版（获取用户信息） · APPKey.md 表第 11 行
+    "b51f23e4db7c03cb91e8b4c036b3b80a53073277ae452ed318b394b734b91b79",
+    # appsec · android_i 白版（获取用户信息） · APPKey.md 表第 11 行
+    "52cc7686318534eb3c0c72e906fa3631ca19be1b705c91a3c12713e4bd27f351",
+    # appkey · android_i 白版（旧版） · APPKey.md 表第 12 行
+    "09b4a314e4241511c999539910377d042986925c96d7bf2e14fcf0349b9652a0",
+    # appsec · android_i 白版（旧版） · APPKey.md 表第 12 行
+    "73e75f402072b97aeb538d06f1f03c15a81570bbb3f4f1a9969d88d6bd3ebb92",
+    # appkey · bstar_a 蓝版 · APPKey.md 表第 13 行
+    "452b0a9a4b31e5a9afd2723d8b84e3c9ad206e2638d13a056647dae84b8d74fa",
+    # appsec · bstar_a 蓝版 · APPKey.md 表第 13 行
+    "0f39bfde69caf331335174e69e489cca071651c2f647607441560adda7b01373",
+    # appkey · 第三方授权 · APPKey.md 表第 16 行
+    "ca9f704553f4dd9b5c8ce14c11924a7333eeabaabf48926b1832ad9e8b7879b9",
+    # appsec · 第三方授权 · APPKey.md 表第 16 行
+    "a01246183c4237f657e4ae96badfbb0d3c938571155db718ac3ac942ee70960c",
+    # appkey · UWP 版 · APPKey.md 表第 17 行
+    "4fea4b1a0b39689eecf1b1d03013ee88d47a9a6a5f0300281ca983d392b5dc11",
+    # appsec · UWP 版 · APPKey.md 表第 17 行
+    "9eaff50269c14e04d703e1ac4dfcac0702b924c337e67cfe8694ab006642eab9",
+    # appkey · UWP 版 · APPKey.md 表第 18 行
+    "67f2686a40030b30da6757b3bb64238bd640d46b1e2f6f2c468cbb9968a77f3a",
+    # appsec · UWP 版 · APPKey.md 表第 18 行
+    "56a76997b44006a047e8519b07471b17c0d775e2406fbf9f29f351c13a162f5c",
+    # appkey · ios iPhone 客户端 · APPKey.md 表第 19 行
+    "122d2a836892a928f6dec36c3d547532fe7bdff65a40836a3945756fd51d4cb1",
+    # appsec · ios iPhone 客户端 · APPKey.md 表第 19 行
+    "5935ffe0928824a472db57c28c163053895b9852d85edb2c422fa9ee38989367",
+    # appkey · android AndroidBiliThings · APPKey.md 表第 20 行
+    "8262580abf42ed7c88cf27ea52d983ab58888043288bb5c0037f052a4a235f29",
+    # appsec · android AndroidBiliThings · APPKey.md 表第 20 行
+    "c2a574c9ebf191831142a7a8b7a38f681b783561c18d20063c35f137ebfa3612",
+    # appkey · android AndroidMallTicket · APPKey.md 表第 21 行
+    "f1d960e5c8a30bc409ee3c374cfe11dac9415f00d091ff07cb1206c6c5512685",
+    # appsec · android AndroidMallTicket · APPKey.md 表第 21 行
+    "f9421a81713825c33e4533f277e028a630a031a4333cc3d788a7115c72170bb6",
+    # appkey · android AndroidOttSdk · APPKey.md 表第 22 行
+    "89871e594f8c4e76c8802bc2669dc99152398d75b62f07fe8f09b140c73a6b44",
+    # appsec · android AndroidOttSdk · APPKey.md 表第 22 行
+    "c1ac047f248da2e7c3acf3d3b04cb9bef144e1fe456ad09375109369c5144819",
+    # appkey · android_tv_yst 云视听小电视（TV 版） · APPKey.md 表第 23 行
+    "d1773fbb2d1007af1a014cc83e61d26e1c3686ec059fed5ad4db904c359d2ef6",
+    # appsec · android_tv_yst 云视听小电视（TV 版） · APPKey.md 表第 23 行
+    "10fa19855b7ac1720981d763a60ee988f6e6637c59befcb524e46165385170b9",
+    # appkey · android BiliLink · APPKey.md 表第 24 行
+    "37079f99da56f0b3ad7eb1449759dfebbed4563985630304b0d4094e2461939d",
+    # appsec · android BiliLink · APPKey.md 表第 24 行
+    "d7e51709f8f366f6979d9013f0af5c733eabb6cc15ade575e345257dfd2dbed3",
+    # appkey · android BiliScan · APPKey.md 表第 25 行
+    "001a69ceb8b5be76d81410e4f4e0e259c61bb8046d3f7ccad829140c8c6fbe6d",
+    # appsec · android BiliScan · APPKey.md 表第 25 行
+    "b0fa1fb49a879a69c493aae46a0f54935a4d12afff36dd24e64fe7466e3ae43e",
+    # appkey · PC 投稿工具与 PC 直播姬 · APPKey.md 表第 26 行
+    "22a8de914e7308110e4b4cd9732f3d7fc00f09966921ddbede4ebad2493a9aeb",
+    # appsec · PC 投稿工具与 PC 直播姬 · APPKey.md 表第 26 行
+    "fcf5ff77028bd756bcb284e8645dc4a45d37cde0c88ff6ede8f429ec40b0817a",
+    # appkey · login · APPKey.md 表第 27 行
+    "4d0f114e963eaf0d741a50309341e55624caeb6463f92f12af3a383f3a081b3d",
+    # appsec · login · APPKey.md 表第 27 行
+    "81c735cce94e88876a895053bb52377c19241510b8c1ed241f0508687ad17edb",
+    # appkey · android 旧版取流专用（5.X）（非十六进制）· APPKey.md 表第 14 行
+    "d11fa435502969d0aed8f10ab122f8c63ec3bafef2e2eaa10d6d96ae23537f30",
+    # appsec · android 旧版取流专用（5.X）（非十六进制）· APPKey.md 表第 14 行
+    "6422db4f65c2653111b9ac5949ec2a7965afb413403974e7279c1a7867a45878",
+    # appkey · ios 取流专用（非十六进制）· APPKey.md 表第 15 行
+    "009f088c8f34b39b58297c664c5a8d3d9a8b3440a2fef11c6ab18c5661b48ac0",
+    # appsec · ios 取流专用（非十六进制）· APPKey.md 表第 15 行
+    "310bfc4a9718dc11b98439d0d060c01ce31ec6f3d1552447b1b07438da77ca16",
+]
 
 [[rules]]
 id = "A1"
