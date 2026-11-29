@@ -1,0 +1,35 @@
+[package]
+name = "bili23-app"
+description = "Application Service：用例编排、多解析会话、事件总线、退出协议；对外 API（ADR-006）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# 开发用：回放传输层与测试身份（`bili23 dev …`），发布产物不开启（P2 清单 Q15）
+dev = ["bili23-api/replay", "bili23-platform/dev"]
+
+[dependencies]
+bili23-api.workspace = true
+bili23-domain.workspace = true
+bili23-platform.workspace = true
+bili23-store.workspace = true
+jiff = { workspace = true, features = ["std"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "fs"] }
+tokio-util.workspace = true
+uuid = { workspace = true, features = ["v7"] }
+
+[dev-dependencies]
+bili23-app = { path = ".", features = ["dev"] }
+bili23-testkit.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

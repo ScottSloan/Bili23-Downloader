@@ -79,6 +79,10 @@ jobs:
       - name: clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      # 开发用的 `bili23 dev`（feature dev，发布产物不开启）也要编译通过，避免它在 CI 之外悄悄失效
+      - name: clippy（bili23 dev）
+        run: cargo clippy -p bili23-cli --features dev --all-targets --locked -- -D warnings
+
       - name: 测试
         run: cargo nextest run --workspace --locked
 

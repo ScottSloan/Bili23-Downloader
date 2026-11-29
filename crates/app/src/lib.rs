@@ -1,0 +1,341 @@
+//! Application Service（ADR-004、ADR-006）：对外只有一个入口 [`App`]。
+//!
+//! `App` 是可以廉价克隆的句柄（内部是 `Arc`），所有方法都是 `async`。它把各适配器组合起来：
+//! - `bili23-platform`：路径（`paths::resolve`）、凭据库（`secret`）、本地时区（`tz`）；
+//! - `bili23-store`：配置（`ConfigStore`）、状态文件（`state`）；
+//! - `bili23-api`：网络层、风控、登录、parser、取流。
+//!
+//! 前端（CLI、GUI）只依赖本 crate 与 `bili23-domain`（ADR-004 D4）。
+
+// ADR-006 §1：`App` 的方法一律是 async（同一套接口要经 Tauri command、JSON-RPC 暴露），
+// 有的方法眼下不需要等待，这是有意的
+#![allow(clippy::unused_async, clippy::unused_async_trait_impl)]
+
+pub mod cover_cache;
+#[cfg(feature = "dev")]
+pub mod dev;
+pub mod events;
+pub mod ids;
+pub mod login;
+pub mod parse_ops;
+pub mod persist;
+pub mod selection;
+pub mod session;
+pub mod vault;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Duration;
+
+use bili23_api::net::{
+    ApiClient, CookieStore, HttpConfig, HttpTransport, ProxyConfig, Purpose, RiskSignal, Transport,
+};
+use bili23_api::risk::RiskManager;
+use bili23_domain::{CoreError, ErrorCode, EventKind, Scope, SessionId};
+use bili23_platform::paths::AppPaths;
+use bili23_platform::secret::SecretStore;
+use bili23_store::Config;
+use tokio_util::sync::CancellationToken;
+
+pub use bili23_api::auth::{Captcha, GeetestResult};
+pub use bili23_api::cover::SizeClass;
+/// 传输层（`AppOptions::transport` 的类型；测试与 `dev` 回放用）。
+pub use bili23_api::net::Transport as DevTransport;
+/// 内存中的凭据库（测试与 `bili23 dev` 用，不写系统凭据库）。
+pub use bili23_platform::secret::MemoryStore as MemorySecrets;
+pub use events::{Event, EventHub, Filter, Subscription};
+pub use login::{AuthStatus, QrStart, SmsSent};
+
+/// 启动选项。
+#[derive(Default)]
+pub struct AppOptions {
+    /// `--data-dir`（覆盖数据根目录，ADR-002）
+    pub data_dir: Option<PathBuf>,
+    /// 界面语言（首次运行时决定附加文件限定词的默认值，W4）
+    pub locale: String,
+    /// 凭据库（测试时传入内存实现；默认使用系统凭据库或便携模式的 DPAPI 文件）
+    pub secrets: Option<Arc<dyn SecretStore>>,
+    /// 传输层（测试与 `bili23 dev parse --replay` 用；默认按配置建立真实的 HTTP 客户端）
+    pub transport: Option<Arc<dyn Transport>>,
+}
+
+impl std::fmt::Debug for AppOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppOptions")
+            .field("data_dir", &self.data_dir)
+            .field("locale", &self.locale)
+            .finish_non_exhaustive()
+    }
+}
+
+pub(crate) struct Inner {
+    pub paths: AppPaths,
+    pub config: RwLock<Config>,
+    pub api: ApiClient,
+    pub risk: Arc<RiskManager>,
+    pub events: EventHub,
+    pub sessions: RwLock<HashMap<SessionId, Arc<parse_ops::Session>>>,
+    /// 会话的显示顺序（标签顺序，W6 恢复时使用）
+    pub order: Mutex<Vec<SessionId>>,
+    pub vault: Arc<vault::SecretVault>,
+    /// 风控提示（P2 清单 Q5）：为真时所有会话的自动翻页、自动展开暂停，用户手动操作成功后清除
+    pub risk_paused: AtomicBool,
+    pub logins: Mutex<HashMap<bili23_domain::LoginId, login::LoginAttempt>>,
+    pub covers: cover_cache::CoverCache,
+    pub ops: parse_ops::Ops,
+    pub shutdown: CancellationToken,
+    pub tasks: tokio_util::task::TaskTracker,
+}
+
+/// 对外的唯一入口。
+#[derive(Clone)]
+pub struct App {
+    pub(crate) inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for App {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("App")
+            .field("paths", &self.inner.paths)
+            .finish_non_exhaustive()
+    }
+}
+
+fn proxy_config(cfg: &Config, password: Option<String>) -> ProxyConfig {
+    use bili23_store::config::ProxyMode as M;
+    match cfg.network.proxy.mode {
+        M::Disabled => ProxyConfig::Disabled,
+        M::System => ProxyConfig::System,
+        M::Manual => ProxyConfig::Manual {
+            url: cfg.network.proxy.url.clone().unwrap_or_default(),
+            username: cfg.network.proxy.username.clone(),
+            password,
+        },
+    }
+}
+
+/// 代理密码在凭据库中的条目名。
+pub const PROXY_SECRET: &str = "proxy";
+
+impl App {
+    /// 启动：解析路径、读取（或创建）配置、恢复设备状态与登录凭据、建立 HTTP 客户端。
+    /// 不发任何网络请求；风控参数的初始化见 [`App::bootstrap`]。
+    ///
+    /// # Errors
+    ///
+    /// 取不到用户目录（`IO_NOT_FOUND`）、配置无效或版本过新（`CFG_*`）、凭据库不可用（`IO_SECRET_UNAVAILABLE`，
+    /// 只在需要读凭据时）、HTTP 客户端初始化失败。
+    pub fn start(opts: AppOptions) -> Result<Self, CoreError> {
+        let paths = bili23_platform::paths::resolve(opts.data_dir.clone())
+            .map_err(|e| CoreError::new(ErrorCode::IoNotFound, e.to_string()))?;
+        let store = bili23_store::ConfigStore::new(&paths.config);
+        let loaded = store.load_or_init(if opts.locale.is_empty() {
+            "en"
+        } else {
+            &opts.locale
+        })?;
+        let config = loaded.config;
+        let secrets: Arc<dyn SecretStore> = match opts.secrets {
+            Some(s) => s,
+            None => default_secrets(&paths)?,
+        };
+        let vault = Arc::new(vault::SecretVault::new(secrets));
+        let cookies = Arc::new(CookieStore::new());
+        let transport: Arc<dyn Transport> = if let Some(t) = opts.transport {
+            t
+        } else {
+            let password = if config.network.proxy.mode == bili23_store::config::ProxyMode::Manual {
+                vault.raw_get(PROXY_SECRET).ok().flatten()
+            } else {
+                None
+            };
+            let mut http = HttpConfig::new(
+                Purpose::Api,
+                proxy_config(&config, password),
+                config.network.user_agent.clone(),
+            );
+            http.http2 = config.network.http2;
+            Arc::new(HttpTransport::new(&http)?)
+        };
+        let api = ApiClient::new(transport, cookies, proxy_mode(&config))
+            .with_max_concurrency(usize::from(config.network.api_max_concurrency));
+        let tz = bili23_platform::tz::local_time_zone().unwrap_or_else(|fallback| fallback);
+        let risk = Arc::new(
+            RiskManager::new(config.network.user_agent.clone())
+                .with_next_day(move |now| next_local_midnight(now, &tz)),
+        );
+        api.set_hooks(risk.clone());
+        let covers = cover_cache::CoverCache::new(
+            paths.cache.join("covers"),
+            cover_cache::DEFAULT_CAP_BYTES,
+        );
+        let inner = Arc::new(Inner {
+            paths,
+            config: RwLock::new(config),
+            api,
+            risk,
+            events: EventHub::new(),
+            sessions: RwLock::new(HashMap::new()),
+            order: Mutex::new(Vec::new()),
+            vault,
+            risk_paused: AtomicBool::new(false),
+            logins: Mutex::new(HashMap::new()),
+            covers,
+            ops: Mutex::new(HashMap::new()),
+            shutdown: CancellationToken::new(),
+            tasks: tokio_util::task::TaskTracker::new(),
+        });
+        let app = Self { inner };
+        app.install_risk_sink();
+        persist::restore_device(&app);
+        Ok(app)
+    }
+
+    fn install_risk_sink(&self) {
+        let weak = Arc::downgrade(&self.inner);
+        self.inner.risk.set_sink(move |sig| {
+            let Some(inner) = weak.upgrade() else { return };
+            if let RiskSignal::Blocked { endpoint, code } = sig
+                && !inner.risk_paused.swap(true, Ordering::SeqCst)
+            {
+                // sticky 通知：启动、重连时可以从收件箱取回（ADR-006 §4）
+                inner.events.publish(
+                    Scope::default(),
+                    EventKind::Notice,
+                    serde_json::json!({"code": code.as_str(), "sticky": true, "context": {"endpoint": endpoint}}),
+                );
+            }
+        });
+    }
+
+    /// 风控参数初始化（spi → GenWebTicket → ExClimbWuzhi，见 `bili23_api::risk`），完成后保存设备状态。
+    pub async fn bootstrap(&self) -> bili23_api::risk::BootstrapReport {
+        let r = self.inner.risk.bootstrap(&self.inner.api, false).await;
+        persist::save_device(self);
+        r
+    }
+
+    /// 当前配置的副本。
+    pub fn config(&self) -> Config {
+        self.inner
+            .config
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// 路径。
+    pub fn paths(&self) -> &AppPaths {
+        &self.inner.paths
+    }
+
+    /// 订阅事件（ADR-006 §4；P2 清单 Q16）。
+    pub fn subscribe(&self, filter: Filter, from_seq: Option<u64>) -> Subscription {
+        self.inner.events.subscribe(filter, from_seq)
+    }
+
+    /// 是否处于风控暂停状态（P2 清单 Q5）。
+    pub fn risk_paused(&self) -> bool {
+        self.inner.risk_paused.load(Ordering::SeqCst)
+    }
+
+    /// 封面缩略图的本地路径（`cover.thumbnail`），没有缓存时下载。
+    ///
+    /// # Errors
+    ///
+    /// 地址不属于图床、网络错误、写盘失败。
+    pub async fn cover_thumbnail(&self, url: &str, size: SizeClass) -> Result<PathBuf, CoreError> {
+        self.inner.covers.get(&self.inner.api, url, size).await
+    }
+
+    /// 收藏夹封面的缩略图：先查出真实地址，未设置封面时取第一个视频的封面（2.22 `d98f76a5`）；确实没有封面时为 `None`。
+    ///
+    /// # Errors
+    ///
+    /// 接口出错（允许稍后重试）、下载或写盘失败。
+    pub async fn favorite_cover(
+        &self,
+        media_id: u64,
+        size: SizeClass,
+    ) -> Result<Option<PathBuf>, CoreError> {
+        match bili23_api::cover::favorite_cover(&self.inner.api, media_id).await? {
+            Some(url) => Ok(Some(self.cover_thumbnail(&url, size).await?)),
+            None => Ok(None),
+        }
+    }
+
+    /// 底层 API 客户端（`dev` 诊断用）。
+    #[cfg(feature = "dev")]
+    pub fn api(&self) -> &ApiClient {
+        &self.inner.api
+    }
+
+    /// 退出协议（ADR-003 §1）：停止接收新任务 → 取消所有令牌 → 有界等待 → 持久化 → 关闭连接池。
+    pub async fn shutdown(&self, budget: Duration) {
+        self.inner.shutdown.cancel();
+        for s in self
+            .inner
+            .sessions
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+        {
+            s.cancel.cancel();
+        }
+        self.inner.tasks.close();
+        let _ = tokio::time::timeout(budget, self.inner.tasks.wait()).await;
+        persist::save_device(self);
+        persist::save_sessions(self);
+    }
+
+    pub(crate) fn spawn<F>(&self, fut: F)
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        self.inner.tasks.spawn(fut);
+    }
+}
+
+fn proxy_mode(cfg: &Config) -> bili23_api::net::ProxyMode {
+    use bili23_store::config::ProxyMode as M;
+    match cfg.network.proxy.mode {
+        M::Disabled => bili23_api::net::ProxyMode::Disabled,
+        M::System => bili23_api::net::ProxyMode::System,
+        M::Manual => bili23_api::net::ProxyMode::Manual,
+    }
+}
+
+/// 本地时区的下一个零点（2.x `get_timestamp_next_day`）。
+fn next_local_midnight(now: i64, tz: &jiff::tz::TimeZone) -> i64 {
+    let Ok(ts) = jiff::Timestamp::from_second(now) else {
+        return now.saturating_add(86_400);
+    };
+    tz.to_datetime(ts)
+        .date()
+        .tomorrow()
+        .ok()
+        .and_then(|d| {
+            tz.to_timestamp(d.to_datetime(jiff::civil::Time::midnight()))
+                .ok()
+        })
+        .map_or(now.saturating_add(86_400), jiff::Timestamp::as_second)
+}
+
+fn default_secrets(paths: &AppPaths) -> Result<Arc<dyn SecretStore>, CoreError> {
+    Ok(bili23_platform::secret::default_store(paths)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn midnight_in_fixed_offset() {
+        let tz = jiff::tz::TimeZone::fixed(jiff::tz::offset(8));
+        // 2023-11-14 22:13:20 UTC = 2023-11-15 06:13:20 +08 → 下一个零点 2023-11-16 00:00 +08
+        assert_eq!(next_local_midnight(1_700_000_000, &tz), 1_700_064_000);
+        assert_eq!(next_local_midnight(i64::MAX, &tz), i64::MAX);
+    }
+}

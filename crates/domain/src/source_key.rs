@@ -11,7 +11,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::content::ContentKind;
 
 /// 条目的业务身份。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SourceKey {
     /// 投稿的一P：`bili:ugc:{aid}:{cid}`。互动视频节点同样用这个键（按 cid 去重）。
     UgcPart {
@@ -24,6 +24,12 @@ pub enum SourceKey {
     UgcArchive {
         /// 稿件 aid
         aid: u64,
+    },
+    /// 尚未展开、只有 BV 号且无法在本地换算成 aid 的投稿：`bili:ugc:bv:{bvid}`（P2 清单第 3 节；
+    /// 正常的 BV 号一律换算成 aid 后用 [`SourceKey::UgcArchive`]，这一形式只为不合法的 BV 号兜底）。
+    UgcBvid {
+        /// BV 号（字母和数字）
+        bvid: String,
     },
     /// 番剧的一集：`bili:pgc:ep:{ep_id}`。
     PgcEpisode {
@@ -59,7 +65,9 @@ impl SourceKey {
     /// 对应的内容类型。
     pub const fn content_kind(&self) -> ContentKind {
         match self {
-            Self::UgcPart { .. } | Self::UgcArchive { .. } => ContentKind::Ugc,
+            Self::UgcPart { .. } | Self::UgcArchive { .. } | Self::UgcBvid { .. } => {
+                ContentKind::Ugc
+            }
             Self::PgcEpisode { .. } => ContentKind::Pgc,
             Self::CheeseEpisode { .. } => ContentKind::Cheese,
             Self::LessonSection { .. } => ContentKind::Lesson,
@@ -69,7 +77,7 @@ impl SourceKey {
 
     /// 是否是已展开、可以直接下载的条目键（稿件级的 `UgcArchive` 不是）。
     pub const fn is_item(&self) -> bool {
-        !matches!(self, Self::UgcArchive { .. })
+        !matches!(self, Self::UgcArchive { .. } | Self::UgcBvid { .. })
     }
 }
 
@@ -78,6 +86,7 @@ impl fmt::Display for SourceKey {
         match self {
             Self::UgcPart { aid, cid } => write!(f, "bili:ugc:{aid}:{cid}"),
             Self::UgcArchive { aid } => write!(f, "bili:ugc:{aid}"),
+            Self::UgcBvid { bvid } => write!(f, "bili:ugc:bv:{bvid}"),
             Self::PgcEpisode { ep_id } => write!(f, "bili:pgc:ep:{ep_id}"),
             Self::CheeseEpisode { ep_id } => write!(f, "bili:cheese:ep:{ep_id}"),
             Self::LessonSection {
@@ -104,6 +113,13 @@ impl FromStr for SourceKey {
         let rest = s.strip_prefix("bili:").ok_or_else(err)?;
         let parts: Vec<&str> = rest.split(':').collect();
         let key = match parts.as_slice() {
+            ["ugc", "bv", bvid]
+                if !bvid.is_empty() && bvid.bytes().all(|b| b.is_ascii_alphanumeric()) =>
+            {
+                Self::UgcBvid {
+                    bvid: (*bvid).to_owned(),
+                }
+            }
             ["ugc", aid] => Self::UgcArchive {
                 aid: number(aid).ok_or_else(err)?,
             },
@@ -198,6 +214,15 @@ mod tests {
             assert_eq!(serde_json::from_str::<SourceKey>(&json).unwrap(), key);
         }
         assert!(!SourceKey::UgcArchive { aid: 1 }.is_item());
+        let bv = SourceKey::UgcBvid {
+            bvid: "BV1x".into(),
+        };
+        assert_eq!(bv.to_string(), "bili:ugc:bv:BV1x");
+        assert_eq!("bili:ugc:bv:BV1x".parse::<SourceKey>().unwrap(), bv);
+        assert!(!bv.is_item());
+        assert_eq!(bv.content_kind(), ContentKind::Ugc);
+        assert!("bili:ugc:bv:".parse::<SourceKey>().is_err());
+        assert!("bili:ugc:bv:a-b".parse::<SourceKey>().is_err());
         assert!(SourceKey::Audio { sid: 1 }.is_item());
     }
 
@@ -243,13 +268,14 @@ mod tests {
                 }
             }),
             any::<u64>().prop_map(|sid| SourceKey::Audio { sid }),
+            "[A-Za-z0-9]{1,16}".prop_map(|bvid| SourceKey::UgcBvid { bvid }),
         ]
     }
 
     proptest! {
         #[test]
         fn roundtrip(key in any_key()) {
-            prop_assert_eq!(key.to_string().parse::<SourceKey>().unwrap(), key);
+            prop_assert_eq!(key.to_string().parse::<SourceKey>().unwrap(), key.clone());
         }
     }
 }

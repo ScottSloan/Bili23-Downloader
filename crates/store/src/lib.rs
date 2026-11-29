@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod io;
+pub mod state;
 
 pub use config::{Config, SCHEMA_VERSION};
 pub use io::{ConfigStore, Loaded, Migration};

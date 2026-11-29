@@ -64,3 +64,5 @@ exemptions = []
 # T1：测试辅助 crate 只允许出现在 dev-dependencies 中（P1 执行清单第 1 项）
 [dev_only]
 crates = ["bili23-testkit"]
+# xtask 本身是开发工具：`cargo xtask diff` 要用 testkit 的规范化树把 2.22 与 3.x 的解析结果比对（P2 清单第 9 项）
+allowed_dependents = ["xtask"]

@@ -20,3 +20,9 @@ LoginQrStateChanged login.qr_state_changed state
 Notice notice notification
 UpdateAvailable system.update_available notification
 ConfigChanged config.changed aggregate
+TargetLocated parse.target_located state
+TargetPending parse.target_pending state
+TargetUnresolvable parse.target_unresolvable state
+SessionDormant parse.session_dormant state
+SessionClosed parse.session_closed state
+Resync system.resync state

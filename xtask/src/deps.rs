@@ -28,6 +28,9 @@ pub struct Rules {
 #[derive(Debug, Default, Deserialize)]
 struct DevOnlyRules {
     crates: Vec<String>,
+    /// 允许以普通依赖引用测试辅助的成员（开发工具本身，例如 xtask）
+    #[serde(default)]
+    allowed_dependents: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -358,6 +361,9 @@ fn check_adapters(model: &Model, rules: &Rules, out: &mut Vec<Violation>) {
 /// T1：测试辅助 crate 只允许作为 dev-dependency 出现。
 fn check_dev_only(model: &Model, rules: &Rules, out: &mut Vec<Violation>) {
     for m in &model.members {
+        if rules.dev_only.allowed_dependents.contains(&m.name) {
+            continue;
+        }
         for e in model.direct(&m.id, NON_DEV) {
             let dep = model.name(&e.to);
             if model.is_member(&e.to) && rules.dev_only.crates.iter().any(|n| n == dep) {

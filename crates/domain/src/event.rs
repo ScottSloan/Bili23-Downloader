@@ -51,6 +51,18 @@ code_enum! {
         UpdateAvailable => "system.update_available",
         /// 配置变化
         ConfigChanged => "config.changed",
+        /// 目标条目已定位（草案 01 §5）。P2 新增
+        TargetLocated => "parse.target_located",
+        /// 目标条目还没加载到（在后续页）。P2 新增
+        TargetPending => "parse.target_pending",
+        /// 确定找不到目标条目。P2 新增
+        TargetUnresolvable => "parse.target_unresolvable",
+        /// 会话转为休眠（释放了节点明细）。P2 新增
+        SessionDormant => "parse.session_dormant",
+        /// 会话已关闭。P2 新增
+        SessionClosed => "parse.session_closed",
+        /// 订阅落后太多、缓冲区中已没有需要补发的事件，订阅者应重新取快照（P2 清单 Q16）。P2 新增
+        Resync => "system.resync",
     }
 }
 
@@ -87,7 +99,13 @@ impl EventKind {
             | Self::TasksRemoved
             | Self::TaskQueueDrained
             | Self::AuthStateChanged
-            | Self::LoginQrStateChanged => EventClass::State,
+            | Self::LoginQrStateChanged
+            | Self::TargetLocated
+            | Self::TargetPending
+            | Self::TargetUnresolvable
+            | Self::SessionDormant
+            | Self::SessionClosed
+            | Self::Resync => EventClass::State,
         }
     }
 }

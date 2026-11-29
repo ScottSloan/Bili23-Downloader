@@ -439,9 +439,12 @@ pub fn from_v3(src: &bili23_domain::ParsedSource) -> NormTree {
         title: src.title.clone(),
         category: Some(src.category.clone()),
         page: u64::from(src.page),
-        target: src.target.map(|t| match t {
-            TargetKey::Cid(n) => ("cid".to_owned(), n),
-            TargetKey::EpId(n) => ("ep_id".to_owned(), n),
+        // 2.x 的 `("bvid", "BV…")` 不是数字，`from_v2` 同样记为没有目标
+        target: src.target.as_ref().and_then(|t| match t {
+            TargetKey::Cid(n) => Some(("cid".to_owned(), *n)),
+            TargetKey::EpId(n) => Some(("ep_id".to_owned(), *n)),
+            TargetKey::SectionId(n) => Some(("section_id".to_owned(), *n)),
+            TargetKey::Bvid(_) => None,
         }),
         redirects: src.redirects.clone(),
         root: Some(node(&src.root, &src.metas)),

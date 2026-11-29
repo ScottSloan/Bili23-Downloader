@@ -1,6 +1,6 @@
 [package]
 name = "bili23-cli"
-description = "Bili23 Downloader Next 的命令行前端（P0 空壳）"
+description = "Bili23 Downloader Next 的命令行前端（P2：开发用的 `bili23 dev` 子命令；正式命令在 P4）"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,17 @@ publish.workspace = true
 name = "bili23"
 path = "src/main.rs"
 
+[features]
+# 开发用子命令 `bili23 dev …`（回放、测试身份、真实接口冒烟），发布产物不开启（P2 清单 Q15）
+dev = ["bili23-app/dev", "dep:qrcode", "dep:serde_json", "dep:tokio"]
+
 [dependencies]
+bili23-app = { workspace = true }
+bili23-domain = { workspace = true }
+clap.workspace = true
+qrcode = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"], optional = true }
 
 [lints]
 workspace = true

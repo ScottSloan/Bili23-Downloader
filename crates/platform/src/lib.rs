@@ -3,6 +3,8 @@
 //!
 //! 平台相关的条件编译只允许出现在本 crate 中（D6）。
 
+#[cfg(feature = "dev")]
+pub mod dev;
 pub mod paths;
 pub mod secret;
 pub mod tz;
