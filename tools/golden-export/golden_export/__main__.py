@@ -8,7 +8,13 @@
   record [--identity I] [--only ID]   按 samples.toml 联网录制（I = anon / normal / vip）
   export [--only C1,C2]   回放录制 + 纯函数，导出全部黄金样例到 fixtures/golden/；
                           --only 只导出指定的纯函数类别（如 url,naming），不回放录制
+  fetch <清单> [--identity I]  按请求清单（JSON Lines，`bili23 dev parse --record-missing` 生成）补录
   verify                  脱敏与体积复查
+
+公共选项（P2 清单 Q9，真实冒烟用；会传给子进程）：
+  --samples <文件>        用别的样例清单代替 samples.toml（例如 smoke.toml）
+  --store <目录>          录制读写的根目录（代替 fixtures/api，例如 .cache/smoke-<日期>/api）
+  --out <目录>            导出的根目录（代替 fixtures/golden；指定时只回放录制，不导出纯函数类别）
   coverage                覆盖率报告（ADR-001 必须等价的类别）
 
 需要 2.x 代码的命令会自动切换到 .cache/oracle-venv 的解释器执行。
@@ -22,7 +28,10 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent.parent
-NEEDS_ORACLE = {"record", "export", "_inner"}
+NEEDS_ORACLE = {"record", "export", "fetch", "_inner"}
+
+# 公共选项 → 环境变量（子进程继承）
+OPTION_ENV = {"--samples": "BILI23_SAMPLES", "--store": "BILI23_API_STORE", "--out": "BILI23_GOLDEN_OUT"}
 
 
 def _in_oracle_venv() -> bool:
@@ -45,6 +54,12 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     cmd, rest = argv[0], argv[1:]
+    for opt, env in OPTION_ENV.items():
+        if opt in rest:
+            i = rest.index(opt)
+            os.environ[env] = str(Path(rest[i + 1]).resolve())
+            rest = rest[:i] + rest[i + 2:]
+    argv = [cmd, *rest]
 
     if cmd in NEEDS_ORACLE and not _in_oracle_venv():
         return _reexec(argv)
@@ -71,6 +86,11 @@ def main(argv: list[str]) -> int:
         identity = rest[rest.index("--identity") + 1] if "--identity" in rest else "anon"
         only = rest[rest.index("--only") + 1] if "--only" in rest else None
         return record.run(identity, only)
+
+    if cmd == "fetch":
+        from . import fetch
+        identity = rest[rest.index("--identity") + 1] if "--identity" in rest else "anon"
+        return fetch.run(identity, Path(rest[0]))
 
     if cmd == "export":
         from . import export

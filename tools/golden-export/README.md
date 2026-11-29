@@ -25,6 +25,8 @@ python -m golden_export record --identity anon  # 联网录制：anon / normal /
 python -m golden_export export                  # 回放录制，导出全部黄金样例（不联网）
 python -m golden_export export --only url,naming  # 只导出指定的纯函数类别（不回放录制）
 python -m golden_export verify                  # 脱敏与体积复查
+python -m golden_export fetch missing.jsonl --identity anon  # 按请求清单补录 3.x 独有的请求（P2）
+# 公共选项（P2 真实冒烟用，输出不进仓库）：--samples smoke.toml --store .cache/smoke-<日期>/api --out .cache/smoke-<日期>/golden
 python -m golden_export coverage                # 覆盖率报告，生成 fixtures/COVERAGE.md 与 MANIFEST.json
 ```
 

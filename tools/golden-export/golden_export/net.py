@@ -18,6 +18,7 @@ import base64
 import copy
 import hashlib
 import json
+import os
 
 from . import paths, redact
 
@@ -61,8 +62,9 @@ def key_digest(key: dict) -> str:
     return hashlib.sha256(json.dumps(key, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-# 录制根目录。样例探查（discover）时改到 .cache/，不污染 fixtures/
-STORE_ROOT = paths.FIXTURES / "api"
+# 录制根目录。样例探查（discover）时改到 .cache/，不污染 fixtures/；
+# 真实冒烟用 --store（环境变量 BILI23_API_STORE）写到 .cache/smoke-<日期>/，不进仓库（P2 清单 Q9）
+STORE_ROOT = Path(os.environ["BILI23_API_STORE"]) if os.environ.get("BILI23_API_STORE") else paths.FIXTURES / "api"
 
 
 def _store_path(identity: str, key: dict) -> Path:
