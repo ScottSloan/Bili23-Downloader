@@ -11,6 +11,7 @@ pub mod link;
 pub mod parse;
 pub mod quality;
 pub mod source_key;
+pub mod stream;
 
 pub use content::{
     Availability, ContentKind, ItemFlags, NamingContext, NodeKind, Resolution, Shape, SourceKind,
@@ -28,3 +29,7 @@ pub use parse::{
 };
 pub use quality::{AudioCodec, AudioQuality, VideoCodec, VideoQuality};
 pub use source_key::{SourceKey, SourceKeyParseError};
+pub use stream::{
+    AudioQualityOption, AudioStream, DeclaredQuality, MediaForm, StreamInfo, StreamTarget,
+    VideoQualityOption, VideoStream,
+};

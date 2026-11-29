@@ -7,6 +7,7 @@ pub mod bvid;
 pub mod endpoints;
 pub mod net;
 pub mod parse;
+pub mod playurl;
 #[cfg(any(test, feature = "replay"))]
 pub mod replay;
 pub mod risk;

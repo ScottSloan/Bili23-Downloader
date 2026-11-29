@@ -4,6 +4,7 @@
 //! 每类链接一个模块，结构与 2.22 的解析树一一对应（必须等价，ADR-001），由 `tests/parse_golden.rs`
 //! 用录制回放、经规范化树（`bili23_testkit::norm`）与 2.22 的黄金样例比对。
 
+pub mod audio;
 pub mod bangumi;
 pub mod build;
 pub mod cheese;
@@ -18,7 +19,7 @@ pub mod space;
 pub mod video;
 pub mod watch_later;
 
-use bili23_domain::{CoreError, ErrorCode, LinkKind, LinkTarget, ParsedSource};
+use bili23_domain::{CoreError, ErrorCode, LinkTarget, ParsedSource};
 
 use crate::net::ApiClient;
 
@@ -46,14 +47,6 @@ pub enum Outcome {
 
 /// 跟随跳转的上限。
 const MAX_HOPS: usize = 4;
-
-fn unsupported(kind: LinkKind) -> CoreError {
-    CoreError::new(
-        ErrorCode::ParseUnsupported,
-        format!("parser for {kind} not implemented yet"),
-    )
-    .with("link_kind", kind.as_str())
-}
 
 /// 解析一条链接。短链、活动页、稿件跳转都会被跟随，稿件跳转记进 `ParsedSource::redirects`。
 ///
@@ -94,7 +87,7 @@ pub async fn parse(api: &ApiClient, url: &str, opts: &ParseOptions) -> Result<Ou
             }
             LinkTarget::WatchLater => watch_later::parse(api, &url, opts).await?,
             LinkTarget::History => history::parse(api, &url, opts).await?,
-            other => return Err(unsupported(other.kind())),
+            LinkTarget::Audio { target } => audio::parse(api, target).await?,
         };
         match outcome {
             Outcome::Redirect(to) => {
