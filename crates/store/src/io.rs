@@ -1,0 +1,407 @@
+//! 配置文件的读取、迁移与写回（ADR-002 §5、ADR-003 §4；P1 执行清单第 7 项）。
+//!
+//! - 读到**更高版本**的配置时报 `CFG_VERSION_TOO_NEW`，不覆盖文件；
+//! - 低版本：先备份为 `config.toml.v{旧版本}.{Unix 秒}.bak`，再按迁移链逐级升级并写回；
+//! - 写回时用 `toml_edit` 按键更新，保留用户的注释和排版；本程序不认识的键原样保留（向前兼容）；
+//! - 写文件一律"临时文件 + rename"，中途失败不会留下半个文件。
+//!
+//! store 不依赖 platform（D5），配置目录由调用方（P2 的 `bili23-app`）传入。
+
+use std::path::{Path, PathBuf};
+
+use bili23_domain::{CoreError, ErrorCode};
+use serde::de::DeserializeOwned;
+use toml_edit::{DocumentMut, Item, Table};
+
+use crate::config::{Config, Qualifiers, SCHEMA_VERSION};
+
+/// 配置文件名。
+pub const FILE_NAME: &str = "config.toml";
+
+/// 一步迁移：把 `from` 版本的文档改写为 `from + 1` 版本（`schema_version` 由框架更新）。
+#[derive(Clone, Copy)]
+pub struct Migration {
+    /// 起始版本
+    pub from: u32,
+    /// 改写函数；失败时返回英文原因
+    pub run: fn(&mut DocumentMut) -> Result<(), String>,
+}
+
+impl std::fmt::Debug for Migration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Migration")
+            .field("from", &self.from)
+            .finish_non_exhaustive()
+    }
+}
+
+/// 内置的迁移链。v1 是第一个版本，暂时为空。
+pub const MIGRATIONS: &[Migration] = &[];
+
+/// 读取结果。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Loaded {
+    /// 合并默认值之后的配置
+    pub config: Config,
+    /// 是否是首次运行（新建了配置文件）
+    pub created: bool,
+    /// 发生了迁移时的原始版本
+    pub migrated_from: Option<u32>,
+    /// 迁移前的备份文件
+    pub backup: Option<PathBuf>,
+    /// 本程序不认识的键（原样保留，供诊断提示）
+    pub unknown_keys: Vec<String>,
+}
+
+/// 配置存储。
+#[derive(Debug, Clone)]
+pub struct ConfigStore {
+    dir: PathBuf,
+    migrations: Vec<Migration>,
+    current: u32,
+}
+
+fn io_err(e: &std::io::Error, path: &Path) -> CoreError {
+    let code = match e.kind() {
+        std::io::ErrorKind::PermissionDenied => ErrorCode::IoPermission,
+        std::io::ErrorKind::NotFound => ErrorCode::IoNotFound,
+        _ => ErrorCode::IoOther,
+    };
+    CoreError::new(code, e.to_string()).with("path", path.to_string_lossy().into_owned())
+}
+
+/// 字节偏移 → 从 1 开始的行号与列号（列按字符计）。
+fn line_col(text: &str, offset: usize) -> (usize, usize) {
+    let before = &text[..offset.min(text.len())];
+    let line = before.matches('\n').count() + 1;
+    let col = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+    (line, col)
+}
+
+fn invalid(path: &Path, msg: impl Into<String>) -> CoreError {
+    CoreError::new(ErrorCode::CfgInvalid, msg).with("path", path.to_string_lossy().into_owned())
+}
+
+/// 原子写入。
+fn write_atomic(path: &Path, text: &str) -> Result<(), CoreError> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| io_err(&e, dir))?;
+    }
+    let tmp = path.with_extension("toml.tmp");
+    std::fs::write(&tmp, text).map_err(|e| io_err(&e, &tmp))?;
+    std::fs::rename(&tmp, path).map_err(|e| io_err(&e, path))
+}
+
+/// 用 `serde_ignored` 反序列化，同时收集不认识的键。
+fn deserialize<T: DeserializeOwned>(text: &str) -> Result<(T, Vec<String>), toml::de::Error> {
+    let de = toml::Deserializer::parse(text)?;
+    let mut unknown = Vec::new();
+    let v = serde_ignored::deserialize(de, |p| unknown.push(p.to_string()))?;
+    Ok((v, unknown))
+}
+
+/// 所有配置项都有值时的表（用来判断"这个键是不是本程序认识的"）。
+fn known_shape() -> toml::Table {
+    let mut c = Config::default();
+    c.download.default_dir = Some(PathBuf::from("."));
+    c.download.speed_limit_mib_s = Some(1.0);
+    c.network.proxy.url = Some(String::new());
+    c.network.proxy.username = Some(String::new());
+    c.update.skipped_version = Some(String::new());
+    toml::Table::try_from(&c).expect("Config 总能转成 TOML")
+}
+
+/// `value` 相对 `default` 的差异；`naming.qualifiers` 总是保留（W4：必须显式落盘）。
+fn diff(value: &toml::Table, default: &toml::Table, path: &str) -> toml::Table {
+    let mut out = toml::Table::new();
+    for (k, v) in value {
+        let p = if path.is_empty() {
+            k.clone()
+        } else {
+            format!("{path}.{k}")
+        };
+        if p == "naming.qualifiers" || p == "schema_version" {
+            out.insert(k.clone(), v.clone());
+            continue;
+        }
+        match (v, default.get(k)) {
+            (toml::Value::Table(t), Some(toml::Value::Table(d))) => {
+                let sub = diff(t, d, &p);
+                if !sub.is_empty() {
+                    out.insert(k.clone(), toml::Value::Table(sub));
+                }
+            }
+            (v, Some(d)) if v == d => {}
+            _ => {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    out
+}
+
+fn to_edit_value(v: &toml::Value) -> toml_edit::Value {
+    v.to_string()
+        .parse()
+        .expect("toml::Value 的文本形式总能被 toml_edit 解析")
+}
+
+/// 把差异表同步进文档：设置差异中的键（保留原有的注释）；删除本程序认识、但已回到默认值的键；不认识的键原样保留。
+/// `known` 为空表时，表示这是一张由配置完全掌管的映射（例如 `naming.bindings`），其中不在差异里的键全部删除。
+fn sync(doc: &mut Table, diff: &toml::Table, known: &toml::Table) {
+    let owned_map = known.is_empty();
+    let stale: Vec<String> = doc
+        .iter()
+        .map(|(k, _)| k.to_owned())
+        .filter(|k| (owned_map || known.contains_key(k)) && !diff.contains_key(k))
+        .filter(|k| !matches!(known.get(k), Some(toml::Value::Table(_))))
+        .collect();
+    for k in stale {
+        doc.remove(&k);
+    }
+    for (k, known_v) in known {
+        if let toml::Value::Table(known_sub) = known_v {
+            let empty = toml::Table::new();
+            let sub_diff = match diff.get(k) {
+                Some(toml::Value::Table(t)) => t,
+                _ => &empty,
+            };
+            if sub_diff.is_empty() && !doc.contains_key(k) {
+                continue;
+            }
+            if !doc.get(k).is_some_and(Item::is_table) {
+                let mut t = Table::new();
+                t.set_implicit(true);
+                doc.insert(k, Item::Table(t));
+            }
+            let sub = doc[k.as_str()].as_table_mut().expect("刚确认是表");
+            sync(sub, sub_diff, known_sub);
+            if sub.is_empty() {
+                doc.remove(k);
+            }
+        }
+    }
+    for (k, v) in diff {
+        if matches!(v, toml::Value::Table(_)) && known.get(k).is_some_and(toml::Value::is_table) {
+            continue;
+        }
+        let mut new = to_edit_value(v);
+        match doc.get_mut(k) {
+            // 原地替换值：键（以及附着在键上的注释）保持不变，值的行尾注释也带过去
+            Some(Item::Value(old)) => {
+                *new.decor_mut() = old.decor().clone();
+                *old = new;
+            }
+            _ => {
+                doc.insert(k, Item::Value(new));
+            }
+        }
+    }
+}
+
+impl ConfigStore {
+    /// 配置目录下的配置存储。
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
+        Self {
+            dir: dir.into(),
+            migrations: MIGRATIONS.to_vec(),
+            current: SCHEMA_VERSION,
+        }
+    }
+
+    /// 指定迁移链与当前版本（测试迁移框架用）。
+    #[doc(hidden)]
+    pub fn with_migrations(
+        dir: impl Into<PathBuf>,
+        migrations: Vec<Migration>,
+        current: u32,
+    ) -> Self {
+        Self {
+            dir: dir.into(),
+            migrations,
+            current,
+        }
+    }
+
+    /// 配置文件路径。
+    pub fn path(&self) -> PathBuf {
+        self.dir.join(FILE_NAME)
+    }
+
+    /// 读取配置；文件不存在时按界面语言新建（W4：附加文件限定词在此时写入，之后固定不变）。
+    pub fn load_or_init(&self, locale: &str) -> Result<Loaded, CoreError> {
+        let path = self.path();
+        if !path.exists() {
+            let mut config = Config::default();
+            config.naming.qualifiers = Qualifiers::for_locale(locale);
+            self.save(&config)?;
+            return Ok(Loaded {
+                config,
+                created: true,
+                migrated_from: None,
+                backup: None,
+                unknown_keys: Vec::new(),
+            });
+        }
+        let text = std::fs::read_to_string(&path).map_err(|e| io_err(&e, &path))?;
+        let mut doc: DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| {
+            let (line, col) = e.span().map_or((0, 0), |s| line_col(&text, s.start));
+            invalid(&path, e.message().to_owned())
+                .with("line", line)
+                .with("column", col)
+        })?;
+        let version = match doc.get("schema_version") {
+            None => self.current,
+            Some(item) => item
+                .as_integer()
+                .and_then(|v| u32::try_from(v).ok())
+                .ok_or_else(|| {
+                    invalid(&path, "schema_version must be a non-negative integer")
+                        .with("key", "schema_version")
+                })?,
+        };
+        if version > self.current {
+            return Err(CoreError::new(
+                ErrorCode::CfgVersionTooNew,
+                "config was written by a newer version",
+            )
+            .with("path", path.to_string_lossy().into_owned())
+            .with("found", version)
+            .with("supported", self.current));
+        }
+        let (migrated_from, backup) = self.migrate(&mut doc, version, &path)?;
+        let mut dirty = migrated_from.is_some();
+        // W4：旧文件里没有限定词时，按当前界面语言补写一次
+        let has_qualifiers = doc
+            .get("naming")
+            .and_then(|n| n.get("qualifiers"))
+            .is_some();
+        let (mut config, unknown_keys): (Config, Vec<String>) = deserialize(&doc.to_string())
+            .map_err(|e| {
+                let (line, col) = e
+                    .span()
+                    .map_or((0, 0), |s| line_col(&doc.to_string(), s.start));
+                invalid(&path, e.message().to_owned())
+                    .with("line", line)
+                    .with("column", col)
+            })?;
+        if !has_qualifiers {
+            config.naming.qualifiers = Qualifiers::for_locale(locale);
+            dirty = true;
+        }
+        config.schema_version = self.current;
+        config
+            .validate()
+            .map_err(|i| invalid(&path, i.reason).with("key", i.key))?;
+        if dirty {
+            self.write_doc(&mut doc, &config)?;
+        }
+        Ok(Loaded {
+            config,
+            created: false,
+            migrated_from,
+            backup,
+            unknown_keys,
+        })
+    }
+
+    /// 低版本时：先备份，再按迁移链逐级升级。返回（原始版本，备份文件）。
+    fn migrate(
+        &self,
+        doc: &mut DocumentMut,
+        version: u32,
+        path: &Path,
+    ) -> Result<(Option<u32>, Option<PathBuf>), CoreError> {
+        if version >= self.current {
+            return Ok((None, None));
+        }
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let bak = self.dir.join(format!("{FILE_NAME}.v{version}.{secs}.bak"));
+        std::fs::copy(path, &bak).map_err(|e| io_err(&e, &bak))?;
+        for step in version..self.current {
+            let m = self
+                .migrations
+                .iter()
+                .find(|m| m.from == step)
+                .ok_or_else(|| {
+                    CoreError::new(
+                        ErrorCode::CfgMigrationFailed,
+                        "no migration for this version",
+                    )
+                    .with("from", step)
+                })?;
+            (m.run)(doc).map_err(|reason| {
+                CoreError::new(ErrorCode::CfgMigrationFailed, reason)
+                    .with("from", step)
+                    .with("backup", bak.to_string_lossy().into_owned())
+            })?;
+            doc["schema_version"] = toml_edit::value(i64::from(step + 1));
+        }
+        Ok((Some(version), Some(bak)))
+    }
+
+    /// 保存配置：只写入与默认值不同的键，保留已有文件中的注释与不认识的键。
+    pub fn save(&self, config: &Config) -> Result<(), CoreError> {
+        let path = self.path();
+        config
+            .validate()
+            .map_err(|i| invalid(&path, i.reason).with("key", i.key))?;
+        let mut doc: DocumentMut = match std::fs::read_to_string(&path) {
+            Ok(text) => text
+                .parse()
+                .map_err(|e: toml_edit::TomlError| invalid(&path, e.message().to_owned()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => DocumentMut::new(),
+            Err(e) => return Err(io_err(&e, &path)),
+        };
+        self.write_doc(&mut doc, config)
+    }
+
+    fn write_doc(&self, doc: &mut DocumentMut, config: &Config) -> Result<(), CoreError> {
+        let mut c = config.clone();
+        c.schema_version = self.current;
+        let value = toml::Table::try_from(&c).expect("Config 总能转成 TOML");
+        let default = toml::Table::try_from(Config::default()).expect("Config 总能转成 TOML");
+        let d = diff(&value, &default, "");
+        sync(doc.as_table_mut(), &d, &known_shape());
+        write_atomic(&self.path(), &doc.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_col_counts_chars() {
+        assert_eq!(line_col("a\nbc", 3), (2, 2));
+        assert_eq!(line_col("中x", "中".len()), (1, 2));
+        assert_eq!(line_col("", 10), (1, 1));
+    }
+
+    #[test]
+    fn diff_keeps_only_changes() {
+        let mut c = Config::default();
+        c.download.connections_per_task = 8;
+        let v = toml::Table::try_from(&c).unwrap();
+        let d = toml::Table::try_from(Config::default()).unwrap();
+        let out = diff(&v, &d, "");
+        assert_eq!(
+            out["download"]["connections_per_task"].as_integer(),
+            Some(8)
+        );
+        assert!(out.get("stream").is_none());
+        assert!(out["naming"].get("qualifiers").is_some());
+        assert!(out.contains_key("schema_version"));
+    }
+
+    #[test]
+    fn migration_debug() {
+        let m = Migration {
+            from: 0,
+            run: |_| Ok(()),
+        };
+        assert!(format!("{m:?}").contains("from: 0"));
+    }
+}

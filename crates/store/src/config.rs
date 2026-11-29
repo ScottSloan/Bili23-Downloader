@@ -1,0 +1,506 @@
+//! 配置 schema v1（ADR-003 §4：TOML；ADR-002 §5：带 schema 版本、只向前迁移、迁移前备份；P1 执行清单 Q8）。
+//!
+//! - 配置文件**只存用户改过的值**，内置默认值在代码里，读取时合并（R1 §4 第 11 条）；
+//! - 例外：附加文件限定词（W4）在首次运行时按界面语言写入文件，之后固定不变，所以必须显式落盘；
+//! - 3.0 发布前 v1 允许破坏性修改且不写迁移；3.0 发布时冻结，此后的破坏性修改都要升版本并提供迁移；
+//! - 代理密码、Cookie 等凭据不进配置，存系统凭据库（R1 §4 第 10 条，`bili23-platform::secret`）。
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// 当前的配置 schema 版本。
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// 配置（v1）。分组按 R1 §3.0；P1 只放 P1～P3 已能确定的键，其余按"只增不改、新键带默认值"陆续加入。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Config {
+    /// 配置格式版本
+    pub schema_version: u32,
+    /// 下载
+    pub download: Download,
+    /// 画质 / 音质 / 编码优先级
+    pub stream: Stream,
+    /// 后处理
+    pub postprocess: Postprocess,
+    /// 命名
+    pub naming: Naming,
+    /// 网络
+    pub network: Network,
+    /// 更新检查
+    pub update: Update,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            download: Download::default(),
+            stream: Stream::default(),
+            postprocess: Postprocess::default(),
+            naming: Naming::default(),
+            network: Network::default(),
+            update: Update::default(),
+        }
+    }
+}
+
+/// 下载。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Download {
+    /// 默认下载目录；不设置时使用系统的"下载"目录（由 app 层解析）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_dir: Option<PathBuf>,
+    /// 单个任务的分片并发数（1～10，2.x 默认 4）
+    pub connections_per_task: u8,
+    /// 同时下载的任务数（1～10；默认值待 P3 吞吐实测后定，暂沿用 2.x 的 1）
+    pub max_concurrent_tasks: u8,
+    /// 限速（MiB/s）；不设置表示不限速
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed_limit_mib_s: Option<f64>,
+    /// 任务级自动重试的最大次数（0 表示关闭，2.x 默认 5）
+    pub auto_retry_max_attempts: u8,
+    /// 下载哪几路流
+    pub streams: StreamSelection,
+}
+
+impl Default for Download {
+    fn default() -> Self {
+        Self {
+            default_dir: None,
+            connections_per_task: 4,
+            max_concurrent_tasks: 1,
+            speed_limit_mib_s: None,
+            auto_retry_max_attempts: 5,
+            streams: StreamSelection::Av,
+        }
+    }
+}
+
+/// 下载哪几路流。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StreamSelection {
+    /// 视频与音频
+    Av,
+    /// 只要视频
+    VideoOnly,
+    /// 只要音频
+    AudioOnly,
+    /// 都不要（只下载附加内容）
+    None,
+}
+
+/// 画质 / 音质 / 编码优先级，取值是 `bili23-domain::quality` 的稳定代码。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Stream {
+    /// 画质优先级（2.x 默认 8K → 360P）
+    pub video_quality_priority: Vec<String>,
+    /// 音质优先级（2.x 默认 Hi-Res → 64K）
+    pub audio_quality_priority: Vec<String>,
+    /// 编码优先级（2.x 默认 AVC → HEVC → AV1）
+    pub video_codec_priority: Vec<String>,
+}
+
+impl Default for Stream {
+    fn default() -> Self {
+        use bili23_domain::{AudioQuality, VideoCodec, VideoQuality};
+        Self {
+            video_quality_priority: VideoQuality::ALL
+                .iter()
+                .map(|q| q.as_str().to_owned())
+                .collect(),
+            audio_quality_priority: AudioQuality::ALL
+                .iter()
+                .map(|q| q.as_str().to_owned())
+                .collect(),
+            video_codec_priority: VideoCodec::ALL
+                .iter()
+                .map(|c| c.as_str().to_owned())
+                .collect(),
+        }
+    }
+}
+
+/// 后处理。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Postprocess {
+    /// 合并容器
+    pub container: Container,
+    /// 是否合并音视频
+    pub merge: bool,
+    /// 合并后保留哪些原始流
+    pub keep_original_streams: KeepOriginal,
+    /// 纯音频是否转码为 MP3
+    pub m4a_to_mp3: bool,
+    /// 同时运行的 FFmpeg 任务数（1～4，#490）
+    pub max_concurrent_ffmpeg: u8,
+}
+
+impl Default for Postprocess {
+    fn default() -> Self {
+        Self {
+            container: Container::Mp4,
+            merge: true,
+            keep_original_streams: KeepOriginal::None,
+            m4a_to_mp3: false,
+            max_concurrent_ffmpeg: 1,
+        }
+    }
+}
+
+/// 合并容器。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Container {
+    /// MP4
+    Mp4,
+    /// MKV
+    Mkv,
+}
+
+/// 合并后保留的原始流。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum KeepOriginal {
+    /// 不保留
+    None,
+    /// 保留视频流
+    Video,
+    /// 保留音频流
+    Audio,
+    /// 都保留
+    Both,
+}
+
+/// 命名（草案 02；W3～W5）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Naming {
+    /// 时间变量的默认时区：`local`（W3，系统本地时区）、`UTC`、`UTC+8` 等
+    pub timezone: String,
+    /// "兼容 260 路径"（W5：默认开启）
+    pub compat_260: bool,
+    /// 附加文件限定词（W4：首次运行时按界面语言写入）
+    pub qualifiers: Qualifiers,
+    /// 命名上下文 → 规则 ID；不设置时使用内置默认规则（`builtin.<上下文>`）
+    pub bindings: BTreeMap<String, String>,
+}
+
+impl Default for Naming {
+    fn default() -> Self {
+        Self {
+            timezone: "local".into(),
+            compat_260: true,
+            qualifiers: Qualifiers::for_locale(""),
+            bindings: BTreeMap::new(),
+        }
+    }
+}
+
+/// 附加文件限定词（W4）。与 `bili23-naming::group::Qualifiers` 的取值一致。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Qualifiers {
+    /// 弹幕；留空即为 `stem.ass`（#505）
+    pub danmaku: String,
+    /// 字幕的额外限定词；默认不加
+    pub subtitle: String,
+    /// JSON 元数据
+    pub metadata: String,
+}
+
+impl Default for Qualifiers {
+    fn default() -> Self {
+        Self::for_locale("")
+    }
+}
+
+impl Qualifiers {
+    /// 按界面语言生成默认值：中文界面 `弹幕` / `info`，其他语言 `danmaku` / `info`。
+    pub fn for_locale(locale: &str) -> Self {
+        let zh = locale
+            .get(..2)
+            .is_some_and(|p| p.eq_ignore_ascii_case("zh"));
+        Self {
+            danmaku: if zh { "弹幕" } else { "danmaku" }.into(),
+            subtitle: String::new(),
+            metadata: "info".into(),
+        }
+    }
+}
+
+/// 网络。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Network {
+    /// 代理（ADR-003 §2：只支持 HTTP 代理；密码存凭据库）
+    pub proxy: Proxy,
+}
+
+/// 代理。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Proxy {
+    /// 模式
+    pub mode: ProxyMode,
+    /// 手动模式下的代理地址，形如 `http://host:port`（不含密码）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// 手动模式下的用户名（密码在凭据库）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+}
+
+impl Default for Proxy {
+    fn default() -> Self {
+        Self {
+            mode: ProxyMode::System,
+            url: None,
+            username: None,
+        }
+    }
+}
+
+/// 代理模式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProxyMode {
+    /// 不使用代理
+    Disabled,
+    /// 跟随系统
+    System,
+    /// 手动 HTTP 代理
+    Manual,
+}
+
+/// 更新检查（ADR-005：只检查，不自动更新）。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Update {
+    /// 是否包含预发布版本
+    pub include_prerelease: bool,
+    /// 用户选择跳过的版本
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped_version: Option<String>,
+}
+
+/// 配置的取值错误（键路径与原因）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Invalid {
+    /// 键路径，例如 `download.connections_per_task`
+    pub key: &'static str,
+    /// 原因（英文，只用于诊断）
+    pub reason: &'static str,
+}
+
+impl Config {
+    /// 校验取值范围。
+    pub fn validate(&self) -> Result<(), Invalid> {
+        let range = |key, v: u8, lo: u8, hi: u8| {
+            if (lo..=hi).contains(&v) {
+                Ok(())
+            } else {
+                Err(Invalid {
+                    key,
+                    reason: "out of range",
+                })
+            }
+        };
+        range(
+            "download.connections_per_task",
+            self.download.connections_per_task,
+            1,
+            10,
+        )?;
+        range(
+            "download.max_concurrent_tasks",
+            self.download.max_concurrent_tasks,
+            1,
+            10,
+        )?;
+        range(
+            "download.auto_retry_max_attempts",
+            self.download.auto_retry_max_attempts,
+            0,
+            20,
+        )?;
+        range(
+            "postprocess.max_concurrent_ffmpeg",
+            self.postprocess.max_concurrent_ffmpeg,
+            1,
+            4,
+        )?;
+        if self
+            .download
+            .speed_limit_mib_s
+            .is_some_and(|v| !(v.is_finite() && v > 0.0))
+        {
+            return Err(Invalid {
+                key: "download.speed_limit_mib_s",
+                reason: "must be a positive number",
+            });
+        }
+        if !timezone_ok(&self.naming.timezone) {
+            return Err(Invalid {
+                key: "naming.timezone",
+                reason: "expected local, UTC or UTC±H[H][MM]",
+            });
+        }
+        if self.network.proxy.mode == ProxyMode::Manual
+            && !self
+                .network
+                .proxy
+                .url
+                .as_deref()
+                .is_some_and(|u| u.starts_with("http://") || u.starts_with("https://"))
+        {
+            return Err(Invalid {
+                key: "network.proxy.url",
+                reason: "manual proxy needs an http(s):// url",
+            });
+        }
+        check_codes(&self.stream)
+    }
+}
+
+/// `naming.timezone` 的取值：`local`、`UTC`、`UTC±H`、`UTC±HH`、`UTC±HHMM`。
+fn timezone_ok(tz: &str) -> bool {
+    tz == "local"
+        || tz.strip_prefix("UTC").is_some_and(|rest| {
+            rest.is_empty()
+                || ((rest.starts_with('+') || rest.starts_with('-'))
+                    && matches!(rest.len(), 2 | 3 | 5)
+                    && rest[1..].bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
+/// 优先级列表中的代码必须是 `bili23-domain::quality` 中的稳定代码。
+fn check_codes(stream: &Stream) -> Result<(), Invalid> {
+    use bili23_domain::{AudioQuality, VideoCodec, VideoQuality};
+    let unknown = |key| {
+        Err(Invalid {
+            key,
+            reason: "unknown code",
+        })
+    };
+    if !stream
+        .video_quality_priority
+        .iter()
+        .all(|c| VideoQuality::from_code(c).is_some())
+    {
+        return unknown("stream.video_quality_priority");
+    }
+    if !stream
+        .audio_quality_priority
+        .iter()
+        .all(|c| AudioQuality::from_code(c).is_some())
+    {
+        return unknown("stream.audio_quality_priority");
+    }
+    if !stream
+        .video_codec_priority
+        .iter()
+        .all(|c| VideoCodec::from_code(c).is_some())
+    {
+        return unknown("stream.video_codec_priority");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_valid() {
+        let c = Config::default();
+        assert_eq!(c.schema_version, SCHEMA_VERSION);
+        c.validate().unwrap();
+        assert_eq!(c.stream.video_quality_priority[0], "8K");
+        assert_eq!(c.stream.video_codec_priority, ["AVC", "HEVC", "AV1"]);
+        assert!(c.naming.compat_260, "W5");
+        assert_eq!(c.naming.timezone, "local", "W3");
+    }
+
+    #[test]
+    fn qualifier_defaults() {
+        assert_eq!(Qualifiers::for_locale("zh-CN").danmaku, "弹幕");
+        assert_eq!(Qualifiers::for_locale("ZH_tw").danmaku, "弹幕");
+        assert_eq!(Qualifiers::for_locale("en-US").danmaku, "danmaku");
+        assert_eq!(Qualifiers::default().metadata, "info");
+        assert!(Qualifiers::for_locale("zh").subtitle.is_empty());
+    }
+
+    #[test]
+    fn validation() {
+        let bad = |f: &dyn Fn(&mut Config)| {
+            let mut c = Config::default();
+            f(&mut c);
+            c.validate().unwrap_err().key
+        };
+        assert_eq!(
+            bad(&|c| c.download.connections_per_task = 0),
+            "download.connections_per_task"
+        );
+        assert_eq!(
+            bad(&|c| c.download.max_concurrent_tasks = 11),
+            "download.max_concurrent_tasks"
+        );
+        assert_eq!(
+            bad(&|c| c.download.auto_retry_max_attempts = 21),
+            "download.auto_retry_max_attempts"
+        );
+        assert_eq!(
+            bad(&|c| c.postprocess.max_concurrent_ffmpeg = 5),
+            "postprocess.max_concurrent_ffmpeg"
+        );
+        assert_eq!(
+            bad(&|c| c.download.speed_limit_mib_s = Some(0.0)),
+            "download.speed_limit_mib_s"
+        );
+        assert_eq!(
+            bad(&|c| c.naming.timezone = "Mars".into()),
+            "naming.timezone"
+        );
+        assert_eq!(
+            bad(&|c| c.naming.timezone = "UTC+".into()),
+            "naming.timezone"
+        );
+        assert_eq!(
+            bad(&|c| c.network.proxy.mode = ProxyMode::Manual),
+            "network.proxy.url"
+        );
+        assert_eq!(
+            bad(&|c| c.stream.video_quality_priority.push("9K".into())),
+            "stream.video_quality_priority"
+        );
+        assert_eq!(
+            bad(&|c| c.stream.audio_quality_priority.push("x".into())),
+            "stream.audio_quality_priority"
+        );
+        assert_eq!(
+            bad(&|c| c.stream.video_codec_priority.push("VP9".into())),
+            "stream.video_codec_priority"
+        );
+        let mut c = Config::default();
+        c.naming.timezone = "UTC+0530".into();
+        c.network.proxy = Proxy {
+            mode: ProxyMode::Manual,
+            url: Some("http://127.0.0.1:7890".into()),
+            username: None,
+        };
+        c.download.speed_limit_mib_s = Some(1.5);
+        c.validate().unwrap();
+        for tz in ["UTC", "UTC+8", "UTC-05"] {
+            c.naming.timezone = tz.into();
+            c.validate().unwrap();
+        }
+    }
+}

@@ -84,6 +84,13 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --workspace --no-deps --locked
 
+      # 凭据后端会进入将来静态 musl 链接的 CLI，提前确认它能为 musl 目标编译（P1 执行清单第 8 项）
+      - name: musl 目标检查（bili23-platform）
+        if: runner.os == 'Linux'
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo check -p bili23-platform --target x86_64-unknown-linux-musl --locked
+
   # 覆盖率（P1 执行清单 Q5）：只在 Linux 上统计；不上传到任何外部服务，结果写进 job summary。
   # GUI 与 CLI 空壳不参与（GUI 需要 WebKitGTK，二者也不在门槛范围内）。
   coverage:
