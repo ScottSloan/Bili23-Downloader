@@ -1,0 +1,21 @@
+{
+ "case": "case_opt_all_present",
+ "category": "naming",
+ "compare": "exact",
+ "input": {
+  "data": {
+   "a": 1,
+   "b": 8,
+   "t": "x"
+  },
+  "rule": "<S{a:02d}E{b:02d}>{t}"
+ },
+ "notes": "2.x 命名测试（test_rule_template.py、test_file_name.py）中的用例，走完整的 FileNameFormatter。output.result 为 null 表示 2.x 拒绝这条规则（未知变量等）",
+ "output": {
+  "os_sep": "\\",
+  "parts": [
+   "S01E08x"
+  ],
+  "result": "S01E08x"
+ }
+}

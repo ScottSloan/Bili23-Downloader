@@ -17,11 +17,15 @@ import sys
 from . import paths, writer
 
 
-def run() -> int:
+def run(only: str | None = None) -> int:
+    """only：逗号分隔的纯函数类别（例如 `url,naming`），只导出这些类别，不回放录制。"""
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     rc = 0
-    jobs = [["pure"]] + [["replay", i] for i in ("anon", "normal", "vip")
-                         if (paths.FIXTURES / "api" / i).exists()]
+    if only:
+        jobs = [["pure", "--only", only]]
+    else:
+        jobs = [["pure"]] + [["replay", i] for i in ("anon", "normal", "vip")
+                             if (paths.FIXTURES / "api" / i).exists()]
     for job in jobs:
         print("== export", *job)
         rc |= subprocess.call([sys.executable, "-B", "-m", "golden_export", "_inner", *job], env=env)
@@ -32,9 +36,12 @@ def inner(args: list[str]) -> int:
     from . import bootstrap, oracle
     if args[0] == "pure":
         bootstrap.boot(oracle.current(), profile="export-pure")
-        from .exporters import pure, ffmpeg
-        pure.run()
-        ffmpeg.run()
+        from .exporters import pure, ffmpeg, p1
+        only = set(args[args.index("--only") + 1].split(",")) if "--only" in args else None
+        pure.run(only)
+        p1.run(only)
+        if only is None or "ffmpeg" in only:
+            ffmpeg.run()
         return 0
     if args[0] == "replay":
         return replay(args[1])

@@ -1,4 +1,5 @@
-//! `cargo xtask check-deps`：按 `xtask/deps-rules.toml` 检查 ADR-004 的依赖规则 D1～D6。
+//! `cargo xtask check-deps`：按 `xtask/deps-rules.toml` 检查 ADR-004 的依赖规则 D1～D6，
+//! 以及测试辅助 crate 的规则 T1（P1 执行清单第 1 项）。
 //!
 //! cargo-deny 的 `bans` 只能全局禁用某个 crate，做不到"按 crate 区分"，所以这些规则由本模块实现。
 
@@ -20,6 +21,13 @@ pub struct Rules {
     apps: AppsRules,
     adapters: AdapterRules,
     platform_cfg: PlatformCfgRules,
+    #[serde(default)]
+    dev_only: DevOnlyRules,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct DevOnlyRules {
+    crates: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -197,6 +205,7 @@ pub fn check_graph(model: &Model, rules: &Rules) -> Vec<Violation> {
     check_frontend(model, rules, &mut out);
     check_apps(model, rules, &mut out);
     check_adapters(model, rules, &mut out);
+    check_dev_only(model, rules, &mut out);
     out.sort();
     out
 }
@@ -342,6 +351,24 @@ fn check_adapters(model: &Model, rules: &Rules, out: &mut Vec<Violation>) {
     }
 }
 
+/// T1：测试辅助 crate 只允许作为 dev-dependency 出现。
+fn check_dev_only(model: &Model, rules: &Rules, out: &mut Vec<Violation>) {
+    for m in &model.members {
+        for e in model.direct(&m.id, NON_DEV) {
+            let dep = model.name(&e.to);
+            if model.is_member(&e.to) && rules.dev_only.crates.iter().any(|n| n == dep) {
+                out.push(Violation {
+                    rule: "T1".into(),
+                    message: format!(
+                        "`{}` 以 normal / build 依赖引用了测试辅助 crate `{dep}`，它只能出现在 dev-dependencies 中",
+                        m.name
+                    ),
+                });
+            }
+        }
+    }
+}
+
 /// D6：扫描源码中的平台条件编译。`root` 为 workspace 根目录。
 pub fn check_platform_cfg(root: &Path, model: &Model, rules: &Rules) -> Result<Vec<Violation>> {
     let attr = Regex::new(r"(#!?\[\s*cfg(_attr)?\s*\(|\bcfg!\s*\()")?;
@@ -469,7 +496,7 @@ pub fn run(root: &Path) -> Result<bool> {
     violations.extend(check_platform_cfg(root, &model, &rules)?);
     if violations.is_empty() {
         println!(
-            "check-deps：{} 个 workspace 成员全部符合 D1～D6",
+            "check-deps：{} 个 workspace 成员全部符合 D1～D6、T1",
             model.members.len()
         );
         return Ok(true);
@@ -618,6 +645,23 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(v.len(), 1, "{v:?}");
         assert!(v[0].message.starts_with("crates/naming/src/lib.rs:1"));
+    }
+
+    #[test]
+    fn t1_testkit_only_as_dev_dependency() {
+        let hits = Builder::new()
+            .member("bili23-naming", "crates/naming")
+            .member("bili23-testkit", "crates/testkit")
+            .dep("bili23-naming", "bili23-testkit", Kind::Dev)
+            .rules_hit();
+        assert!(hits.is_empty(), "{hits:?}");
+
+        let hits = Builder::new()
+            .member("bili23-media", "crates/media")
+            .member("bili23-testkit", "crates/testkit")
+            .dep("bili23-media", "bili23-testkit", Kind::Normal)
+            .rules_hit();
+        assert_eq!(hits, ["T1"]);
     }
 
     #[test]

@@ -1,0 +1,77 @@
+{
+ "case": "preset_bangumi_single",
+ "category": "naming",
+ "compare": "exact",
+ "input": {
+  "context": "BANGUMI",
+  "data": {
+   "aid": "849267924",
+   "audio_quality": "192K",
+   "bvid": "BV1NL4y1i7L2",
+   "cid": "91560482",
+   "collection_title": "",
+   "course_id": 0,
+   "create_time": {
+    "$datetime": "2026-03-07T08:00:00"
+   },
+   "create_ts": "1772841600",
+   "ep_id": "21296",
+   "episode_number": 18,
+   "episode_title": "第18话 主角！",
+   "fav_time": {
+    "$datetime": "2026-03-07T08:00:00"
+   },
+   "fav_ts": 0,
+   "favorites_id": 0,
+   "favorites_name": "",
+   "favorites_owner": "",
+   "favorites_owner_id": 0,
+   "item_id": 0,
+   "last_watched_time": {
+    "$datetime": "2026-03-07T08:00:00"
+   },
+   "last_watched_ts": 0,
+   "leaf_title": "",
+   "lesson_id": 0,
+   "number": 1,
+   "p": 0,
+   "parent_title": "",
+   "pub_time": {
+    "$datetime": "2026-03-07T08:00:00"
+   },
+   "pub_ts": "1772841600",
+   "season_id": "1173",
+   "season_number": 2,
+   "season_title": "轻音少女 第二季",
+   "section_id": 0,
+   "section_title": "",
+   "series_title": "轻音少女",
+   "source_title": "",
+   "space_owner": "",
+   "space_owner_id": 0,
+   "uploader": "UP主昵称",
+   "uploader_uid": "12345678",
+   "video_codec": "HEVC",
+   "video_quality": "1080P"
+  },
+  "datetime_vars": [
+   "create_time",
+   "fav_time",
+   "last_watched_time",
+   "pub_time"
+  ],
+  "rule": "{season_title}/{episode_title}",
+  "sample_timestamp": 1772841600,
+  "shape": "single",
+  "tz_offset_seconds": 28800
+ },
+ "notes": "2.x 内置预设（config.py:167-252）在预览样本（naming_convention.py:build_variable_data）下的渲染结果。时间变量取 _SAMPLE_TIMESTAMP 在导出机器本地时区下的值，偏移见 input.tz_offset_seconds",
+ "output": {
+  "os_sep": "\\",
+  "parts": [
+   "轻音少女 第二季",
+   "第18话 主角！"
+  ],
+  "result": "轻音少女 第二季\\第18话 主角！"
+ }
+}

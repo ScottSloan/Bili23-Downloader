@@ -4,7 +4,10 @@
 # D1 / D2：纯逻辑 crate 的直接依赖只能来自内部白名单或纯数据类 crate；
 # 整个依赖闭包（normal + build，不含 dev）中不得出现 forbidden_transitive。
 [pure]
-pure_data = ["serde", "bitflags", "thiserror", "uuid"]
+# jiff 只允许开启不做 IO 的 feature（`std`）；系统时区由 bili23-platform 读取后传入（D2、W2）。
+# 注意 cargo 的 feature 统一化：platform 打开的 tz-system 在同一次构建中也会出现在 naming 链接的 jiff 上，
+# naming 不调用它，这一点靠代码评审保证（P1 执行清单第 1 项"风险"）。
+pure_data = ["serde", "serde_json", "bitflags", "thiserror", "uuid", "jiff", "unicode-normalization"]
 forbidden_transitive = [
   "tokio", "tokio-*", "async-std", "smol", "mio",
   "reqwest", "hyper", "hyper-*", "ureq",
@@ -57,3 +60,7 @@ exemptions = []
 # [[platform_cfg.exemptions]]
 # path = "crates/media/src/ffmpeg.rs"
 # reason = "……"
+
+# T1：测试辅助 crate 只允许出现在 dev-dependencies 中（P1 执行清单第 1 项）
+[dev_only]
+crates = ["bili23-testkit"]

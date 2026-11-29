@@ -1,0 +1,17 @@
+[package]
+name = "bili23-testkit"
+description = "测试辅助：读取 fixtures/golden/ 的黄金样例、比对断言、有意差异登记（只作 dev-dependency，规则 T1）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

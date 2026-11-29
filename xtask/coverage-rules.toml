@@ -1,0 +1,36 @@
+# 覆盖率门槛（P1 执行清单 Q5），由 `cargo xtask coverage-gate <llvm-cov.json>` 读取。
+# 按 crate 逐个计算 `<dir>/src/` 下文件的行覆盖率；设了 min_lines 的 crate 低于门槛时失败，
+# 没设的只打印。没有可统计代码的 crate 视为通过。
+
+[[crates]]
+name = "bili23-domain"
+dir = "crates/domain"
+min_lines = 80.0
+
+[[crates]]
+name = "bili23-naming"
+dir = "crates/naming"
+min_lines = 80.0
+
+[[crates]]
+name = "bili23-api"
+dir = "crates/api"
+min_lines = 80.0
+
+[[crates]]
+name = "bili23-media"
+dir = "crates/media"
+min_lines = 80.0
+
+# 含 IO，只统计（Q5）
+[[crates]]
+name = "bili23-store"
+dir = "crates/store"
+
+[[crates]]
+name = "bili23-platform"
+dir = "crates/platform"
+
+[[crates]]
+name = "bili23-testkit"
+dir = "crates/testkit"

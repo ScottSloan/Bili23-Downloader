@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-11-29（P0 收尾；ADR-003～006 已接受，时间库定为 jiff）
+> 最后更新：2026-11-29（P1 开始，执行清单已确认）
 
 ---
 
@@ -11,9 +11,9 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P0 已完成**，等待进入 **P1 core 基础** |
-| 最近一个阶段的会话 | [P0：基线与准备（Bili23 3.x）](claude://claude.ai/epitaxy/local_b5fee55f-cb55-4cc8-9866-9fbf63220d43)（P0） |
-| 下一步 | 新开会话进行 P1。P1 会话的第一件事是给出执行清单（见第 6 节） |
+| 当前阶段 | **P1 core 基础**（🔄 进行中，[执行清单](docs/phases/P1-checklist.md) 已于 2026-11-29 确认） |
+| 最近一个阶段的会话 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36)（P1） |
+| 下一步 | 按 P1 执行清单推进：第 1、2 项（testkit、覆盖率、url / naming 黄金样例）→ domain → naming → api 与 media → store 与 platform → 收尾 |
 | 是否有阻塞 | 没有。ADR-000～007 已全部接受，时间库已定为 `jiff` |
 | 代码状态 | `next` 分支已建立并受保护（必须 PR，CI 通过才能合并）。workspace 骨架（5 个空 crate、xtask、CLI 与 GUI 空壳）、三平台 CI 与 `v3.*` 发布工作流已就绪；黄金样例在 `fixtures/`，导出工具在 `tools/golden-export/`。还没有业务代码 |
 
@@ -29,7 +29,7 @@
 |---|---|---|---|---|---|---|
 | 规划 | 调研、Plan、ADR、设计草案、调研产出物 | ✅ 已完成 | [Bili23 Rust 重构调研规划](claude://claude.ai/epitaxy/local_17c6996e-f3f9-4da0-b94e-afad8597cc7f) | 2026-11-28 | 2026-11-28 | 本看板 + [Plan v0.6](docs/00-refactor-research-plan.md) |
 | P0 | 基线与准备：建 `next` 分支、搭 workspace 与 CI 骨架、写黄金样例导出工具、做性能基线 | ✅ 已完成 | [P0：基线与准备（Bili23 3.x）](claude://claude.ai/epitaxy/local_b5fee55f-cb55-4cc8-9866-9fbf63220d43) | 2026-11-28 | 2026-11-29 | [P0-report](docs/phases/P0-report.md)（清单：[P0-checklist](docs/phases/P0-checklist.md)） |
-| P1 | core 基础：domain、naming、store、platform 和 media 中的纯函数部分 | ⏳ 未开始（下一步） | — | — | — | — |
+| P1 | core 基础：domain、naming、store、platform 和 media 中的纯函数部分 | 🔄 进行中 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36) | 2026-11-29 | — | 清单：[P1-checklist](docs/phases/P1-checklist.md) |
 | P2 | 网络与多会话解析 | 未开始 | — | — | — | — |
 | P3 | 下载、后处理与媒体库 L1 | 未开始 | — | — | — | — |
 | P4 | CLI alpha | 未开始 | — | — | — | — |
@@ -58,9 +58,6 @@
 
 | # | 事项 | 出处 | 建议 | 截止 |
 |---|---|---|---|---|
-| W3 | 时间变量的默认时区 | 草案 02 待定第 2 项 | 用系统本地时区 | P1 |
-| W4 | 附加文件限定词的默认值 | 草案 02 待定第 5 项 | 中文界面默认"弹幕"，英文界面默认 `danmaku` | P1 |
-| W5 | "兼容 260 路径"是否默认开启 | 草案 02 待定第 6 项 | 默认开启 | P1 |
 | W6 | 重启后是否恢复解析会话；标签页数量是否设上限 | Plan P2-12、草案 01 待定第 2 项 | 默认不恢复，可以选择开启；不设硬性上限 | P2 |
 | W7 | 能否直接加载目标条目所在的页；`order` 的编号口径；会员购课程是否加入 `lesson_id`；后台是否自动展开条目 | 草案 01 待定第 3–6 项 | 见草案 01 | P2（随接口调研一起确认） |
 | W8 | 媒体容器中写入 SourceKey 的标签名；Linux 回收站的实现；媒体库的备份策略 | 草案 03 待定第 2、4、5 项 | 见草案 03 | P3 |
@@ -162,3 +159,4 @@ U0 设计调研与 P1 互不依赖，可以在另一个会话中并行进行，�
 | 2026-11-28 | P0 | P0 开始，执行清单经确认（Q4、Q6 按回复修改，其余按建议）。W1 已定：团队两人，ScottSloan 负责后端验收，IvanHanloth 负责前端 UI 验收，UI 由 Claude 主导设计，3.0 不设硬性目标时间。W9 已定：Linux 构建用 `ubuntu-22.04` / `ubuntu-22.04-arm`（glibc 2.35），支持 Ubuntu 22.04+、Debian 12+、Fedora 39+、Linux Mint 21+、openSUSE Leap 15.6+，待回填 ADR-005。接口录制使用两个测试账号（大会员 / 普通），凭据只存本机凭据库 |
 | 2026-11-29 | P0 | P0 完成，报告见 [P0-report](docs/phases/P0-report.md)。`next` 分支、workspace 骨架、三平台 CI 与发布工作流（PR #510）；测试 tag `v3.0.0-alpha.0` 实测不触发 2.x 的 publish.yml，12 类产物签名、公证通过，tag 已删除；`next` 设置了分支保护；黄金样例导出工具与 237 个样例（13 类链接中 12 类、取流 3 种有成功样例）；2.22 性能基线 R7；CONTRIBUTING。新增待决定事项 W15（ADR 评审，P1 前）、W16（A2 摘要表）、W17（标签与里程碑）。新增推迟事项：课堂与会员购课程的样例（P2）、DV 样例（P3）、1600 任务长测与下载吞吐（P3 前）、GUI 渲染与 macOS / Linux 基线（P5）、NSIS 卸载程序签名（P5）、随包 FFmpeg（P3 前） |
 | 2026-11-29 | P0 | 维护者评审通过 ADR-003、004、005、006，状态改为"已接受"，ADR-000～007 已全部接受（W15 关闭）。W2 已定：时间库用 `jiff`，写入 ADR-003 |
+| 2026-11-29 | P1 | P1 开始，执行清单 [P1-checklist](docs/phases/P1-checklist.md) 经确认（Q1～Q12 全部按建议）。W3 已定：时间变量默认用系统本地时区；W4 已定：附加文件限定词首次运行时按界面语言写入配置（中文 `弹幕` / `info`，其他语言 `danmaku` / `info`，字幕默认不加限定词）；W5 已定："兼容 260 路径"默认开启，三平台一致。`bili23-api` 提前到 P1 建立，只含 URL 识别与 wbi 两个纯函数模块（Q1） |

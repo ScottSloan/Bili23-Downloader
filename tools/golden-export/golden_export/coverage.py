@@ -24,6 +24,12 @@ REQUIRED = {
     "ffmpeg": "FFmpeg 产物的流信息",
     "sanitize": "文件名清洗的安全规则",
 }
+# P1 新增的辅助类别（P1 执行清单第 2 项）：不属于 ADR-001 的"必须等价"清单本身，
+# 分别服务于"13 类链接"的分类一致性与 Plan 8.1"命名引擎能表达 2.x 全部内置预设"
+SUPPLEMENTARY = {
+    "url": "链接 → 解析类型（13 类链接的分类）",
+    "naming": "内置命名预设与命名测试用例的渲染结果",
+}
 
 
 def _cases(cat: str) -> list[dict]:
@@ -41,6 +47,11 @@ def run() -> int:
         ok = n > 0
         lines.append(f"| `{cat}` | {desc} | {n} | {'✅' if ok else '❌ 缺失'} |")
         if not ok:
+            gaps.append(f"类别 {cat} 没有样例")
+    for cat, desc in SUPPLEMENTARY.items():
+        n = len(_cases(cat))
+        lines.append(f"| `{cat}`（P1 辅助） | {desc} | {n} | {'✅' if n else '❌ 缺失'} |")
+        if not n:
             gaps.append(f"类别 {cat} 没有样例")
 
     def covered(cat, types):
