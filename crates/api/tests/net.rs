@@ -426,8 +426,16 @@ async fn dns_failure_is_classified() {
     );
 }
 
+/// 长跑压测每轮之间的间隔，见 [`proxy_tunnel_failures_long_run`]。
+const ROUND_GAP: Duration = Duration::from_secs(5);
+
 /// #509 的长时间版本（ADR-003"验证方式"：连续运行 2 小时以上）。只在本机手动运行：
 /// `cargo nextest run -p bili23-api --test net --run-ignored only`，时长由 `BILI23_LEAK_MINUTES` 指定（默认 120）。
+///
+/// 每轮约新建 340 条连接，由客户端主动关闭，关闭后在本机进入 `TIME_WAIT` 状态（Windows 默认 120 秒）。
+/// 不节流时建连速度会超过临时端口（Windows 默认 16384 个）的回收速度，约 50 分钟后报 os error 10048，
+/// 那是测试本身耗尽了端口，不是泄漏（期间 `ESTABLISHED` 数保持平稳）。所以每轮之间等 `ROUND_GAP`，
+/// 把速度压到约 50 条/秒。泄漏由每次 `hammer` 结尾的 `wait_closed` 判定。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "长时间压测，本机手动运行（P2 清单第 10 项）"]
 async fn proxy_tunnel_failures_long_run() {
@@ -460,6 +468,7 @@ async fn proxy_tunnel_failures_long_run() {
         )
         .await;
         rounds += 1;
+        tokio::time::sleep(ROUND_GAP).await;
     }
     eprintln!("proxy leak long run: {rounds} rounds in {minutes} min");
 }
