@@ -8,7 +8,12 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# 录制回放的传输层（测试、`bili23 dev parse --replay`），发布产物不开启（P2 清单 Q15）
+replay = ["dep:base64"]
+
 [dependencies]
+base64 = { workspace = true, optional = true }
 bili23-domain.workspace = true
 hmac.workspace = true
 http.workspace = true
@@ -27,6 +32,7 @@ tokio-util.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 bili23-testkit.workspace = true
 proptest.workspace = true
 rand.workspace = true

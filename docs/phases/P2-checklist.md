@@ -14,7 +14,7 @@
 | `bili23-app` | 不存在。`apps/cli` 只有 `--version`，不依赖任何内部 crate |
 | 合规门禁 | **W16 已完成**（PR #520，2026-11-29）：`[a2] digests` 中有 54 条摘要（appkey 27、appsec 27）；A2 改为提取 16 / 32 位字母数字串，转小写后做 SHA-256 比对，命中时日志只保留前 4 位与长度。本机 `cargo xtask check-compliance`：错误 0、警告 1（`crates/domain/src/error.rs:93` 的 `DRM`，G2 级别为 warn）、已豁免 1 |
 | 黄金样例 | `parse` 29 个（13 类链接，`lesson` 两个都是失败样例）；`streams` 13 个（`cheese` 3 个都是失败样例，`lesson` 缺失）；`risk` 14 个 |
-| 接口录制 | `fixtures/api/{anon,normal,vip}/<主机__路径>/<键摘要>.json`，共 79 个端点目录、117 个录制文件；请求键 = 方法 + 去掉查询串的 URL + 排序后的参数（去掉 `wts`、`w_rid`、`dm_img_*`、`hexsign`、`context[ts]`、`csrf` 等易变参数）+ JSON 请求体，再取 SHA-256 前 16 位（`tools/golden-export/golden_export/net.py:25-61`） |
+| 接口录制 | `fixtures/api/{anon,normal,vip}/<主机__路径>/<键摘要>.json`，共 79 个端点目录、93 个录制文件；请求键 = 方法 + 去掉查询串的 URL + 排序后的参数（去掉 `wts`、`w_rid`、`dm_img_*`、`hexsign`、`context[ts]`、`csrf` 等易变参数）+ JSON 请求体，再取 SHA-256 前 16 位（`tools/golden-export/golden_export/net.py:25-61`） |
 | 错误码 | domain 已有 `NET_TIMEOUT`、`NET_CONNECT`、`NET_PROXY_TUNNEL`、`NET_TLS`、`NET_HTTP_STATUS`，`RISK_412/352/509`、`RISK_CAPTCHA_REQUIRED`，`RES_*`、`PARSE_SHORT_LINK_INVALID` 等；有契约快照 |
 | 2.x 网络错误分类 | `util/network/error.py:12-15` 只有三类：`PROXY`（经代理时连接层失败）、`CONNECTION`（直连时连接层失败）、`RISK_CONTROL`（HTTP 412 或 `code == -412`） |
 
@@ -209,7 +209,7 @@
 | 改动范围 | `crates/api/src/replay.rs`（feature `replay`）：Q7 的请求键算法（与 `net.py:25-61` 逐项对齐）+ 读取 `fixtures/api/<身份>/` 的 `Transport` 实现；找不到录制时报出完整的请求键，便于补录 |
 | | `crates/testkit/src/norm.rs`：Q8 的 `NormTree v1` 与 2.x 黄金样例的转换（读 2.x 的 `attribute` 位、`related_titles`、`badge`，按 2.x `tree.py` 的定义映射到分组种类与可用性，引用处写明 2.x 文件:行号）；结构化 diff（输出路径 + 两侧的值） |
 | | `tools/golden-export`：`fetch` 子命令（Q7，读请求清单，复用 `redact.py` 写入录制）；`record` / `export` 增加 `--samples <清单>` 与 `--store <目录>`、`--out <目录>`，用于第 10 项把冒烟结果写到 `.cache/` |
-| 测试 | 请求键算法：对 `fixtures/api/` 中每一个录制文件，用文件里的 `request` 重新计算键摘要，必须等于文件名（117 个录制文件全部覆盖）；`norm`：29 个 parse 样例全部能转换，转换结果做快照 |
+| 测试 | 请求键算法：对 `fixtures/api/` 中每一个录制文件，用文件里的 `request` 重新计算键摘要，必须等于文件名（93 个录制文件全部覆盖）；`norm`：29 个 parse 样例全部能转换，转换结果做快照 |
 | 验收 | 上述测试通过；`python -m golden_export verify` 0 个问题；2.x 仓库 HEAD、状态、worktree 列表不变 |
 | 风险 | 2.x 的 `attribute` 位组合有没想到的情况 → 转换遇到未知组合直接失败，不静默归类 |
 | 回滚 | revert PR |

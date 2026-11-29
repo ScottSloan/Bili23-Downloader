@@ -5,6 +5,8 @@
 pub mod auth;
 pub mod endpoints;
 pub mod net;
+#[cfg(any(test, feature = "replay"))]
+pub mod replay;
 pub mod risk;
 pub mod url;
 pub mod wbi;

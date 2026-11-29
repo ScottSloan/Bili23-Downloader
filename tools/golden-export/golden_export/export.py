@@ -24,8 +24,9 @@ def run(only: str | None = None) -> int:
     if only:
         jobs = [["pure", "--only", only]]
     else:
-        jobs = [["pure"]] + [["replay", i] for i in ("anon", "normal", "vip")
-                             if (paths.FIXTURES / "api" / i).exists()]
+        from . import net
+        jobs = [] if os.environ.get("BILI23_GOLDEN_OUT") else [["pure"]]
+        jobs += [["replay", i] for i in ("anon", "normal", "vip") if (net.STORE_ROOT / i).exists()]
     for job in jobs:
         print("== export", *job)
         rc |= subprocess.call([sys.executable, "-B", "-m", "golden_export", "_inner", *job], env=env)

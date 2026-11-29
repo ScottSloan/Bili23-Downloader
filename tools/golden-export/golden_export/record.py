@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import time
 import tomllib
 
 from . import drivers
 
-SAMPLES = Path(__file__).resolve().parent.parent / "samples.toml"
+# 样例清单。可用 --samples（环境变量 BILI23_SAMPLES）换成别的清单，例如真实冒烟的 smoke.toml（P2 清单 Q9）
+SAMPLES = Path(os.environ.get("BILI23_SAMPLES") or Path(__file__).resolve().parent.parent / "samples.toml")
 INTERVAL = 2.0  # 样例之间的间隔（秒），避免触发风控
 
 

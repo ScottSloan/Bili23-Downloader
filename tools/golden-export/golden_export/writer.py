@@ -5,10 +5,12 @@ from __future__ import annotations
 from datetime import date, datetime
 from pathlib import Path
 import json
+import os
 
 from . import paths
 
-GOLDEN = paths.FIXTURES / "golden"
+# 输出根目录。真实冒烟用 --out（环境变量 BILI23_GOLDEN_OUT）写到 .cache/，不进仓库（P2 清单 Q9）
+GOLDEN = Path(os.environ["BILI23_GOLDEN_OUT"]) if os.environ.get("BILI23_GOLDEN_OUT") else paths.FIXTURES / "golden"
 
 
 def jsonable(obj):
