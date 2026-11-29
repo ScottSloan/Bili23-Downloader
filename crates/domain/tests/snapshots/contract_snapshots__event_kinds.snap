@@ -1,0 +1,22 @@
+---
+source: crates/domain/tests/contract_snapshots.rs
+expression: "lines.join(\"\\n\")"
+---
+SourceAdded parse.source_added state
+SourceStateChanged parse.source_state_changed state
+NodesAppended parse.nodes_appended state
+NodesUpdated parse.nodes_updated state
+PaginationChanged parse.pagination_changed aggregate
+OperationProgress operation.progress progress
+OperationFinished operation.finished state
+TasksCreated task.created state
+TaskStateChanged task.state_changed state
+TaskProgress task.progress progress
+TasksRemoved task.removed state
+TaskCountsChanged task.counts_changed aggregate
+TaskQueueDrained task.queue_drained state
+AuthStateChanged auth.state_changed state
+LoginQrStateChanged login.qr_state_changed state
+Notice notice notification
+UpdateAvailable system.update_available notification
+ConfigChanged config.changed aggregate

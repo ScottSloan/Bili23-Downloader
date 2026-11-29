@@ -22,6 +22,17 @@ bili23-media = { path = "crates/media" }
 # 测试辅助，只作 dev-dependency（规则 T1）
 bili23-testkit = { path = "crates/testkit" }
 
+# 纯数据类（D1 / D2 白名单，见 xtask/deps-rules.toml）
+bitflags = { version = "2", features = ["serde"] }
+thiserror = "2"
+uuid = { version = "1", default-features = false, features = ["std", "serde"] }
+# 只开启不做 IO 的 feature；系统时区由 bili23-platform 另行开启 tz-system（D2、W2）
+jiff = { version = "1", default-features = false, features = ["std", "serde"] }
+
+# 测试（只作 dev-dependency）
+insta = { version = "1", features = ["json"] }
+proptest = "1"
+
 # GUI 空壳
 tauri = { version = "2.13", features = [] }
 tauri-build = { version = "2.8", features = [] }

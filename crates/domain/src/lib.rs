@@ -1,5 +1,26 @@
-//! 领域类型：内容类型位标记、SourceKey、ID 类型、错误码枚举、事件类型。
+//! 领域类型：内容类型与标记、SourceKey、ID 类型、链接识别结果、画质码表、错误码、事件类型。
 //!
-//! 依赖规则 D1：只允许依赖纯数据类 crate，不做任何 IO（ADR-004）。
-//!
-//! P0 阶段只有空壳，P1 起实现。
+//! 依赖规则 D1：只允许依赖纯数据类 crate，不做任何 IO（ADR-004）。ID 由调用方生成后传入（P1 执行清单 Q6），
+//! 时间由调用方传入。
+
+pub mod content;
+pub mod error;
+pub mod event;
+pub mod ids;
+pub mod link;
+pub mod quality;
+pub mod source_key;
+
+pub use content::{
+    Availability, ContentKind, ItemFlags, NamingContext, NodeKind, Resolution, Shape, SourceKind,
+};
+pub use error::{CoreError, ErrorCategory, ErrorCode};
+pub use event::{EVENT_SCHEMA_VERSION, EventClass, EventEnvelope, EventKind, Scope};
+pub use ids::{
+    IdParseError, LoginId, MediaItemId, NodeId, OperationId, SessionId, SourceId, TaskId,
+};
+pub use link::{
+    AudioRef, BangumiRef, CheeseRef, LinkKind, LinkTarget, ListRef, RecognizedLink, VideoRef,
+};
+pub use quality::{AudioCodec, AudioQuality, VideoCodec, VideoQuality};
+pub use source_key::{SourceKey, SourceKeyParseError};
