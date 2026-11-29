@@ -243,6 +243,10 @@ impl Run<'_, '_> {
 }
 
 /// 渲染一个模板。
+///
+/// # Errors
+///
+/// 模板没有通过严格校验时返回 [`RenderError`]，其中带有全部诊断。
 pub fn render(
     t: &Template,
     src: &dyn VarSource,
@@ -329,6 +333,10 @@ pub fn render(
 }
 
 /// 批量预览（草案 02 §8.2）：逐个样本渲染，并对批量结果中的重名给出诊断（不区分大小写，按最严格的平台处理）。
+///
+/// # Errors
+///
+/// 模板没有通过严格校验时返回 [`RenderError`]。
 pub fn preview(
     t: &Template,
     samples: &[&dyn VarSource],

@@ -97,6 +97,10 @@ struct Parser {
 type PResult<T> = Result<T, TextError>;
 
 /// 解析文本为 AST。
+///
+/// # Errors
+///
+/// 文本不合法时返回 [`TextError`]，带错误种类与字符位置。
 pub fn parse(text: &str) -> PResult<Template> {
     let mut p = Parser {
         chars: text.chars().collect(),

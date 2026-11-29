@@ -53,6 +53,10 @@ pub struct Case {
 
 impl Case {
     /// 取 `output` 中的字符串字段；不存在或不是字符串时 panic，并指明样例。
+    ///
+    /// # Panics
+    ///
+    /// 字段不存在或不是字符串时 panic（在测试中即为失败）。
     pub fn output_str(&self, key: &str) -> &str {
         self.output
             .get(key)
@@ -66,6 +70,10 @@ impl Case {
     }
 
     /// 取 `input` 中的字段；不存在时 panic，并指明样例。
+    ///
+    /// # Panics
+    ///
+    /// 字段不存在时 panic（在测试中即为失败）。
     pub fn input_field(&self, key: &str) -> &Value {
         self.input
             .get(key)
@@ -74,6 +82,10 @@ impl Case {
 }
 
 /// 仓库根目录下的 `fixtures/`。
+///
+/// # Panics
+///
+/// 找不到仓库根目录下的 `fixtures/` 时 panic。
 pub fn fixtures_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures")
@@ -157,6 +169,10 @@ pub struct KnownDiff {
 }
 
 /// 读取 `crates/testkit/golden-diffs.toml`。
+///
+/// # Panics
+///
+/// 登记文件无法读取、无法解析，或有登记缺少 `reason` / `ledger` 时 panic。
 pub fn known_diffs() -> Vec<KnownDiff> {
     #[derive(Deserialize)]
     struct File {
@@ -280,6 +296,10 @@ where
 }
 
 /// 与 [`run_category`] 相同，但只运行给定的样例（例如按条件筛选后的子集）。
+///
+/// # Panics
+///
+/// 有任何不符合预期的样例（意外失败、过期登记、不存在的登记）时 panic，并打印报告。
 pub fn run_cases<F>(category: &str, cases: &[Case], check: F) -> Report
 where
     F: FnMut(&Case) -> Result<(), String>,
@@ -292,6 +312,10 @@ where
 }
 
 /// 逐字节比对；不一致时给出第一个差异的位置与上下文。
+///
+/// # Errors
+///
+/// 不一致时返回描述首个差异位置与上下文的文本。
 pub fn exact(expected: &str, actual: &str) -> Result<(), String> {
     if expected == actual {
         return Ok(());
@@ -331,6 +355,10 @@ fn context(s: &str, pos: usize) -> &str {
 ///
 /// 之所以不逐字节比对：2.x 的 JSON 产物保留服务端的键顺序，而样例输入在写盘时按键排序过，
 /// 原始顺序已经丢失。
+///
+/// # Errors
+///
+/// 任一边不是合法 JSON、值不相等或格式不一致时返回说明。
 pub fn json_semantic(expected: &str, actual: &str) -> Result<(), String> {
     let e: Value =
         serde_json::from_str(expected).map_err(|err| format!("期望值不是合法 JSON：{err}"))?;

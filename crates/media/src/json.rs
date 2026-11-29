@@ -4,6 +4,10 @@
 use serde_json::Value;
 
 /// `dumps(value, indent=2)`。
+///
+/// # Panics
+///
+/// 不会 panic：`serde_json::Value` 总能序列化。
 pub fn dumps_indent2(value: &Value) -> String {
     serde_json::to_string_pretty(value).expect("serde_json::Value 总能序列化")
 }

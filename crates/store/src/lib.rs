@@ -7,6 +7,10 @@ pub use config::{Config, SCHEMA_VERSION};
 pub use io::{ConfigStore, Loaded, Migration};
 
 /// 配置的 JSON Schema（供 `config.schema` 查询、GUI 设置页生成与校验使用，ADR-006 §2）。
+///
+/// # Panics
+///
+/// 不会 panic：schema 总能序列化。
 pub fn config_schema() -> serde_json::Value {
     serde_json::to_value(schemars::schema_for!(Config)).expect("schema 总能序列化")
 }

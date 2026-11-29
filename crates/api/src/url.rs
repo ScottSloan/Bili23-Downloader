@@ -213,6 +213,10 @@ fn audio(input: &str) -> Option<LinkTarget> {
 }
 
 /// 识别一条链接：判断类型，并提取链接本身包含的 ID。
+///
+/// # Errors
+///
+/// 不是支持的链接时返回 [`UrlError::NotRecognized`]；能判断类型、但链接里缺少必要的 ID 时返回 [`UrlError::MissingId`]。
 pub fn recognize(input: &str) -> Result<RecognizedLink, UrlError> {
     let input = input.trim();
     let kind = classify(input).ok_or(UrlError::NotRecognized)?;

@@ -28,6 +28,10 @@ pub fn py_mod(a: f64, b: f64) -> f64 {
 }
 
 /// Python 的 `repr(float)`：最短往返表示；指数小于 -4 或不小于 16 时用科学计数法（`1e-07`、`1e+16`）。
+///
+/// # Panics
+///
+/// 不会 panic：内部解析的是 Rust 自己用 `{:e}` 格式化出的文本。
 pub fn float_repr(x: f64) -> String {
     if x.is_nan() {
         return "nan".to_owned();

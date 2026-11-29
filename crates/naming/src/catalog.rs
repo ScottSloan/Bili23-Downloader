@@ -150,6 +150,10 @@ impl Catalog {
     }
 
     /// 内置目录。
+    ///
+    /// # Panics
+    ///
+    /// 不会 panic：示例时间戳是合法的常量。
     #[allow(clippy::too_many_lines)] // 一张数据表，拆开反而难读
     pub fn builtin() -> Self {
         use NamingContext::{

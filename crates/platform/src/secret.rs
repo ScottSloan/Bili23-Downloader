@@ -43,10 +43,22 @@ impl From<SecretError> for CoreError {
 /// 凭据存储。`account` 区分不同的条目（例如 `cookie:<mid>`、`proxy`）。
 pub trait SecretStore: Send + Sync {
     /// 读取；不存在时返回 `None`。
+    ///
+    /// # Errors
+    ///
+    /// 账号键不合法时返回 [`SecretError::InvalidAccount`]；凭据库不可用或操作失败时返回其他 [`SecretError`]。
     fn get(&self, account: &str) -> Result<Option<String>, SecretError>;
     /// 写入（覆盖）。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`SecretStore::get`]。
     fn set(&self, account: &str, secret: &str) -> Result<(), SecretError>;
     /// 删除；不存在时也返回成功。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`SecretStore::get`]。
     fn delete(&self, account: &str) -> Result<(), SecretError>;
 }
 
@@ -127,11 +139,19 @@ fn native_store() -> keyring_core::Result<Arc<keyring_core::CredentialStore>> {
 
 impl KeyringStore {
     /// 使用 3.x 的服务名打开系统凭据库。
+    ///
+    /// # Errors
+    ///
+    /// 系统凭据库不可用时返回 [`SecretError::Unavailable`]。
     pub fn open() -> Result<Self, SecretError> {
         Self::with_service(SERVICE)
     }
 
     /// 使用指定的服务名（测试用独立的服务名，避免碰到真实条目）。
+    ///
+    /// # Errors
+    ///
+    /// 系统凭据库不可用时返回 [`SecretError::Unavailable`]。
     pub fn with_service(service: &str) -> Result<Self, SecretError> {
         let store = native_store().map_err(map_err)?;
         Ok(Self {

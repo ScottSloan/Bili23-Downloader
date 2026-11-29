@@ -77,10 +77,9 @@ missing_docs = "warn"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
-# 以下 pedantic 规则暂时放行，P1 结束时复审
+# P1 结束时复审（P1 报告第 3 节）：missing_errors_doc、missing_panics_doc 已恢复；
+# must_use_candidate 继续放行：P1 中命中 81 处，几乎都是简单的纯函数与构造器，逐个加 #[must_use] 收益很低
 must_use_candidate = "allow"
-missing_errors_doc = "allow"
-missing_panics_doc = "allow"
 
 [profile.release]
 lto = "thin"

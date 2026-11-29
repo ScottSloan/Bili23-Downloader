@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-11-29（P1 开始，执行清单已确认）
+> 最后更新：2026-11-29（P1 完成）
 
 ---
 
@@ -11,11 +11,11 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P1 core 基础**（🔄 进行中，[执行清单](docs/phases/P1-checklist.md) 已于 2026-11-29 确认） |
+| 当前阶段 | **P1 已完成**，等待进入 **P2 网络与多会话解析** |
 | 最近一个阶段的会话 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36)（P1） |
-| 下一步 | 按 P1 执行清单推进：第 1、2 项（testkit、覆盖率、url / naming 黄金样例）→ domain → naming → api 与 media → store 与 platform → 收尾 |
-| 是否有阻塞 | 没有。ADR-000～007 已全部接受，时间库已定为 `jiff` |
-| 代码状态 | `next` 分支已建立并受保护（必须 PR，CI 通过才能合并）。workspace 骨架（5 个空 crate、xtask、CLI 与 GUI 空壳）、三平台 CI 与 `v3.*` 发布工作流已就绪；黄金样例在 `fixtures/`，导出工具在 `tools/golden-export/`。还没有业务代码 |
+| 下一步 | 新开会话进行 P2。P2 会话的第一件事是给出执行清单（见第 6 节） |
+| 是否有阻塞 | 没有。但 W16（合规门禁 A2 的摘要表）要在 P2 给 `bili23-api` 加入网络层之前填好 |
+| 代码状态 | `next` 受保护（必须 PR，lint、三平台 test、coverage 五项检查通过才能合并）。P1 完成了 core 的纯逻辑与基础设施：`bili23-domain`、`bili23-naming`、`bili23-api`（仅 URL 识别与 wbi）、`bili23-media`（弹幕、字幕、章节、FFmpeg argv）、`bili23-store`（配置 v1 与迁移）、`bili23-platform`（路径、凭据、时区），以及测试辅助 `bili23-testkit`。黄金样例 351 个。还没有网络层、下载、任务库与界面 |
 
 ---
 
@@ -29,8 +29,8 @@
 |---|---|---|---|---|---|---|
 | 规划 | 调研、Plan、ADR、设计草案、调研产出物 | ✅ 已完成 | [Bili23 Rust 重构调研规划](claude://claude.ai/epitaxy/local_17c6996e-f3f9-4da0-b94e-afad8597cc7f) | 2026-11-28 | 2026-11-28 | 本看板 + [Plan v0.6](docs/00-refactor-research-plan.md) |
 | P0 | 基线与准备：建 `next` 分支、搭 workspace 与 CI 骨架、写黄金样例导出工具、做性能基线 | ✅ 已完成 | [P0：基线与准备（Bili23 3.x）](claude://claude.ai/epitaxy/local_b5fee55f-cb55-4cc8-9866-9fbf63220d43) | 2026-11-28 | 2026-11-29 | [P0-report](docs/phases/P0-report.md)（清单：[P0-checklist](docs/phases/P0-checklist.md)） |
-| P1 | core 基础：domain、naming、store、platform 和 media 中的纯函数部分 | 🔄 进行中 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36) | 2026-11-29 | — | 清单：[P1-checklist](docs/phases/P1-checklist.md) |
-| P2 | 网络与多会话解析 | 未开始 | — | — | — | — |
+| P1 | core 基础：domain、naming、store、platform 和 media 中的纯函数部分 | ✅ 已完成 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36) | 2026-11-29 | 2026-11-29 | [P1-report](docs/phases/P1-report.md)（清单：[P1-checklist](docs/phases/P1-checklist.md)） |
+| P2 | 网络与多会话解析 | ⏳ 下一步 | — | — | — | — |
 | P3 | 下载、后处理与媒体库 L1 | 未开始 | — | — | — | — |
 | P4 | CLI alpha | 未开始 | — | — | — | — |
 | P5 | Tauri GUI，产出 3.0 beta | 未开始 | — | — | — | — |
@@ -68,6 +68,7 @@
 | W14 | TMDB 的接入方式（内置 API Key 还是由用户填写）与署名要求 | Plan P1-10 | 由用户自行填写 | 3.1 前 |
 | W16 | 合规门禁规则 A2 的摘要表：由维护者在本地对已知公开的非 Web 端 appkey / appsec 计算 SHA-256，只把摘要填入 `xtask/compliance-rules.toml` 的 `[a2] digests` | R5 §7.2、P0 报告第 3 节 | 维护者本地计算后提交，原值不进仓库 | P2 开始前（`bili23-api` 建立前） |
 | W17 | issue 标签 `next`、`v2`，里程碑 `3.0`、`3.1`（ADR-007 第 5 条）；issue 模板的"版本"下拉框（在 `main` 上，属于 2.x 内容） | ADR-007、P0 清单 X6 | 标签和里程碑随时可建；issue 模板留到 3.0 切换默认分支时 | 由你安排 |
+| W18 | 远端已合并的功能分支是否删除：`feat/next-p1-testkit`、`feat/next-p1-domain`、`feat/next-p1-naming`、`feat/next-p1-api-media`、`feat/next-p1-store-platform`、`docs/next-p1-report`（以及 P0 遗留的同类分支） | P1 报告第 3 节（删除分支需要授权，P1 中未执行） | 全部删除；或在仓库设置中开启"合并后自动删除分支" | 由你安排 |
 
 ---
 
@@ -92,6 +93,12 @@
 | 性能基线：解析列表的 GUI 渲染；macOS / Linux 基线 | 推迟到 P5 | R7 第 3 节 |
 | NSIS 卸载程序签名 | 推迟到 P5，需要 `bundle.windows.signCommand` 钩子 | ADR-005"P0 实测与回填" |
 | 安装包与便携版随附 FFmpeg | 推迟到 P3 前，取决于 E5（ffmpeg-build 发布 Release） | ADR-005"P0 实测与回填" |
+| 风控纯函数（buvid_fp、bili_ticket 的 HMAC、ExClimbWuzhi，14 个黄金样例） | 推迟到 P2，与网络层一起实现，并按 R5 §7.3 登记合规豁免 | P1 清单 Q10 |
+| 弹幕 ASS | 推迟到 P3，与附加内容一起实现（ADR-001 中属于"仅参考"） | P1 清单 Q9 |
+| "数据根目录与 Tauri path API 一致"的断言 | 推迟到 P5（需要 Tauri） | P1 清单第 8 项 |
+| Linux 上 Secret Service 的真实往返测试 | CI runner 没有 Secret Service，测试标为 `#[ignore]`；由你在 Linux 本机运行一次 `cargo nextest run -p bili23-platform --run-ignored all` | P1 报告第 4 节 |
+| FFmpeg 产物比对进入 CI | 推迟到随包 FFmpeg 就绪（E5）之后；在此之前在本机手动运行 `tests/ffmpeg_products.rs` | P1 报告第 2.1 节 |
+| `must_use_candidate` 是否收紧 | P1 复审后继续放行，3.0 发布前再复审 | P1 报告第 3.1 节 |
 
 ---
 
@@ -107,30 +114,25 @@
 
 ---
 
-## 6. 下一步：P1 core 基础
+## 6. 下一步：P2 网络与多会话解析
 
-**在新会话中进行。** 进入 P1 的前置条件已满足：ADR-000～007 已全部接受，时间库定为 `jiff`（W2）。P1 会话开始时，先给出 **P1 执行清单**，你确认后再动手。范围与验收标准以 Plan 8.1 的 P1 行为准，草案如下：
+**在新会话中进行。** P1 已完成（报告见 [P1-report](docs/phases/P1-report.md)）。P2 会话开始时，先给出 **P2 执行清单**，你确认后再动手。范围与验收标准以 Plan 8.1 的 P2 行为准，草案如下：
 
-1. **domain**：领域类型、内容类型位标记、SourceKey、ID 类型、错误码枚举、事件类型（ADR-004、ADR-006）。不做 IO，不依赖 tokio（D1）。
-2. **naming**：新的模板 AST、格式化器、变量目录、预览、清洗（草案 02）。日期格式化用 `jiff`：先登记到 `xtask/deps-rules.toml` 的 `pure.pure_data`，并只开启不做 IO 的 feature（系统时区等由调用方传入，D2）。要能表达 2.x 的全部内置预设；清洗规则对齐 `fixtures/golden/sanitize/`。期间定下 W3～W5。
-3. **store**：配置 schema v1 与迁移框架（ADR-003）。SQLite 部分留到 P3。
-4. **platform**：路径（ADR-002 的唯一实现）、凭据存储（使用 3.x 的服务名，不与 1.x、2.x 冲突）。
-5. **纯函数**：URL 识别（13 类链接）；wbi 签名（对齐 `fixtures/golden/wbi/`）；弹幕、字幕、章节的格式转换（对齐 `danmaku/`、`subtitle/`、`chapter/`）；FFmpeg argv 构造（产物比对用 `fixtures/golden/ffmpeg/`）。
-6. **测试**：
-   - 读取 `fixtures/golden/` 的测试框架，可以放在 xtask 中，也可以做成一个测试辅助 crate；
-   - 纯逻辑 crate 的覆盖率要到 80% 以上，CI 中加覆盖率统计。
-7. **结束时**：写阶段报告 `docs/phases/P1-report.md`，更新本看板。
+0. **开始前**：W16（合规门禁 A2 的摘要表）由你在本地计算后填好；按 P1 报告第 7 节的提示通读 `bili23-api`、`bili23-domain` 的现有接口。
+1. **api 网络层**：reqwest + rustls（平台证书库）；API / 下载 / 探测三个客户端连接池隔离（ADR-003 §2）；超时与按错误码区分的重试（ADR-003 的表，有意差异 D1）；代理（禁用 / 跟随系统 / 手动 HTTP，P2 前三平台实测系统代理探测）；自己实现的 CookieStore（凭据走 `bili23-platform::secret`）；假 CONNECT 代理的连接泄漏回归测试（#509）。
+2. **风控**：buvid_fp、bili_ticket、ExClimbWuzhi、`_uuid` / `b_lsid`，对齐 `fixtures/golden/risk/`；wbi 密钥从 nav 获取、按 R5 §8.1 刷新（不落盘）。
+3. **登录状态机**：二维码、短信（geetest 的 challenge 由 core 获取）、Cookie 导入、登出（ADR-006 的 `login.*`）。
+4. **全部 parser 与取流**：13 类链接（短链展开、`md` 换 season、活动页、列表播放页的 sid 判定），5 种取流接口；对齐 `fixtures/golden/parse/`、`streams/` 的录制回放；补录课堂与会员购课程的成功样例（第 4 节推迟项）。
+5. **`bili23-app`**：多 ParseSession（增量与分页推送、事件快照 + seq、封面缓存）；把 `paths::resolve`、`ConfigStore`、`tz::local_time_zone` 组合起来；UUIDv7 的 ID 生成。
+6. **`bili23 dev parse`**：开发用 CLI 子命令；规范化树 JSON 与 2.22 的差分工具。
+7. **期间要定**：W6（会话恢复与标签上限）、W7（草案 01 待定 3～6 项）；`parse.add_urls` / `parse.add_sources` 的命名；SourceKey 中只有 bvid 的未展开条目（R1 C10）；`NET_*` 错误码细分。
+8. **结束时**：写阶段报告 `docs/phases/P2-report.md`，更新本看板。
 
 验收（Plan 8.1）：
-- 必须等价的样例 100% 通过；
-- 命名引擎能表达 2.x 的全部内置预设；
-- `domain` 不依赖 IO；
-- 三平台全绿；
-- 纯逻辑 crate 的覆盖率在 80% 以上。
-
-U0 设计调研与 P1 互不依赖，可以在另一个会话中并行进行，前提是你先提供 UI 痛点清单。
-
----
+- 录制回放全绿；
+- 本地手动运行的真实接口冒烟中，95% 以上与 2.22 一致，差异逐条登记（不在 CI 中运行，ADR-007）；
+- 多会话并发解析互不干扰；
+- #509 场景不泄漏连接。
 
 ## 7. 阶段会话约定
 
@@ -160,3 +162,4 @@ U0 设计调研与 P1 互不依赖，可以在另一个会话中并行进行，�
 | 2026-11-29 | P0 | P0 完成，报告见 [P0-report](docs/phases/P0-report.md)。`next` 分支、workspace 骨架、三平台 CI 与发布工作流（PR #510）；测试 tag `v3.0.0-alpha.0` 实测不触发 2.x 的 publish.yml，12 类产物签名、公证通过，tag 已删除；`next` 设置了分支保护；黄金样例导出工具与 237 个样例（13 类链接中 12 类、取流 3 种有成功样例）；2.22 性能基线 R7；CONTRIBUTING。新增待决定事项 W15（ADR 评审，P1 前）、W16（A2 摘要表）、W17（标签与里程碑）。新增推迟事项：课堂与会员购课程的样例（P2）、DV 样例（P3）、1600 任务长测与下载吞吐（P3 前）、GUI 渲染与 macOS / Linux 基线（P5）、NSIS 卸载程序签名（P5）、随包 FFmpeg（P3 前） |
 | 2026-11-29 | P0 | 维护者评审通过 ADR-003、004、005、006，状态改为"已接受"，ADR-000～007 已全部接受（W15 关闭）。W2 已定：时间库用 `jiff`，写入 ADR-003 |
 | 2026-11-29 | P1 | P1 开始，执行清单 [P1-checklist](docs/phases/P1-checklist.md) 经确认（Q1～Q12 全部按建议）。W3 已定：时间变量默认用系统本地时区；W4 已定：附加文件限定词首次运行时按界面语言写入配置（中文 `弹幕` / `info`，其他语言 `danmaku` / `info`，字幕默认不加限定词）；W5 已定："兼容 260 路径"默认开启，三平台一致。`bili23-api` 提前到 P1 建立，只含 URL 识别与 wbi 两个纯函数模块（Q1） |
+| 2026-11-29 | P1 | P1 完成，报告见 [P1-report](docs/phases/P1-report.md)。PR #513～#517：testkit 与覆盖率门禁（`coverage` 加入 `next` 的必需检查）、domain、naming（草案 02 升 v0.3）、api（URL 识别、wbi）与 media 纯函数、store 配置 v1 与迁移框架、platform 路径与凭据。必须等价的黄金样例全部通过（FFmpeg 产物在本机比对）；有意差异 D6～D9 经你确认。新增待决定事项 W18（远端功能分支清理）。新增推迟事项：风控纯函数（P2）、弹幕 ASS（P3）、Tauri 路径一致性断言（P5）、Linux Secret Service 本机测试、FFmpeg 产物比对进入 CI（E5 之后）、`must_use_candidate`（3.0 前复审） |

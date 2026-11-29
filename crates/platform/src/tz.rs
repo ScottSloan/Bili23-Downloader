@@ -4,6 +4,10 @@
 use jiff::tz::TimeZone;
 
 /// 系统本地时区；读取失败时退回 UTC（并由调用方记录日志）。
+///
+/// # Errors
+///
+/// 读取失败时返回 `Err(UTC)`，调用方可以直接使用其中的 UTC，并记录日志。
 pub fn local_time_zone() -> Result<TimeZone, TimeZone> {
     TimeZone::try_system().map_err(|_| TimeZone::UTC)
 }

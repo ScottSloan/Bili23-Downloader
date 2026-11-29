@@ -302,6 +302,10 @@ pub struct Invalid {
 
 impl Config {
     /// 校验取值范围。
+    ///
+    /// # Errors
+    ///
+    /// 取值超出范围或格式不对时返回 [`Invalid`]，带键路径。
     pub fn validate(&self) -> Result<(), Invalid> {
         let range = |key, v: u8, lo: u8, hi: u8| {
             if (lo..=hi).contains(&v) {
