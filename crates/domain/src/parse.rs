@@ -14,13 +14,17 @@ use crate::content::{ContentKind, NodeKind, Shape, SourceKind};
 use crate::link::LinkKind;
 
 /// 链接指向的目标条目（草案 01 §5）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "by", content = "id", rename_all = "snake_case")]
 pub enum TargetKey {
     /// 投稿：cid
     Cid(u64),
     /// 番剧 / 课堂：`ep_id`
     EpId(u64),
+    /// 列表播放页：链接中的稿件（2.x `list.py:120-122`；列表条目没有 cid）
+    Bvid(String),
+    /// 会员购课程：小节（2.x `episode/lesson.py:140-150`）
+    SectionId(u64),
 }
 
 /// 分页信息。

@@ -6,7 +6,7 @@
 
 use bili23_domain::{
     ContentKind, CoreError, ErrorCode, LessonIds, LinkKind, NodeKind, ParsedGroup, ParsedItem,
-    ParsedNode, ParsedSource,
+    ParsedNode, ParsedSource, TargetKey,
 };
 use serde_json::{Value, json};
 
@@ -109,12 +109,26 @@ pub fn build(data: &Value, link: LessonLink) -> ParsedSource {
         category: CATEGORY.to_owned(),
         page: 1,
         pagination: None,
-        // 2.x 的目标是 `("section_id", …)`（`episode/lesson.py:140-150`），`TargetKey` 还没有对应的形式
-        target: None,
+        target: target_section(data).map(TargetKey::SectionId),
         redirects: Vec::new(),
         root,
         metas: vec![meta],
     }
+}
+
+/// 目标小节（2.x `episode/lesson.py:140-150`）：链接本身不指向具体小节，优先取上次观看的位置
+/// （`locationInfo.sectionId`），其次是第一个有时长的小节。
+fn target_section(data: &Value) -> Option<u64> {
+    let loc = data.get("locationInfo").map_or(0, |l| u(l, "sectionId"));
+    if loc > 0 {
+        return Some(loc);
+    }
+    arr(data, "chapterList")
+        .iter()
+        .flat_map(|c| arr(c, "sectionList"))
+        .find(|sec| truthy(sec.get("videoTime")))
+        .map(|sec| u(sec, "sectionId"))
+        .filter(|id| *id > 0)
 }
 
 /// 课程名：`lessonName`，缺失时退回商品名 `itemsName`（2.x `episode/lesson.py:122-125`）。
@@ -275,7 +289,12 @@ mod tests {
             format!("{}?courseId=1&lessonId=2&itemId=3", endpoints::LESSON_PAGE)
         );
         assert_eq!(src.metas[0]["season_id"], 2);
-        assert_eq!(src.target, None);
+        // 没有 locationInfo：第一个有时长的小节
+        assert_eq!(src.target, Some(TargetKey::SectionId(10)));
+        let mut with_loc = data.clone();
+        with_loc["locationInfo"] = json!({"sectionId": 12});
+        assert_eq!(target_section(&with_loc), Some(12));
+        assert_eq!(target_section(&json!({})), None);
     }
 
     #[tokio::test]

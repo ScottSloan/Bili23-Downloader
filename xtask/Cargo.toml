@@ -10,6 +10,9 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+# `cargo xtask diff` 用 testkit 的规范化树比对 2.22 与 3.x（规则 T1 对 xtask 有例外，见 deps-rules.toml）
+bili23-domain.workspace = true
+bili23-testkit.workspace = true
 cargo_metadata.workspace = true
 regex.workspace = true
 serde.workspace = true

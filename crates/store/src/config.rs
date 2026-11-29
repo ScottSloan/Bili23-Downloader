@@ -30,6 +30,8 @@ pub struct Config {
     pub naming: Naming,
     /// 网络
     pub network: Network,
+    /// 解析（P2）
+    pub parse: Parse,
     /// 更新检查
     pub update: Update,
 }
@@ -43,6 +45,7 @@ impl Default for Config {
             postprocess: Postprocess::default(),
             naming: Naming::default(),
             network: Network::default(),
+            parse: Parse::default(),
             update: Update::default(),
         }
     }
@@ -236,12 +239,63 @@ impl Qualifiers {
     }
 }
 
+/// 2.22 的默认 UA（2.x `util/common/config.py:455`，P2 清单 Q14）。发版前更新，写进发布清单。
+pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36 Edg/147.0.0.0";
+
 /// 网络。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Network {
     /// 代理（ADR-003 §2：只支持 HTTP 代理；密码存凭据库）
     pub proxy: Proxy,
+    /// User-Agent（`buvid_fp` 由它计算，修改后风控参数会重新生成）
+    pub user_agent: String,
+    /// API 客户端是否允许 HTTP/2（默认关闭，P2 清单 Q4）
+    pub http2: bool,
+    /// API 请求的全局并发上限（1～16，默认 4，P2 清单 Q6）
+    pub api_max_concurrency: u8,
+}
+
+impl Default for Network {
+    fn default() -> Self {
+        Self {
+            proxy: Proxy::default(),
+            user_agent: DEFAULT_USER_AGENT.to_owned(),
+            http2: false,
+            api_max_concurrency: 4,
+        }
+    }
+}
+
+/// 解析（P2：草案 01 §4.2、§9；W6、W7）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Parse {
+    /// 连续加载时页与页之间的间隔（毫秒，默认 2000，沿用 2.x 的 `auto_parse_interval`）
+    pub page_interval_ms: u64,
+    /// 批量解析时链接之间的间隔（毫秒，默认 500，沿用 2.x `parser/dynamic.py`）
+    pub batch_interval_ms: u64,
+    /// 目标在后续页时自动连续加载的页数上限（默认 20，W7-3）
+    pub auto_locate_max_pages: u8,
+    /// 重启后恢复解析会话（默认关闭，W6）：只恢复查询、已加载页码与标签顺序
+    pub restore_sessions: bool,
+    /// 后台空闲时自动展开未展开的条目（默认关闭，W7-6）
+    pub background_resolve: bool,
+    /// 多久没有访问的会话转为休眠（分钟，默认 30，W6；按内存预算触发留到 P5）
+    pub dormant_after_minutes: u32,
+}
+
+impl Default for Parse {
+    fn default() -> Self {
+        Self {
+            page_interval_ms: 2000,
+            batch_interval_ms: 500,
+            auto_locate_max_pages: 20,
+            restore_sessions: false,
+            background_resolve: false,
+            dormant_after_minutes: 30,
+        }
+    }
 }
 
 /// 代理。
@@ -341,6 +395,19 @@ impl Config {
             1,
             4,
         )?;
+        range(
+            "network.api_max_concurrency",
+            self.network.api_max_concurrency,
+            1,
+            16,
+        )?;
+        if self.network.user_agent.trim().is_empty() || !self.network.user_agent.is_ascii() {
+            // buvid_fp 只能由 ASCII 的 UA 计算（2.x 同样限制）
+            return Err(Invalid {
+                key: "network.user_agent",
+                reason: "must be non-empty ascii",
+            });
+        }
         if self
             .download
             .speed_limit_mib_s

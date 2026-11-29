@@ -4,6 +4,7 @@
 
 pub mod auth;
 pub mod bvid;
+pub mod cover;
 pub mod endpoints;
 pub mod net;
 pub mod parse;

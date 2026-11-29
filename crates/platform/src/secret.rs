@@ -190,6 +190,20 @@ impl SecretStore for KeyringStore {
 #[cfg(windows)]
 pub use dpapi::DpapiFileStore;
 
+/// 按路径的来源选择凭据库（ADR-002 §6）：Windows 便携模式用数据目录中的 DPAPI 文件，其余用系统凭据库。
+///
+/// # Errors
+///
+/// 系统凭据库不可用时返回 [`SecretError::Unavailable`]（不回落到明文文件）。
+pub fn default_store(paths: &crate::paths::AppPaths) -> Result<Arc<dyn SecretStore>, SecretError> {
+    #[cfg(windows)]
+    if paths.mode == crate::paths::Mode::Portable {
+        return Ok(Arc::new(DpapiFileStore::new(&paths.data)));
+    }
+    let _ = paths;
+    Ok(Arc::new(KeyringStore::open()?))
+}
+
 #[cfg(windows)]
 mod dpapi {
     //! Windows 便携模式的凭据文件（ADR-002 §6）。每行 `账号\t十六进制密文`，密文由 DPAPI 加密，

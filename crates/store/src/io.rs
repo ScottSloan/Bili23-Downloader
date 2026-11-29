@@ -61,7 +61,7 @@ pub struct ConfigStore {
     current: u32,
 }
 
-fn io_err(e: &std::io::Error, path: &Path) -> CoreError {
+pub(crate) fn io_err(e: &std::io::Error, path: &Path) -> CoreError {
     let code = match e.kind() {
         std::io::ErrorKind::PermissionDenied => ErrorCode::IoPermission,
         std::io::ErrorKind::NotFound => ErrorCode::IoNotFound,
@@ -82,12 +82,14 @@ fn invalid(path: &Path, msg: impl Into<String>) -> CoreError {
     CoreError::new(ErrorCode::CfgInvalid, msg).with("path", path.to_string_lossy().into_owned())
 }
 
-/// 原子写入。
-fn write_atomic(path: &Path, text: &str) -> Result<(), CoreError> {
+/// 原子写入：先写同目录下的临时文件，再改名覆盖。
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), CoreError> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_err(&e, dir))?;
     }
-    let tmp = path.with_extension("toml.tmp");
+    let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
+    tmp_name.push(".tmp");
+    let tmp = path.with_file_name(tmp_name);
     std::fs::write(&tmp, text).map_err(|e| io_err(&e, &tmp))?;
     std::fs::rename(&tmp, path).map_err(|e| io_err(&e, path))
 }

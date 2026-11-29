@@ -20,6 +20,7 @@ bili23-store = { path = "crates/store" }
 bili23-platform = { path = "crates/platform" }
 bili23-media = { path = "crates/media" }
 bili23-api = { path = "crates/api" }
+bili23-app = { path = "crates/app" }
 # 测试辅助，只作 dev-dependency（规则 T1）
 bili23-testkit = { path = "crates/testkit" }
 
@@ -41,7 +42,7 @@ keyring-core = "1"
 windows-native-keyring-store = "1"
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
 zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Security_Credentials"] }
 unicode-normalization = "0.1"
 
 # bili23-api（P1 只有纯函数模块，P1 执行清单 Q1；P2 加入网络层）
@@ -54,7 +55,7 @@ rustls = { version = "0.23", default-features = false }
 # 只用来在"跟随系统"模式下判断某个请求是否经过代理（错误归类与 `dev net-probe`），与 reqwest 内部使用的是同一套规则
 hyper-util = { version = "0.1", default-features = false, features = ["client-proxy", "client-proxy-system"] }
 tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
-tokio-util = "0.7"
+tokio-util = { version = "0.7", features = ["rt"] }
 http = "1"
 url = "2"
 # 风控：bili_ticket 的 HMAC 签名、_uuid / b_lsid 的随机部分（P2 清单第 3 项）
@@ -68,6 +69,10 @@ prost = { version = "0.14", default-features = false, features = ["derive", "std
 insta = { version = "1", features = ["json"] }
 proptest = "1"
 base64 = "0.23"
+
+# bili23-cli
+clap = { version = "4", features = ["derive"] }
+qrcode = { version = "0.15", default-features = false }
 
 # GUI 空壳
 tauri = { version = "2.13", features = [] }

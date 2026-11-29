@@ -34,3 +34,8 @@ dir = "crates/platform"
 [[crates]]
 name = "bili23-testkit"
 dir = "crates/testkit"
+
+# 用例编排，含 IO 与组合，只统计（P2 清单第 8 项）
+[[crates]]
+name = "bili23-app"
+dir = "crates/app"

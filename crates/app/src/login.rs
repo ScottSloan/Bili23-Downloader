@@ -1,0 +1,246 @@
+//! 登录与账号（ADR-006 `login.*`；R2 §2.2；P2 清单第 4 项、Q12）。
+//!
+//! 3.0 只有一个活跃账号（P2 清单 Q2）：凭据存在系统凭据库的 `account:{uid}`，当前 uid 记在 `device.json`。
+
+use bili23_api::auth::{self, Captcha, CredentialVault as _, GeetestResult, NavInfo, QrState};
+use bili23_domain::{CoreError, ErrorCode, EventKind, LoginId, Scope};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tokio_util::sync::CancellationToken;
+
+use crate::{App, ids, persist};
+
+/// 登录状态（`login.status`）。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct AuthStatus {
+    /// 是否已登录
+    pub logged_in: bool,
+    /// uid
+    pub uid: Option<u64>,
+    /// 用户名
+    pub uname: Option<String>,
+    /// 头像地址
+    pub face: Option<String>,
+    /// 是否为有效的大会员
+    pub vip: bool,
+}
+
+impl From<NavInfo> for AuthStatus {
+    fn from(n: NavInfo) -> Self {
+        Self {
+            logged_in: n.is_login,
+            uid: n.uid,
+            uname: n.uname,
+            face: n.face,
+            vip: n.vip,
+        }
+    }
+}
+
+/// 一次登录尝试。
+pub(crate) struct LoginAttempt {
+    cancel: CancellationToken,
+    captcha: Option<Captcha>,
+}
+
+/// 扫码登录的开始（`login.qr.start`）。二维码图片由前端用 `url` 渲染。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QrStart {
+    /// 登录尝试 ID（事件的 `scope.login_id`）
+    pub login_id: LoginId,
+    /// 二维码内容
+    pub url: String,
+}
+
+/// 短信已发送（`login.sms.send`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmsSent {
+    /// 登录时回传
+    pub sms_ticket: String,
+    /// 多少秒后可以重发（2.x 写死 60 秒）
+    pub resend_after_secs: u32,
+}
+
+fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl App {
+    fn login_scope(id: Option<LoginId>) -> Scope {
+        Scope {
+            login_id: id,
+            ..Scope::default()
+        }
+    }
+
+    fn publish_auth(&self, status: &AuthStatus) {
+        self.inner.events.publish(
+            Self::login_scope(None),
+            EventKind::AuthStateChanged,
+            json!({"status": status}),
+        );
+    }
+
+    /// 登录状态（`login.status`）：请求 nav（顺带更新 wbi 密钥）。
+    ///
+    /// # Errors
+    ///
+    /// 网络与风控错误（nav 遇到 412 不重试，ADR-003）。
+    pub async fn login_status(&self) -> Result<AuthStatus, CoreError> {
+        let (info, raw) = auth::nav(&self.inner.api).await?;
+        self.inner.risk.absorb_nav(&self.inner.api, &raw);
+        Ok(info.into())
+    }
+
+    /// 凭据已写进 Cookie 存储之后：存凭据库、记当前账号、取账号信息并发出 `auth.state_changed`。
+    async fn finish_login(&self) -> Result<AuthStatus, CoreError> {
+        let creds = self.inner.api.cookies().credentials().ok_or_else(|| {
+            CoreError::new(ErrorCode::AuthRequired, "login returned no credentials")
+        })?;
+        self.inner.vault.put(&creds.dede_user_id, &creds).await?;
+        persist::save_device(self);
+        let status = self.login_status().await.unwrap_or(AuthStatus {
+            logged_in: true,
+            ..AuthStatus::default()
+        });
+        self.publish_auth(&status);
+        Ok(status)
+    }
+
+    /// 开始扫码登录（`login.qr.start`）。之后 core 每秒轮询一次，**只在状态变化时**发出
+    /// `login.qr_state_changed`；过期后停止轮询，前端再次调用本方法即可刷新二维码。
+    ///
+    /// # Errors
+    ///
+    /// 生成二维码失败（网络、风控）。
+    pub async fn login_qr_start(&self) -> Result<QrStart, CoreError> {
+        let ticket = auth::qr_generate(&self.inner.api).await?;
+        let login_id = ids::login();
+        let cancel = self.inner.shutdown.child_token();
+        lock(&self.inner.logins).insert(
+            login_id,
+            LoginAttempt {
+                cancel: cancel.clone(),
+                captcha: None,
+            },
+        );
+        let app = self.clone();
+        let key = ticket.qrcode_key.clone();
+        self.spawn(async move {
+            let events = app.inner.events.clone();
+            let end = auth::qr_poll(&app.inner.api, &key, &cancel, move |state: QrState| {
+                events.publish(
+                    App::login_scope(Some(login_id)),
+                    EventKind::LoginQrStateChanged,
+                    json!({"login_id": login_id, "state": state}),
+                );
+            })
+            .await;
+            if end == QrState::Succeeded {
+                let _ = app.finish_login().await;
+            }
+            lock(&app.inner.logins).remove(&login_id);
+        });
+        Ok(QrStart {
+            login_id,
+            url: ticket.url,
+        })
+    }
+
+    /// 取消扫码登录（`login.qr.cancel`）。
+    pub async fn login_qr_cancel(&self, login_id: LoginId) {
+        if let Some(a) = lock(&self.inner.logins).get(&login_id) {
+            a.cancel.cancel();
+        }
+    }
+
+    /// 获取极验参数（`login.captcha.start`，由 core 请求，geetest 由前端渲染）。
+    ///
+    /// # Errors
+    ///
+    /// 网络与风控错误。
+    pub async fn login_captcha_start(&self) -> Result<(LoginId, Captcha), CoreError> {
+        let captcha = auth::captcha(&self.inner.api).await?;
+        let id = ids::login();
+        lock(&self.inner.logins).insert(
+            id,
+            LoginAttempt {
+                cancel: CancellationToken::new(),
+                captcha: Some(captcha.clone()),
+            },
+        );
+        Ok((id, captcha))
+    }
+
+    /// 发送短信验证码（`login.sms.send`）。
+    ///
+    /// # Errors
+    ///
+    /// 登录尝试不存在（`ARG_INVALID`）；网络、风控、业务错误。
+    pub async fn login_sms_send(
+        &self,
+        login_id: LoginId,
+        cid: u32,
+        tel: &str,
+        geetest: &GeetestResult,
+    ) -> Result<SmsSent, CoreError> {
+        let captcha = lock(&self.inner.logins)
+            .get(&login_id)
+            .and_then(|a| a.captcha.clone())
+            .ok_or_else(|| CoreError::new(ErrorCode::ArgInvalid, "unknown login attempt"))?;
+        let key = auth::sms_send(&self.inner.api, cid, tel, &captcha, geetest).await?;
+        Ok(SmsSent {
+            sms_ticket: key,
+            resend_after_secs: 60,
+        })
+    }
+
+    /// 短信登录（`login.sms.verify`）。
+    ///
+    /// # Errors
+    ///
+    /// 验证码错误等业务错误；写凭据库失败。
+    pub async fn login_sms_verify(
+        &self,
+        login_id: LoginId,
+        cid: u32,
+        tel: &str,
+        code: &str,
+        sms_ticket: &str,
+    ) -> Result<AuthStatus, CoreError> {
+        auth::sms_login(&self.inner.api, cid, tel, code, sms_ticket).await?;
+        lock(&self.inner.logins).remove(&login_id);
+        self.finish_login().await
+    }
+
+    /// 导入 Cookie（`login.cookie.import`）：请求头形式或 Netscape `cookies.txt`，用 nav 校验。
+    ///
+    /// # Errors
+    ///
+    /// 文本无效（`ARG_INVALID`）、凭据无效（`AUTH_EXPIRED`）、网络错误。
+    pub async fn login_cookie_import(&self, text: &str) -> Result<AuthStatus, CoreError> {
+        auth::import_cookies(&self.inner.api, text).await?;
+        self.finish_login().await
+    }
+
+    /// 退出登录（`login.logout`）：通知服务端后无论结果如何都清空本地凭据，并删除凭据库中的条目。
+    ///
+    /// # Errors
+    ///
+    /// 删除凭据库条目失败。服务端调用本身的失败只记录，不影响本地清空。
+    pub async fn logout(&self) -> Result<(), CoreError> {
+        let uid = self
+            .inner
+            .api
+            .cookies()
+            .credentials()
+            .map(|c| c.dede_user_id);
+        let _ = auth::logout(&self.inner.api).await;
+        if let Some(uid) = uid.filter(|u| !u.is_empty()) {
+            self.inner.vault.delete(&uid).await?;
+        }
+        persist::save_device(self);
+        self.publish_auth(&AuthStatus::default());
+        Ok(())
+    }
+}

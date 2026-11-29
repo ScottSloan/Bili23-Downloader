@@ -3,19 +3,23 @@
 //! - `check-deps`：依赖规则 D1～D6
 //! - `check-compliance`：合规禁用关键字门禁（R5 §7）
 //! - `check-endpoints`：端点只能定义在 `bili23-api` 的接口目录中（ADR-000、R5 §5）
+//! - `diff <2.x 目录> <3.x 目录>`：2.22 与 3.x 解析结果的规范化树差分（P2）
+//! - `smoke --live`：本机手动运行的真实接口冒烟（ADR-007，不进 CI）
 //! - `artifacts-manifest <目录>`：发布产物的 SHA256SUMS 与清单
 //! - `coverage-gate <llvm-cov.json>`：按 crate 执行覆盖率门槛（P1 执行清单 Q5）
 
 mod compliance;
 mod coverage;
 mod deps;
+mod diff;
 mod endpoints;
 mod manifest;
+mod smoke;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str = "用法：cargo xtask <check-deps | check-compliance | check-endpoints | artifacts-manifest <目录> [--verification <文件>] | coverage-gate <llvm-cov.json>>";
+const USAGE: &str = "用法：cargo xtask <check-deps | check-compliance | check-endpoints | diff <2.x 目录> <3.x 目录> [--report <文件>] | smoke --live | artifacts-manifest <目录> [--verification <文件>] | coverage-gate <llvm-cov.json>>";
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -31,6 +35,8 @@ fn main() -> ExitCode {
         Some("check-deps") => deps::run(&root),
         Some("check-compliance") => compliance::run(&root),
         Some("check-endpoints") => endpoints::run(&root),
+        Some("diff") => diff::run(&root, &args[1..]),
+        Some("smoke") => smoke::run(&root, &args[1..]),
         Some("artifacts-manifest") => manifest::run(&args[1..]),
         Some("coverage-gate") => coverage::run(&root, &args[1..]),
         _ => {

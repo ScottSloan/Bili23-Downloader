@@ -1,0 +1,333 @@
+//! 选择表达式（`selection.resolve`，草案 01 §6）。CLI 的 `--select` 与 GUI 的"批量选择"共用一套语法。
+//!
+//! | 子句 | 含义 |
+//! |---|---|
+//! | `all` | 来源内全部条目，包括尚未加载的页（结果中列出需要先加载的来源，#489） |
+//! | `loaded` | 已加载的全部条目 |
+//! | `target` | 目标条目 |
+//! | `1,3-5,8-` | 按来源内全局序号 |
+//! | `main` | 番剧正片（其他内容类型的条目都算） |
+//! | `section:2`、`section:"花絮"` | 按章节（序号从 1 开始，或标题） |
+//! | `page:1-3` | 按页码 |
+//! | `source:2` | 限定到第 2 个来源（批量模式） |
+//! | `available` | 去掉不可用的条目（失效、需付费等） |
+//! | `not-in-library` | 去掉媒体库中已存在的条目（P3 之前不过滤，结果中标记 `library_unavailable`） |
+//! | `!子句` | 排除 |
+//!
+//! 多个子句用空格分隔，表示取交集；只有排除子句时，从 `loaded` 开始排除。
+
+use std::collections::HashSet;
+
+use bili23_domain::{
+    Availability, ContentKind, CoreError, ErrorCode, NodeId, NodeKind, NodeView, SelectionResult,
+    SessionId, TargetState,
+};
+
+use crate::App;
+use crate::session::{build_nodes, summary};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Clause {
+    All,
+    Loaded,
+    Target,
+    Main,
+    Available,
+    NotInLibrary,
+    Orders(Vec<(u64, Option<u64>)>),
+    Section(SectionRef),
+    Pages(Vec<(u64, Option<u64>)>),
+    Source(usize),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SectionRef {
+    Index(usize),
+    Title(String),
+}
+
+fn bad(expr: &str, why: &str) -> CoreError {
+    CoreError::new(ErrorCode::ArgBadSelection, format!("bad selection: {why}")).with("expr", expr)
+}
+
+/// `1,3-5,8-` → 闭区间列表（`None` 表示到末尾）。
+fn ranges(text: &str, expr: &str) -> Result<Vec<(u64, Option<u64>)>, CoreError> {
+    text.split(',')
+        .map(|part| {
+            let num = |s: &str| {
+                s.trim()
+                    .parse::<u64>()
+                    .map_err(|_| bad(expr, "not a number"))
+            };
+            match part.split_once('-') {
+                Some((a, "")) => Ok((num(a)?, None)),
+                Some((a, b)) => {
+                    let (a, b) = (num(a)?, num(b)?);
+                    if a > b {
+                        Err(bad(expr, "range start after end"))
+                    } else {
+                        Ok((a, Some(b)))
+                    }
+                }
+                None => {
+                    let n = num(part)?;
+                    Ok((n, Some(n)))
+                }
+            }
+        })
+        .collect()
+}
+
+fn in_ranges(v: u64, r: &[(u64, Option<u64>)]) -> bool {
+    r.iter().any(|(a, b)| v >= *a && b.is_none_or(|b| v <= b))
+}
+
+/// 按空白切分，但引号内的空白不切分。
+fn tokens(expr: &str) -> Result<Vec<String>, CoreError> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quoted = false;
+    for c in expr.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                cur.push(c);
+            }
+            c if c.is_whitespace() && !quoted => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            c => cur.push(c),
+        }
+    }
+    if quoted {
+        return Err(bad(expr, "unbalanced quote"));
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    Ok(out)
+}
+
+fn parse_clause(tok: &str, expr: &str) -> Result<Clause, CoreError> {
+    Ok(match tok {
+        "all" => Clause::All,
+        "loaded" => Clause::Loaded,
+        "target" => Clause::Target,
+        "main" => Clause::Main,
+        "available" => Clause::Available,
+        "not-in-library" => Clause::NotInLibrary,
+        _ if tok.starts_with("section:") => {
+            let v = &tok["section:".len()..];
+            if let Some(t) = v.strip_prefix('"').and_then(|x| x.strip_suffix('"')) {
+                Clause::Section(SectionRef::Title(t.to_owned()))
+            } else if let Ok(n) = v.parse::<usize>() {
+                Clause::Section(SectionRef::Index(n))
+            } else if v.is_empty() {
+                return Err(bad(expr, "empty section"));
+            } else {
+                Clause::Section(SectionRef::Title(v.to_owned()))
+            }
+        }
+        _ if tok.starts_with("page:") => Clause::Pages(ranges(&tok["page:".len()..], expr)?),
+        _ if tok.starts_with("source:") => Clause::Source(
+            tok["source:".len()..]
+                .parse()
+                .map_err(|_| bad(expr, "bad source index"))?,
+        ),
+        _ if tok
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == ',' || c == '-') =>
+        {
+            Clause::Orders(ranges(tok, expr)?)
+        }
+        _ => return Err(bad(expr, "unknown clause")),
+    })
+}
+
+/// 解析表达式。
+///
+/// # Errors
+///
+/// 语法错误返回 `ARG_BAD_SELECTION`。
+fn parse(expr: &str) -> Result<Vec<(bool, Clause)>, CoreError> {
+    let toks = tokens(expr)?;
+    if toks.is_empty() {
+        return Err(bad(expr, "empty expression"));
+    }
+    toks.iter()
+        .map(|t| match t.strip_prefix('!') {
+            Some(rest) => parse_clause(rest, expr).map(|c| (false, c)),
+            None => parse_clause(t, expr).map(|c| (true, c)),
+        })
+        .collect()
+}
+
+/// 一个条目及其上下文。
+struct Row<'a> {
+    node: &'a NodeView,
+    source_index: usize,
+    /// 所在章节：(章节在来源内的序号, 标题)
+    section: Option<(usize, String)>,
+    is_target: bool,
+}
+
+fn matches(c: &Clause, r: &Row<'_>) -> bool {
+    let Some(it) = &r.node.item else { return false };
+    match c {
+        Clause::All | Clause::Loaded | Clause::NotInLibrary => true,
+        Clause::Target => r.is_target,
+        Clause::Main => {
+            it.item.content != ContentKind::Pgc
+                || r.section.as_ref().is_some_and(|(_, t)| t == "正片")
+        }
+        Clause::Available => it.availability == Availability::Available,
+        Clause::Orders(rs) => in_ranges(it.item.order, rs),
+        Clause::Pages(rs) => in_ranges(u64::from(it.page), rs),
+        Clause::Section(SectionRef::Index(n)) => r.section.as_ref().is_some_and(|(i, _)| i == n),
+        Clause::Section(SectionRef::Title(t)) => r.section.as_ref().is_some_and(|(_, s)| s == t),
+        Clause::Source(n) => r.source_index + 1 == *n,
+    }
+}
+
+impl App {
+    /// 把选择表达式展开为条目节点（`selection.resolve`）。
+    ///
+    /// # Errors
+    ///
+    /// 会话不存在（`ARG_INVALID`）；表达式语法错误（`ARG_BAD_SELECTION`）。
+    #[allow(clippy::too_many_lines)] // 一次遍历算出章节、父子关系与各子句，拆开要重复构造这些表
+    pub async fn resolve_selection(
+        &self,
+        session: SessionId,
+        expr: &str,
+    ) -> Result<SelectionResult, CoreError> {
+        let clauses = parse(expr)?;
+        let (all_nodes, targets, pending_sources) = self.with_sources(session, |sources| {
+            let mut nodes = Vec::new();
+            let mut targets: HashSet<NodeId> = HashSet::new();
+            let mut pending = Vec::new();
+            for (idx, e) in sources.iter().enumerate() {
+                let ns = build_nodes(session, e, &HashSet::new());
+                if let TargetState::Located { node_ids } = summary(e, &ns).target {
+                    targets.extend(node_ids);
+                }
+                if !e.exhausted() {
+                    pending.push(e.id);
+                }
+                nodes.extend(ns.into_iter().map(|n| (idx, n)));
+            }
+            (nodes, targets, pending)
+        })?;
+        // 章节：按深度优先顺序给每个来源内的章节编号
+        let mut section_of: std::collections::HashMap<NodeId, (usize, String)> =
+            std::collections::HashMap::new();
+        let mut counters: std::collections::HashMap<usize, usize> =
+            std::collections::HashMap::new();
+        for (idx, n) in &all_nodes {
+            if n.kind == NodeKind::Section {
+                let c = counters.entry(*idx).or_insert(0);
+                *c += 1;
+                section_of.insert(n.node_id, (*c, n.title.clone()));
+            }
+        }
+        let parent: std::collections::HashMap<NodeId, Option<NodeId>> = all_nodes
+            .iter()
+            .map(|(_, n)| (n.node_id, n.parent_id))
+            .collect();
+        let section_for = |mut id: NodeId| -> Option<(usize, String)> {
+            while let Some(Some(p)) = parent.get(&id) {
+                if let Some(s) = section_of.get(p) {
+                    return Some(s.clone());
+                }
+                id = *p;
+            }
+            None
+        };
+        let rows: Vec<Row<'_>> = all_nodes
+            .iter()
+            .filter(|(_, n)| n.item.is_some())
+            .map(|(idx, n)| Row {
+                node: n,
+                source_index: *idx,
+                section: section_for(n.node_id),
+                is_target: targets.contains(&n.node_id),
+            })
+            .collect();
+        let positives: Vec<&Clause> = clauses.iter().filter(|(p, _)| *p).map(|(_, c)| c).collect();
+        let negatives: Vec<&Clause> = clauses
+            .iter()
+            .filter(|(p, _)| !*p)
+            .map(|(_, c)| c)
+            .collect();
+        let chosen: Vec<&Row<'_>> = rows
+            .iter()
+            .filter(|r| positives.iter().all(|c| matches(c, r)))
+            .filter(|r| !negatives.iter().any(|c| matches(c, r)))
+            .collect();
+        let wants_all = positives.iter().any(|c| matches!(c, Clause::All));
+        let source_filter: Vec<usize> = positives
+            .iter()
+            .filter_map(|c| {
+                if let Clause::Source(n) = c {
+                    Some(*n)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let needs_loading = if wants_all {
+            let ids = self.source_ids(session).await?;
+            pending_sources
+                .into_iter()
+                .filter(|id| {
+                    source_filter.is_empty()
+                        || ids
+                            .iter()
+                            .position(|x| x == id)
+                            .is_some_and(|i| source_filter.contains(&(i + 1)))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(SelectionResult {
+            node_ids: chosen.iter().map(|r| r.node.node_id).collect(),
+            unresolved: chosen
+                .iter()
+                .filter(|r| r.node.item.as_ref().is_some_and(|i| i.item.unresolved))
+                .map(|r| r.node.node_id)
+                .collect(),
+            needs_loading,
+            library_unavailable: clauses
+                .iter()
+                .any(|(_, c)| matches!(c, Clause::NotInLibrary)),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grammar() {
+        let p = parse(r#"main section:"花 絮" !3 1,3-5,8- page:2 source:1 available not-in-library all loaded target section:2 section:PV"#).unwrap();
+        assert_eq!(p.len(), 13);
+        assert_eq!(p[1].1, Clause::Section(SectionRef::Title("花 絮".into())));
+        assert_eq!(p[2], (false, Clause::Orders(vec![(3, Some(3))])));
+        assert_eq!(
+            p[3].1,
+            Clause::Orders(vec![(1, Some(1)), (3, Some(5)), (8, None)])
+        );
+        assert_eq!(p[11].1, Clause::Section(SectionRef::Index(2)));
+        assert_eq!(p[12].1, Clause::Section(SectionRef::Title("PV".into())));
+        for bad_expr in [
+            "", "  ", "5-3", "x", "section:", "source:x", "page:a", "\"open", "1,,2",
+        ] {
+            assert!(parse(bad_expr).is_err(), "{bad_expr:?}");
+        }
+        assert!(in_ranges(9, &[(8, None)]) && !in_ranges(2, &[(3, Some(5))]));
+    }
+}

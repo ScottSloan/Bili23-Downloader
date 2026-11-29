@@ -25,8 +25,8 @@ const CATEGORY: &str = "COLLECTION_LIST";
 
 /// 解析合集 / 系列列表链接。
 ///
-/// 播放页链接指向列表中的某个稿件时，2.x 把它的 bvid 作为定位目标（`list.py:120-122`、`episode/list.py:26-31`）；
-/// `TargetKey` 目前只有 cid / `ep_id` 两种，列表条目又没有 cid，这里暂不给出目标（见阶段报告）。
+/// 播放页链接指向列表中的某个稿件时，2.x 把它的 bvid 作为定位目标（`list.py:120-122`、`episode/list.py:26-31`），
+/// 3.x 给出 `TargetKey::Bvid`，由 app 在已加载的页中定位，找不到时继续加载后续页（W7-3）。
 ///
 /// # Errors
 ///
@@ -49,7 +49,14 @@ pub async fn parse(
         }
         ListRef::Unspecified => return Err(invalid_link(url, "no season or series in link")),
     };
-    Ok(Outcome::Source(Box::new(build(&data, page)?)))
+    let mut src = build(&data, page)?;
+    if let ListRef::PlayPage { bvid, oid, .. } = list {
+        src.target = bvid
+            .clone()
+            .or_else(|| oid.and_then(crate::bvid::aid_to_bvid))
+            .map(bili23_domain::TargetKey::Bvid);
+    }
+    Ok(Outcome::Source(Box::new(src)))
 }
 
 /// 播放页（2.x `list.py:81-122`）：链接带稿件时先查它所属的合集，与 sid 一致（或没给 sid）就按合集解析；

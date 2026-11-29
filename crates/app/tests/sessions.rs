@@ -1,0 +1,812 @@
+//! `bili23-app` 的验收测试（P2 清单第 8 项；Plan 8.1"多会话并发解析互不干扰"）。
+//!
+//! 多会话隔离用录制回放（注入随机延迟）；批量、目标定位、风控暂停、恢复、封面等用按端点作答的模拟传输层。
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use bili23_api::net::{BoxFuture, Payload, Transport, TransportError, WireRequest, WireResponse};
+use bili23_api::replay::ReplayTransport;
+use bili23_app::{App, AppOptions, Filter, SizeClass};
+use bili23_domain::{
+    EventKind, ExpandPolicy, NodeKind, Projection, SessionId, SourceState, TargetState,
+};
+use bili23_platform::secret::{MemoryStore, SecretStore};
+use serde_json::{Value, json};
+
+fn temp_dir(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("bili23-app-{tag}-{}", uuid_like()));
+    std::fs::create_dir_all(d.join("config")).unwrap();
+    d
+}
+
+fn uuid_like() -> String {
+    format!("{:?}{}", std::time::SystemTime::now(), std::process::id())
+        .replace([' ', ':', '.', '{', '}', '='], "")
+}
+
+const FAST: &str = "[parse]\npage_interval_ms = 0\nbatch_interval_ms = 0\n";
+
+fn start(t: Arc<dyn Transport>, dir: &Path, extra: &str, secrets: Arc<MemoryStore>) -> App {
+    std::fs::write(
+        dir.join("config").join("config.toml"),
+        format!("schema_version = 1\n{FAST}{extra}"),
+    )
+    .unwrap();
+    App::start(AppOptions {
+        data_dir: Some(dir.to_path_buf()),
+        locale: "zh-CN".into(),
+        secrets: Some(secrets),
+        transport: Some(t),
+    })
+    .unwrap()
+}
+
+/// 回放 + 随机延迟（0～3 ms），让两个会话的请求真正交错。
+struct Jitter {
+    inner: ReplayTransport,
+    n: AtomicUsize,
+}
+
+impl Transport for Jitter {
+    fn execute<'a>(
+        &'a self,
+        req: &'a WireRequest,
+    ) -> BoxFuture<'a, Result<WireResponse, TransportError>> {
+        Box::pin(async move {
+            let k = self.n.fetch_add(1, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_micros(((k * 7919) % 3000) as u64)).await;
+            self.inner.execute(req).await
+        })
+    }
+}
+
+/// 按端点作答的模拟传输层。
+type Route = dyn Fn(&WireRequest) -> Option<Value> + Send + Sync;
+
+struct Fake {
+    route: Box<Route>,
+    seen: Mutex<Vec<WireRequest>>,
+}
+
+impl Fake {
+    fn new(route: impl Fn(&WireRequest) -> Option<Value> + Send + Sync + 'static) -> Arc<Self> {
+        Arc::new(Self {
+            route: Box::new(route),
+            seen: Mutex::new(Vec::new()),
+        })
+    }
+    fn count(&self, endpoint: &str) -> usize {
+        self.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.endpoint == endpoint)
+            .count()
+    }
+}
+
+impl Transport for Fake {
+    fn execute<'a>(
+        &'a self,
+        req: &'a WireRequest,
+    ) -> BoxFuture<'a, Result<WireResponse, TransportError>> {
+        self.seen.lock().unwrap().push(req.clone());
+        let r = if req.endpoint == "D04" {
+            Ok(WireResponse::ok(Payload::Bytes(vec![0xFF, 0xD8, 1, 2])))
+        } else {
+            match (self.route)(req) {
+                Some(v) => Ok(WireResponse::ok(Payload::Json(v))),
+                None => Err(TransportError::new(
+                    bili23_api::net::TransportErrorKind::Other,
+                    false,
+                    format!("no route for {} {:?}", req.endpoint, req.query),
+                )),
+            }
+        };
+        Box::pin(async move { r })
+    }
+}
+
+fn q<'a>(req: &'a WireRequest, k: &str) -> Option<&'a str> {
+    req.query
+        .iter()
+        .find(|(kk, _)| kk == k)
+        .map(|(_, v)| v.as_str())
+}
+
+fn nav() -> Value {
+    json!({"code": -101, "data": {"isLogin": false, "wbi_img": {
+        "img_url": "https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png",
+        "sub_url": "https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"}}})
+}
+
+/// 一个合集：三个稿件，BVa 是两P的稿件；不同稿件的简介、UP 主不同（#498 的场景）。
+fn view(bvid: &str) -> Value {
+    let ep = |b: &str, aid: u64, pages: u64| {
+        let ps: Vec<Value> = (1..=pages).map(|p| json!({"cid": aid * 10 + p, "page": p, "part": format!("{b}-P{p}"), "duration": 60})).collect();
+        json!({"bvid": b, "aid": aid, "cid": aid * 10 + 1, "title": b, "attribute": 0, "pages": ps, "arc": {"pic": "https://i0.hdslb.com/bfs/a.jpg", "pubdate": 1, "duration": 60}})
+    };
+    let aid = match bvid {
+        "BVa" => 1,
+        "BVb" => 2,
+        _ => 3,
+    };
+    let pages: Vec<Value> = (1..=if bvid == "BVa" { 2 } else { 1 }).map(|p| json!({"cid": aid * 10 + p, "page": p, "part": format!("P{p}"), "duration": 60, "ctime": 1})).collect();
+    json!({"code": 0, "data": {
+        "bvid": bvid, "aid": aid, "cid": aid * 10 + 1, "title": bvid, "pic": "", "pubdate": 1, "duration": 60,
+        "desc": format!("简介 {bvid}"), "tid": 1, "tid_v2": 2,
+        "owner": {"name": format!("UP {bvid}"), "mid": aid, "face": ""},
+        "rights": {"is_stein_gate": 0}, "is_upower_exclusive": false, "pages": pages,
+        "ugc_season": {"id": 7, "mid": 9, "title": "合集C", "sections": [
+            {"title": "S1", "episodes": [ep("BVa", 1, 2), ep("BVb", 2, 1)]},
+            {"title": "S2", "episodes": [ep("BVc", 3, 1)]}
+        ]}
+    }})
+}
+
+fn collection_route(req: &WireRequest) -> Option<Value> {
+    match req.endpoint {
+        "L01" => Some(nav()),
+        "P01" => Some(view(q(req, "bvid")?)),
+        _ => None,
+    }
+}
+
+async fn finish(app: &App, op: bili23_domain::OperationId) {
+    tokio::time::timeout(Duration::from_secs(30), app.wait_operation(op))
+        .await
+        .expect("操作超时");
+}
+
+fn items(snap: &bili23_domain::SessionSnapshot) -> Vec<&bili23_domain::NodeView> {
+    snap.nodes.iter().filter(|n| n.item.is_some()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_sessions_are_isolated() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/api/anon");
+    let t = Arc::new(Jitter {
+        inner: ReplayTransport::open(&root).unwrap(),
+        n: AtomicUsize::new(0),
+    });
+    let dir = temp_dir("iso");
+    let app = start(t, &dir, "", Arc::new(MemoryStore::default()));
+    for round in 0..30 {
+        let a = app.open_session(None, ExpandPolicy::Natural).await;
+        let b = app.open_session(None, ExpandPolicy::Natural).await;
+        let mut sa = app.subscribe(Filter::session(a), Some(0));
+        let mut sb = app.subscribe(Filter::session(b), Some(0));
+        let (op_a, _) = app
+            .add_sources(
+                a,
+                vec!["https://www.bilibili.com/video/BV1SXYt6jEWs".into()],
+            )
+            .await
+            .unwrap();
+        let (op_b, _) = app
+            .add_sources(
+                b,
+                vec!["https://www.bilibili.com/bangumi/play/ss28324".into()],
+            )
+            .await
+            .unwrap();
+        // 快照与增量：B 进行中取快照，之后的增量与快照合起来恰好是最终结果，不缺不重
+        let snap0 = app
+            .session_snapshot(b, Projection::Tree, None)
+            .await
+            .unwrap();
+        let mut after = app.subscribe(Filter::session(b), Some(snap0.seq));
+        finish(&app, op_a).await;
+        finish(&app, op_b).await;
+        for (sub, me) in [(&mut sa, a), (&mut sb, b)] {
+            let evs = sub.drain();
+            assert!(!evs.is_empty());
+            assert!(
+                evs.iter().all(|e| e.scope.session_id == Some(me)),
+                "第 {round} 轮：收到了别的会话的事件"
+            );
+            let seqs: Vec<u64> = evs.iter().map(|e| e.seq).collect();
+            assert_eq!(
+                seqs,
+                (1..=seqs.len() as u64).collect::<Vec<_>>(),
+                "第 {round} 轮：seq 不连续"
+            );
+            assert!(evs.iter().any(|e| e.kind == EventKind::OperationFinished));
+        }
+        let fin = app
+            .session_snapshot(b, Projection::Tree, None)
+            .await
+            .unwrap();
+        let mut known: HashSet<_> = snap0.nodes.iter().map(|n| n.node_id).collect();
+        for e in after.drain() {
+            assert!(e.seq > snap0.seq);
+            if e.kind == EventKind::NodesAppended {
+                for n in e.payload["nodes"].as_array().unwrap() {
+                    let id: bili23_domain::NodeId =
+                        serde_json::from_value(n["node_id"].clone()).unwrap();
+                    assert!(known.insert(id), "第 {round} 轮：增量与快照重复");
+                }
+            }
+        }
+        let final_ids: HashSet<_> = fin.nodes.iter().map(|n| n.node_id).collect();
+        assert_eq!(known, final_ids, "第 {round} 轮：快照 + 增量 ≠ 最终结果");
+        let sa_snap = app
+            .session_snapshot(a, Projection::Items, None)
+            .await
+            .unwrap();
+        assert_eq!(sa_snap.total_nodes, 70);
+        assert_eq!(items(&fin).len(), 169);
+        // 关闭 A 不影响 B
+        app.close_session(a).await.unwrap();
+        assert!(
+            app.session_snapshot(a, Projection::Tree, None)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            app.session_snapshot(b, Projection::Items, None)
+                .await
+                .unwrap()
+                .total_nodes,
+            169
+        );
+        app.close_session(b).await.unwrap();
+    }
+    assert!(app.list_sessions().await.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn batch_target_only_and_metadata_isolation() {
+    let t = Fake::new(collection_route);
+    let dir = temp_dir("batch");
+    let app = start(t, &dir, "", Arc::new(MemoryStore::default()));
+    // 批量（TargetOnly）：只保留两个目标稿件，BVa 保留全部分P；不展开整个合集
+    let s = app.open_session(None, ExpandPolicy::TargetOnly).await;
+    let (op, srcs) = app
+        .add_sources(
+            s,
+            vec![
+                "https://www.bilibili.com/video/BVa".into(),
+                "https://www.bilibili.com/video/BVb".into(),
+            ],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Tree, None)
+        .await
+        .unwrap();
+    let by_source = |id| {
+        snap.nodes
+            .iter()
+            .filter(|n| n.source_id == id && n.item.is_some())
+            .collect::<Vec<_>>()
+    };
+    let a_items = by_source(srcs[0]);
+    let b_items = by_source(srcs[1]);
+    assert_eq!(
+        a_items.iter().map(|n| n.title.as_str()).collect::<Vec<_>>(),
+        ["BVa-P1", "BVa-P2"]
+    );
+    assert_eq!(
+        b_items.iter().map(|n| n.title.as_str()).collect::<Vec<_>>(),
+        ["BVb"]
+    );
+    // 空章节（S2）不保留
+    assert!(
+        !snap
+            .nodes
+            .iter()
+            .any(|n| n.kind == NodeKind::Section && n.title == "S2")
+    );
+    // 元数据隔离（#498）：每个来源的简介、UP 主都是自己的
+    let (_, meta_a) = app.node_detail(s, a_items[0].node_id).await.unwrap();
+    let (_, meta_b) = app.node_detail(s, b_items[0].node_id).await.unwrap();
+    assert_eq!(meta_a.unwrap()["description"], "简介 BVa");
+    assert_eq!(meta_b.unwrap()["description"], "简介 BVb");
+    for src in &snap.sources {
+        assert!(matches!(&src.target, TargetState::Located { node_ids } if !node_ids.is_empty()));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn single_link_locates_target() {
+    let t = Fake::new(collection_route);
+    let dir = temp_dir("target");
+    let app = start(t, &dir, "", Arc::new(MemoryStore::default()));
+    // 不带 p=：合集中的多P稿件 → 定位到它的全部分P（#497 前半，BV1NhWk6xEgR 的形态）
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(s, vec!["https://www.bilibili.com/video/BVa".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Tree, None)
+        .await
+        .unwrap();
+    assert_eq!(items(&snap).len(), 4, "单链接按接口结构列出整个合集");
+    let TargetState::Located { node_ids } = &snap.sources[0].target else {
+        panic!("{:?}", snap.sources[0].target)
+    };
+    let titles: Vec<&str> = snap
+        .nodes
+        .iter()
+        .filter(|n| node_ids.contains(&n.node_id))
+        .map(|n| n.title.as_str())
+        .collect();
+    assert_eq!(titles, ["BVa-P1", "BVa-P2"]);
+    assert_eq!(&snap.sources[0].suggested, node_ids);
+    // 带 p=2：只有那一P
+    let (op, _) = app
+        .add_sources(s, vec!["https://www.bilibili.com/video/BVa?p=2".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Tree, None)
+        .await
+        .unwrap();
+    let TargetState::Located { node_ids } = &snap.sources[1].target else {
+        panic!()
+    };
+    assert_eq!(node_ids.len(), 1);
+    // 单P稿件（BV1XrHy6BERF 的形态）
+    let (op, _) = app
+        .add_sources(s, vec!["https://www.bilibili.com/video/BVb".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Tree, None)
+        .await
+        .unwrap();
+    let TargetState::Located { node_ids } = &snap.sources[2].target else {
+        panic!()
+    };
+    assert_eq!(node_ids.len(), 1);
+    // 同一会话中重复的条目被标记（建任务时去重）
+    assert!(
+        items(&snap)
+            .iter()
+            .any(|n| n.item.as_ref().unwrap().duplicate_in_session)
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// 列表播放页：合集有 3 页，目标在第 3 页；第 2 页的第一次请求按 `fail_page2` 返回 -412。
+fn list_route(
+    fail_page2: Arc<AtomicUsize>,
+) -> impl Fn(&WireRequest) -> Option<Value> + Send + Sync {
+    move |req| match req.endpoint {
+        "L01" => Some(nav()),
+        "P01" => Some(
+            json!({"code": 0, "data": {"bvid": q(req, "bvid")?, "ugc_season": {"id": 7, "mid": 9}}}),
+        ),
+        // sid 不是系列（系列接口对非系列的 id 返回非 0 的 code）
+        "P17" => Some(json!({"code": -400, "message": "not a series"})),
+        "P18" => {
+            let page: u64 = q(req, "page_num")?.parse().ok()?;
+            if page == 2 && fail_page2.load(Ordering::SeqCst) > 0 {
+                fail_page2.fetch_sub(1, Ordering::SeqCst);
+                return Some(json!({"code": -412, "message": "请求被拦截"}));
+            }
+            let archives: Vec<Value> = (0..30)
+                .map(|i| {
+                    let n = (page - 1) * 30 + i;
+                    let b = if page == 3 && i == 5 { "BVz".to_owned() } else { format!("BV{n}") };
+                    json!({"aid": 100 + n, "bvid": b, "title": format!("t{n}"), "pic": "", "pubdate": 1, "duration": 1})
+                })
+                .collect();
+            Some(
+                json!({"code": 0, "data": {"meta": {"title": "合集L"}, "archives": archives, "page": {"total": 90}}}),
+            )
+        }
+        _ => None,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn target_on_later_page_is_located_by_auto_loading() {
+    let t = Fake::new(list_route(Arc::new(AtomicUsize::new(0))));
+    let dir = temp_dir("later");
+    let app = start(t.clone(), &dir, "", Arc::new(MemoryStore::default()));
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let mut sub = app.subscribe(Filter::session(s), Some(0));
+    let (op, _) = app
+        .add_sources(
+            s,
+            vec!["https://www.bilibili.com/list/9?sid=7&bvid=BVz".into()],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Items, None)
+        .await
+        .unwrap();
+    assert_eq!(snap.total_nodes, 90);
+    assert_eq!(snap.sources[0].loaded_pages, [1, 2, 3]);
+    let TargetState::Located { node_ids } = &snap.sources[0].target else {
+        panic!("{:?}", snap.sources[0].target)
+    };
+    let hit = snap
+        .nodes
+        .iter()
+        .find(|n| n.node_id == node_ids[0])
+        .unwrap();
+    // 跨页序号连续（W7-4）
+    assert_eq!(hit.item.as_ref().unwrap().item.order, 66);
+    let orders: Vec<u64> = snap
+        .nodes
+        .iter()
+        .map(|n| n.item.as_ref().unwrap().item.order)
+        .collect();
+    assert_eq!(orders, (1..=90).collect::<Vec<_>>());
+    let kinds: Vec<EventKind> = sub.drain().iter().map(|e| e.kind).collect();
+    let pending = kinds
+        .iter()
+        .position(|k| *k == EventKind::TargetPending)
+        .unwrap();
+    let located = kinds
+        .iter()
+        .position(|k| *k == EventKind::TargetLocated)
+        .unwrap();
+    assert!(pending < located);
+    assert_eq!(t.count("P18"), 3);
+    // 选择表达式：跨页的序号范围与 all
+    let sel = app.resolve_selection(s, "1,3-5 !4").await.unwrap();
+    assert_eq!(sel.node_ids.len(), 3);
+    assert_eq!(sel.unresolved.len(), 3, "列表条目尚未展开");
+    let sel = app.resolve_selection(s, "all page:3 target").await.unwrap();
+    assert_eq!(sel.node_ids, node_ids.clone());
+    assert!(sel.needs_loading.is_empty(), "已全部加载");
+    assert!(app.resolve_selection(s, "bogus").await.is_err());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn risk_control_pauses_automatic_loading_everywhere() {
+    let fail = Arc::new(AtomicUsize::new(1));
+    let t = Fake::new(list_route(fail.clone()));
+    let dir = temp_dir("risk");
+    let app = start(t.clone(), &dir, "", Arc::new(MemoryStore::default()));
+    let mut global = app.subscribe(Filter::default(), None);
+    // 会话 B 先正常加载了第 1 页
+    let b = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, b_srcs) = app
+        .add_sources(b, vec!["https://www.bilibili.com/list/9?sid=7".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    // 会话 A 的自动定位在第 2 页遇到 412：暂停，不重试
+    let a = app.open_session(None, ExpandPolicy::Natural).await;
+    let before_a = t.count("P18");
+    let (op, srcs) = app
+        .add_sources(
+            a,
+            vec!["https://www.bilibili.com/list/9?sid=7&bvid=BVz".into()],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    assert!(app.risk_paused());
+    let snap = app
+        .session_snapshot(a, Projection::Tree, None)
+        .await
+        .unwrap();
+    assert_eq!(snap.sources[0].state, SourceState::Paused);
+    assert_eq!(t.count("P18") - before_a, 2, "412 之后不重试");
+    assert!(
+        global
+            .drain()
+            .iter()
+            .any(|e| e.kind == EventKind::Notice && e.payload["code"] == "RISK_412")
+    );
+    // 会话 B 的连续加载也暂停：不发请求
+    let before = t.count("P18");
+    let op = app.load_range(b, b_srcs[0], 2, 3).await.unwrap();
+    finish(&app, op).await;
+    assert_eq!(t.count("P18"), before, "风控暂停期间自动加载不发请求");
+    assert_eq!(
+        app.session_snapshot(b, Projection::Tree, None)
+            .await
+            .unwrap()
+            .sources[0]
+            .state,
+        SourceState::Paused
+    );
+    // 用户手动重试：放行，成功后清除暂停
+    let op = app.load_page(a, srcs[0], 2).await.unwrap();
+    finish(&app, op).await;
+    assert!(!app.risk_paused());
+    assert_eq!(
+        app.session_snapshot(a, Projection::Tree, None)
+            .await
+            .unwrap()
+            .sources[0]
+            .state,
+        SourceState::Loaded
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dormant_refresh_and_restore_sessions() {
+    let secrets = Arc::new(MemoryStore::default());
+    let dir = temp_dir("restore");
+    let app = start(
+        Fake::new(list_route(Arc::new(AtomicUsize::new(0)))),
+        &dir,
+        "restore_sessions = true\n",
+        secrets.clone(),
+    );
+    let s = app
+        .open_session(Some("标签一".into()), ExpandPolicy::Natural)
+        .await;
+    let (op, srcs) = app
+        .add_sources(s, vec!["https://www.bilibili.com/list/9?sid=7".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let op = app.load_more(s, srcs[0]).await.unwrap();
+    finish(&app, op).await;
+    let before = app
+        .session_snapshot(s, Projection::Tree, None)
+        .await
+        .unwrap();
+    // 休眠：释放节点，保留查询与页码
+    app.make_dormant(s).await.unwrap();
+    let d = app
+        .session_snapshot(s, Projection::Tree, None)
+        .await
+        .unwrap();
+    assert!(d.dormant && d.nodes.is_empty());
+    assert_eq!(d.sources[0].loaded_pages, [1, 2]);
+    let op = app.refresh(s, None).await.unwrap();
+    finish(&app, op).await;
+    let after = app
+        .session_snapshot(s, Projection::Tree, None)
+        .await
+        .unwrap();
+    assert!(!after.dormant);
+    assert_eq!(
+        before.nodes.iter().map(|n| n.node_id).collect::<Vec<_>>(),
+        after.nodes.iter().map(|n| n.node_id).collect::<Vec<_>>(),
+        "刷新后节点 ID 不变"
+    );
+    app.shutdown(Duration::from_secs(5)).await;
+    // 重启：只恢复查询、页码与标签顺序
+    let app2 = start(
+        Fake::new(list_route(Arc::new(AtomicUsize::new(0)))),
+        &dir,
+        "restore_sessions = true\n",
+        secrets,
+    );
+    let restored = app2.restore_sessions().await;
+    assert_eq!(restored.len(), 1);
+    let snap = app2
+        .session_snapshot(restored[0], Projection::Items, None)
+        .await
+        .unwrap();
+    assert_eq!(snap.title, "标签一");
+    assert_eq!(snap.sources[0].loaded_pages, [1, 2]);
+    assert_eq!(snap.total_nodes, 60);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn resolve_unresolved_items_keeps_node_ids() {
+    let route = list_route(Arc::new(AtomicUsize::new(0)));
+    let t = Fake::new(move |req| {
+        if req.endpoint == "P01" && q(req, "bvid") == Some("BV0") {
+            // 两P的普通稿件（不属于合集）
+            let mut v = view("BVa");
+            v["data"]["ugc_season"] = Value::Null;
+            v["data"]["bvid"] = json!("BV0");
+            return Some(v);
+        }
+        route(req)
+    });
+    let dir = temp_dir("resolve");
+    let app = start(t, &dir, "", Arc::new(MemoryStore::default()));
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(s, vec!["https://www.bilibili.com/list/9?sid=7".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Items, None)
+        .await
+        .unwrap();
+    let first = snap.nodes[0].node_id;
+    assert!(snap.nodes[0].item.as_ref().unwrap().item.unresolved);
+    let op = app.resolve_nodes(s, vec![first]).await.unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Tree, None)
+        .await
+        .unwrap();
+    let node = snap.nodes.iter().find(|n| n.node_id == first).unwrap();
+    assert_eq!(node.kind, NodeKind::MultiPart, "多P稿件展开为分组，ID 不变");
+    assert_eq!(
+        snap.nodes
+            .iter()
+            .filter(|n| n.parent_id == Some(first))
+            .count(),
+        2
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn favorite_cover_and_thumbnail_cache() {
+    let t = Fake::new(|req| match req.endpoint {
+        "P14" => Some(json!({"code": 0, "data": {"cover": ""}})),
+        "P10" => Some(
+            json!({"code": 0, "data": {"medias": [{"cover": "http://i0.hdslb.com/bfs/archive/first.jpg"}]}}),
+        ),
+        _ => None,
+    });
+    let dir = temp_dir("cover");
+    let app = start(t.clone(), &dir, "", Arc::new(MemoryStore::default()));
+    let p = app
+        .favorite_cover(1, SizeClass::Small)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(p.is_file());
+    assert!(p.starts_with(app.paths().cache.join("covers")));
+    // 第二次命中缓存，不再下载图片
+    let again = app
+        .cover_thumbnail(
+            "http://i0.hdslb.com/bfs/archive/first.jpg",
+            SizeClass::Small,
+        )
+        .await
+        .unwrap();
+    assert_eq!(again, p);
+    assert_eq!(t.count("D04"), 1);
+    let img = t
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|r| r.endpoint == "D04")
+        .unwrap()
+        .url
+        .clone();
+    assert!(img.ends_with("@160w_100h_1c.webp") && img.starts_with("https://"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cookie_login_persists_and_logout_clears() {
+    let logged_in = json!({"code": 0, "data": {"isLogin": true, "mid": 42, "uname": "测试", "face": "", "vipStatus": 0,
+        "wbi_img": {"img_url": "https://i0.hdslb.com/bfs/wbi/a.png", "sub_url": "https://i0.hdslb.com/bfs/wbi/b.png"}}});
+    let state = Arc::new(Mutex::new(true));
+    let st = state.clone();
+    let t = Fake::new(move |req| match req.endpoint {
+        "L01" => Some(if *st.lock().unwrap() {
+            logged_in.clone()
+        } else {
+            nav()
+        }),
+        "L07" => Some(json!({"code": 0})),
+        _ => None,
+    });
+    let secrets = Arc::new(MemoryStore::default());
+    let dir = temp_dir("login");
+    let app = start(t.clone(), &dir, "", secrets.clone());
+    let mut sub = app.subscribe(Filter::default(), None);
+    let status = app
+        .login_cookie_import("SESSDATA=s; bili_jct=j; DedeUserID=42; DedeUserID__ckMd5=m")
+        .await
+        .unwrap();
+    assert!(status.logged_in && status.uid == Some(42));
+    assert!(
+        secrets.get("account:42").unwrap().is_some(),
+        "凭据存进凭据库"
+    );
+    assert!(
+        sub.drain()
+            .iter()
+            .any(|e| e.kind == EventKind::AuthStateChanged)
+    );
+    // 重启后凭据从凭据库恢复
+    let app2 = start(t.clone(), &dir, "", secrets.clone());
+    assert!(app2.login_status().await.unwrap().logged_in);
+    let cookie = t
+        .seen
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .header("Cookie")
+        .unwrap_or_default()
+        .to_owned();
+    assert!(cookie.contains("SESSDATA=s"));
+    // 登出：清空本地凭据并删除凭据库条目
+    *state.lock().unwrap() = false;
+    app2.logout().await.unwrap();
+    assert!(secrets.get("account:42").unwrap().is_none());
+    assert!(!app2.login_status().await.unwrap().logged_in);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn selection_on_bangumi_and_sweep() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/api/anon");
+    let t = Arc::new(ReplayTransport::open(&root).unwrap());
+    let dir = temp_dir("sel");
+    let app = start(
+        t,
+        &dir,
+        "dormant_after_minutes = 0\n",
+        Arc::new(MemoryStore::default()),
+    );
+    let s: SessionId = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(
+            s,
+            vec!["https://www.bilibili.com/bangumi/play/ss28324".into()],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let all = app
+        .resolve_selection(s, "loaded")
+        .await
+        .unwrap()
+        .node_ids
+        .len();
+    let main = app
+        .resolve_selection(s, "main")
+        .await
+        .unwrap()
+        .node_ids
+        .len();
+    let named = app
+        .resolve_selection(s, "section:\"正片\"")
+        .await
+        .unwrap()
+        .node_ids
+        .len();
+    assert_eq!(all, 169);
+    assert!(main > 0 && main < all, "main = {main}");
+    assert_eq!(main, named);
+    assert_eq!(
+        app.resolve_selection(s, "available !main")
+            .await
+            .unwrap()
+            .node_ids
+            .len()
+            + main,
+        all
+    );
+    let first_section = app
+        .resolve_selection(s, "section:1")
+        .await
+        .unwrap()
+        .node_ids
+        .len();
+    assert_eq!(first_section, main);
+    assert!(
+        app.resolve_selection(s, "not-in-library")
+            .await
+            .unwrap()
+            .library_unavailable
+    );
+    // 空闲超过阈值（0 分钟）的会话转为休眠
+    assert_eq!(app.sweep_dormant().await, 1);
+    assert!(app.list_sessions().await[0].dormant);
+    let _ = std::fs::remove_dir_all(dir);
+}
