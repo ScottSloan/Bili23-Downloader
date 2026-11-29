@@ -150,8 +150,8 @@ fn upower_badge(data: &Value) -> String {
 
 fn video_url(bvid: &str, page: Option<u64>) -> String {
     match page {
-        Some(p) => format!("https://www.bilibili.com/video/{bvid}?p={p}"),
-        None => format!("https://www.bilibili.com/video/{bvid}"),
+        Some(p) => format!("{}{bvid}?p={p}", endpoints::VIDEO_PAGE),
+        None => format!("{}{bvid}", endpoints::VIDEO_PAGE),
     }
 }
 

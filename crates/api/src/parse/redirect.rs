@@ -19,7 +19,9 @@ pub async fn expand_short(api: &ApiClient, url: &str) -> Result<String, CoreErro
         Some(p) => &url[p..],
         None => return Err(invalid_link(url, "short link must start with https://")),
     };
-    let ep = if url.contains("bili2233.cn") {
+    let host_matches =
+        |ep: &endpoints::Endpoint| url::Url::parse(url).is_ok_and(|u| ep.matches_url(&u));
+    let ep = if host_matches(&endpoints::SHORT_LINK_ALT) {
         &endpoints::SHORT_LINK_ALT
     } else {
         &endpoints::SHORT_LINK
@@ -52,7 +54,7 @@ pub async fn expand_festival(api: &ApiClient, url: &str) -> Result<String, CoreE
         .and_then(|v| v["videoInfo"]["bvid"].as_str().map(str::to_owned))
         .filter(|b| !b.is_empty())
         .ok_or_else(|| super::build::schema("P24", "no videoInfo.bvid in __INITIAL_STATE__"))?;
-    Ok(format!("https://www.bilibili.com/video/{bvid}"))
+    Ok(format!("{}{bvid}", endpoints::VIDEO_PAGE))
 }
 
 /// 取 `window.__INITIAL_STATE__ = {...};` 中的 JSON（与 2.x 的正则 `({.*?});` 一致：到第一个能解析的 `};` 为止）。
