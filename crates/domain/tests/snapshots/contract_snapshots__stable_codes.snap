@@ -1,0 +1,16 @@
+---
+source: crates/domain/tests/contract_snapshots.rs
+expression: text
+---
+ContentKind: ugc pgc cheese lesson audio
+Shape: single part interactive_node
+SourceKind: direct space favlist watch_later history popular collection_list audio_menu
+NodeKind: root collection section multi_part interactive_graph item
+Availability: available expired needs_login paid_only vip_only charge_only region_locked unknown
+Resolution: resolved unresolved
+NamingContext: normal part collection interactive bangumi course favorite space history watch_later weekly audio
+LinkKind: video bangumi cheese lesson list favlist space popular watch_later history festival b23 audio
+VideoQuality: 8K=127 DOLBY_VISION=126 HDR=125 4K_SDR=122 4K=120 1080P60=116 1080P+=112 AI=100 1080P=80 720P=64 480P=32 360P=16
+AudioQuality: HI_RES=30251 DOLBY_ATMOS=30250 192K=30280 132K=30232 64K=30216
+VideoCodec: AVC=7 HEVC=12 AV1=13
+AudioCodec: AAC FLAC EAC3

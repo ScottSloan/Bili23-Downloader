@@ -9,6 +9,17 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+bitflags.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+bili23-testkit.workspace = true
+insta.workspace = true
+proptest.workspace = true
 
 [lints]
 workspace = true

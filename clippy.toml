@@ -1,0 +1,2 @@
+# clippy 配置（ADR-004 §5）。doc_markdown 会把下列专有名词误判为代码标识符
+doc-valid-idents = ["FFmpeg", "ffprobe", "WebKitGTK", "TypeScript", ".."]
