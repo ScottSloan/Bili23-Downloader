@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-11-28（P0 开始）
+> 最后更新：2026-11-29（P0 收尾）
 
 ---
 
@@ -11,11 +11,11 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P0 基线与准备**（🔄 进行中） |
-| 当前阶段的会话 | [P0：基线与准备（Bili23 3.x）](claude://claude.ai/epitaxy/local_b5fee55f-cb55-4cc8-9866-9fbf63220d43) |
-| 下一步 | 按已确认的 [P0 执行清单](docs/phases/P0-checklist.md) 执行（见第 6 节） |
-| 是否有阻塞 | 没有。规划层面所有需要拍板的事项都已定稿 |
-| 代码状态 | 还没写任何代码。`next` 分支尚未创建，`docs/` 目前只在本地目录 `D:\Projects\Rust\Bili23-Downloader-Next` 中 |
+| 当前阶段 | **P0 已完成**，等待进入 **P1 core 基础** |
+| 最近一个阶段的会话 | [P0：基线与准备（Bili23 3.x）](claude://claude.ai/epitaxy/local_b5fee55f-cb55-4cc8-9866-9fbf63220d43)（P0） |
+| 下一步 | 先评审 ADR-003、004、006 以及 ADR-005 的提议部分（W15，P1 开始前），再新开会话进行 P1。P1 会话的第一件事是给出执行清单（见第 6 节） |
+| 是否有阻塞 | 没有。W15（ADR 评审）和 W2（时间库）要在 P1 开始前定 |
+| 代码状态 | `next` 分支已建立并受保护（必须 PR，CI 通过才能合并）。workspace 骨架（5 个空 crate、xtask、CLI 与 GUI 空壳）、三平台 CI 与 `v3.*` 发布工作流已就绪；黄金样例在 `fixtures/`，导出工具在 `tools/golden-export/`。还没有业务代码 |
 
 ---
 
@@ -28,8 +28,8 @@
 | 阶段 | 内容 | 状态 | 会话 | 开始 | 结束 | 阶段报告 |
 |---|---|---|---|---|---|---|
 | 规划 | 调研、Plan、ADR、设计草案、调研产出物 | ✅ 已完成 | [Bili23 Rust 重构调研规划](claude://claude.ai/epitaxy/local_17c6996e-f3f9-4da0-b94e-afad8597cc7f) | 2026-11-28 | 2026-11-28 | 本看板 + [Plan v0.6](docs/00-refactor-research-plan.md) |
-| P0 | 基线与准备：建 `next` 分支、搭 workspace 与 CI 骨架、写黄金样例导出工具、做性能基线 | 🔄 进行中 | [P0：基线与准备（Bili23 3.x）](claude://claude.ai/epitaxy/local_b5fee55f-cb55-4cc8-9866-9fbf63220d43) | 2026-11-28 | — | 执行清单：[P0-checklist](docs/phases/P0-checklist.md) |
-| P1 | core 基础：domain、naming、store、platform 和 media 中的纯函数部分 | 未开始 | — | — | — | — |
+| P0 | 基线与准备：建 `next` 分支、搭 workspace 与 CI 骨架、写黄金样例导出工具、做性能基线 | ✅ 已完成 | [P0：基线与准备（Bili23 3.x）](claude://claude.ai/epitaxy/local_b5fee55f-cb55-4cc8-9866-9fbf63220d43) | 2026-11-28 | 2026-11-29 | [P0-report](docs/phases/P0-report.md)（清单：[P0-checklist](docs/phases/P0-checklist.md)） |
+| P1 | core 基础：domain、naming、store、platform 和 media 中的纯函数部分 | ⏳ 未开始（下一步） | — | — | — | — |
 | P2 | 网络与多会话解析 | 未开始 | — | — | — | — |
 | P3 | 下载、后处理与媒体库 L1 | 未开始 | — | — | — | — |
 | P4 | CLI alpha | 未开始 | — | — | — | — |
@@ -54,11 +54,12 @@
 
 ## 3. 等待决定的事项
 
-> 下表都**不阻塞**进入 P0，在"截止"一栏所列的时间点之前决定即可。决定之后，从这里移走，写进对应的文档，并在第 8 节的变更记录中记一笔。
+> 下表在"截止"一栏所列的时间点之前决定即可。决定之后，从这里移走，写进对应的文档，并在第 8 节的变更记录中记一笔。
 
 | # | 事项 | 出处 | 建议 | 截止 |
 |---|---|---|---|---|
-| W2 | 时间库用 `jiff` 还是 `time` | ADR-003 | 结合命名引擎的日期格式化器一起评估 | P1 开始前 |
+| W15 | 评审 ADR-003、ADR-004、ADR-006，以及 ADR-005 中仍为提议的部分（签名流程等），决定是否改为"已接受"。P0 定下的细节已回填到 ADR-004 §5、ADR-005"P0 实测与回填"一节 | Plan 8.1 P0 验收标准、P0 报告第 2.6 节 | 逐份评审；没有异议的直接改为已接受 | **P1 开始前** |
+| W2 | 时间库用 `jiff` 还是 `time` | ADR-003 | 结合命名引擎的日期格式化器一起评估；选定后登记到 `xtask/deps-rules.toml` 的纯数据类白名单 | P1 开始前 |
 | W3 | 时间变量的默认时区 | 草案 02 待定第 2 项 | 用系统本地时区 | P1 |
 | W4 | 附加文件限定词的默认值 | 草案 02 待定第 5 项 | 中文界面默认"弹幕"，英文界面默认 `danmaku` | P1 |
 | W5 | "兼容 260 路径"是否默认开启 | 草案 02 待定第 6 项 | 默认开启 | P1 |
@@ -70,6 +71,8 @@
 | W12 | 对社区的回复：#462 以合规理由关闭；#471 在 2.x 中不合并；PR #492 关闭，需求转入 3.x 媒体库；#266 的承诺已逾期，需要重新说明 | Plan P2-14、6.2 | 按建议处理 | 由你安排 |
 | W13 | FFmpeg 产物的许可证是否为 GPL-2.0-or-later | ADR-005、R4 | 需要维护者确认 | P3 前 |
 | W14 | TMDB 的接入方式（内置 API Key 还是由用户填写）与署名要求 | Plan P1-10 | 由用户自行填写 | 3.1 前 |
+| W16 | 合规门禁规则 A2 的摘要表：由维护者在本地对已知公开的非 Web 端 appkey / appsec 计算 SHA-256，只把摘要填入 `xtask/compliance-rules.toml` 的 `[a2] digests` | R5 §7.2、P0 报告第 3 节 | 维护者本地计算后提交，原值不进仓库 | P2 开始前（`bili23-api` 建立前） |
+| W17 | issue 标签 `next`、`v2`，里程碑 `3.0`、`3.1`（ADR-007 第 5 条）；issue 模板的"版本"下拉框（在 `main` 上，属于 2.x 内容） | ADR-007、P0 清单 X6 | 标签和里程碑随时可建；issue 模板留到 3.0 切换默认分支时 | 由你安排 |
 
 ---
 
@@ -87,6 +90,13 @@
 | TV 端接口 / TV 源（#462） | **永久不做**（合规红线 R1） | ADR-000 |
 | Win7、Windows arm64、Flatpak | 不做 | P0-3 |
 | 迁移 2.x 的配置、任务库、下载记录 | 不做。改为提供"接管已有文件"（3.0） | ADR-002、草案 03 |
+| 黄金样例：课堂取流的成功样例 | 推迟到 P2。测试账号已购的课程是 DRM 内容，2.x 按 R3 拒绝；需要找一门不带 DRM 的课堂补录 | P0 报告第 4 节 |
+| 黄金样例：会员购课程的解析与取流 | 推迟到 P2。未购买时 2.x 返回"通用错误"；需要一门已购或免费的课程 | P0 报告第 4 节 |
+| 黄金样例：Dolby Vision 产物 | 推迟到 P3。用大会员账号取得 DV 流后在本地合成，原始媒体不入库 | P0 报告第 4 节 |
+| 性能基线：1600 任务连续 2 小时（#509）、下载吞吐 | 推迟到 P3 开始前。由你用 `tools/perf-baseline`（`gui` 与 `monitor` 子命令）手动测量，结果汇总进 R7 | R7 第 3 节 |
+| 性能基线：解析列表的 GUI 渲染；macOS / Linux 基线 | 推迟到 P5 | R7 第 3 节 |
+| NSIS 卸载程序签名 | 推迟到 P5，需要 `bundle.windows.signCommand` 钩子 | ADR-005"P0 实测与回填" |
+| 安装包与便携版随附 FFmpeg | 推迟到 P3 前，取决于 E5（ffmpeg-build 发布 Release） | ADR-005"P0 实测与回填" |
 
 ---
 
@@ -102,25 +112,28 @@
 
 ---
 
-## 6. 下一步：P0 基线与准备
+## 6. 下一步：P1 core 基础
 
-**进行中。** 已确认的执行清单见 [docs/phases/P0-checklist.md](docs/phases/P0-checklist.md)，以该文件为准。下面是原草案，仅作对照：
+**在新会话中进行。** 进入 P1 之前先定 W15（ADR 评审）和 W2（时间库）。P1 会话开始时，先给出 **P1 执行清单**，你确认后再动手。范围与验收标准以 Plan 8.1 的 P1 行为准，草案如下：
 
-1. 在原仓库创建 orphan 分支 `next`（ADR-007），并把本地 `docs/`、`STATUS.md`、`CLAUDE.md` 并入。`_scratch/` 不提交。
-2. 建 Cargo workspace 骨架（ADR-004）：首批 5 个 crate（domain、naming、store、platform、media），加上 `xtask`、`rust-toolchain.toml`、workspace lints。只放空的 crate 和依赖规则，不写业务代码。
-3. 三平台 CI（只用 push、pull_request、tag 三种触发方式）：
-   - 跑 `fmt`、`clippy`、`nextest`；
-   - 跑 `cargo deny`，许可证白名单取自 R4 第 3.5 节的初稿；
-   - 跑 `cargo xtask check-deps`；
-   - 跑禁用关键字门禁（R5 第 7 节）；
-   - 构建空壳产物，并验证签名与公证（ADR-005）。
-4. 实测：推送 `v3.0.0-alpha.0` 测试 tag，确认不会触发 2.x 的 `publish.yml`，测完删除该 tag（ADR-007）。
-5. 写黄金样例导出工具（`tools/golden-export/`，ADR-001）：只读检出 2.22 的代码，导出"必须等价"类别的样例；接口录制要脱敏。
-6. 在 2.22 上测性能基线（Plan 第 4 节）。
-7. 补充 CONTRIBUTING（包括合规红线和不接受的功能类别）。
-8. 结束时：更新本看板，并写阶段报告 `docs/phases/P0-report.md`。
+1. **domain**：领域类型、内容类型位标记、SourceKey、ID 类型、错误码枚举、事件类型（ADR-004、ADR-006）。不做 IO，不依赖 tokio（D1）。
+2. **naming**：新的模板 AST、格式化器、变量目录、预览、清洗（草案 02）。要能表达 2.x 的全部内置预设；清洗规则对齐 `fixtures/golden/sanitize/`。期间定下 W3～W5。
+3. **store**：配置 schema v1 与迁移框架（ADR-003）。SQLite 部分留到 P3。
+4. **platform**：路径（ADR-002 的唯一实现）、凭据存储（使用 3.x 的服务名，不与 1.x、2.x 冲突）。
+5. **纯函数**：URL 识别（13 类链接）；wbi 签名（对齐 `fixtures/golden/wbi/`）；弹幕、字幕、章节的格式转换（对齐 `danmaku/`、`subtitle/`、`chapter/`）；FFmpeg argv 构造（产物比对用 `fixtures/golden/ffmpeg/`）。
+6. **测试**：
+   - 读取 `fixtures/golden/` 的测试框架，可以放在 xtask 中，也可以做成一个测试辅助 crate；
+   - 纯逻辑 crate 的覆盖率要到 80% 以上，CI 中加覆盖率统计。
+7. **结束时**：写阶段报告 `docs/phases/P1-report.md`，更新本看板。
 
-U0 设计调研与 P0 互不依赖，可以在另一个会话中并行进行，前提是你先提供 UI 痛点清单。
+验收（Plan 8.1）：
+- 必须等价的样例 100% 通过；
+- 命名引擎能表达 2.x 的全部内置预设；
+- `domain` 不依赖 IO；
+- 三平台全绿；
+- 纯逻辑 crate 的覆盖率在 80% 以上。
+
+U0 设计调研与 P1 互不依赖，可以在另一个会话中并行进行，前提是你先提供 UI 痛点清单。
 
 ---
 
@@ -149,3 +162,4 @@ U0 设计调研与 P0 互不依赖，可以在另一个会话中并行进行，�
 |---|---|---|
 | 2026-11-28 | 规划 | 新建本看板。规划阶段产出：Plan v0.6、ADR-000～008、设计草案 01～03（v0.2）、调研文档 R1～R6、porting-ledger。决定：每个 P 阶段使用新会话；不做 CI 夜间冒烟 |
 | 2026-11-28 | P0 | P0 开始，执行清单经确认（Q4、Q6 按回复修改，其余按建议）。W1 已定：团队两人，ScottSloan 负责后端验收，IvanHanloth 负责前端 UI 验收，UI 由 Claude 主导设计，3.0 不设硬性目标时间。W9 已定：Linux 构建用 `ubuntu-22.04` / `ubuntu-22.04-arm`（glibc 2.35），支持 Ubuntu 22.04+、Debian 12+、Fedora 39+、Linux Mint 21+、openSUSE Leap 15.6+，待回填 ADR-005。接口录制使用两个测试账号（大会员 / 普通），凭据只存本机凭据库 |
+| 2026-11-29 | P0 | P0 完成，报告见 [P0-report](docs/phases/P0-report.md)。`next` 分支、workspace 骨架、三平台 CI 与发布工作流（PR #510）；测试 tag `v3.0.0-alpha.0` 实测不触发 2.x 的 publish.yml，12 类产物签名、公证通过，tag 已删除；`next` 设置了分支保护；黄金样例导出工具与 237 个样例（13 类链接中 12 类、取流 3 种有成功样例）；2.22 性能基线 R7；CONTRIBUTING。新增待决定事项 W15（ADR 评审，P1 前）、W16（A2 摘要表）、W17（标签与里程碑）。新增推迟事项：课堂与会员购课程的样例（P2）、DV 样例（P3）、1600 任务长测与下载吞吐（P3 前）、GUI 渲染与 macOS / Linux 基线（P5）、NSIS 卸载程序签名（P5）、随包 FFmpeg（P3 前） |
