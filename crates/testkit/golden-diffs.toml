@@ -57,3 +57,10 @@ case = "case_opt_dir_dotdot_literal"
 kind = "intended"
 reason = "可选段跨两个目录层（<{a}/../>），3.x 无法表达，import_v2 报不支持"
 ledger = "docs/porting-ledger.md#有意差异 D8"
+
+[[diff]]
+category = "url"
+case = "e_word_with_av"
+kind = "intended"
+reason = "裸 ID 规则要求词边界；2.x 把普通单词 javascript 误判为投稿链接（av + ascript）"
+ledger = "docs/porting-ledger.md#有意差异 D9"
