@@ -29,6 +29,19 @@ thiserror = "2"
 uuid = { version = "1", default-features = false, features = ["std", "serde"] }
 # 只开启不做 IO 的 feature；系统时区由 bili23-platform 另行开启 tz-system（D2、W2）
 jiff = { version = "1", default-features = false, features = ["std", "serde"] }
+
+# bili23-store
+toml_edit = "0.25"
+schemars = "1"
+serde_ignored = "0.1"
+
+# bili23-platform
+dirs = "7"
+keyring-core = "1"
+windows-native-keyring-store = "1"
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 unicode-normalization = "0.1"
 
 # bili23-api（P1 只有纯函数模块，P1 执行清单 Q1）

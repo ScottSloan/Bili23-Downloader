@@ -9,6 +9,23 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+bili23-domain.workspace = true
+dirs.workspace = true
+# 读取系统时区（W3）。这些 feature 会做 IO，只允许在 platform 中开启（D2）
+jiff = { workspace = true, features = ["tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
+keyring-core.workspace = true
+thiserror.workspace = true
+
+# 凭据库的各平台实现（P1 执行清单 Q7）：Linux 用纯 Rust 的 Secret Service（zbus），保证静态 musl 构建
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store.workspace = true
+windows-sys.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store.workspace = true
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus-secret-service-keyring-store.workspace = true
 
 [lints]
 workspace = true

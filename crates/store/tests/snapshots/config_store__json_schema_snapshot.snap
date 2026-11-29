@@ -1,0 +1,436 @@
+---
+source: crates/store/tests/config_store.rs
+expression: config_schema()
+---
+{
+  "$defs": {
+    "Container": {
+      "description": "合并容器。",
+      "oneOf": [
+        {
+          "const": "mp4",
+          "description": "MP4",
+          "type": "string"
+        },
+        {
+          "const": "mkv",
+          "description": "MKV",
+          "type": "string"
+        }
+      ]
+    },
+    "Download": {
+      "description": "下载。",
+      "properties": {
+        "auto_retry_max_attempts": {
+          "default": 5,
+          "description": "任务级自动重试的最大次数（0 表示关闭，2.x 默认 5）",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "connections_per_task": {
+          "default": 4,
+          "description": "单个任务的分片并发数（1～10，2.x 默认 4）",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "default_dir": {
+          "description": "默认下载目录；不设置时使用系统的\"下载\"目录（由 app 层解析）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max_concurrent_tasks": {
+          "default": 1,
+          "description": "同时下载的任务数（1～10；默认值待 P3 吞吐实测后定，暂沿用 2.x 的 1）",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "speed_limit_mib_s": {
+          "description": "限速（MiB/s）；不设置表示不限速",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "streams": {
+          "$ref": "#/$defs/StreamSelection",
+          "default": "av",
+          "description": "下载哪几路流"
+        }
+      },
+      "type": "object"
+    },
+    "KeepOriginal": {
+      "description": "合并后保留的原始流。",
+      "oneOf": [
+        {
+          "const": "none",
+          "description": "不保留",
+          "type": "string"
+        },
+        {
+          "const": "video",
+          "description": "保留视频流",
+          "type": "string"
+        },
+        {
+          "const": "audio",
+          "description": "保留音频流",
+          "type": "string"
+        },
+        {
+          "const": "both",
+          "description": "都保留",
+          "type": "string"
+        }
+      ]
+    },
+    "Naming": {
+      "description": "命名（草案 02；W3～W5）。",
+      "properties": {
+        "bindings": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "命名上下文 → 规则 ID；不设置时使用内置默认规则（`builtin.<上下文>`）",
+          "type": "object"
+        },
+        "compat_260": {
+          "default": true,
+          "description": "\"兼容 260 路径\"（W5：默认开启）",
+          "type": "boolean"
+        },
+        "qualifiers": {
+          "$ref": "#/$defs/Qualifiers",
+          "default": {
+            "danmaku": "danmaku",
+            "metadata": "info",
+            "subtitle": ""
+          },
+          "description": "附加文件限定词（W4：首次运行时按界面语言写入）"
+        },
+        "timezone": {
+          "default": "local",
+          "description": "时间变量的默认时区：`local`（W3，系统本地时区）、`UTC`、`UTC+8` 等",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Network": {
+      "description": "网络。",
+      "properties": {
+        "proxy": {
+          "$ref": "#/$defs/Proxy",
+          "default": {
+            "mode": "system"
+          },
+          "description": "代理（ADR-003 §2：只支持 HTTP 代理；密码存凭据库）"
+        }
+      },
+      "type": "object"
+    },
+    "Postprocess": {
+      "description": "后处理。",
+      "properties": {
+        "container": {
+          "$ref": "#/$defs/Container",
+          "default": "mp4",
+          "description": "合并容器"
+        },
+        "keep_original_streams": {
+          "$ref": "#/$defs/KeepOriginal",
+          "default": "none",
+          "description": "合并后保留哪些原始流"
+        },
+        "m4a_to_mp3": {
+          "default": false,
+          "description": "纯音频是否转码为 MP3",
+          "type": "boolean"
+        },
+        "max_concurrent_ffmpeg": {
+          "default": 1,
+          "description": "同时运行的 FFmpeg 任务数（1～4，#490）",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "merge": {
+          "default": true,
+          "description": "是否合并音视频",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Proxy": {
+      "description": "代理。",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/ProxyMode",
+          "default": "system",
+          "description": "模式"
+        },
+        "url": {
+          "description": "手动模式下的代理地址，形如 `http://host:port`（不含密码）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "username": {
+          "description": "手动模式下的用户名（密码在凭据库）",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ProxyMode": {
+      "description": "代理模式。",
+      "oneOf": [
+        {
+          "const": "disabled",
+          "description": "不使用代理",
+          "type": "string"
+        },
+        {
+          "const": "system",
+          "description": "跟随系统",
+          "type": "string"
+        },
+        {
+          "const": "manual",
+          "description": "手动 HTTP 代理",
+          "type": "string"
+        }
+      ]
+    },
+    "Qualifiers": {
+      "description": "附加文件限定词（W4）。与 `bili23-naming::group::Qualifiers` 的取值一致。",
+      "properties": {
+        "danmaku": {
+          "default": "danmaku",
+          "description": "弹幕；留空即为 `stem.ass`（#505）",
+          "type": "string"
+        },
+        "metadata": {
+          "default": "info",
+          "description": "JSON 元数据",
+          "type": "string"
+        },
+        "subtitle": {
+          "default": "",
+          "description": "字幕的额外限定词；默认不加",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Stream": {
+      "description": "画质 / 音质 / 编码优先级，取值是 `bili23-domain::quality` 的稳定代码。",
+      "properties": {
+        "audio_quality_priority": {
+          "default": [
+            "HI_RES",
+            "DOLBY_ATMOS",
+            "192K",
+            "132K",
+            "64K"
+          ],
+          "description": "音质优先级（2.x 默认 Hi-Res → 64K）",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "video_codec_priority": {
+          "default": [
+            "AVC",
+            "HEVC",
+            "AV1"
+          ],
+          "description": "编码优先级（2.x 默认 AVC → HEVC → AV1）",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "video_quality_priority": {
+          "default": [
+            "8K",
+            "DOLBY_VISION",
+            "HDR",
+            "4K_SDR",
+            "4K",
+            "1080P60",
+            "1080P+",
+            "AI",
+            "1080P",
+            "720P",
+            "480P",
+            "360P"
+          ],
+          "description": "画质优先级（2.x 默认 8K → 360P）",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "StreamSelection": {
+      "description": "下载哪几路流。",
+      "oneOf": [
+        {
+          "const": "av",
+          "description": "视频与音频",
+          "type": "string"
+        },
+        {
+          "const": "video_only",
+          "description": "只要视频",
+          "type": "string"
+        },
+        {
+          "const": "audio_only",
+          "description": "只要音频",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "都不要（只下载附加内容）",
+          "type": "string"
+        }
+      ]
+    },
+    "Update": {
+      "description": "更新检查（ADR-005：只检查，不自动更新）。",
+      "properties": {
+        "include_prerelease": {
+          "default": false,
+          "description": "是否包含预发布版本",
+          "type": "boolean"
+        },
+        "skipped_version": {
+          "description": "用户选择跳过的版本",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "配置（v1）。分组按 R1 §3.0；P1 只放 P1～P3 已能确定的键，其余按\"只增不改、新键带默认值\"陆续加入。",
+  "properties": {
+    "download": {
+      "$ref": "#/$defs/Download",
+      "default": {
+        "auto_retry_max_attempts": 5,
+        "connections_per_task": 4,
+        "max_concurrent_tasks": 1,
+        "streams": "av"
+      },
+      "description": "下载"
+    },
+    "naming": {
+      "$ref": "#/$defs/Naming",
+      "default": {
+        "bindings": {},
+        "compat_260": true,
+        "qualifiers": {
+          "danmaku": "danmaku",
+          "metadata": "info",
+          "subtitle": ""
+        },
+        "timezone": "local"
+      },
+      "description": "命名"
+    },
+    "network": {
+      "$ref": "#/$defs/Network",
+      "default": {
+        "proxy": {
+          "mode": "system"
+        }
+      },
+      "description": "网络"
+    },
+    "postprocess": {
+      "$ref": "#/$defs/Postprocess",
+      "default": {
+        "container": "mp4",
+        "keep_original_streams": "none",
+        "m4a_to_mp3": false,
+        "max_concurrent_ffmpeg": 1,
+        "merge": true
+      },
+      "description": "后处理"
+    },
+    "schema_version": {
+      "default": 1,
+      "description": "配置格式版本",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "stream": {
+      "$ref": "#/$defs/Stream",
+      "default": {
+        "audio_quality_priority": [
+          "HI_RES",
+          "DOLBY_ATMOS",
+          "192K",
+          "132K",
+          "64K"
+        ],
+        "video_codec_priority": [
+          "AVC",
+          "HEVC",
+          "AV1"
+        ],
+        "video_quality_priority": [
+          "8K",
+          "DOLBY_VISION",
+          "HDR",
+          "4K_SDR",
+          "4K",
+          "1080P60",
+          "1080P+",
+          "AI",
+          "1080P",
+          "720P",
+          "480P",
+          "360P"
+        ]
+      },
+      "description": "画质 / 音质 / 编码优先级"
+    },
+    "update": {
+      "$ref": "#/$defs/Update",
+      "default": {
+        "include_prerelease": false
+      },
+      "description": "更新检查"
+    }
+  },
+  "title": "Config",
+  "type": "object"
+}
