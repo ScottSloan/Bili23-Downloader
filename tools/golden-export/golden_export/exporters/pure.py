@@ -301,7 +301,9 @@ def export_chapter():
 ALL = [export_wbi, export_risk, export_sanitize, export_danmaku, export_subtitle, export_chapter]
 
 
-def run():
+def run(only: set[str] | None = None):
     for fn in ALL:
+        if only is not None and fn.__name__.removeprefix("export_") not in only:
+            continue
         fn()
         print(f"  {fn.__name__} 完成", file=sys.stderr)

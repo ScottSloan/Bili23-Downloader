@@ -1,0 +1,78 @@
+{
+ "case": "preset_history_collection",
+ "category": "naming",
+ "compare": "exact",
+ "input": {
+  "context": "HISTORY",
+  "data": {
+   "aid": 0,
+   "audio_quality": "192K",
+   "bvid": "",
+   "cid": 0,
+   "collection_title": "艾尔登法环白金攻略",
+   "course_id": 0,
+   "create_time": {
+    "$datetime": "2026-03-07T08:00:00"
+   },
+   "create_ts": "1772841600",
+   "ep_id": 0,
+   "episode_number": 0,
+   "episode_title": "",
+   "fav_time": {
+    "$datetime": "2026-03-07T08:00:00"
+   },
+   "fav_ts": 0,
+   "favorites_id": 0,
+   "favorites_name": "",
+   "favorites_owner": "",
+   "favorites_owner_id": 0,
+   "item_id": 0,
+   "last_watched_time": {
+    "$datetime": "2026-03-07T08:00:00"
+   },
+   "last_watched_ts": "1772841600",
+   "leaf_title": "03【墓地平原-西+艾拉克河】",
+   "lesson_id": 0,
+   "number": 1,
+   "p": 3,
+   "parent_title": "全收集、全流程、全剧情攻略",
+   "pub_time": {
+    "$datetime": "2026-03-07T08:00:00"
+   },
+   "pub_ts": "1772841600",
+   "season_id": 0,
+   "season_number": 0,
+   "season_title": "",
+   "section_id": 0,
+   "section_title": "DLC黄金树幽影",
+   "series_title": "",
+   "source_title": "历史记录",
+   "space_owner": "",
+   "space_owner_id": 0,
+   "uploader": "UP主昵称",
+   "uploader_uid": "12345678",
+   "video_codec": "HEVC",
+   "video_quality": "1080P"
+  },
+  "datetime_vars": [
+   "create_time",
+   "fav_time",
+   "last_watched_time",
+   "pub_time"
+  ],
+  "rule": "{source_title}/{parent_title}/<P{p:02d}->{leaf_title}",
+  "sample_timestamp": 1772841600,
+  "shape": "collection",
+  "tz_offset_seconds": 28800
+ },
+ "notes": "2.x 内置预设（config.py:167-252）在预览样本（naming_convention.py:build_variable_data）下的渲染结果。时间变量取 _SAMPLE_TIMESTAMP 在导出机器本地时区下的值，偏移见 input.tz_offset_seconds",
+ "output": {
+  "os_sep": "\\",
+  "parts": [
+   "历史记录",
+   "全收集、全流程、全剧情攻略",
+   "P03-03【墓地平原-西+艾拉克河】"
+  ],
+  "result": "历史记录\\全收集、全流程、全剧情攻略\\P03-03【墓地平原-西+艾拉克河】"
+ }
+}

@@ -83,3 +83,28 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --workspace --no-deps --locked
+
+  # 覆盖率（P1 执行清单 Q5）：只在 Linux 上统计；不上传到任何外部服务，结果写进 job summary。
+  # GUI 与 CLI 空壳不参与（GUI 需要 WebKitGTK，二者也不在门槛范围内）。
+  coverage:
+    name: coverage
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 安装工具链（按 rust-toolchain.toml）与 llvm-tools
+        run: |
+          rustup toolchain install
+          rustup component add llvm-tools-preview
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest,cargo-llvm-cov
+
+      - name: 统计覆盖率
+        run: cargo llvm-cov nextest --workspace --exclude bili23-gui --exclude bili23-cli --locked --json --output-path target/llvm-cov.json
+
+      - name: 按 crate 执行门槛（xtask/coverage-rules.toml）
+        run: cargo xtask coverage-gate target/llvm-cov.json

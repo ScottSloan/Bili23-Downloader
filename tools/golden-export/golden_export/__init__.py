@@ -5,4 +5,4 @@ Bili23 Downloader 3.x 的黄金样例导出工具（ADR-001）。
 调用其中的纯逻辑函数，把"必须等价"类别的输出导出到 fixtures/。
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

@@ -23,6 +23,7 @@ python -m golden_export cred set test-vip
 python -m golden_export cred show
 python -m golden_export record --identity anon  # 联网录制：anon / normal / vip
 python -m golden_export export                  # 回放录制，导出全部黄金样例（不联网）
+python -m golden_export export --only url,naming  # 只导出指定的纯函数类别（不回放录制）
 python -m golden_export verify                  # 脱敏与体积复查
 python -m golden_export coverage                # 覆盖率报告，生成 fixtures/COVERAGE.md 与 MANIFEST.json
 ```
@@ -54,6 +55,13 @@ python -m golden_export coverage                # 覆盖率报告，生成 fixtu
 | `subtitle` | srt / lrc / txt / json / ass（合成数据与真实录制） |
 | `chapter` | view_points → ffmetadata |
 | `ffmpeg` | 用 lavfi 合成输入，按 2.x 的各合并场景生成产物，导出 ffprobe 规范化结果 |
+
+P1 新增的辅助类别（`exporters/p1.py`，P1 执行清单第 2 项）：
+
+| 类别 | 来源 |
+|---|---|
+| `url` | 链接 → 解析类型（`url_pattern.py` 按顺序取首个命中）；另附各 parser 中不发请求的 ID 提取结果 `ids_reference`（仅参考） |
+| `naming` | 12 条内置预设 + "以单视频下载"规则在 2.x 预览样本（单个 / 分P / 合集）下的渲染结果；2.x 命名测试中的用例。时间变量按导出机器本地时区渲染，偏移记在 `input.tz_offset_seconds` |
 
 ## 脱敏
 

@@ -6,7 +6,8 @@
   cred show               查看是否已录入（不回显内容）
   cred delete <账号>      删除
   record [--identity I] [--only ID]   按 samples.toml 联网录制（I = anon / normal / vip）
-  export                  回放录制 + 纯函数，导出全部黄金样例到 fixtures/golden/
+  export [--only C1,C2]   回放录制 + 纯函数，导出全部黄金样例到 fixtures/golden/；
+                          --only 只导出指定的纯函数类别（如 url,naming），不回放录制
   verify                  脱敏与体积复查
   coverage                覆盖率报告（ADR-001 必须等价的类别）
 
@@ -73,7 +74,7 @@ def main(argv: list[str]) -> int:
 
     if cmd == "export":
         from . import export
-        return export.run()
+        return export.run(rest[rest.index("--only") + 1] if "--only" in rest else None)
 
     if cmd == "verify":
         from . import redact, cred, paths

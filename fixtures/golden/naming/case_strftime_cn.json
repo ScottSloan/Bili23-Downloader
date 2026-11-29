@@ -1,0 +1,21 @@
+{
+ "case": "case_strftime_cn",
+ "category": "naming",
+ "compare": "exact",
+ "input": {
+  "data": {
+   "d": {
+    "$datetime": "2026-03-07T08:09:10"
+   }
+  },
+  "rule": "{d:%Y年%m月%d日}"
+ },
+ "notes": "2.x 命名测试（test_rule_template.py、test_file_name.py）中的用例，走完整的 FileNameFormatter。output.result 为 null 表示 2.x 拒绝这条规则（未知变量等）",
+ "output": {
+  "os_sep": "\\",
+  "parts": [
+   "2026年03月07日"
+  ],
+  "result": "2026年03月07日"
+ }
+}

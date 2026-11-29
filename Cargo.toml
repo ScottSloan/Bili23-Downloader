@@ -19,6 +19,8 @@ bili23-naming = { path = "crates/naming" }
 bili23-store = { path = "crates/store" }
 bili23-platform = { path = "crates/platform" }
 bili23-media = { path = "crates/media" }
+# 测试辅助，只作 dev-dependency（规则 T1）
+bili23-testkit = { path = "crates/testkit" }
 
 # GUI 空壳
 tauri = { version = "2.13", features = [] }

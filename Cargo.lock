@@ -139,6 +139,15 @@ name = "bili23-store"
 version = "3.0.0-alpha.0"
 
 [[package]]
+name = "bili23-testkit"
+version = "3.0.0-alpha.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "bit-set"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

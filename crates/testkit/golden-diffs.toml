@@ -1,0 +1,17 @@
+# 黄金样例的已知差异登记（P1 执行清单第 1 项）。
+#
+# 每个类别的测试会遍历 fixtures/golden/<类别>/ 下的全部样例：
+# - 样例失败且未在此登记 → 测试失败；
+# - 已登记但实际已通过 → 测试失败（登记过期，需要删除）；
+# - 登记了不存在的样例 → 测试失败。
+#
+# kind：intended（3.x 有意改变，须同时登记到 docs/porting-ledger.md 的"有意差异"）
+#       bug（3.x 的缺陷，暂时登记，必须在阶段结束前修复）
+#
+# 示例：
+# [[diff]]
+# category = "sanitize"
+# case = "windows_reserved_name"
+# kind = "intended"
+# reason = "……"
+# ledger = "docs/porting-ledger.md#……"
