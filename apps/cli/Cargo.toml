@@ -1,0 +1,18 @@
+[package]
+name = "bili23-cli"
+description = "Bili23 Downloader Next 的命令行前端（P0 空壳）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "bili23"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints]
+workspace = true

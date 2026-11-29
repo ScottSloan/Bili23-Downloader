@@ -1,0 +1,171 @@
+# 合规禁用关键字（R5 §7 初稿，对应 ADR-000 红线 R1～R5），由 `cargo xtask check-compliance` 读取。
+# 本文件自身不参与扫描。所有条目都是公开资料中的常见写法，修改时需要人工复核。
+# level：deny 命中即失败；warn 只报告，由评审人判断。正则默认不区分大小写。
+
+[scope]
+# 扫描范围（相对仓库根目录的前缀）
+include = ["crates/", "apps/", "xtask/", "tools/", ".github/"]
+# 单独规则集：录制的接口响应中可能含有服务端返回的 mobile、tv 一类字段
+fixtures = ["fixtures/"]
+fixture_rules = ["A1", "A2", "F"]
+# 排除（任意一级目录名，或完整相对路径）
+exclude_dirs = ["target", "node_modules", ".cache", "__pycache__", ".venv", "icons"]
+exclude_files = ["xtask/compliance-rules.toml", "xtask/compliance-allowlist.toml", "Cargo.lock"]
+
+# A2：已知公开 App / TV 端 appkey、appsec 的 SHA-256 摘要（小写十六进制）。
+# 只存摘要，不存原值（ADR-000 R5）。由维护者在本地计算后填入。
+# 扫描时对源码中所有 16 位、32 位十六进制字面量计算摘要后比对。
+[a2]
+hex_lengths = [16, 32]
+digests = []
+
+[[rules]]
+id = "A1"
+level = "deny"
+desc = "密钥参数名"
+patterns = ['\bapp_?key\b', '\bapp_?sec(ret)?\b', 'appSecret']
+
+[[rules]]
+id = "A3"
+level = "deny"
+desc = "App 登录令牌"
+patterns = ['\baccess_key\b', '[?&]access_key=']
+
+[[rules]]
+id = "A4"
+level = "warn"
+desc = "OAuth 令牌"
+patterns = ['\baccess_token\b']
+
+[[rules]]
+id = "A4"
+level = "warn"
+desc = "OAuth 令牌（与 passport 同时出现）"
+patterns = ['oauth2']
+requires_in_file = ['passport']
+
+[[rules]]
+id = "A5"
+level = "deny"
+desc = "App 签名参数"
+patterns = ['[?&]sign=', '''["']sign["']\s*[:=,]''']
+
+[[rules]]
+id = "A5"
+level = "warn"
+desc = "App 签名计算"
+patterns = ['md5\([^)]*(appsec|secret)']
+
+[[rules]]
+id = "B1"
+level = "deny"
+desc = "客户端标识"
+patterns = ['\bmobi_?app\b', 'mobiApp']
+
+[[rules]]
+id = "B2"
+level = "deny"
+desc = "非 Web 平台取值"
+patterns = ['''platform["'=:\s]+(android|ios|iphone|ipad|android_tv\w*|tv)\b''']
+
+[[rules]]
+id = "B2"
+level = "warn"
+desc = "设备取值"
+patterns = ['''device["'=:\s]+(android|phone|pad)\b''']
+
+[[rules]]
+id = "B3"
+level = "deny"
+desc = "TV 客户端"
+patterns = ['android_tv', '\btv_?login\b', 'tv_ticket']
+
+[[rules]]
+id = "B4"
+level = "warn"
+desc = "App 公共参数"
+patterns = ['\bc_locale\b', '\bs_locale\b', '[?&]statistics=', '[?&]build=\d+']
+
+[[rules]]
+id = "C1"
+level = "deny"
+desc = "App 网关域名"
+patterns = ['app\.bilibili\.com', '\bbiliapi\.(com|net)\b', 'grpc\.biliapi\.net']
+
+[[rules]]
+id = "C2"
+level = "deny"
+desc = "TV 端域名与路径"
+patterns = ['aisee\.tv', 'snm0516', 'passport-tv-login', '/x/tv/']
+
+[[rules]]
+id = "C3"
+level = "deny"
+desc = "非 Web 取流路径"
+patterns = ['/pgc/player/api/playurl']
+
+[[rules]]
+id = "C3"
+level = "warn"
+desc = "旧版取流路径（需要 appkey 签名）"
+patterns = ['interface\.bilibili\.com/v2/playurl', 'bangumi\.bilibili\.com/player/web_api']
+
+[[rules]]
+id = "C4"
+level = "warn"
+desc = "国际版（超出范围）"
+patterns = ['biliintl', 'bilibili\.tv']
+
+[[rules]]
+id = "D1"
+level = "deny"
+desc = "App gRPC"
+patterns = ['bilibili\.app\.', 'bilibili\.pgc\.gateway\.', 'PlayViewUnite']
+
+[[rules]]
+id = "D2"
+level = "deny"
+desc = "App gRPC 请求头"
+patterns = ['x-bili-[a-z-]+-bin']
+
+[[rules]]
+id = "D3"
+level = "warn"
+desc = "B 站私有请求头"
+patterns = ['x-bili-']
+
+[[rules]]
+id = "E1"
+level = "deny"
+desc = "App UA"
+patterns = ['BiliDroid', 'bili-universal', 'bili-hd', 'Freedoooooom/MarkII', 'BiliTV', 'os/android', 'mobi_app/']
+
+[[rules]]
+id = "E2"
+level = "warn"
+desc = "移动端 HTTP 库 UA"
+patterns = ['okhttp/', 'Dalvik/']
+
+[[rules]]
+id = "F"
+level = "deny"
+desc = "去水印（FFmpeg 去台标滤镜）"
+patterns = ['\bdelogo\b', '\bremovelogo\b']
+
+[[rules]]
+id = "F2"
+level = "warn"
+desc = "去水印文案"
+patterns = ['watermark', '去水印', 'no_?watermark']
+
+[[rules]]
+id = "G1"
+level = "deny"
+desc = "地区解锁"
+patterns = ['biliroaming', 'x-from-biliroaming']
+
+[[rules]]
+id = "G2"
+level = "warn"
+desc = "地区与 DRM 相关"
+patterns = ['\broaming\b', '[?&]area=(hk|tw|th|sg)\b', 'widevine', '\bpssh\b', 'mp4decrypt', '\bcenc\b', '\bdrm\b']
