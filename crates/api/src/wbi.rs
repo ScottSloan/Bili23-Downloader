@@ -99,12 +99,23 @@ pub fn sign<K: AsRef<str>>(
     img_key: &str,
     sub_key: &str,
 ) -> String {
+    urlencode(&signed_params(params, wts, img_key, sub_key))
+}
+
+/// 与 [`sign`] 相同，但返回键值对（未编码）：按键排序、值中去掉 `!'()*`，末尾依次是 `wts`（按序插入）与 `w_rid`。
+/// 网络层直接发送这组参数，回放时也按这组参数计算请求键（与 2.x 一致：2.x 发送的正是签名后的 query）。
+pub fn signed_params<K: AsRef<str>>(
+    params: &[(K, Param)],
+    wts: i64,
+    img_key: &str,
+    sub_key: &str,
+) -> Vec<(String, String)> {
     let mut map: std::collections::BTreeMap<String, String> = params
         .iter()
         .map(|(k, v)| (k.as_ref().to_owned(), v.render()))
         .collect();
     map.insert("wts".to_owned(), wts.to_string());
-    let pairs: Vec<(String, String)> = map
+    let mut pairs: Vec<(String, String)> = map
         .into_iter()
         .map(|(k, v)| (k, v.chars().filter(|c| !"!'()*".contains(*c)).collect()))
         .collect();
@@ -118,7 +129,13 @@ pub fn sign<K: AsRef<str>>(
         w_rid.push(char::from(HEX_LOWER[usize::from(b >> 4)]));
         w_rid.push(char::from(HEX_LOWER[usize::from(b & 0xF)]));
     }
-    format!("{query}&w_rid={w_rid}")
+    pairs.push(("w_rid".to_owned(), w_rid));
+    pairs
+}
+
+/// 按 Python `urllib.parse.urlencode` 的规则把键值对编码为 query（网络层发送请求时使用）。
+pub fn encode_query(pairs: &[(String, String)]) -> String {
+    urlencode(pairs)
 }
 
 #[cfg(test)]
