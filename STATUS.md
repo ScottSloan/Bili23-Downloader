@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-11-29（P1 完成；W18 已处理）
+> 最后更新：2026-11-29（P1 完成；W18、W16 已处理）
 
 ---
 
@@ -14,7 +14,7 @@
 | 当前阶段 | **P1 已完成**，等待进入 **P2 网络与多会话解析** |
 | 最近一个阶段的会话 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36)（P1） |
 | 下一步 | 新开会话进行 P2。P2 会话的第一件事是给出执行清单（见第 6 节） |
-| 是否有阻塞 | 没有。但 W16（合规门禁 A2 的摘要表）要在 P2 给 `bili23-api` 加入网络层之前填好 |
+| 是否有阻塞 | 没有。W16（合规门禁 A2 的摘要表）已填好（PR #520），P2 可以给 `bili23-api` 加入网络层 |
 | 代码状态 | `next` 受保护（必须 PR，lint、三平台 test、coverage 五项检查通过才能合并）。P1 完成了 core 的纯逻辑与基础设施：`bili23-domain`、`bili23-naming`、`bili23-api`（仅 URL 识别与 wbi）、`bili23-media`（弹幕、字幕、章节、FFmpeg argv）、`bili23-store`（配置 v1 与迁移）、`bili23-platform`（路径、凭据、时区），以及测试辅助 `bili23-testkit`。黄金样例 351 个。还没有网络层、下载、任务库与界面 |
 
 ---
@@ -66,7 +66,6 @@
 | W12 | 对社区的回复：#462 以合规理由关闭；#471 在 2.x 中不合并；PR #492 关闭，需求转入 3.x 媒体库；#266 的承诺已逾期，需要重新说明 | Plan P2-14、6.2 | 按建议处理 | 由你安排 |
 | W13 | FFmpeg 产物的许可证是否为 GPL-2.0-or-later | ADR-005、R4 | 需要维护者确认 | P3 前 |
 | W14 | TMDB 的接入方式（内置 API Key 还是由用户填写）与署名要求 | Plan P1-10 | 由用户自行填写 | 3.1 前 |
-| W16 | 合规门禁规则 A2 的摘要表：由维护者在本地对已知公开的非 Web 端 appkey / appsec 计算 SHA-256，只把摘要填入 `xtask/compliance-rules.toml` 的 `[a2] digests` | R5 §7.2、P0 报告第 3 节 | 维护者本地计算后提交，原值不进仓库 | P2 开始前（`bili23-api` 建立前） |
 | W17 | issue 标签 `next`、`v2`，里程碑 `3.0`、`3.1`（ADR-007 第 5 条）；issue 模板的"版本"下拉框（在 `main` 上，属于 2.x 内容） | ADR-007、P0 清单 X6 | 标签和里程碑随时可建；issue 模板留到 3.0 切换默认分支时 | 由你安排 |
 
 ---
@@ -117,7 +116,7 @@
 
 **在新会话中进行。** P1 已完成（报告见 [P1-report](docs/phases/P1-report.md)）。P2 会话开始时，先给出 **P2 执行清单**，你确认后再动手。范围与验收标准以 Plan 8.1 的 P2 行为准，草案如下：
 
-0. **开始前**：W16（合规门禁 A2 的摘要表）由你在本地计算后填好；按 P1 报告第 7 节的提示通读 `bili23-api`、`bili23-domain` 的现有接口。
+0. **开始前**：W16（合规门禁 A2 的摘要表）已在 PR #520 填好；按 P1 报告第 7 节的提示通读 `bili23-api`、`bili23-domain` 的现有接口。
 1. **api 网络层**：reqwest + rustls（平台证书库）；API / 下载 / 探测三个客户端连接池隔离（ADR-003 §2）；超时与按错误码区分的重试（ADR-003 的表，有意差异 D1）；代理（禁用 / 跟随系统 / 手动 HTTP，P2 前三平台实测系统代理探测）；自己实现的 CookieStore（凭据走 `bili23-platform::secret`）；假 CONNECT 代理的连接泄漏回归测试（#509）。
 2. **风控**：buvid_fp、bili_ticket、ExClimbWuzhi、`_uuid` / `b_lsid`，对齐 `fixtures/golden/risk/`；wbi 密钥从 nav 获取、按 R5 §8.1 刷新（不落盘）。
 3. **登录状态机**：二维码、短信（geetest 的 challenge 由 core 获取）、Cookie 导入、登出（ADR-006 的 `login.*`）。
@@ -163,3 +162,4 @@
 | 2026-11-29 | P1 | P1 开始，执行清单 [P1-checklist](docs/phases/P1-checklist.md) 经确认（Q1～Q12 全部按建议）。W3 已定：时间变量默认用系统本地时区；W4 已定：附加文件限定词首次运行时按界面语言写入配置（中文 `弹幕` / `info`，其他语言 `danmaku` / `info`，字幕默认不加限定词）；W5 已定："兼容 260 路径"默认开启，三平台一致。`bili23-api` 提前到 P1 建立，只含 URL 识别与 wbi 两个纯函数模块（Q1） |
 | 2026-11-29 | P1 | P1 完成，报告见 [P1-report](docs/phases/P1-report.md)。PR #513～#517：testkit 与覆盖率门禁（`coverage` 加入 `next` 的必需检查）、domain、naming（草案 02 升 v0.3）、api（URL 识别、wbi）与 media 纯函数、store 配置 v1 与迁移框架、platform 路径与凭据。必须等价的黄金样例全部通过（FFmpeg 产物在本机比对）；有意差异 D6～D9 经你确认。新增待决定事项 W18（远端功能分支清理）。新增推迟事项：风控纯函数（P2）、弹幕 ASS（P3）、Tauri 路径一致性断言（P5）、Linux Secret Service 本机测试、FFmpeg 产物比对进入 CI（E5 之后）、`must_use_candidate`（3.0 前复审） |
 | 2026-11-29 | P1 | W18 已处理：按你的决定删除了远端与本地全部已合并的功能分支（P1 的 6 个；P0 的分支此前已不在远端），删除前逐个核对过分支内容与 `next` 中的合并提交一致；仓库已开启"合并后自动删除分支"与"允许自动合并"。W18 移出第 3 节 |
+| 2026-11-29 | P1 | W16 已处理（PR #520）：`xtask/compliance-rules.toml` 的 `[a2] digests` 填入 54 条 SHA-256 摘要（appkey 27、appsec 27），来源为 bilibili-API-collect `docs/misc/sign/APPKey.md`（@ `cfc5fdd`，CC BY-NC 4.0）中全部非 Web 端条目，只存摘要、不存原值。A2 的候选串改为 16 / 32 位字母数字串（部分 App 端密钥不是十六进制），转小写后计算摘要；命中时输出只保留前 4 位与长度，原值不进 CI 日志。W16 移出第 3 节 |
