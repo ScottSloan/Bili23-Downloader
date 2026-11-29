@@ -106,6 +106,20 @@
   - macOS 在 runner 上模拟 Gatekeeper 首次打开；
   - 按 Plan 9.4 的清单人工抽查。
 
+## P0 实测与回填【2026-11-29】
+
+- 【已定·W9】Linux 构建 runner 使用 `ubuntu-22.04` / `ubuntu-22.04-arm`（glibc 2.35）。支持的发行版：Ubuntu 22.04+、Debian 12+、Fedora 39+、Linux Mint 21+、openSUSE Leap 15.6+（均提供 WebKitGTK 4.1）。空壳 GUI 实测需要的最高 glibc 符号版本为 `GLIBC_2.34`。
+- 【事实】P0 的 `v3.0.0-alpha.0` 测试 tag 构建出全部 12 类空壳产物（运行 46218060729）：
+  - Windows 安装包、主程序、CLI 均签名有效；
+  - macOS 两种架构的 dmg 与 CLI 都签名、开启 Hardened Runtime，公证结果为 Accepted；dmg 已装订票据，模拟 Gatekeeper 首次打开的结果为 `accepted source=Notarized Developer ID`；
+  - Linux CLI 为静态 musl 链接。
+  - 公证采用"先提交、再轮询"。这次两种架构的轮询步骤都只用了约 30 秒，Release 全程约 12 分钟（含等待审批）。
+- 【已定】Windows 主程序文件名用 `tauri.windows.conf.json` 的 `mainBinaryName` 设为 `Bili23 Downloader Next.exe`；Linux、macOS 仍为 `bili23-gui`。
+- 【已定】Linux 的独立 CLI 包和 GUI 安装包附带的 CLI 都使用静态 musl 版本，因此不单独构建 gnu 版 CLI。独立 CLI 共 5 个 target。
+- 【推迟到 P5】NSIS 卸载程序的签名需要通过 `bundle.windows.signCommand` 钩子实现，P0 只签了主程序、CLI 和安装包。
+- 【推迟到 P3 前】便携 zip 与安装包随附 FFmpeg，要等 ffmpeg-build 发布 Release（STATUS E5）。
+- 签名 job 使用的 `signing` / `apple_signing` environment 设置了审批人，每次 `v3.*` tag 构建都要有人在 GitHub 上批准。
+
 ## 待定事项
 
-- Linux 最低发行版的精确清单，以及构建所用 runner 的 glibc 基线。
+- 无。Linux 最低发行版与 glibc 基线已在 P0 定下（见上一节）。
