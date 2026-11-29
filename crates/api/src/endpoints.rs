@@ -167,6 +167,8 @@ pub const BANGUMI_EP_PAGE: &str = "https://www.bilibili.com/bangumi/play/ep";
 pub const CHEESE_PAGE: &str = "https://www.bilibili.com/cheese/play/";
 /// 音频：`AUDIO_PAGE + sid`（2.x `episode/audio.py:48`）
 pub const AUDIO_PAGE: &str = "https://www.bilibili.com/audio/au";
+/// 会员购课程：`LESSON_PAGE + "?courseId=…&lessonId=…&itemId=…"`（2.x `episode/lesson.py:127-132`）
+pub const LESSON_PAGE: &str = "https://mall.bilibili.com/lesson/play";
 
 const API: &str = "api.bilibili.com";
 const WWW: &str = "www.bilibili.com";

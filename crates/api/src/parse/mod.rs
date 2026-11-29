@@ -4,7 +4,10 @@
 //! 每类链接一个模块，结构与 2.22 的解析树一一对应（必须等价，ADR-001），由 `tests/parse_golden.rs`
 //! 用录制回放、经规范化树（`bili23_testkit::norm`）与 2.22 的黄金样例比对。
 
+pub mod bangumi;
 pub mod build;
+pub mod cheese;
+pub mod lesson;
 pub mod redirect;
 pub mod video;
 
@@ -67,6 +70,13 @@ pub async fn parse(api: &ApiClient, url: &str, opts: &ParseOptions) -> Result<Ou
                 continue;
             }
             LinkTarget::Video { video, .. } => video::parse(api, &url, video, opts).await?,
+            LinkTarget::Bangumi { target } => bangumi::parse(api, target).await?,
+            LinkTarget::Cheese { target } => cheese::parse(api, target).await?,
+            LinkTarget::Lesson {
+                course_id,
+                lesson_id,
+                item_id,
+            } => lesson::parse(api, &url, *course_id, *lesson_id, *item_id).await?,
             other => return Err(unsupported(other.kind())),
         };
         match outcome {

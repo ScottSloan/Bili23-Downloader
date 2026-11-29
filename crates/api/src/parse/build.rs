@@ -164,6 +164,24 @@ pub fn invalid_link(url: &str, why: &str) -> CoreError {
     CoreError::new(ErrorCode::ArgInvalidUrl, format!("invalid link: {why}")).with("url", url)
 }
 
+/// 原样取字段值（复刻 Python 的 `dict.get(k, default)`：键存在时即使值是 `null` 也原样返回）。
+/// 用于元数据快照：2.x 把接口的原值直接写进 `episode_data`，类型（整数 / 浮点 / 字符串）要保持一致。
+pub fn raw_or(v: &Value, k: &str, default: Value) -> Value {
+    v.get(k).cloned().unwrap_or(default)
+}
+
+/// Python 的真值判断：缺失、`null`、`false`、0、空串、空数组、空对象为假。
+pub fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(x)) => *x,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
+        Some(Value::String(t)) => !t.is_empty(),
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(Value::Object(m)) => !m.is_empty(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
