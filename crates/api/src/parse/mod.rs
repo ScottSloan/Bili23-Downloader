@@ -5,8 +5,15 @@
 //! 用录制回放、经规范化树（`bili23_testkit::norm`）与 2.22 的黄金样例比对。
 
 pub mod build;
+pub mod favlist;
+pub mod flat;
+pub mod history;
+pub mod list;
+pub mod popular;
 pub mod redirect;
+pub mod space;
 pub mod video;
+pub mod watch_later;
 
 use bili23_domain::{CoreError, ErrorCode, LinkKind, LinkTarget, ParsedSource};
 
@@ -67,6 +74,16 @@ pub async fn parse(api: &ApiClient, url: &str, opts: &ParseOptions) -> Result<Ou
                 continue;
             }
             LinkTarget::Video { video, .. } => video::parse(api, &url, video, opts).await?,
+            LinkTarget::List { mid, list } => list::parse(api, &url, *mid, list, opts).await?,
+            LinkTarget::Space { mid } => space::parse(api, &url, *mid, opts).await?,
+            LinkTarget::Favlist { media_id, .. } => {
+                favlist::parse(api, &url, *media_id, opts).await?
+            }
+            LinkTarget::Popular { weekly_number } => {
+                popular::parse(api, &url, *weekly_number).await?
+            }
+            LinkTarget::WatchLater => watch_later::parse(api, &url, opts).await?,
+            LinkTarget::History => history::parse(api, &url, opts).await?,
             other => return Err(unsupported(other.kind())),
         };
         match outcome {
