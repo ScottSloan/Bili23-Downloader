@@ -15,3 +15,45 @@
 # kind = "intended"
 # reason = "……"
 # ledger = "docs/porting-ledger.md#……"
+
+[[diff]]
+category = "sanitize"
+case = "windows_reserved_name"
+kind = "intended"
+reason = "3.x 对 Windows 保留名在主名后追加 _（CON → CON_），2.x 原样输出"
+ledger = "docs/porting-ledger.md#有意差异 D6"
+
+[[diff]]
+category = "sanitize"
+case = "long_title"
+kind = "intended"
+reason = "3.x 单段不超过 255 字节，超出时截断并追加 …；2.x 不设限"
+ledger = "docs/porting-ledger.md#有意差异 D7"
+
+[[diff]]
+category = "naming"
+case = "case_opt_nested_both"
+kind = "intended"
+reason = "跨目录层嵌套的可选段 3.x 无法表达，import_v2 报不支持"
+ledger = "docs/porting-ledger.md#有意差异 D8"
+
+[[diff]]
+category = "naming"
+case = "case_opt_nested_inner_blank"
+kind = "intended"
+reason = "跨目录层嵌套的可选段 3.x 无法表达，import_v2 报不支持"
+ledger = "docs/porting-ledger.md#有意差异 D8"
+
+[[diff]]
+category = "naming"
+case = "case_opt_nested_outer_blank"
+kind = "intended"
+reason = "跨目录层嵌套的可选段 3.x 无法表达，import_v2 报不支持"
+ledger = "docs/porting-ledger.md#有意差异 D8"
+
+[[diff]]
+category = "naming"
+case = "case_opt_dir_dotdot_literal"
+kind = "intended"
+reason = "可选段跨两个目录层（<{a}/../>），3.x 无法表达，import_v2 报不支持"
+ledger = "docs/porting-ledger.md#有意差异 D8"
