@@ -11,6 +11,12 @@ NET_CONNECT NET exit=3 retryable=true
 NET_PROXY_TUNNEL NET exit=3 retryable=false
 NET_TLS NET exit=3 retryable=false
 NET_HTTP_STATUS NET exit=3 retryable=false
+NET_PROXY_CONNECT NET exit=3 retryable=false
+NET_PROXY_AUTH NET exit=3 retryable=false
+NET_DNS NET exit=3 retryable=true
+NET_REDIRECT_BLOCKED NET exit=3 retryable=false
+NET_SIGNING_KEYS_UNAVAILABLE NET exit=3 retryable=false
+NET_API_CODE NET exit=3 retryable=false
 AUTH_REQUIRED AUTH exit=4 retryable=false
 AUTH_EXPIRED AUTH exit=4 retryable=false
 AUTH_PERMISSION AUTH exit=4 retryable=false

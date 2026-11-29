@@ -1,7 +1,8 @@
-//! B 站 Web 端接口（ADR-004）。
+//! B 站 Web 端接口（ADR-004）：URL 识别、wbi 签名、网络层、接口目录；P2 起陆续加入风控、登录、parser、取流。
 //!
-//! P1 只有两个纯函数模块（P1 执行清单 Q1）：[`url`]（13 类链接的识别）与 [`wbi`]（签名）。
-//! HTTP 客户端、风控、登录、parser、取流从 P2 开始加入；端点常量只能定义在本 crate 的一个模块中（R5 §5）。
+//! 端点常量只能定义在 [`endpoints`] 中（R5 §5、ADR-000），由 `cargo xtask check-endpoints` 检查。
 
+pub mod endpoints;
+pub mod net;
 pub mod url;
 pub mod wbi;

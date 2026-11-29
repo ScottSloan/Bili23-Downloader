@@ -65,6 +65,18 @@ code_enum! {
         NetTls => "NET_TLS",
         /// 意外的 HTTP 状态码
         NetHttpStatus => "NET_HTTP_STATUS",
+        /// 连不上代理本身（拒绝连接、超时）。P2 新增
+        NetProxyConnect => "NET_PROXY_CONNECT",
+        /// 代理要求认证或认证失败（407）。P2 新增
+        NetProxyAuth => "NET_PROXY_AUTH",
+        /// 域名解析失败。P2 新增
+        NetDns => "NET_DNS",
+        /// 跳转目标不在允许的域名内（R5 §6.2 第 5 项）。P2 新增
+        NetRedirectBlocked => "NET_REDIRECT_BLOCKED",
+        /// 取不到 wbi 签名密钥（R2 §3.4）。P2 新增
+        NetSigningKeysUnavailable => "NET_SIGNING_KEYS_UNAVAILABLE",
+        /// 接口返回了未归类的业务错误码（`context.api_code`、`context.api_message`）。P2 新增
+        NetApiCode => "NET_API_CODE",
 
         /// 需要登录
         AuthRequired => "AUTH_REQUIRED",
@@ -159,7 +171,7 @@ impl ErrorCode {
 
     /// 默认是否可重试。只有短暂性的网络错误默认可重试；风控错误的重试策略见 ADR-003 §2，由调用方决定。
     pub const fn default_retryable(self) -> bool {
-        matches!(self, Self::NetTimeout | Self::NetConnect)
+        matches!(self, Self::NetTimeout | Self::NetConnect | Self::NetDns)
     }
 
     /// CLI 退出码（Plan 9.3、ADR-006 §6）。

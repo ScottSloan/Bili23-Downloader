@@ -44,8 +44,19 @@ zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] 
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 unicode-normalization = "0.1"
 
-# bili23-api（P1 只有纯函数模块，P1 执行清单 Q1）
+# bili23-api（P1 只有纯函数模块，P1 执行清单 Q1；P2 加入网络层）
 md-5 = "0.11"
+# 关掉默认 feature，不开 socks（ADR-003 不做 SOCKS5）。http2 编译进来，但 API 客户端默认只用 HTTP/1.1（P2 清单 Q4，冒烟时对比）。
+# rustls = aws-lc-rs + rustls-platform-verifier（P2 清单 Q3）
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "system-proxy", "json", "gzip", "stream", "http2"] }
+# 只用于在错误链中识别 TLS 错误（与 reqwest 使用的是同一个版本）
+rustls = { version = "0.23", default-features = false }
+# 只用来在"跟随系统"模式下判断某个请求是否经过代理（错误归类与 `dev net-probe`），与 reqwest 内部使用的是同一套规则
+hyper-util = { version = "0.1", default-features = false, features = ["client-proxy", "client-proxy-system"] }
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
+tokio-util = "0.7"
+http = "1"
+url = "2"
 
 # bili23-media
 prost = { version = "0.14", default-features = false, features = ["derive", "std"] }

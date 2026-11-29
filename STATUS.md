@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-11-29（P1 完成；W18、W16 已处理）
+> 最后更新：2026-11-29（P2 开始）
 
 ---
 
@@ -11,9 +11,9 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P1 已完成**，等待进入 **P2 网络与多会话解析** |
-| 最近一个阶段的会话 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36)（P1） |
-| 下一步 | 新开会话进行 P2。P2 会话的第一件事是给出执行清单（见第 6 节） |
+| 当前阶段 | **P2 网络与多会话解析**：🔄 进行中 |
+| 最近一个阶段的会话 | [P2：网络与多会话解析（Bili23 3.x）](claude://claude.ai/epitaxy/local_3a33c0d3-cd50-483e-be84-fda593576de0)（P2） |
+| 下一步 | 按 [P2-checklist](docs/phases/P2-checklist.md) 执行（2026-11-29 确认） |
 | 是否有阻塞 | 没有。W16（合规门禁 A2 的摘要表）已填好（PR #520），P2 可以给 `bili23-api` 加入网络层 |
 | 代码状态 | `next` 受保护（必须 PR，lint、三平台 test、coverage 五项检查通过才能合并）。P1 完成了 core 的纯逻辑与基础设施：`bili23-domain`、`bili23-naming`、`bili23-api`（仅 URL 识别与 wbi）、`bili23-media`（弹幕、字幕、章节、FFmpeg argv）、`bili23-store`（配置 v1 与迁移）、`bili23-platform`（路径、凭据、时区），以及测试辅助 `bili23-testkit`。黄金样例 351 个。还没有网络层、下载、任务库与界面 |
 
@@ -30,7 +30,7 @@
 | 规划 | 调研、Plan、ADR、设计草案、调研产出物 | ✅ 已完成 | [Bili23 Rust 重构调研规划](claude://claude.ai/epitaxy/local_17c6996e-f3f9-4da0-b94e-afad8597cc7f) | 2026-11-28 | 2026-11-28 | 本看板 + [Plan v0.6](docs/00-refactor-research-plan.md) |
 | P0 | 基线与准备：建 `next` 分支、搭 workspace 与 CI 骨架、写黄金样例导出工具、做性能基线 | ✅ 已完成 | [P0：基线与准备（Bili23 3.x）](claude://claude.ai/epitaxy/local_b5fee55f-cb55-4cc8-9866-9fbf63220d43) | 2026-11-28 | 2026-11-29 | [P0-report](docs/phases/P0-report.md)（清单：[P0-checklist](docs/phases/P0-checklist.md)） |
 | P1 | core 基础：domain、naming、store、platform 和 media 中的纯函数部分 | ✅ 已完成 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36) | 2026-11-29 | 2026-11-29 | [P1-report](docs/phases/P1-report.md)（清单：[P1-checklist](docs/phases/P1-checklist.md)） |
-| P2 | 网络与多会话解析 | ⏳ 下一步 | — | — | — | — |
+| P2 | 网络与多会话解析 | 🔄 进行中 | [P2：网络与多会话解析（Bili23 3.x）](claude://claude.ai/epitaxy/local_3a33c0d3-cd50-483e-be84-fda593576de0) | 2026-11-29 | — | 清单：[P2-checklist](docs/phases/P2-checklist.md) |
 | P3 | 下载、后处理与媒体库 L1 | 未开始 | — | — | — | — |
 | P4 | CLI alpha | 未开始 | — | — | — | — |
 | P5 | Tauri GUI，产出 3.0 beta | 未开始 | — | — | — | — |
