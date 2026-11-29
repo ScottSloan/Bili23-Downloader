@@ -89,7 +89,8 @@ struct Rule {
 /// 扫描引擎。
 pub struct Engine {
     rules: Vec<Rule>,
-    hex: Regex,
+    /// A2 候选串：字母数字串（App / TV 端的密钥值不全是十六进制）
+    token: Regex,
     hex_lengths: Vec<usize>,
     digests: HashSet<String>,
     marker: Regex,
@@ -142,6 +143,12 @@ fn sha256_hex(text: &str) -> String {
         })
 }
 
+/// A2 命中文本脱敏：只保留前 4 位与长度。
+fn mask(s: &str) -> String {
+    let head: String = s.chars().take(4).collect();
+    format!("{head}…（{} 位）", s.chars().count())
+}
+
 impl Engine {
     fn from_config(cfg: Config) -> Result<Self> {
         let mut rules = Vec::new();
@@ -160,7 +167,7 @@ impl Engine {
         }
         Ok(Self {
             rules,
-            hex: Regex::new(r"\b[0-9A-Fa-f]+\b")?,
+            token: Regex::new(r"\b[0-9A-Za-z]+\b")?,
             hex_lengths: cfg.a2.hex_lengths,
             digests: cfg
                 .a2
@@ -227,12 +234,18 @@ impl Engine {
                 }
             }
             if check_a2 {
-                for m in self.hex.find_iter(line) {
+                for m in self.token.find_iter(line) {
                     let s = m.as_str();
                     if self.hex_lengths.contains(&s.len())
                         && self.digests.contains(&sha256_hex(&s.to_ascii_lowercase()))
                     {
-                        push("A2", Level::Deny, "已知非 Web 客户端密钥值（摘要比对）", s);
+                        // 不把原值写进输出（CI 日志），只给前 4 位与长度
+                        push(
+                            "A2",
+                            Level::Deny,
+                            "已知非 Web 客户端密钥值（摘要比对）",
+                            &mask(s),
+                        );
                     }
                 }
             }
@@ -478,6 +491,26 @@ mod tests {
         assert_eq!(got, [("A2".to_owned(), Level::Deny)]);
         // 长度不在 hex_lengths 中的不比对
         assert!(levels(&e, "0123456789abcdef0").is_empty());
+    }
+
+    /// 非十六进制的字母数字值也比对（大小写不敏感），且输出中不出现原值。
+    #[test]
+    fn a2_alnum_match_and_mask() {
+        let mut e = engine();
+        // 虚构的测试值，不是任何真实密钥
+        let fake = ["QwErTyUiOpAsDfGh", "JkLzXcVbNmQwErTy"].concat();
+        assert_eq!(fake.len(), 32);
+        e.digests.insert(sha256_hex(&fake.to_ascii_lowercase()));
+        let text = format!("let s = \"{}\";", fake.to_ascii_uppercase());
+        let hits = e.scan_text("x.rs", &text, None);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].rule, "A2");
+        assert_eq!(hits[0].level, Level::Deny);
+        assert_eq!(hits[0].matched, "QWER…（32 位）");
+        let shown = hits[0].to_string().to_ascii_lowercase();
+        assert!(!shown.contains(&fake.to_ascii_lowercase()));
+        // 与标识符粘连（下划线是单词字符）的不提取
+        assert!(levels(&e, &format!("x_{fake}")).is_empty());
     }
 
     #[test]

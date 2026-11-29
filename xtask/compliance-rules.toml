@@ -14,10 +14,10 @@ exclude_files = ["xtask/compliance-rules.toml", "xtask/compliance-allowlist.toml
 
 # A2：已知公开 App / TV 端 appkey、appsec 的 SHA-256 摘要（小写十六进制）。
 # 只存摘要，不存原值（ADR-000 R5）。由维护者在本地计算后填入。
-# 扫描时对源码中所有 16 位、32 位十六进制字面量计算摘要后比对。
-# 规范形式：sha256(小写化后的十六进制字符串本身的 ASCII 字节)，结果为小写十六进制；不是对解码后的字节计算。
+# 扫描时提取源码中所有 16 位、32 位字母数字串（单词边界内的 [0-9A-Za-z]+，长度见 hex_lengths），计算摘要后比对。
+# 规范形式：sha256(小写化后的字符串本身的 ASCII 字节)，结果为小写十六进制；不是对解码后的字节计算。
 # 来源：bilibili-API-collect `docs/misc/sign/APPKey.md`（@ cfc5fdd，CC BY-NC 4.0），只从中派生摘要，不复制内容。
-# 收录表中全部非 Web 端的十六进制条目（25 对）；表中用于 Web 端（游戏详情页）的条目不收录。
+# 收录表中全部非 Web 端条目（27 对，其中 2 对不是十六进制）；表中用于 Web 端（游戏详情页）的条目不收录。
 [a2]
 hex_lengths = [16, 32]
 digests = [
@@ -121,6 +121,14 @@ digests = [
     "4d0f114e963eaf0d741a50309341e55624caeb6463f92f12af3a383f3a081b3d",
     # appsec · login · APPKey.md 表第 27 行
     "81c735cce94e88876a895053bb52377c19241510b8c1ed241f0508687ad17edb",
+    # appkey · android 旧版取流专用（5.X）（非十六进制）· APPKey.md 表第 14 行
+    "d11fa435502969d0aed8f10ab122f8c63ec3bafef2e2eaa10d6d96ae23537f30",
+    # appsec · android 旧版取流专用（5.X）（非十六进制）· APPKey.md 表第 14 行
+    "6422db4f65c2653111b9ac5949ec2a7965afb413403974e7279c1a7867a45878",
+    # appkey · ios 取流专用（非十六进制）· APPKey.md 表第 15 行
+    "009f088c8f34b39b58297c664c5a8d3d9a8b3440a2fef11c6ab18c5661b48ac0",
+    # appsec · ios 取流专用（非十六进制）· APPKey.md 表第 15 行
+    "310bfc4a9718dc11b98439d0d060c01ce31ec6f3d1552447b1b07438da77ca16",
 ]
 
 [[rules]]
