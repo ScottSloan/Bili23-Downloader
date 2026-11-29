@@ -81,7 +81,7 @@ def replay(identity: str) -> int:
                                                                          "ep_id", "sid", "title")}},
                              output=info, notes="2.x Previewer 的可用画质 / 编码 / 音质（不含 URL）")
             if x.get("extras") and leaf.get("cid"):
-                ext = drivers.player_and_extras(leaf)
+                ext = drivers.player_and_extras(leaf, danmaku=identity == "anon")
                 _export_extras(case, leaf, ext)
         except net.MissingRecording:
             pass
@@ -101,13 +101,14 @@ def _export_extras(case: str, leaf: dict, ext: dict):
     from util.parse.additional.chapter import ChapterParser
     from util.common._json import dumps
 
-    dl = DanmakuParser._proto_to_dict_list(None, ext["danmaku_segments"])
-    writer.write("danmaku", f"real_{case}", compare="exact",
-                 input={"cid": leaf["cid"], "segments_base64": [base64.b64encode(b).decode()
-                                                               for b in ext["danmaku_segments"]]},
-                 output={"count": len(dl), "xml": DanmakuXML(dl, leaf["cid"]).generate(),
-                         "json": dumps(dl, indent=2)},
-                 notes="真实弹幕第 1 段（seg.so）")
+    dl = DanmakuParser._proto_to_dict_list(None, ext["danmaku_segments"]) if ext["danmaku_segments"] else None
+    if dl is not None:
+        writer.write("danmaku", f"real_{case}", compare="exact",
+                     input={"cid": leaf["cid"], "segments_base64": [base64.b64encode(b).decode()
+                                                                   for b in ext["danmaku_segments"]]},
+                     output={"count": len(dl), "xml": DanmakuXML(dl, leaf["cid"]).generate(),
+                             "json": dumps(dl, indent=2)},
+                     notes="真实弹幕第 1 段（seg.so）")
     for sub in ext["subtitles"]:
         outs = {}
         for fmt, fn in (("srt", SubtitlesParser._to_srt), ("lrc", SubtitlesParser._to_lrc),

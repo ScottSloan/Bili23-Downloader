@@ -1,0 +1,363 @@
+{
+ "case": "real_video_single.vip.ase",
+ "category": "subtitle",
+ "compare": "exact",
+ "input": {
+  "data": {
+   "background_alpha": 0.5,
+   "background_color": "#9C27B0",
+   "body": [
+    {
+     "content": "⚠️ 说明： ASL（American Sign Language）语法与英语不同，不是一词对应一词，而是用更简练、直观的手势表达意思",
+     "from": 1.293985,
+     "location": 2,
+     "to": 17.275
+    },
+    {
+     "content": "WE KNOW LOVE / NOT STRANGERS",
+     "from": 18.475,
+     "location": 2,
+     "to": 21.75
+    },
+    {
+     "content": "YOU RULES KNOW, ME SAME KNOW",
+     "from": 22.55,
+     "location": 2,
+     "to": 26.45
+    },
+    {
+     "content": "ME THINK — WANT RELATIONSHIP STRONG, TRUE",
+     "from": 26.65,
+     "location": 2,
+     "to": 30.675
+    },
+    {
+     "content": "OTHER MAN NOT SAME LIKE ME",
+     "from": 31.05,
+     "location": 2,
+     "to": 34.85
+    },
+    {
+     "content": "I WANT TELL-YOU MY FEELING",
+     "from": 35.05,
+     "location": 2,
+     "to": 40.15
+    },
+    {
+     "content": "WANT YOU UNDERSTAND ME",
+     "from": 40.4,
+     "location": 2,
+     "to": 42.825
+    },
+    {
+     "content": "ME NEVER LEAVE-YOU",
+     "from": 42.95,
+     "location": 2,
+     "to": 45.05
+    },
+    {
+     "content": "NEVER LET-YOU-FALL",
+     "from": 45.125,
+     "location": 2,
+     "to": 47.125
+    },
+    {
+     "content": "NEVER RUN AWAY LEAVE YOU ALONE",
+     "from": 47.325,
+     "location": 2,
+     "to": 51.075
+    },
+    {
+     "content": "NEVER MAKE-YOU CRY",
+     "from": 51.55,
+     "location": 2,
+     "to": 53.5
+    },
+    {
+     "content": "NEVER SAY GOODBYE",
+     "from": 53.5,
+     "location": 2,
+     "to": 55.725
+    },
+    {
+     "content": "NEVER LIE",
+     "from": 55.725,
+     "location": 2,
+     "to": 59.575
+    },
+    {
+     "content": "WE KNOW-EACH-OTHER LONG TIME",
+     "from": 60.75,
+     "location": 2,
+     "to": 64.3
+    },
+    {
+     "content": "YOUR HEART HURT, YOU SHY, NOT SAY",
+     "from": 64.95075,
+     "location": 2,
+     "to": 69
+    },
+    {
+     "content": "INSIDE WE BOTH KNOW WHAT HAPPEN",
+     "from": 69.175,
+     "location": 2,
+     "to": 72.775
+    },
+    {
+     "content": "WE UNDERSTAND LOVE GAME, WE PLAY",
+     "from": 73.425,
+     "location": 2,
+     "to": 77.3
+    },
+    {
+     "content": "YOU ASK ME FEEL?",
+     "from": 77.3,
+     "location": 2,
+     "to": 82.05
+    },
+    {
+     "content": "DON’T SAY YOU BLIND, YOU SEE!",
+     "from": 82.3,
+     "location": 2,
+     "to": 85.025
+    },
+    {
+     "content": "NEVER GIVE-UP-YOU",
+     "from": 85.35,
+     "location": 2,
+     "to": 87.225
+    },
+    {
+     "content": "NEVER DISAPPOINT YOU",
+     "from": 87.225,
+     "location": 2,
+     "to": 89.475
+    },
+    {
+     "content": "NEVER RUN AWAY LEAVE YOU ALONE",
+     "from": 89.475,
+     "location": 2,
+     "to": 93.225
+    },
+    {
+     "content": "NEVER MAKE-YOU CRY",
+     "from": 93.875,
+     "location": 2,
+     "to": 95.8
+    },
+    {
+     "content": "NEVER SAY GOODBYE",
+     "from": 95.8,
+     "location": 2,
+     "to": 97.825
+    },
+    {
+     "content": "NEVER HURT YOU",
+     "from": 97.825,
+     "location": 2,
+     "to": 101.475
+    },
+    {
+     "content": "ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU",
+     "from": 102.35,
+     "location": 2,
+     "to": 104.175
+    },
+    {
+     "content": "NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL",
+     "from": 104.175,
+     "location": 2,
+     "to": 106.25
+    },
+    {
+     "content": "NEVER RUN AWAY LEAVE YOU ALONE",
+     "from": 106.55,
+     "location": 2,
+     "to": 110.3
+    },
+    {
+     "content": "NEVER MAKE-YOU CRY",
+     "from": 110.6,
+     "location": 2,
+     "to": 112.85
+    },
+    {
+     "content": "NEVER SAY GOODBYE",
+     "from": 112.875,
+     "location": 2,
+     "to": 114.95
+    },
+    {
+     "content": "NEVER LIE / NEVER HURT YOU",
+     "from": 114.95,
+     "location": 2,
+     "to": 119.075
+    },
+    {
+     "content": "字幕：宫十五",
+     "from": 136.003515,
+     "location": 2,
+     "to": 136.503515
+    },
+    {
+     "content": "WE KNOW-EACH-OTHER LONG TIME",
+     "from": 136.925,
+     "location": 2,
+     "to": 140.9
+    },
+    {
+     "content": "YOUR HEART HURT, YOU SHY, NOT SAY",
+     "from": 141.3,
+     "location": 2,
+     "to": 145.1
+    },
+    {
+     "content": "INSIDE WE BOTH KNOW WHAT HAPPEN",
+     "from": 145.54616,
+     "location": 2,
+     "to": 149.225
+    },
+    {
+     "content": "WE UNDERSTAND LOVE GAME, WE PLAY",
+     "from": 149.78653,
+     "location": 2,
+     "to": 153.65
+    },
+    {
+     "content": "I WANT TELL-YOU MY FEELING",
+     "from": 153.65,
+     "location": 2,
+     "to": 157.65
+    },
+    {
+     "content": "WANT YOU UNDERSTAND ME",
+     "from": 158.85,
+     "location": 2,
+     "to": 161.175
+    },
+    {
+     "content": "ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU",
+     "from": 161.55,
+     "location": 2,
+     "to": 163.55
+    },
+    {
+     "content": "NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL",
+     "from": 163.55,
+     "location": 2,
+     "to": 165.775
+    },
+    {
+     "content": "NEVER RUN AWAY LEAVE YOU ALONE",
+     "from": 165.775,
+     "location": 2,
+     "to": 169.475
+    },
+    {
+     "content": "NEVER MAKE-YOU CRY",
+     "from": 170.092581,
+     "location": 2,
+     "to": 172.125
+    },
+    {
+     "content": "NEVER SAY GOODBYE",
+     "from": 172.125,
+     "location": 2,
+     "to": 174.4
+    },
+    {
+     "content": "NEVER LIE / NEVER HURT YOU",
+     "from": 174.4,
+     "location": 2,
+     "to": 178
+    },
+    {
+     "content": "ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU",
+     "from": 178.425,
+     "location": 2,
+     "to": 180.55
+    },
+    {
+     "content": "NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL",
+     "from": 180.55,
+     "location": 2,
+     "to": 182.625
+    },
+    {
+     "content": "NEVER RUN AWAY LEAVE YOU ALONE",
+     "from": 182.625,
+     "location": 2,
+     "to": 186.35
+    },
+    {
+     "content": "NEVER MAKE-YOU CRY",
+     "from": 186.875,
+     "location": 2,
+     "to": 189.15
+    },
+    {
+     "content": "NEVER SAY GOODBYE",
+     "from": 189.15,
+     "location": 2,
+     "to": 191.35
+    },
+    {
+     "content": "NEVER LIE / NEVER HURT YOU",
+     "from": 191.35,
+     "location": 2,
+     "to": 195.175
+    },
+    {
+     "content": "ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU",
+     "from": 195.575,
+     "location": 2,
+     "to": 197.55
+    },
+    {
+     "content": "NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL",
+     "from": 197.55,
+     "location": 2,
+     "to": 199.55
+    },
+    {
+     "content": "NEVER RUN AWAY LEAVE YOU ALONE",
+     "from": 199.55,
+     "location": 2,
+     "to": 203.525
+    },
+    {
+     "content": "NEVER MAKE-YOU CRY",
+     "from": 203.75,
+     "location": 2,
+     "to": 206
+    },
+    {
+     "content": "NEVER SAY GOODBYE",
+     "from": 206,
+     "location": 2,
+     "to": 208.1
+    },
+    {
+     "content": "NEVER LIE / NEVER HURT YOU",
+     "from": 208.1,
+     "location": 2,
+     "to": 211.75
+    }
+   ],
+   "font_color": "#FFFFFF",
+   "font_size": 0.4,
+   "stroke": "none"
+  },
+  "lan": "ase",
+  "lan_doc": "美国手语",
+  "title": "【官方 MV】Never Gonna Give You Up - Rick Astley"
+ },
+ "notes": "真实字幕的各格式输出",
+ "output": {
+  "ass": "[Script Info]\n; Script generated by Bili23 Downloader\n; http://bili23.scott-sloan.cn\nTitle: 【官方 MV】Never Gonna Give You Up - Rick Astley\nScriptType: v4.00+\nWrapStyle: 2\nCollisions: Normal\nScaledBorderAndShadow: yes\nAspect Ratio: 1280:720\nYCbCr Matrix: TV.601\nPlayResX: 1280\nPlayResY: 720\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,黑体,36,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1.0,0.0,2,10,10,20,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.29,0:00:17.27,Default,,0,0,0,,⚠️ 说明： ASL（American Sign Language）语法与英语不同，不是一词对应一词，而是用更简练、直观的手势表达意思\nDialogue: 0,0:00:18.48,0:00:21.75,Default,,0,0,0,,WE KNOW LOVE / NOT STRANGERS\nDialogue: 0,0:00:22.55,0:00:26.45,Default,,0,0,0,,YOU RULES KNOW, ME SAME KNOW\nDialogue: 0,0:00:26.65,0:00:30.68,Default,,0,0,0,,ME THINK — WANT RELATIONSHIP STRONG, TRUE\nDialogue: 0,0:00:31.05,0:00:34.85,Default,,0,0,0,,OTHER MAN NOT SAME LIKE ME\nDialogue: 0,0:00:35.05,0:00:40.15,Default,,0,0,0,,I WANT TELL-YOU MY FEELING\nDialogue: 0,0:00:40.40,0:00:42.83,Default,,0,0,0,,WANT YOU UNDERSTAND ME\nDialogue: 0,0:00:42.95,0:00:45.05,Default,,0,0,0,,ME NEVER LEAVE-YOU\nDialogue: 0,0:00:45.12,0:00:47.12,Default,,0,0,0,,NEVER LET-YOU-FALL\nDialogue: 0,0:00:47.33,0:00:51.08,Default,,0,0,0,,NEVER RUN AWAY LEAVE YOU ALONE\nDialogue: 0,0:00:51.55,0:00:53.50,Default,,0,0,0,,NEVER MAKE-YOU CRY\nDialogue: 0,0:00:53.50,0:00:55.73,Default,,0,0,0,,NEVER SAY GOODBYE\nDialogue: 0,0:00:55.73,0:00:59.58,Default,,0,0,0,,NEVER LIE\nDialogue: 0,0:01:00.75,0:01:04.30,Default,,0,0,0,,WE KNOW-EACH-OTHER LONG TIME\nDialogue: 0,0:01:04.95,0:01:09.00,Default,,0,0,0,,YOUR HEART HURT, YOU SHY, NOT SAY\nDialogue: 0,0:01:09.17,0:01:12.78,Default,,0,0,0,,INSIDE WE BOTH KNOW WHAT HAPPEN\nDialogue: 0,0:01:13.42,0:01:17.30,Default,,0,0,0,,WE UNDERSTAND LOVE GAME, WE PLAY\nDialogue: 0,0:01:17.30,0:01:22.05,Default,,0,0,0,,YOU ASK ME FEEL?\nDialogue: 0,0:01:22.30,0:01:25.03,Default,,0,0,0,,DON’T SAY YOU BLIND, YOU SEE!\nDialogue: 0,0:01:25.35,0:01:27.22,Default,,0,0,0,,NEVER GIVE-UP-YOU\nDialogue: 0,0:01:27.22,0:01:29.47,Default,,0,0,0,,NEVER DISAPPOINT YOU\nDialogue: 0,0:01:29.47,0:01:33.22,Default,,0,0,0,,NEVER RUN AWAY LEAVE YOU ALONE\nDialogue: 0,0:01:33.88,0:01:35.80,Default,,0,0,0,,NEVER MAKE-YOU CRY\nDialogue: 0,0:01:35.80,0:01:37.83,Default,,0,0,0,,NEVER SAY GOODBYE\nDialogue: 0,0:01:37.83,0:01:41.47,Default,,0,0,0,,NEVER HURT YOU\nDialogue: 0,0:01:42.35,0:01:44.17,Default,,0,0,0,,ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\nDialogue: 0,0:01:44.17,0:01:46.25,Default,,0,0,0,,NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\nDialogue: 0,0:01:46.55,0:01:50.30,Default,,0,0,0,,NEVER RUN AWAY LEAVE YOU ALONE\nDialogue: 0,0:01:50.60,0:01:52.85,Default,,0,0,0,,NEVER MAKE-YOU CRY\nDialogue: 0,0:01:52.88,0:01:54.95,Default,,0,0,0,,NEVER SAY GOODBYE\nDialogue: 0,0:01:54.95,0:01:59.08,Default,,0,0,0,,NEVER LIE / NEVER HURT YOU\nDialogue: 0,0:02:16.00,0:02:16.50,Default,,0,0,0,,字幕：宫十五\nDialogue: 0,0:02:16.93,0:02:20.90,Default,,0,0,0,,WE KNOW-EACH-OTHER LONG TIME\nDialogue: 0,0:02:21.30,0:02:25.10,Default,,0,0,0,,YOUR HEART HURT, YOU SHY, NOT SAY\nDialogue: 0,0:02:25.55,0:02:29.22,Default,,0,0,0,,INSIDE WE BOTH KNOW WHAT HAPPEN\nDialogue: 0,0:02:29.79,0:02:33.65,Default,,0,0,0,,WE UNDERSTAND LOVE GAME, WE PLAY\nDialogue: 0,0:02:33.65,0:02:37.65,Default,,0,0,0,,I WANT TELL-YOU MY FEELING\nDialogue: 0,0:02:38.85,0:02:41.18,Default,,0,0,0,,WANT YOU UNDERSTAND ME\nDialogue: 0,0:02:41.55,0:02:43.55,Default,,0,0,0,,ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\nDialogue: 0,0:02:43.55,0:02:45.78,Default,,0,0,0,,NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\nDialogue: 0,0:02:45.78,0:02:49.47,Default,,0,0,0,,NEVER RUN AWAY LEAVE YOU ALONE\nDialogue: 0,0:02:50.09,0:02:52.12,Default,,0,0,0,,NEVER MAKE-YOU CRY\nDialogue: 0,0:02:52.12,0:02:54.40,Default,,0,0,0,,NEVER SAY GOODBYE\nDialogue: 0,0:02:54.40,0:02:58.00,Default,,0,0,0,,NEVER LIE / NEVER HURT YOU\nDialogue: 0,0:02:58.43,0:03:00.55,Default,,0,0,0,,ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\nDialogue: 0,0:03:00.55,0:03:02.62,Default,,0,0,0,,NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\nDialogue: 0,0:03:02.62,0:03:06.35,Default,,0,0,0,,NEVER RUN AWAY LEAVE YOU ALONE\nDialogue: 0,0:03:06.88,0:03:09.15,Default,,0,0,0,,NEVER MAKE-YOU CRY\nDialogue: 0,0:03:09.15,0:03:11.35,Default,,0,0,0,,NEVER SAY GOODBYE\nDialogue: 0,0:03:11.35,0:03:15.18,Default,,0,0,0,,NEVER LIE / NEVER HURT YOU\nDialogue: 0,0:03:15.57,0:03:17.55,Default,,0,0,0,,ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\nDialogue: 0,0:03:17.55,0:03:19.55,Default,,0,0,0,,NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\nDialogue: 0,0:03:19.55,0:03:23.53,Default,,0,0,0,,NEVER RUN AWAY LEAVE YOU ALONE\nDialogue: 0,0:03:23.75,0:03:26.00,Default,,0,0,0,,NEVER MAKE-YOU CRY\nDialogue: 0,0:03:26.00,0:03:28.10,Default,,0,0,0,,NEVER SAY GOODBYE\nDialogue: 0,0:03:28.10,0:03:31.75,Default,,0,0,0,,NEVER LIE / NEVER HURT YOU\n",
+  "json": "{\n  \"background_alpha\": 0.5,\n  \"background_color\": \"#9C27B0\",\n  \"body\": [\n    {\n      \"content\": \"⚠️ 说明： ASL（American Sign Language）语法与英语不同，不是一词对应一词，而是用更简练、直观的手势表达意思\",\n      \"from\": 1.293985,\n      \"location\": 2,\n      \"to\": 17.275\n    },\n    {\n      \"content\": \"WE KNOW LOVE / NOT STRANGERS\",\n      \"from\": 18.475,\n      \"location\": 2,\n      \"to\": 21.75\n    },\n    {\n      \"content\": \"YOU RULES KNOW, ME SAME KNOW\",\n      \"from\": 22.55,\n      \"location\": 2,\n      \"to\": 26.45\n    },\n    {\n      \"content\": \"ME THINK — WANT RELATIONSHIP STRONG, TRUE\",\n      \"from\": 26.65,\n      \"location\": 2,\n      \"to\": 30.675\n    },\n    {\n      \"content\": \"OTHER MAN NOT SAME LIKE ME\",\n      \"from\": 31.05,\n      \"location\": 2,\n      \"to\": 34.85\n    },\n    {\n      \"content\": \"I WANT TELL-YOU MY FEELING\",\n      \"from\": 35.05,\n      \"location\": 2,\n      \"to\": 40.15\n    },\n    {\n      \"content\": \"WANT YOU UNDERSTAND ME\",\n      \"from\": 40.4,\n      \"location\": 2,\n      \"to\": 42.825\n    },\n    {\n      \"content\": \"ME NEVER LEAVE-YOU\",\n      \"from\": 42.95,\n      \"location\": 2,\n      \"to\": 45.05\n    },\n    {\n      \"content\": \"NEVER LET-YOU-FALL\",\n      \"from\": 45.125,\n      \"location\": 2,\n      \"to\": 47.125\n    },\n    {\n      \"content\": \"NEVER RUN AWAY LEAVE YOU ALONE\",\n      \"from\": 47.325,\n      \"location\": 2,\n      \"to\": 51.075\n    },\n    {\n      \"content\": \"NEVER MAKE-YOU CRY\",\n      \"from\": 51.55,\n      \"location\": 2,\n      \"to\": 53.5\n    },\n    {\n      \"content\": \"NEVER SAY GOODBYE\",\n      \"from\": 53.5,\n      \"location\": 2,\n      \"to\": 55.725\n    },\n    {\n      \"content\": \"NEVER LIE\",\n      \"from\": 55.725,\n      \"location\": 2,\n      \"to\": 59.575\n    },\n    {\n      \"content\": \"WE KNOW-EACH-OTHER LONG TIME\",\n      \"from\": 60.75,\n      \"location\": 2,\n      \"to\": 64.3\n    },\n    {\n      \"content\": \"YOUR HEART HURT, YOU SHY, NOT SAY\",\n      \"from\": 64.95075,\n      \"location\": 2,\n      \"to\": 69\n    },\n    {\n      \"content\": \"INSIDE WE BOTH KNOW WHAT HAPPEN\",\n      \"from\": 69.175,\n      \"location\": 2,\n      \"to\": 72.775\n    },\n    {\n      \"content\": \"WE UNDERSTAND LOVE GAME, WE PLAY\",\n      \"from\": 73.425,\n      \"location\": 2,\n      \"to\": 77.3\n    },\n    {\n      \"content\": \"YOU ASK ME FEEL?\",\n      \"from\": 77.3,\n      \"location\": 2,\n      \"to\": 82.05\n    },\n    {\n      \"content\": \"DON’T SAY YOU BLIND, YOU SEE!\",\n      \"from\": 82.3,\n      \"location\": 2,\n      \"to\": 85.025\n    },\n    {\n      \"content\": \"NEVER GIVE-UP-YOU\",\n      \"from\": 85.35,\n      \"location\": 2,\n      \"to\": 87.225\n    },\n    {\n      \"content\": \"NEVER DISAPPOINT YOU\",\n      \"from\": 87.225,\n      \"location\": 2,\n      \"to\": 89.475\n    },\n    {\n      \"content\": \"NEVER RUN AWAY LEAVE YOU ALONE\",\n      \"from\": 89.475,\n      \"location\": 2,\n      \"to\": 93.225\n    },\n    {\n      \"content\": \"NEVER MAKE-YOU CRY\",\n      \"from\": 93.875,\n      \"location\": 2,\n      \"to\": 95.8\n    },\n    {\n      \"content\": \"NEVER SAY GOODBYE\",\n      \"from\": 95.8,\n      \"location\": 2,\n      \"to\": 97.825\n    },\n    {\n      \"content\": \"NEVER HURT YOU\",\n      \"from\": 97.825,\n      \"location\": 2,\n      \"to\": 101.475\n    },\n    {\n      \"content\": \"ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\",\n      \"from\": 102.35,\n      \"location\": 2,\n      \"to\": 104.175\n    },\n    {\n      \"content\": \"NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\",\n      \"from\": 104.175,\n      \"location\": 2,\n      \"to\": 106.25\n    },\n    {\n      \"content\": \"NEVER RUN AWAY LEAVE YOU ALONE\",\n      \"from\": 106.55,\n      \"location\": 2,\n      \"to\": 110.3\n    },\n    {\n      \"content\": \"NEVER MAKE-YOU CRY\",\n      \"from\": 110.6,\n      \"location\": 2,\n      \"to\": 112.85\n    },\n    {\n      \"content\": \"NEVER SAY GOODBYE\",\n      \"from\": 112.875,\n      \"location\": 2,\n      \"to\": 114.95\n    },\n    {\n      \"content\": \"NEVER LIE / NEVER HURT YOU\",\n      \"from\": 114.95,\n      \"location\": 2,\n      \"to\": 119.075\n    },\n    {\n      \"content\": \"字幕：宫十五\",\n      \"from\": 136.003515,\n      \"location\": 2,\n      \"to\": 136.503515\n    },\n    {\n      \"content\": \"WE KNOW-EACH-OTHER LONG TIME\",\n      \"from\": 136.925,\n      \"location\": 2,\n      \"to\": 140.9\n    },\n    {\n      \"content\": \"YOUR HEART HURT, YOU SHY, NOT SAY\",\n      \"from\": 141.3,\n      \"location\": 2,\n      \"to\": 145.1\n    },\n    {\n      \"content\": \"INSIDE WE BOTH KNOW WHAT HAPPEN\",\n      \"from\": 145.54616,\n      \"location\": 2,\n      \"to\": 149.225\n    },\n    {\n      \"content\": \"WE UNDERSTAND LOVE GAME, WE PLAY\",\n      \"from\": 149.78653,\n      \"location\": 2,\n      \"to\": 153.65\n    },\n    {\n      \"content\": \"I WANT TELL-YOU MY FEELING\",\n      \"from\": 153.65,\n      \"location\": 2,\n      \"to\": 157.65\n    },\n    {\n      \"content\": \"WANT YOU UNDERSTAND ME\",\n      \"from\": 158.85,\n      \"location\": 2,\n      \"to\": 161.175\n    },\n    {\n      \"content\": \"ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\",\n      \"from\": 161.55,\n      \"location\": 2,\n      \"to\": 163.55\n    },\n    {\n      \"content\": \"NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\",\n      \"from\": 163.55,\n      \"location\": 2,\n      \"to\": 165.775\n    },\n    {\n      \"content\": \"NEVER RUN AWAY LEAVE YOU ALONE\",\n      \"from\": 165.775,\n      \"location\": 2,\n      \"to\": 169.475\n    },\n    {\n      \"content\": \"NEVER MAKE-YOU CRY\",\n      \"from\": 170.092581,\n      \"location\": 2,\n      \"to\": 172.125\n    },\n    {\n      \"content\": \"NEVER SAY GOODBYE\",\n      \"from\": 172.125,\n      \"location\": 2,\n      \"to\": 174.4\n    },\n    {\n      \"content\": \"NEVER LIE / NEVER HURT YOU\",\n      \"from\": 174.4,\n      \"location\": 2,\n      \"to\": 178\n    },\n    {\n      \"content\": \"ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\",\n      \"from\": 178.425,\n      \"location\": 2,\n      \"to\": 180.55\n    },\n    {\n      \"content\": \"NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\",\n      \"from\": 180.55,\n      \"location\": 2,\n      \"to\": 182.625\n    },\n    {\n      \"content\": \"NEVER RUN AWAY LEAVE YOU ALONE\",\n      \"from\": 182.625,\n      \"location\": 2,\n      \"to\": 186.35\n    },\n    {\n      \"content\": \"NEVER MAKE-YOU CRY\",\n      \"from\": 186.875,\n      \"location\": 2,\n      \"to\": 189.15\n    },\n    {\n      \"content\": \"NEVER SAY GOODBYE\",\n      \"from\": 189.15,\n      \"location\": 2,\n      \"to\": 191.35\n    },\n    {\n      \"content\": \"NEVER LIE / NEVER HURT YOU\",\n      \"from\": 191.35,\n      \"location\": 2,\n      \"to\": 195.175\n    },\n    {\n      \"content\": \"ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\",\n      \"from\": 195.575,\n      \"location\": 2,\n      \"to\": 197.55\n    },\n    {\n      \"content\": \"NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\",\n      \"from\": 197.55,\n      \"location\": 2,\n      \"to\": 199.55\n    },\n    {\n      \"content\": \"NEVER RUN AWAY LEAVE YOU ALONE\",\n      \"from\": 199.55,\n      \"location\": 2,\n      \"to\": 203.525\n    },\n    {\n      \"content\": \"NEVER MAKE-YOU CRY\",\n      \"from\": 203.75,\n      \"location\": 2,\n      \"to\": 206\n    },\n    {\n      \"content\": \"NEVER SAY GOODBYE\",\n      \"from\": 206,\n      \"location\": 2,\n      \"to\": 208.1\n    },\n    {\n      \"content\": \"NEVER LIE / NEVER HURT YOU\",\n      \"from\": 208.1,\n      \"location\": 2,\n      \"to\": 211.75\n    }\n  ],\n  \"font_color\": \"#FFFFFF\",\n  \"font_size\": 0.4,\n  \"stroke\": \"none\"\n}",
+  "lrc": "[00:01.29]⚠️ 说明： ASL（American Sign Language）语法与英语不同，不是一词对应一词，而是用更简练、直观的手势表达意思\n[00:18.48]WE KNOW LOVE / NOT STRANGERS\n[00:22.55]YOU RULES KNOW, ME SAME KNOW\n[00:26.65]ME THINK — WANT RELATIONSHIP STRONG, TRUE\n[00:31.05]OTHER MAN NOT SAME LIKE ME\n[00:35.05]I WANT TELL-YOU MY FEELING\n[00:40.40]WANT YOU UNDERSTAND ME\n[00:42.95]ME NEVER LEAVE-YOU\n[00:45.12]NEVER LET-YOU-FALL\n[00:47.33]NEVER RUN AWAY LEAVE YOU ALONE\n[00:51.55]NEVER MAKE-YOU CRY\n[00:53.50]NEVER SAY GOODBYE\n[00:55.73]NEVER LIE\n[01:00.75]WE KNOW-EACH-OTHER LONG TIME\n[01:04.95]YOUR HEART HURT, YOU SHY, NOT SAY\n[01:09.17]INSIDE WE BOTH KNOW WHAT HAPPEN\n[01:13.42]WE UNDERSTAND LOVE GAME, WE PLAY\n[01:17.30]YOU ASK ME FEEL?\n[01:22.30]DON’T SAY YOU BLIND, YOU SEE!\n[01:25.35]NEVER GIVE-UP-YOU\n[01:27.22]NEVER DISAPPOINT YOU\n[01:29.47]NEVER RUN AWAY LEAVE YOU ALONE\n[01:33.88]NEVER MAKE-YOU CRY\n[01:35.80]NEVER SAY GOODBYE\n[01:37.83]NEVER HURT YOU\n[01:42.35]ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\n[01:44.17]NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\n[01:46.55]NEVER RUN AWAY LEAVE YOU ALONE\n[01:50.60]NEVER MAKE-YOU CRY\n[01:52.88]NEVER SAY GOODBYE\n[01:54.95]NEVER LIE / NEVER HURT YOU\n[02:16.00]字幕：宫十五\n[02:16.93]WE KNOW-EACH-OTHER LONG TIME\n[02:21.30]YOUR HEART HURT, YOU SHY, NOT SAY\n[02:25.55]INSIDE WE BOTH KNOW WHAT HAPPEN\n[02:29.79]WE UNDERSTAND LOVE GAME, WE PLAY\n[02:33.65]I WANT TELL-YOU MY FEELING\n[02:38.85]WANT YOU UNDERSTAND ME\n[02:41.55]ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\n[02:43.55]NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\n[02:45.78]NEVER RUN AWAY LEAVE YOU ALONE\n[02:50.09]NEVER MAKE-YOU CRY\n[02:52.12]NEVER SAY GOODBYE\n[02:54.40]NEVER LIE / NEVER HURT YOU\n[02:58.43]ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\n[03:00.55]NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\n[03:02.62]NEVER RUN AWAY LEAVE YOU ALONE\n[03:06.88]NEVER MAKE-YOU CRY\n[03:09.15]NEVER SAY GOODBYE\n[03:11.35]NEVER LIE / NEVER HURT YOU\n[03:15.57]ME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\n[03:17.55]NEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\n[03:19.55]NEVER RUN AWAY LEAVE YOU ALONE\n[03:23.75]NEVER MAKE-YOU CRY\n[03:26.00]NEVER SAY GOODBYE\n[03:28.10]NEVER LIE / NEVER HURT YOU",
+  "srt": "1\n00:00:01,294 --> 00:00:17,275\n⚠️ 说明： ASL（American Sign Language）语法与英语不同，不是一词对应一词，而是用更简练、直观的手势表达意思\n\n2\n00:00:18,475 --> 00:00:21,750\nWE KNOW LOVE / NOT STRANGERS\n\n3\n00:00:22,550 --> 00:00:26,450\nYOU RULES KNOW, ME SAME KNOW\n\n4\n00:00:26,650 --> 00:00:30,675\nME THINK — WANT RELATIONSHIP STRONG, TRUE\n\n5\n00:00:31,050 --> 00:00:34,850\nOTHER MAN NOT SAME LIKE ME\n\n6\n00:00:35,050 --> 00:00:40,150\nI WANT TELL-YOU MY FEELING\n\n7\n00:00:40,400 --> 00:00:42,825\nWANT YOU UNDERSTAND ME\n\n8\n00:00:42,950 --> 00:00:45,050\nME NEVER LEAVE-YOU\n\n9\n00:00:45,125 --> 00:00:47,125\nNEVER LET-YOU-FALL\n\n10\n00:00:47,325 --> 00:00:51,075\nNEVER RUN AWAY LEAVE YOU ALONE\n\n11\n00:00:51,550 --> 00:00:53,500\nNEVER MAKE-YOU CRY\n\n12\n00:00:53,500 --> 00:00:55,725\nNEVER SAY GOODBYE\n\n13\n00:00:55,725 --> 00:00:59,575\nNEVER LIE\n\n14\n00:01:00,750 --> 00:01:04,300\nWE KNOW-EACH-OTHER LONG TIME\n\n15\n00:01:04,951 --> 00:01:09,000\nYOUR HEART HURT, YOU SHY, NOT SAY\n\n16\n00:01:09,175 --> 00:01:12,775\nINSIDE WE BOTH KNOW WHAT HAPPEN\n\n17\n00:01:13,425 --> 00:01:17,300\nWE UNDERSTAND LOVE GAME, WE PLAY\n\n18\n00:01:17,300 --> 00:01:22,050\nYOU ASK ME FEEL?\n\n19\n00:01:22,300 --> 00:01:25,025\nDON’T SAY YOU BLIND, YOU SEE!\n\n20\n00:01:25,350 --> 00:01:27,225\nNEVER GIVE-UP-YOU\n\n21\n00:01:27,225 --> 00:01:29,475\nNEVER DISAPPOINT YOU\n\n22\n00:01:29,475 --> 00:01:33,225\nNEVER RUN AWAY LEAVE YOU ALONE\n\n23\n00:01:33,875 --> 00:01:35,800\nNEVER MAKE-YOU CRY\n\n24\n00:01:35,800 --> 00:01:37,825\nNEVER SAY GOODBYE\n\n25\n00:01:37,825 --> 00:01:41,475\nNEVER HURT YOU\n\n26\n00:01:42,350 --> 00:01:44,175\nME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\n\n27\n00:01:44,175 --> 00:01:46,250\nNEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\n\n28\n00:01:46,550 --> 00:01:50,300\nNEVER RUN AWAY LEAVE YOU ALONE\n\n29\n00:01:50,600 --> 00:01:52,850\nNEVER MAKE-YOU CRY\n\n30\n00:01:52,875 --> 00:01:54,950\nNEVER SAY GOODBYE\n\n31\n00:01:54,950 --> 00:01:59,075\nNEVER LIE / NEVER HURT YOU\n\n32\n00:02:16,004 --> 00:02:16,504\n字幕：宫十五\n\n33\n00:02:16,925 --> 00:02:20,900\nWE KNOW-EACH-OTHER LONG TIME\n\n34\n00:02:21,300 --> 00:02:25,100\nYOUR HEART HURT, YOU SHY, NOT SAY\n\n35\n00:02:25,546 --> 00:02:29,225\nINSIDE WE BOTH KNOW WHAT HAPPEN\n\n36\n00:02:29,787 --> 00:02:33,650\nWE UNDERSTAND LOVE GAME, WE PLAY\n\n37\n00:02:33,650 --> 00:02:37,650\nI WANT TELL-YOU MY FEELING\n\n38\n00:02:38,850 --> 00:02:41,175\nWANT YOU UNDERSTAND ME\n\n39\n00:02:41,550 --> 00:02:43,550\nME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\n\n40\n00:02:43,550 --> 00:02:45,775\nNEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\n\n41\n00:02:45,775 --> 00:02:49,475\nNEVER RUN AWAY LEAVE YOU ALONE\n\n42\n00:02:50,093 --> 00:02:52,125\nNEVER MAKE-YOU CRY\n\n43\n00:02:52,125 --> 00:02:54,400\nNEVER SAY GOODBYE\n\n44\n00:02:54,400 --> 00:02:58,000\nNEVER LIE / NEVER HURT YOU\n\n45\n00:02:58,425 --> 00:03:00,550\nME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\n\n46\n00:03:00,550 --> 00:03:02,625\nNEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\n\n47\n00:03:02,625 --> 00:03:06,350\nNEVER RUN AWAY LEAVE YOU ALONE\n\n48\n00:03:06,875 --> 00:03:09,150\nNEVER MAKE-YOU CRY\n\n49\n00:03:09,150 --> 00:03:11,350\nNEVER SAY GOODBYE\n\n50\n00:03:11,350 --> 00:03:15,175\nNEVER LIE / NEVER HURT YOU\n\n51\n00:03:15,575 --> 00:03:17,550\nME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\n\n52\n00:03:17,550 --> 00:03:19,550\nNEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\n\n53\n00:03:19,550 --> 00:03:23,525\nNEVER RUN AWAY LEAVE YOU ALONE\n\n54\n00:03:23,750 --> 00:03:26,000\nNEVER MAKE-YOU CRY\n\n55\n00:03:26,000 --> 00:03:28,100\nNEVER SAY GOODBYE\n\n56\n00:03:28,100 --> 00:03:31,750\nNEVER LIE / NEVER HURT YOU",
+  "txt": "⚠️ 说明： ASL（American Sign Language）语法与英语不同，不是一词对应一词，而是用更简练、直观的手势表达意思\nWE KNOW LOVE / NOT STRANGERS\nYOU RULES KNOW, ME SAME KNOW\nME THINK — WANT RELATIONSHIP STRONG, TRUE\nOTHER MAN NOT SAME LIKE ME\nI WANT TELL-YOU MY FEELING\nWANT YOU UNDERSTAND ME\nME NEVER LEAVE-YOU\nNEVER LET-YOU-FALL\nNEVER RUN AWAY LEAVE YOU ALONE\nNEVER MAKE-YOU CRY\nNEVER SAY GOODBYE\nNEVER LIE\nWE KNOW-EACH-OTHER LONG TIME\nYOUR HEART HURT, YOU SHY, NOT SAY\nINSIDE WE BOTH KNOW WHAT HAPPEN\nWE UNDERSTAND LOVE GAME, WE PLAY\nYOU ASK ME FEEL?\nDON’T SAY YOU BLIND, YOU SEE!\nNEVER GIVE-UP-YOU\nNEVER DISAPPOINT YOU\nNEVER RUN AWAY LEAVE YOU ALONE\nNEVER MAKE-YOU CRY\nNEVER SAY GOODBYE\nNEVER HURT YOU\nME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\nNEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\nNEVER RUN AWAY LEAVE YOU ALONE\nNEVER MAKE-YOU CRY\nNEVER SAY GOODBYE\nNEVER LIE / NEVER HURT YOU\n字幕：宫十五\nWE KNOW-EACH-OTHER LONG TIME\nYOUR HEART HURT, YOU SHY, NOT SAY\nINSIDE WE BOTH KNOW WHAT HAPPEN\nWE UNDERSTAND LOVE GAME, WE PLAY\nI WANT TELL-YOU MY FEELING\nWANT YOU UNDERSTAND ME\nME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\nNEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\nNEVER RUN AWAY LEAVE YOU ALONE\nNEVER MAKE-YOU CRY\nNEVER SAY GOODBYE\nNEVER LIE / NEVER HURT YOU\nME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\nNEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\nNEVER RUN AWAY LEAVE YOU ALONE\nNEVER MAKE-YOU CRY\nNEVER SAY GOODBYE\nNEVER LIE / NEVER HURT YOU\nME NEVER LEAVE-YOU / NEVER GIVE-UP-YOU\nNEVER DISAPPOINT YOU / NEVER LET-YOU-FALL\nNEVER RUN AWAY LEAVE YOU ALONE\nNEVER MAKE-YOU CRY\nNEVER SAY GOODBYE\nNEVER LIE / NEVER HURT YOU"
+ }
+}

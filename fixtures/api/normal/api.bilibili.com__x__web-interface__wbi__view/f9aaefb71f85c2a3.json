@@ -1,0 +1,274 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {
+   "bvid": "BV1HW1MzZERS"
+  },
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/x/web-interface/wbi/view"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": 0,
+   "data": {
+    "aid": 117692975549069,
+    "argue_info": {
+     "argue_link": "",
+     "argue_msg": "",
+     "argue_type": 0
+    },
+    "bvid": "BV1HW1MzZERS",
+    "cid": 43986454161,
+    "copyright": 1,
+    "ctime": 1795853751,
+    "desc": "录制设备：一加Ace5 至尊版\n录制规格：8MP 3840×2160 HEVC 60FPS\n\n忘记用专业模式拍了，这次拍到后面人是红红的，噪点也很多；声音感觉挺平的，没有现场的冲击感(感觉还是拿苹果录制会好些)",
+    "desc_v2": [
+     {
+      "biz_id": 0,
+      "raw_text": "录制设备：一加Ace5 至尊版\n录制规格：8MP 3840×2160 HEVC 60FPS\n\n忘记用专业模式拍了，这次拍到后面人是红红的，噪点也很多；声音感觉挺平的，没有现场的冲击感(感觉还是拿苹果录制会好些)",
+      "type": 1
+     }
+    ],
+    "dimension": {
+     "height": 2160,
+     "rotate": 0,
+     "width": 3840
+    },
+    "disable_show_up_info": false,
+    "duration": 10344,
+    "dynamic": "",
+    "enable_vt": 0,
+    "honor_reply": {},
+    "is_chargeable_season": false,
+    "is_hua_sheng": false,
+    "is_season_display": false,
+    "is_story": false,
+    "is_story_play": 0,
+    "is_upower_exclusive": false,
+    "is_upower_exclusive_with_qa": false,
+    "is_upower_play": false,
+    "is_upower_preview": false,
+    "is_view_self": false,
+    "like_icon": "",
+    "mission_id": 4072086,
+    "need_jump_bv": false,
+    "no_cache": false,
+    "owner": {
+     "face": "https://i0.hdslb.com/bfs/face/16fb5eb5ac97f6c14f95c26882cc679241f0b82d.jpg",
+     "mid": 406081827,
+     "name": "欢愉の绿鸟"
+    },
+    "pages": [
+     {
+      "asr_language": "cmn",
+      "cid": 43986454161,
+      "ctime": 1795853751,
+      "dimension": {
+       "height": 2160,
+       "rotate": 0,
+       "width": 3840
+      },
+      "duration": 3440,
+      "first_frame": "http://i0.hdslb.com/bfs/storyff/_00003fbii4plbaawv2d4v5yhscirzzb_firsti.jpg",
+      "from": "vupload",
+      "page": 1,
+      "part": "1、DJ狂欢+法厄同之歌+发牌",
+      "vid": "",
+      "weblink": ""
+     },
+     {
+      "asr_language": "cmn",
+      "cid": 43988487650,
+      "ctime": 1795853751,
+      "dimension": {
+       "height": 2160,
+       "rotate": 0,
+       "width": 3840
+      },
+      "duration": 1404,
+      "first_frame": "http://i2.hdslb.com/bfs/storyff/_000020c411c3tzb0n28t6t7z6cfa4pb_firsti.jpg",
+      "from": "vupload",
+      "page": 2,
+      "part": "2、原色+妄想天使",
+      "vid": "",
+      "weblink": ""
+     },
+     {
+      "asr_language": "cmn",
+      "cid": 43979509401,
+      "ctime": 1795853751,
+      "dimension": {
+       "height": 2160,
+       "rotate": 0,
+       "width": 3840
+      },
+      "duration": 514,
+      "first_frame": "http://i0.hdslb.com/bfs/storyff/_000032box8p2wegnj23v0vn0xmqda8b_firsti.jpg",
+      "from": "vupload",
+      "page": 3,
+      "part": "3、预言+橘福福EP",
+      "vid": "",
+      "weblink": ""
+     },
+     {
+      "asr_language": "eng",
+      "cid": 43980095942,
+      "ctime": 1795853751,
+      "dimension": {
+       "height": 2160,
+       "rotate": 0,
+       "width": 3840
+      },
+      "duration": 473,
+      "first_frame": "http://i0.hdslb.com/bfs/storyff/_00001gm79mrdep76u22oww0k359kdfb_firsti.jpg",
+      "from": "vupload",
+      "ocr_language": "zxx",
+      "page": 4,
+      "part": "4、简·杜+星徽比利EP",
+      "vid": "",
+      "weblink": ""
+     },
+     {
+      "asr_language": "eng",
+      "cid": 43989274318,
+      "ctime": 1795853751,
+      "dimension": {
+       "height": 2160,
+       "rotate": 0,
+       "width": 3840
+      },
+      "duration": 1549,
+      "first_frame": "http://i2.hdslb.com/bfs/storyff/_000034qrtrt2atq5s2badv3qpu9desb_firsti.jpg",
+      "from": "vupload",
+      "ocr_language": "zxx",
+      "page": 5,
+      "part": "5、凯撒+菲欧尼+奥菲丝+雨果+莱特+伊芙琳",
+      "vid": "",
+      "weblink": ""
+     },
+     {
+      "asr_language": "eng",
+      "cid": 43990061032,
+      "ctime": 1795853751,
+      "dimension": {
+       "height": 2160,
+       "rotate": 0,
+       "width": 3840
+      },
+      "duration": 1745,
+      "first_frame": "http://i2.hdslb.com/bfs/storyff/_00002cv3swv6w0kdy2ke6iwcger4c9b_firsti.jpg",
+      "from": "vupload",
+      "ocr_language": "zxx",
+      "page": 6,
+      "part": "6、蕾米+督察+DAMIDAMI+覆灭重生+乐园梦游记",
+      "vid": "",
+      "weblink": ""
+     },
+     {
+      "asr_language": "cmn",
+      "cid": 43991040444,
+      "ctime": 1795853751,
+      "dimension": {
+       "height": 2160,
+       "rotate": 0,
+       "width": 3840
+      },
+      "duration": 1219,
+      "first_frame": "http://i1.hdslb.com/bfs/storyff/_000024oeg82e8fpgk1zo6koxbhh9g3b_firsti.jpg",
+      "from": "vupload",
+      "page": 7,
+      "part": "7、丽都假日+闪亮+挽昼EP+照EP",
+      "vid": "",
+      "weblink": ""
+     }
+    ],
+    "pic": "http://i1.hdslb.com/bfs/archive/a6183553d4b0cbe9107a46b8b649efcd30b98a97.jpg",
+    "premiere": null,
+    "pubdate": 1795853751,
+    "rights": {
+     "arc_pay": 0,
+     "autoplay": 1,
+     "bp": 0,
+     "clean_mode": 0,
+     "download": 1,
+     "elec": 0,
+     "free_watch": 0,
+     "hd5": 0,
+     "is_360": 0,
+     "is_cooperation": 0,
+     "is_stein_gate": 0,
+     "movie": 0,
+     "no_background": 0,
+     "no_reprint": 1,
+     "no_share": 0,
+     "pay": 0,
+     "ugc_pay": 0,
+     "ugc_pay_preview": 0
+    },
+    "stat": {
+     "aid": 117692975549069,
+     "coin": 33,
+     "danmaku": 7,
+     "dislike": 0,
+     "evaluation": "",
+     "favorite": 104,
+     "his_rank": 0,
+     "like": 83,
+     "now_rank": 0,
+     "reply": 25,
+     "share": 11,
+     "view": 3357,
+     "vt": 0
+    },
+    "state": 0,
+    "subtitle": {
+     "allow_submit": false,
+     "list": [
+      {
+       "ai_status": 2,
+       "ai_type": 0,
+       "author": {
+        "birthday": 0,
+        "face": "",
+        "handle": "",
+        "in_reg_audit": 0,
+        "is_deleted": 0,
+        "is_fake_account": 0,
+        "is_senior_member": 0,
+        "mid": 0,
+        "name": "",
+        "name_render": null,
+        "rank": 0,
+        "sex": "",
+        "sign": ""
+       },
+       "id": 2161762425278494976,
+       "id_str": "2161762425278494976",
+       "is_lock": false,
+       "lan": "ai-zh",
+       "lan_doc": "中文",
+       "subtitle_height": null,
+       "subtitle_url": "",
+       "type": 1
+      }
+     ]
+    },
+    "teenage_mode": 1,
+    "tid": 29,
+    "tid_v2": 2018,
+    "title": "【绝区零ZLIVE】27号 看台中央 4K60帧 全流程(内置分段章节)",
+    "tname": "",
+    "tname_v2": "",
+    "user_garb": {
+     "url_image_ani_cut": ""
+    },
+    "videos": 7,
+    "vt_display": ""
+   },
+   "message": "OK",
+   "ttl": 1
+  }
+ }
+}

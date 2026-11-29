@@ -1,0 +1,321 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {},
+  "response_type": "JSON",
+  "url": "https://aisubtitle.hdslb.com/bfs/subtitle/fcd8b6ceaf9a063e5258657754442ede257ee29f.json"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "Stroke": "none",
+   "background_alpha": 0.5,
+   "background_color": "#9C27B0",
+   "body": [
+    {
+     "content": "Were no strangers to love",
+     "from": 18.788043,
+     "location": 2,
+     "to": 22.475
+    },
+    {
+     "content": "You know the rules and so do i",
+     "from": 22.767418,
+     "location": 2,
+     "to": 26.4
+    },
+    {
+     "content": "A full commitments what Im thinking of",
+     "from": 26.785256,
+     "location": 2,
+     "to": 30.675
+    },
+    {
+     "content": "You wouldnt get this from any other guy",
+     "from": 31.2,
+     "location": 2,
+     "to": 34.8
+    },
+    {
+     "content": "I just wanna tell you how Im feeling",
+     "from": 35.05672,
+     "location": 2,
+     "to": 39.6
+    },
+    {
+     "content": "Gotta make you understand",
+     "from": 40.189831,
+     "location": 2,
+     "to": 42.725
+    },
+    {
+     "content": "never gonna give you up",
+     "from": 42.769801,
+     "location": 2,
+     "to": 44.925
+    },
+    {
+     "content": "Never gonna let you down",
+     "from": 45.083409,
+     "location": 2,
+     "to": 47.175
+    },
+    {
+     "content": "Never gonna run around and desert you",
+     "from": 47.354303,
+     "location": 2,
+     "to": 51.125
+    },
+    {
+     "content": "Never gonna make you cry",
+     "from": 51.684445,
+     "location": 2,
+     "to": 53.6
+    },
+    {
+     "content": "Never gonna say goodbye",
+     "from": 53.900846,
+     "location": 2,
+     "to": 55.55
+    },
+    {
+     "content": "Never gonna tell a lie and hurt you",
+     "from": 55.801799,
+     "location": 2,
+     "to": 60.801799
+    },
+    {
+     "content": "We've know each other for so long",
+     "from": 60.983534,
+     "location": 2,
+     "to": 64.775
+    },
+    {
+     "content": "Your hearts been aching But youre too shy to say it",
+     "from": 65.025,
+     "location": 2,
+     "to": 68.925
+    },
+    {
+     "content": "Inside we both know whats been going on",
+     "from": 69.466432,
+     "location": 2,
+     "to": 72.9
+    },
+    {
+     "content": "We know the game and were gonna play it",
+     "from": 73.050156,
+     "location": 2,
+     "to": 77.375
+    },
+    {
+     "content": "And if you ask me how Im feeling",
+     "from": 77.492458,
+     "location": 2,
+     "to": 81.975
+    },
+    {
+     "content": "Dont tell me youre too blind to see",
+     "from": 82.191675,
+     "location": 2,
+     "to": 85.35
+    },
+    {
+     "content": "Never gonna give you up",
+     "from": 85.493943,
+     "location": 2,
+     "to": 87.2
+    },
+    {
+     "content": "Never gonna let you down",
+     "from": 87.393775,
+     "location": 2,
+     "to": 89.4
+    },
+    {
+     "content": "Never gonna run around and desert you",
+     "from": 89.591408,
+     "location": 2,
+     "to": 93.375
+    },
+    {
+     "content": "Never gonna make you cry",
+     "from": 93.542186,
+     "location": 2,
+     "to": 95.8
+    },
+    {
+     "content": "Never gonna say goodbye",
+     "from": 96.030668,
+     "location": 2,
+     "to": 97.875
+    },
+    {
+     "content": "Never gonna tell a lie and hurt you",
+     "from": 97.875,
+     "location": 2,
+     "to": 101.95
+    },
+    {
+     "content": "Never gonna give you up",
+     "from": 102.287242,
+     "location": 2,
+     "to": 104.15
+    },
+    {
+     "content": "Never gonna let you down",
+     "from": 104.406905,
+     "location": 2,
+     "to": 106.35
+    },
+    {
+     "content": "Never gonna run around and desert you",
+     "from": 106.587136,
+     "location": 2,
+     "to": 110.45
+    },
+    {
+     "content": "Never gonna make you cry",
+     "from": 110.737656,
+     "location": 2,
+     "to": 112.5
+    },
+    {
+     "content": "Never gonna say goodbye",
+     "from": 112.751213,
+     "location": 2,
+     "to": 114.775
+    },
+    {
+     "content": "Never gonna tell a lie and hurt you",
+     "from": 114.890855,
+     "location": 2,
+     "to": 119.890855
+    },
+    {
+     "content": "Never gonna give  Never gonna give",
+     "from": 128.426693,
+     "location": 2,
+     "to": 131.375
+    },
+    {
+     "content": "Never gonna give  Never gonna give",
+     "from": 132.571007,
+     "location": 2,
+     "to": 136.525
+    },
+    {
+     "content": "We've known each other for so long",
+     "from": 136.827474,
+     "location": 2,
+     "to": 140.7
+    },
+    {
+     "content": "Your hearts been aching But youre too shy to say it",
+     "from": 140.7,
+     "location": 2,
+     "to": 144.775
+    },
+    {
+     "content": "Inside we both know whats been going on",
+     "from": 145.05,
+     "location": 2,
+     "to": 148.825
+    },
+    {
+     "content": "We know the game and were gonna play it",
+     "from": 149.362071,
+     "location": 2,
+     "to": 153.025
+    },
+    {
+     "content": "I just wanna tell you how Im feeling",
+     "from": 153.272414,
+     "location": 2,
+     "to": 157.925
+    },
+    {
+     "content": "Gotta make you understand",
+     "from": 158.101481,
+     "location": 2,
+     "to": 161.325
+    },
+    {
+     "content": "Never gonna give you up",
+     "from": 161.325,
+     "location": 2,
+     "to": 163.15
+    },
+    {
+     "content": "Never gonna let you downNever gonna let you down",
+     "from": 163.370513,
+     "location": 2,
+     "to": 165.525
+    },
+    {
+     "content": "Never gonna run around and desert you",
+     "from": 165.689929,
+     "location": 2,
+     "to": 169.4
+    },
+    {
+     "content": "Never gonna make you cry",
+     "from": 169.715163,
+     "location": 2,
+     "to": 171.5
+    },
+    {
+     "content": "Never gonna say goodbye",
+     "from": 171.994475,
+     "location": 2,
+     "to": 173.8
+    },
+    {
+     "content": "Never gonna tell a lie and hurt you",
+     "from": 174.016335,
+     "location": 2,
+     "to": 178.15
+    },
+    {
+     "content": "Never gonna give you up",
+     "from": 178.15,
+     "location": 2,
+     "to": 180.175
+    },
+    {
+     "content": "Never gonna let you down",
+     "from": 180.413814,
+     "location": 2,
+     "to": 182.45
+    },
+    {
+     "content": "Never gonna run around and desert you",
+     "from": 182.649172,
+     "location": 2,
+     "to": 186.55
+    },
+    {
+     "content": "Never gonna make you cry",
+     "from": 186.55,
+     "location": 2,
+     "to": 188.675
+    },
+    {
+     "content": "Never gonna say goodbye",
+     "from": 188.872861,
+     "location": 2,
+     "to": 190.875
+    },
+    {
+     "content": "Never gonna tell a lie and hurt you",
+     "from": 191.075585,
+     "location": 2,
+     "to": 196.075585
+    }
+   ],
+   "font_color": "#FFFFFF",
+   "font_size": 0.4
+  }
+ }
+}

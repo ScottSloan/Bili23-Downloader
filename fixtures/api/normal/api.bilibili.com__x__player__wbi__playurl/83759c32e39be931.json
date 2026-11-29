@@ -1,0 +1,653 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {
+   "bvid": "BV1GJ411x7h7",
+   "cid": "137649199",
+   "fnval": "4048",
+   "fnver": "0",
+   "fourk": "1",
+   "qn": "127"
+  },
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/x/player/wbi/playurl"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": 0,
+   "data": {
+    "accept_description": [
+     "高清 1080P+",
+     "高清 1080P",
+     "高清 720P",
+     "清晰 480P",
+     "流畅 360P"
+    ],
+    "accept_format": "hdflv2,flv,flv720,flv480,mp4",
+    "accept_quality": [
+     112,
+     80,
+     64,
+     32,
+     16
+    ],
+    "auto_qn_resp": {
+     "dyeid": "ffd945ab6f585f270085f92f6b0bb857",
+     "qn_feature": {
+      "quality_tag": "常规",
+      "sub_tid_name": "",
+      "tid_name": ""
+     }
+    },
+    "cur_language": "",
+    "cur_production_type": 0,
+    "dash": {
+     "audio": [
+      {
+       "SegmentBase": {
+        "Initialization": "0-933",
+        "indexRange": "934-1481"
+       },
+       "backupUrl": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED"
+       ],
+       "bandwidth": 203786,
+       "baseUrl": "https://xy115x231x41x22xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED",
+       "base_url": "https://xy115x231x41x22xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED",
+       "codecid": 0,
+       "codecs": "mp4a.40.2",
+       "frameRate": "",
+       "frame_rate": "",
+       "height": 0,
+       "id": 30280,
+       "mimeType": "audio/mp4",
+       "mime_type": "audio/mp4",
+       "sar": "",
+       "segment_base": {
+        "index_range": "934-1481",
+        "initialization": "0-933"
+       },
+       "startWithSap": 0,
+       "start_with_sap": 0,
+       "width": 0
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-933",
+        "indexRange": "934-1481"
+       },
+       "backupUrl": [
+        "https://kb5br97b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+        "https://upos-sz-estgoss.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://kb5br97b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+        "https://upos-sz-estgoss.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED"
+       ],
+       "bandwidth": 102931,
+       "baseUrl": "https://xy58x19x174x144xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+       "base_url": "https://xy58x19x174x144xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+       "codecid": 0,
+       "codecs": "mp4a.40.2",
+       "frameRate": "",
+       "frame_rate": "",
+       "height": 0,
+       "id": 30232,
+       "mimeType": "audio/mp4",
+       "mime_type": "audio/mp4",
+       "sar": "",
+       "segment_base": {
+        "index_range": "934-1481",
+        "initialization": "0-933"
+       },
+       "startWithSap": 0,
+       "start_with_sap": 0,
+       "width": 0
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-943",
+        "indexRange": "944-1491"
+       },
+       "backupUrl": [
+        "https://kb5br97b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://kb5br97b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED"
+       ],
+       "bandwidth": 43962,
+       "baseUrl": "https://xy58x19x174x144xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED",
+       "base_url": "https://xy58x19x174x144xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED",
+       "codecid": 0,
+       "codecs": "mp4a.40.5",
+       "frameRate": "",
+       "frame_rate": "",
+       "height": 0,
+       "id": 30216,
+       "mimeType": "audio/mp4",
+       "mime_type": "audio/mp4",
+       "sar": "",
+       "segment_base": {
+        "index_range": "944-1491",
+        "initialization": "0-943"
+       },
+       "startWithSap": 0,
+       "start_with_sap": 0,
+       "width": 0
+      }
+     ],
+     "dolby": {
+      "audio": null,
+      "type": 0
+     },
+     "duration": 213,
+     "flac": null,
+     "minBufferTime": 1.5,
+     "min_buffer_time": 1.5,
+     "video": [
+      {
+       "SegmentBase": {
+        "Initialization": "0-1081",
+        "indexRange": "1082-1629"
+       },
+       "backupUrl": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100113.m4s?REDACTED",
+        "https://upos-sz-mirrorzos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100113.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100113.m4s?REDACTED",
+        "https://upos-sz-mirrorzos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100113.m4s?REDACTED"
+       ],
+       "bandwidth": 749418,
+       "baseUrl": "https://xy61x164x142x19xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2x1-1-100113.m4s?REDACTED",
+       "base_url": "https://xy61x164x142x19xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2x1-1-100113.m4s?REDACTED",
+       "codecid": 12,
+       "codecs": "hev1.1.6.L150.90",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 1080,
+       "id": 80,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "1:1",
+       "segment_base": {
+        "index_range": "1082-1629",
+        "initialization": "0-1081"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 1920
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-1008",
+        "indexRange": "1009-1544"
+       },
+       "backupUrl": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30080.m4s?REDACTED",
+        "https://upos-sz-mirrorhwo1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30080.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30080.m4s?REDACTED",
+        "https://upos-sz-mirrorhwo1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30080.m4s?REDACTED"
+       ],
+       "bandwidth": 2629444,
+       "baseUrl": "https://xy122x247x203x46xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30080.m4s?REDACTED",
+       "base_url": "https://xy122x247x203x46xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30080.m4s?REDACTED",
+       "codecid": 7,
+       "codecs": "avc1.640032",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 1080,
+       "id": 80,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "1:1",
+       "segment_base": {
+        "index_range": "1009-1544",
+        "initialization": "0-1008"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 1920
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-1070",
+        "indexRange": "1135-1682"
+       },
+       "backupUrl": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100026.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100026.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100026.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100026.m4s?REDACTED"
+       ],
+       "bandwidth": 603657,
+       "baseUrl": "https://xy112x27x8x171xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100026.m4s?REDACTED",
+       "base_url": "https://xy112x27x8x171xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100026.m4s?REDACTED",
+       "codecid": 13,
+       "codecs": "av01.0.08M.08.0.110.01.01.01.0",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 1080,
+       "id": 80,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "1:1",
+       "segment_base": {
+        "index_range": "1135-1682",
+        "initialization": "0-1070"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 1920
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-1080",
+        "indexRange": "1081-1628"
+       },
+       "backupUrl": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100111.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100111.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100111.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100111.m4s?REDACTED"
+       ],
+       "bandwidth": 358814,
+       "baseUrl": "https://xy58x19x190x186xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2x1-1-100111.m4s?REDACTED",
+       "base_url": "https://xy58x19x190x186xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2x1-1-100111.m4s?REDACTED",
+       "codecid": 12,
+       "codecs": "hev1.1.6.L120.90",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 720,
+       "id": 64,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "1:1",
+       "segment_base": {
+        "index_range": "1081-1628",
+        "initialization": "0-1080"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 1280
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-1006",
+        "indexRange": "1007-1542"
+       },
+       "backupUrl": [
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30064.m4s?REDACTED",
+        "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30064.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30064.m4s?REDACTED",
+        "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30064.m4s?REDACTED"
+       ],
+       "bandwidth": 1752673,
+       "baseUrl": "https://kb5br97b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30064.m4s?REDACTED",
+       "base_url": "https://kb5br97b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30064.m4s?REDACTED",
+       "codecid": 7,
+       "codecs": "avc1.640028",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 720,
+       "id": 64,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "1:1",
+       "segment_base": {
+        "index_range": "1007-1542",
+        "initialization": "0-1006"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 1280
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-1070",
+        "indexRange": "1135-1682"
+       },
+       "backupUrl": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100024.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100024.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100024.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100024.m4s?REDACTED"
+       ],
+       "bandwidth": 292136,
+       "baseUrl": "https://xy36x248x201x118xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100024.m4s?REDACTED",
+       "base_url": "https://xy36x248x201x118xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100024.m4s?REDACTED",
+       "codecid": 13,
+       "codecs": "av01.0.08M.08.0.110.01.01.01.0",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 720,
+       "id": 64,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "1:1",
+       "segment_base": {
+        "index_range": "1135-1682",
+        "initialization": "0-1070"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 1280
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-1085",
+        "indexRange": "1086-1633"
+       },
+       "backupUrl": [
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+        "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+        "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED"
+       ],
+       "bandwidth": 218550,
+       "baseUrl": "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+       "base_url": "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+       "codecid": 12,
+       "codecs": "hev1.1.6.L120.90",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 480,
+       "id": 32,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "640:639",
+       "segment_base": {
+        "index_range": "1086-1633",
+        "initialization": "0-1085"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 852
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-1011",
+        "indexRange": "1012-1547"
+       },
+       "backupUrl": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED",
+        "https://upos-sz-mirrorhwo1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED",
+        "https://upos-sz-mirrorhwo1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED"
+       ],
+       "bandwidth": 786766,
+       "baseUrl": "https://xy171x43x250x68xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED",
+       "base_url": "https://xy171x43x250x68xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED",
+       "codecid": 7,
+       "codecs": "avc1.64001F",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 480,
+       "id": 32,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "640:639",
+       "segment_base": {
+        "index_range": "1012-1547",
+        "initialization": "0-1011"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 852
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-1070",
+        "indexRange": "1135-1682"
+       },
+       "backupUrl": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED"
+       ],
+       "bandwidth": 184371,
+       "baseUrl": "https://xy122x189x48x100xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED",
+       "base_url": "https://xy122x189x48x100xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED",
+       "codecid": 13,
+       "codecs": "av01.0.08M.08.0.110.01.01.01.0",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 480,
+       "id": 32,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "640:639",
+       "segment_base": {
+        "index_range": "1135-1682",
+        "initialization": "0-1070"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 852
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-1081",
+        "indexRange": "1082-1629"
+       },
+       "backupUrl": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED",
+        "https://upos-sz-estgcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://je5b717b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED",
+        "https://upos-sz-estgcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED"
+       ],
+       "bandwidth": 153220,
+       "baseUrl": "https://xy118x212x136x217xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED",
+       "base_url": "https://xy118x212x136x217xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED",
+       "codecid": 12,
+       "codecs": "hev1.1.6.L120.90",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 360,
+       "id": 16,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "1:1",
+       "segment_base": {
+        "index_range": "1082-1629",
+        "initialization": "0-1081"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 640
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-1015",
+        "indexRange": "1016-1551"
+       },
+       "backupUrl": [
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED",
+        "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED",
+        "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED"
+       ],
+       "bandwidth": 350253,
+       "baseUrl": "https://kb5br97b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED",
+       "base_url": "https://kb5br97b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED",
+       "codecid": 7,
+       "codecs": "avc1.64001E",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 360,
+       "id": 16,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "1:1",
+       "segment_base": {
+        "index_range": "1016-1551",
+        "initialization": "0-1015"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 640
+      },
+      {
+       "SegmentBase": {
+        "Initialization": "0-1070",
+        "indexRange": "1135-1682"
+       },
+       "backupUrl": [
+        "https://kb5br97b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED"
+       ],
+       "backup_url": [
+        "https://kb5br97b.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED",
+        "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED"
+       ],
+       "bandwidth": 155867,
+       "baseUrl": "https://xy123x6x176x52xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED",
+       "base_url": "https://xy123x6x176x52xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED",
+       "codecid": 13,
+       "codecs": "av01.0.08M.08.0.110.01.01.01.0",
+       "frameRate": "25",
+       "frame_rate": "25",
+       "height": 360,
+       "id": 16,
+       "mimeType": "video/mp4",
+       "mime_type": "video/mp4",
+       "sar": "1:1",
+       "segment_base": {
+        "index_range": "1135-1682",
+        "initialization": "0-1070"
+       },
+       "startWithSap": 1,
+       "start_with_sap": 1,
+       "width": 640
+      }
+     ]
+    },
+    "format": "flv",
+    "from": "local",
+    "high_format": null,
+    "last_play_cid": 0,
+    "last_play_time": 0,
+    "message": "",
+    "play_conf": {
+     "is_new_description": false
+    },
+    "quality": 80,
+    "result": "suee",
+    "seek_param": "start",
+    "seek_type": "offset",
+    "support_formats": [
+     {
+      "can_watch_qn_reason": 0,
+      "codecs": [
+       "av01.0.08M.08.0.110.01.01.01.0",
+       "avc1.640032",
+       "hev1.1.6.L150.90"
+      ],
+      "display_desc": "1080P",
+      "format": "hdflv2",
+      "limit_watch_reason": 1,
+      "new_description": "1080P 高码率",
+      "quality": 112,
+      "report": {},
+      "superscript": "高码率"
+     },
+     {
+      "can_watch_qn_reason": 0,
+      "codecs": [
+       "av01.0.08M.08.0.110.01.01.01.0",
+       "avc1.640032",
+       "hev1.1.6.L150.90"
+      ],
+      "display_desc": "1080P",
+      "format": "flv",
+      "limit_watch_reason": 0,
+      "new_description": "1080P 高清",
+      "quality": 80,
+      "report": {},
+      "superscript": ""
+     },
+     {
+      "can_watch_qn_reason": 0,
+      "codecs": [
+       "av01.0.08M.08.0.110.01.01.01.0",
+       "avc1.640028",
+       "hev1.1.6.L120.90"
+      ],
+      "display_desc": "720P",
+      "format": "flv720",
+      "limit_watch_reason": 0,
+      "new_description": "720P 准高清",
+      "quality": 64,
+      "report": {},
+      "superscript": ""
+     },
+     {
+      "can_watch_qn_reason": 0,
+      "codecs": [
+       "av01.0.08M.08.0.110.01.01.01.0",
+       "avc1.64001F",
+       "hev1.1.6.L120.90"
+      ],
+      "display_desc": "480P",
+      "format": "flv480",
+      "limit_watch_reason": 0,
+      "new_description": "480P 标清",
+      "quality": 32,
+      "report": {},
+      "superscript": ""
+     },
+     {
+      "can_watch_qn_reason": 0,
+      "codecs": [
+       "av01.0.08M.08.0.110.01.01.01.0",
+       "avc1.64001E",
+       "hev1.1.6.L120.90"
+      ],
+      "display_desc": "360P",
+      "format": "mp4",
+      "limit_watch_reason": 0,
+      "new_description": "360P 流畅",
+      "quality": 16,
+      "report": {},
+      "superscript": ""
+     }
+    ],
+    "timelength": 212393,
+    "video_codecid": 7,
+    "view_info": null
+   },
+   "message": "OK",
+   "ttl": 1
+  }
+ }
+}

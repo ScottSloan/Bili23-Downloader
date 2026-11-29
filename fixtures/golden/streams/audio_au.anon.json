@@ -1,0 +1,46 @@
+{
+ "case": "audio_au.anon",
+ "category": "streams",
+ "compare": "exact",
+ "input": {
+  "episode": {
+   "aid": 0,
+   "attribute": 65536,
+   "bvid": "",
+   "cid": 0,
+   "ep_id": 0,
+   "sid": 265804,
+   "title": "【佑可猫】Sincerely（《紫罗兰永恒花园》OP）"
+  },
+  "identity": "anon",
+  "url": "https://www.bilibili.com/audio/au265804"
+ },
+ "notes": "2.x Previewer 的可用画质 / 编码 / 音质（不含 URL）",
+ "output": {
+  "audio_quality_choice": {
+   "192K": 30280,
+   "auto": 30300
+  },
+  "audio_streams": {
+   "30280": {
+    "bandwidth": 192000,
+    "codecs": "mp4a.40.2",
+    "id": 30280
+   }
+  },
+  "declared_quality_map": {},
+  "error_message": "",
+  "error_occurred": false,
+  "media_type": "M4A",
+  "video_codec_choice": {
+   "AV1": 13,
+   "AVC/H.264": 7,
+   "HEVC/H.265": 12,
+   "auto": 20
+  },
+  "video_quality_choice": {
+   "auto": 200
+  },
+  "video_streams": {}
+ }
+}

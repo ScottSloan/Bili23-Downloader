@@ -1,0 +1,17 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {
+   "oid": "43986454161",
+   "segment_index": "1",
+   "type": "1"
+  },
+  "response_type": "BYTES",
+  "url": "https://api.bilibili.com/x/v2/dm/wbi/web/seg.so"
+ },
+ "response": {
+  "base64": "IgQAwPwVKrgBCOHUAxKxAXsiZmlsbF9jb2xvciI6Imh0dHA6Ly9pMC5oZHNsYi5jb20vYmZzL2RtLzlkY2QzMjllNjE3MDM1YjQ1ZDIwNDFhYzg4OWM0OWNiNWVkZDNlNDQucG5nIiwic3Ryb2tlX2NvbG9yIjoiaHR0cDovL2kwLmhkc2xiLmNvbS9iZnMvZG0vNzE2YTc0OWIyNDYxZTAyZGYwYjRkYWZiNTliYmFmMGNlYWI3OWRhOS5wbmcifQ==",
+  "kind": "bytes"
+ }
+}

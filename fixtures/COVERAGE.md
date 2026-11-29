@@ -4,12 +4,12 @@
 
 | 类别 | 说明 | 样例数 | 状态 |
 |---|---|---:|---|
-| `parse` | 13 类链接的解析结果（规范化树 JSON） | 10 | ✅ |
-| `streams` | 取流参数与可用流列表（5 种取流接口） | 2 | ✅ |
+| `parse` | 13 类链接的解析结果（规范化树 JSON） | 29 | ✅ |
+| `streams` | 取流参数与可用流列表（5 种取流接口） | 13 | ✅ |
 | `wbi` | wbi 签名 | 7 | ✅ |
 | `risk` | 风控参数生成（buvid_fp、bili_ticket、ExClimbWuzhi 等） | 14 | ✅ |
-| `danmaku` | 弹幕 XML 与 JSON | 3 | ✅ |
-| `subtitle` | 字幕各格式 | 5 | ✅ |
+| `danmaku` | 弹幕 XML 与 JSON | 4 | ✅ |
+| `subtitle` | 字幕各格式 | 31 | ✅ |
 | `ffmpeg` | FFmpeg 产物的流信息 | 19 | ✅ |
 | `sanitize` | 文件名清洗的安全规则 | 19 | ✅ |
 
@@ -17,39 +17,32 @@
 
 | 类型 | 样例（✓ 成功 / ✗ 2.x 返回错误） |
 |---|---|
-| `video` | video_single.anon ✓、video_ugc_season.anon ✓ |
-| `bangumi` | bangumi_ep.anon ✓、bangumi_md.anon ✓、bangumi_ss.anon ✓ |
-| `cheese` | ❌ 缺失 |
-| `lesson` | ❌ 缺失 |
+| `video` | video_multi_p.anon ✓、video_multi_p.normal ✓、video_multi_p.vip ✓、video_single.anon ✓、video_single.normal ✓、video_single.vip ✓、video_ugc_season.anon ✓ |
+| `bangumi` | bangumi_ep.anon ✓、bangumi_md.anon ✓、bangumi_ss.anon ✓、bangumi_ss.normal ✓、bangumi_ss.vip ✓ |
+| `cheese` | cheese.anon ✓、cheese.normal ✓、cheese.vip ✓ |
+| `lesson` | lesson.normal ✗、lesson.vip ✗ |
 | `list` | list_season.anon ✓、list_series.anon ✓ |
-| `favlist` | ❌ 缺失 |
+| `favlist` | favlist.normal ✓ |
 | `space` | space.anon ✓ |
-| `popular` | popular_weekly.anon ✓ |
-| `watch_later` | ❌ 缺失 |
-| `history` | ❌ 缺失 |
-| `festival` | ❌ 缺失 |
+| `popular` | popular_weekly.anon ✓、popular_weekly.normal ✓ |
+| `watch_later` | watch_later.normal ✓ |
+| `history` | history.normal ✓ |
+| `festival` | festival.anon ✓ |
 | `b23` | b23.anon ✓ |
-| `audio` | ❌ 缺失 |
+| `audio` | audio_am.anon ✓、audio_au.anon ✓ |
 
 ## 5 种取流接口
 
 | 类型 | 样例（✓ 成功 / ✗ 2.x 返回错误） |
 |---|---|
-| `video` | video_single.anon ✓ |
-| `bangumi` | bangumi_ss.anon ✓ |
-| `cheese` | ❌ 缺失 |
+| `video` | video_multi_p.anon ✓、video_multi_p.normal ✓、video_multi_p.vip ✓、video_single.anon ✓、video_single.normal ✓、video_single.vip ✓ |
+| `bangumi` | bangumi_ss.anon ✓、bangumi_ss.normal ✓、bangumi_ss.vip ✓ |
+| `cheese` | cheese.anon ✗、cheese.normal ✗、cheese.vip ✗ |
 | `lesson` | ❌ 缺失 |
-| `audio` | ❌ 缺失 |
+| `audio` | audio_au.anon ✓ |
 
 ## 缺口
 
-- 13 类链接：cheese 没有成功的样例
 - 13 类链接：lesson 没有成功的样例
-- 13 类链接：favlist 没有成功的样例
-- 13 类链接：watch_later 没有成功的样例
-- 13 类链接：history 没有成功的样例
-- 13 类链接：festival 没有成功的样例
-- 13 类链接：audio 没有成功的样例
 - 5 种取流接口：cheese 没有成功的样例
 - 5 种取流接口：lesson 没有成功的样例
-- 5 种取流接口：audio 没有成功的样例

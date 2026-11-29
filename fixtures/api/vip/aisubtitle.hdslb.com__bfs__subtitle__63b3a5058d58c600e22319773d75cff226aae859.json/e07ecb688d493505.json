@@ -1,0 +1,297 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {},
+  "response_type": "JSON",
+  "url": "https://aisubtitle.hdslb.com/bfs/subtitle/63b3a5058d58c600e22319773d75cff226aae859.json"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "Stroke": "none",
+   "background_alpha": 0.5,
+   "background_color": "#9C27B0",
+   "body": [
+    {
+     "content": "我們對愛情並不陌生",
+     "from": 18.498172,
+     "location": 2,
+     "to": 21.925
+    },
+    {
+     "content": "你知道規則我也一樣",
+     "from": 23.025,
+     "location": 2,
+     "to": 26.975
+    },
+    {
+     "content": "我想要一份實打實的承諾",
+     "from": 27.05,
+     "location": 2,
+     "to": 30.9
+    },
+    {
+     "content": "你再不會從其他男人那得到它",
+     "from": 30.934115,
+     "location": 2,
+     "to": 35.075
+    },
+    {
+     "content": "我只是想告訴你我的感覺",
+     "from": 35.139097,
+     "location": 2,
+     "to": 39.625
+    },
+    {
+     "content": "想讓你明白",
+     "from": 40.575,
+     "location": 2,
+     "to": 42.85
+    },
+    {
+     "content": "永不放棄你,不讓你失望",
+     "from": 42.927913,
+     "location": 2,
+     "to": 47.275
+    },
+    {
+     "content": "永不會棄你而去",
+     "from": 47.396235,
+     "location": 2,
+     "to": 51.5
+    },
+    {
+     "content": "永不讓你哭泣,永不說再見",
+     "from": 51.725,
+     "location": 2,
+     "to": 55.825
+    },
+    {
+     "content": "永不撒謊,不傷害你",
+     "from": 56.075,
+     "location": 2,
+     "to": 59.875
+    },
+    {
+     "content": "我們已相識許久",
+     "from": 61.075,
+     "location": 2,
+     "to": 64.7
+    },
+    {
+     "content": "你的心在痛你只是羞於開口",
+     "from": 64.756044,
+     "location": 2,
+     "to": 69.3
+    },
+    {
+     "content": "我們心裡都清楚發生的一切",
+     "from": 69.40068,
+     "location": 2,
+     "to": 73.075
+    },
+    {
+     "content": "我們知道這個遊戲並決定參與其中",
+     "from": 73.325,
+     "location": 2,
+     "to": 77.45
+    },
+    {
+     "content": "如果你問我我的感覺",
+     "from": 77.563401,
+     "location": 2,
+     "to": 82
+    },
+    {
+     "content": "不要告訴我你熟視無睹",
+     "from": 82.4,
+     "location": 2,
+     "to": 85.425
+    },
+    {
+     "content": "永不放棄你,不讓你失望",
+     "from": 85.444244,
+     "location": 2,
+     "to": 89.575
+    },
+    {
+     "content": "永不會棄你而去",
+     "from": 89.577025,
+     "location": 2,
+     "to": 93.575
+    },
+    {
+     "content": "永不讓你哭泣,永不說再見",
+     "from": 93.667253,
+     "location": 2,
+     "to": 97.85
+    },
+    {
+     "content": "永不撒謊,不傷害你",
+     "from": 98.17235,
+     "location": 2,
+     "to": 101.95
+    },
+    {
+     "content": "永不放棄你,不讓你失望",
+     "from": 102.55,
+     "location": 2,
+     "to": 106.375
+    },
+    {
+     "content": "永不會棄你而去",
+     "from": 106.466481,
+     "location": 2,
+     "to": 110.575
+    },
+    {
+     "content": "永不讓你哭泣,永不說再見",
+     "from": 110.605728,
+     "location": 2,
+     "to": 115
+    },
+    {
+     "content": "永不撒謊,不傷害你",
+     "from": 115.143255,
+     "location": 2,
+     "to": 119.125
+    },
+    {
+     "content": "(哦 放棄你)",
+     "from": 119.875,
+     "location": 2,
+     "to": 123.15
+    },
+    {
+     "content": "(哦 放棄你)",
+     "from": 123.825,
+     "location": 2,
+     "to": 127.675
+    },
+    {
+     "content": "(哦) 永不, 永不 (放棄你)",
+     "from": 127.9,
+     "location": 2,
+     "to": 131.85
+    },
+    {
+     "content": "(哦) 永不, 永不 (放棄你)",
+     "from": 132.625,
+     "location": 2,
+     "to": 136.1
+    },
+    {
+     "content": "我們已相識許久",
+     "from": 137.075,
+     "location": 2,
+     "to": 140.575
+    },
+    {
+     "content": "你的心在痛你只是羞於開口",
+     "from": 141.2,
+     "location": 2,
+     "to": 145.15
+    },
+    {
+     "content": "心中我們都清楚發生的一切",
+     "from": 145.329705,
+     "location": 2,
+     "to": 148.95
+    },
+    {
+     "content": "我們知道這個遊戲並決定參與其中",
+     "from": 149.247973,
+     "location": 2,
+     "to": 153.375
+    },
+    {
+     "content": "我只想告訴你我的感覺",
+     "from": 153.632264,
+     "location": 2,
+     "to": 157.975
+    },
+    {
+     "content": "讓你明白",
+     "from": 158.525,
+     "location": 2,
+     "to": 161.225
+    },
+    {
+     "content": "永不放棄你,不讓你失望",
+     "from": 161.471135,
+     "location": 2,
+     "to": 165.4
+    },
+    {
+     "content": "永不會棄你而去",
+     "from": 165.656467,
+     "location": 2,
+     "to": 169.525
+    },
+    {
+     "content": "永不讓你哭泣,永不說再見",
+     "from": 169.675,
+     "location": 2,
+     "to": 173.925
+    },
+    {
+     "content": "永不撒謊,不傷害你",
+     "from": 174.175,
+     "location": 2,
+     "to": 177.825
+    },
+    {
+     "content": "永不放棄你,不讓你失望",
+     "from": 178.225,
+     "location": 2,
+     "to": 182.4
+    },
+    {
+     "content": "永不會棄你而去",
+     "from": 182.43307,
+     "location": 2,
+     "to": 186.3
+    },
+    {
+     "content": "永不讓你哭泣,永不說再見",
+     "from": 186.625,
+     "location": 2,
+     "to": 190.9
+    },
+    {
+     "content": "永不撒謊,不傷害你",
+     "from": 191,
+     "location": 2,
+     "to": 194.725
+    },
+    {
+     "content": "永不放棄你,不讓你失望",
+     "from": 194.960285,
+     "location": 2,
+     "to": 199.475
+    },
+    {
+     "content": "永不會棄你而去",
+     "from": 199.649999,
+     "location": 2,
+     "to": 203.275
+    },
+    {
+     "content": "永不讓你哭泣,永不說再見",
+     "from": 203.301741,
+     "location": 2,
+     "to": 207.725
+    },
+    {
+     "content": "永不撒謊,不傷害你",
+     "from": 207.7302,
+     "location": 2,
+     "to": 212
+    }
+   ],
+   "font_color": "#FFFFFF",
+   "font_size": 0.4
+  }
+ }
+}

@@ -67,8 +67,11 @@ def stream_info(leaf: dict) -> dict:
     return out
 
 
-def player_and_extras(leaf: dict, duration: int = 0) -> dict:
-    """x/player/wbi/v2（字幕列表与章节）、字幕文件、第 1 段弹幕。返回原始数据供导出使用。"""
+def player_and_extras(leaf: dict, duration: int = 0, danmaku: bool = True) -> dict:
+    """x/player/wbi/v2（字幕列表与章节）、字幕文件、第 1 段弹幕。返回原始数据供导出使用。
+
+    弹幕与登录状态基本无关，体积又大，只在未登录身份下录制（danmaku=False 时跳过）。
+    """
     from util.parse.additional.player import PlayerInfoParser
     from util.network.request import SyncNetWorkRequest, ResponseType
     from util.parse.parser.base import enc_wbi
@@ -83,7 +86,9 @@ def player_and_extras(leaf: dict, duration: int = 0) -> dict:
         if url:
             subtitles.append({"lan": entry.get("lan"), "lan_doc": entry.get("lan_doc"),
                               "data": SyncNetWorkRequest(url).run()})
-    params = {"type": 1, "oid": leaf["cid"], "segment_index": 1}
-    seg = SyncNetWorkRequest(f"https://api.bilibili.com/x/v2/dm/wbi/web/seg.so?{enc_wbi(params)}",
-                             response_type=ResponseType.BYTES).run()
-    return {"player": player, "subtitles": subtitles, "danmaku_segments": [seg]}
+    segments = []
+    if danmaku:
+        params = {"type": 1, "oid": leaf["cid"], "segment_index": 1}
+        segments.append(SyncNetWorkRequest(f"https://api.bilibili.com/x/v2/dm/wbi/web/seg.so?{enc_wbi(params)}",
+                                           response_type=ResponseType.BYTES).run())
+    return {"player": player, "subtitles": subtitles, "danmaku_segments": segments}

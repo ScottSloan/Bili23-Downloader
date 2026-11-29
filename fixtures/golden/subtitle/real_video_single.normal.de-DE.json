@@ -1,0 +1,309 @@
+{
+ "case": "real_video_single.normal.de-DE",
+ "category": "subtitle",
+ "compare": "exact",
+ "input": {
+  "data": {
+   "Stroke": "none",
+   "background_alpha": 0.5,
+   "background_color": "#9C27B0",
+   "body": [
+    {
+     "content": "Rick Astley - Niemals aufgeben",
+     "from": 0.963087,
+     "location": 2,
+     "to": 5.963087
+    },
+    {
+     "content": "Wir sind keine Fremden in der Liebe",
+     "from": 18.927232,
+     "location": 2,
+     "to": 21.55
+    },
+    {
+     "content": "Du kennst die Regeln und ich auch",
+     "from": 22.858312,
+     "location": 2,
+     "to": 26.775
+    },
+    {
+     "content": "An ein volles Engagement denke ich",
+     "from": 27.086174,
+     "location": 2,
+     "to": 30.55
+    },
+    {
+     "content": "Du würdest das von keinem anderen Kerl bekommen",
+     "from": 31.403987,
+     "location": 2,
+     "to": 34.8
+    },
+    {
+     "content": "Ich möchte dir nur sagen, wie ich mich fühle",
+     "from": 35.296949,
+     "location": 2,
+     "to": 39.6
+    },
+    {
+     "content": "Muss dich verstehen lassen",
+     "from": 40.132982,
+     "location": 2,
+     "to": 42.85
+    },
+    {
+     "content": "Niemals aufgeben, niemals im Stich lassen",
+     "from": 43.205799,
+     "location": 2,
+     "to": 47.025
+    },
+    {
+     "content": "Niemals herumlaufen und dich verlassen",
+     "from": 47.465266,
+     "location": 2,
+     "to": 51.35
+    },
+    {
+     "content": "Niemals zum Weinen bringen, niemals Abschied nehmen",
+     "from": 51.585358,
+     "location": 2,
+     "to": 55.7
+    },
+    {
+     "content": "Niemals eine Lüge erzählen und dich verletzen",
+     "from": 55.902925,
+     "location": 2,
+     "to": 59.675
+    },
+    {
+     "content": "Wir kennen uns schon so lange",
+     "from": 60.916405,
+     "location": 2,
+     "to": 64.45
+    },
+    {
+     "content": "Dein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen",
+     "from": 64.893861,
+     "location": 2,
+     "to": 69.15
+    },
+    {
+     "content": "Im Inneren wissen wir beide, was los ist",
+     "from": 69.502517,
+     "location": 2,
+     "to": 72.875
+    },
+    {
+     "content": "Wir kennen das Spiel und wir werden es spielen",
+     "from": 73.19451,
+     "location": 2,
+     "to": 77.25
+    },
+    {
+     "content": "Und wenn du mich fragst, wie es mir geht",
+     "from": 77.523903,
+     "location": 2,
+     "to": 81.825
+    },
+    {
+     "content": "Sag mir nicht, dass du zu blind bist, um zu sehen",
+     "from": 82.584188,
+     "location": 2,
+     "to": 85.125
+    },
+    {
+     "content": "Niemals aufgeben, niemals im Stich lassen",
+     "from": 85.445669,
+     "location": 2,
+     "to": 89.35
+    },
+    {
+     "content": "Niemals herumlaufen und dich verlassen",
+     "from": 89.675907,
+     "location": 2,
+     "to": 93.325
+    },
+    {
+     "content": "Niemals zum Weinen bringen, niemals Abschied nehmen               ",
+     "from": 93.875,
+     "location": 2,
+     "to": 98.05
+    },
+    {
+     "content": "Niemals eine Lüge erzählen und dich verletzen",
+     "from": 98.144278,
+     "location": 2,
+     "to": 102.3
+    },
+    {
+     "content": "Niemals aufgeben, niemals im Stich lassen",
+     "from": 102.441218,
+     "location": 2,
+     "to": 106.475
+    },
+    {
+     "content": "Niemals herumlaufen und dich verlassen",
+     "from": 106.574706,
+     "location": 2,
+     "to": 110.55
+    },
+    {
+     "content": "Niemals zum Weinen bringen, niemals Abschied nehmen",
+     "from": 110.642571,
+     "location": 2,
+     "to": 114.825
+    },
+    {
+     "content": "Niemals eine Lüge erzählen und dich verletzen",
+     "from": 114.926369,
+     "location": 2,
+     "to": 118.8
+    },
+    {
+     "content": "Ooh gib dich auf",
+     "from": 119.6,
+     "location": 2,
+     "to": 123.275
+    },
+    {
+     "content": "Ooh gib dich auf",
+     "from": 124.153433,
+     "location": 2,
+     "to": 127.525
+    },
+    {
+     "content": "Ooh werde niemals geben, niemals aufgeben, dich aufgeben",
+     "from": 128.324345,
+     "location": 2,
+     "to": 131.95
+    },
+    {
+     "content": "Ooh werde niemals geben, niemals aufgeben, dich aufgeben",
+     "from": 132.184764,
+     "location": 2,
+     "to": 136.1
+    },
+    {
+     "content": "Wir kennen uns schon so lange",
+     "from": 136.85,
+     "location": 2,
+     "to": 140.675
+    },
+    {
+     "content": "Dein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen      ",
+     "from": 141.05,
+     "location": 2,
+     "to": 145.325
+    },
+    {
+     "content": "Im Inneren wissen wir beide, was los ist",
+     "from": 145.345627,
+     "location": 2,
+     "to": 149.25
+    },
+    {
+     "content": "Wir kennen das Spiel und wir werden es spielen",
+     "from": 149.308096,
+     "location": 2,
+     "to": 153.225
+    },
+    {
+     "content": "Ich möchte dir nur sagen, wie ich mich fühle",
+     "from": 153.298112,
+     "location": 2,
+     "to": 158.075
+    },
+    {
+     "content": "Muss dich verstehen lassen",
+     "from": 158.144195,
+     "location": 2,
+     "to": 161.375
+    },
+    {
+     "content": "Niemals aufgeben, niemals im Stich lassen",
+     "from": 161.391095,
+     "location": 2,
+     "to": 165.55
+    },
+    {
+     "content": "Niemals herumlaufen und dich verlassen",
+     "from": 165.632634,
+     "location": 2,
+     "to": 169.65
+    },
+    {
+     "content": "Niemals zum Weinen bringen, niemals Abschied nehmen",
+     "from": 169.693945,
+     "location": 2,
+     "to": 174.05
+    },
+    {
+     "content": "Niemals eine Lüge erzählen und dich verletzen",
+     "from": 174.090905,
+     "location": 2,
+     "to": 178.225
+    },
+    {
+     "content": "Niemals aufgeben, niemals im Stich lassen",
+     "from": 178.259906,
+     "location": 2,
+     "to": 182.45
+    },
+    {
+     "content": "Niemals herumlaufen und dich verlassen",
+     "from": 182.488678,
+     "location": 2,
+     "to": 186.325
+    },
+    {
+     "content": "Niemals zum Weinen bringen, niemals Abschied nehmen",
+     "from": 186.361764,
+     "location": 2,
+     "to": 190.8
+    },
+    {
+     "content": "Niemals eine Lüge erzählen und dich verletzen",
+     "from": 190.849961,
+     "location": 2,
+     "to": 195.275
+    },
+    {
+     "content": "Niemals aufgeben, niemals im Stich lassen",
+     "from": 195.323861,
+     "location": 2,
+     "to": 199.275
+    },
+    {
+     "content": "Niemals herumlaufen und dich verlassen",
+     "from": 199.379525,
+     "location": 2,
+     "to": 203.275
+    },
+    {
+     "content": "Niemals zum Weinen bringen, niemals Abschied nehmen",
+     "from": 203.329682,
+     "location": 2,
+     "to": 207.725
+    },
+    {
+     "content": "Niemals eine Lüge erzählen und dich verletzen",
+     "from": 207.834543,
+     "location": 2,
+     "to": 212
+    }
+   ],
+   "font_color": "#FFFFFF",
+   "font_size": 0.4
+  },
+  "lan": "de-DE",
+  "lan_doc": "Deutsch(DE)",
+  "title": "【官方 MV】Never Gonna Give You Up - Rick Astley"
+ },
+ "notes": "真实字幕的各格式输出",
+ "output": {
+  "ass": "[Script Info]\n; Script generated by Bili23 Downloader\n; http://bili23.scott-sloan.cn\nTitle: 【官方 MV】Never Gonna Give You Up - Rick Astley\nScriptType: v4.00+\nWrapStyle: 2\nCollisions: Normal\nScaledBorderAndShadow: yes\nAspect Ratio: 1280:720\nYCbCr Matrix: TV.601\nPlayResX: 1280\nPlayResY: 720\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,黑体,36,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1.0,0.0,2,10,10,20,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.96,0:00:05.96,Default,,0,0,0,,Rick Astley - Niemals aufgeben\nDialogue: 0,0:00:18.93,0:00:21.55,Default,,0,0,0,,Wir sind keine Fremden in der Liebe\nDialogue: 0,0:00:22.86,0:00:26.77,Default,,0,0,0,,Du kennst die Regeln und ich auch\nDialogue: 0,0:00:27.09,0:00:30.55,Default,,0,0,0,,An ein volles Engagement denke ich\nDialogue: 0,0:00:31.40,0:00:34.80,Default,,0,0,0,,Du würdest das von keinem anderen Kerl bekommen\nDialogue: 0,0:00:35.30,0:00:39.60,Default,,0,0,0,,Ich möchte dir nur sagen, wie ich mich fühle\nDialogue: 0,0:00:40.13,0:00:42.85,Default,,0,0,0,,Muss dich verstehen lassen\nDialogue: 0,0:00:43.21,0:00:47.02,Default,,0,0,0,,Niemals aufgeben, niemals im Stich lassen\nDialogue: 0,0:00:47.47,0:00:51.35,Default,,0,0,0,,Niemals herumlaufen und dich verlassen\nDialogue: 0,0:00:51.59,0:00:55.70,Default,,0,0,0,,Niemals zum Weinen bringen, niemals Abschied nehmen\nDialogue: 0,0:00:55.90,0:00:59.67,Default,,0,0,0,,Niemals eine Lüge erzählen und dich verletzen\nDialogue: 0,0:01:00.92,0:01:04.45,Default,,0,0,0,,Wir kennen uns schon so lange\nDialogue: 0,0:01:04.89,0:01:09.15,Default,,0,0,0,,Dein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen\nDialogue: 0,0:01:09.50,0:01:12.88,Default,,0,0,0,,Im Inneren wissen wir beide, was los ist\nDialogue: 0,0:01:13.19,0:01:17.25,Default,,0,0,0,,Wir kennen das Spiel und wir werden es spielen\nDialogue: 0,0:01:17.52,0:01:21.83,Default,,0,0,0,,Und wenn du mich fragst, wie es mir geht\nDialogue: 0,0:01:22.58,0:01:25.12,Default,,0,0,0,,Sag mir nicht, dass du zu blind bist, um zu sehen\nDialogue: 0,0:01:25.45,0:01:29.35,Default,,0,0,0,,Niemals aufgeben, niemals im Stich lassen\nDialogue: 0,0:01:29.68,0:01:33.33,Default,,0,0,0,,Niemals herumlaufen und dich verlassen\nDialogue: 0,0:01:33.88,0:01:38.05,Default,,0,0,0,,Niemals zum Weinen bringen, niemals Abschied nehmen               \nDialogue: 0,0:01:38.14,0:01:42.30,Default,,0,0,0,,Niemals eine Lüge erzählen und dich verletzen\nDialogue: 0,0:01:42.44,0:01:46.47,Default,,0,0,0,,Niemals aufgeben, niemals im Stich lassen\nDialogue: 0,0:01:46.57,0:01:50.55,Default,,0,0,0,,Niemals herumlaufen und dich verlassen\nDialogue: 0,0:01:50.64,0:01:54.83,Default,,0,0,0,,Niemals zum Weinen bringen, niemals Abschied nehmen\nDialogue: 0,0:01:54.93,0:01:58.80,Default,,0,0,0,,Niemals eine Lüge erzählen und dich verletzen\nDialogue: 0,0:01:59.60,0:02:03.28,Default,,0,0,0,,Ooh gib dich auf\nDialogue: 0,0:02:04.15,0:02:07.53,Default,,0,0,0,,Ooh gib dich auf\nDialogue: 0,0:02:08.32,0:02:11.95,Default,,0,0,0,,Ooh werde niemals geben, niemals aufgeben, dich aufgeben\nDialogue: 0,0:02:12.18,0:02:16.10,Default,,0,0,0,,Ooh werde niemals geben, niemals aufgeben, dich aufgeben\nDialogue: 0,0:02:16.85,0:02:20.68,Default,,0,0,0,,Wir kennen uns schon so lange\nDialogue: 0,0:02:21.05,0:02:25.32,Default,,0,0,0,,Dein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen      \nDialogue: 0,0:02:25.35,0:02:29.25,Default,,0,0,0,,Im Inneren wissen wir beide, was los ist\nDialogue: 0,0:02:29.31,0:02:33.22,Default,,0,0,0,,Wir kennen das Spiel und wir werden es spielen\nDialogue: 0,0:02:33.30,0:02:38.07,Default,,0,0,0,,Ich möchte dir nur sagen, wie ich mich fühle\nDialogue: 0,0:02:38.14,0:02:41.38,Default,,0,0,0,,Muss dich verstehen lassen\nDialogue: 0,0:02:41.39,0:02:45.55,Default,,0,0,0,,Niemals aufgeben, niemals im Stich lassen\nDialogue: 0,0:02:45.63,0:02:49.65,Default,,0,0,0,,Niemals herumlaufen und dich verlassen\nDialogue: 0,0:02:49.69,0:02:54.05,Default,,0,0,0,,Niemals zum Weinen bringen, niemals Abschied nehmen\nDialogue: 0,0:02:54.09,0:02:58.22,Default,,0,0,0,,Niemals eine Lüge erzählen und dich verletzen\nDialogue: 0,0:02:58.26,0:03:02.45,Default,,0,0,0,,Niemals aufgeben, niemals im Stich lassen\nDialogue: 0,0:03:02.49,0:03:06.32,Default,,0,0,0,,Niemals herumlaufen und dich verlassen\nDialogue: 0,0:03:06.36,0:03:10.80,Default,,0,0,0,,Niemals zum Weinen bringen, niemals Abschied nehmen\nDialogue: 0,0:03:10.85,0:03:15.28,Default,,0,0,0,,Niemals eine Lüge erzählen und dich verletzen\nDialogue: 0,0:03:15.32,0:03:19.28,Default,,0,0,0,,Niemals aufgeben, niemals im Stich lassen\nDialogue: 0,0:03:19.38,0:03:23.28,Default,,0,0,0,,Niemals herumlaufen und dich verlassen\nDialogue: 0,0:03:23.33,0:03:27.72,Default,,0,0,0,,Niemals zum Weinen bringen, niemals Abschied nehmen\nDialogue: 0,0:03:27.83,0:03:32.00,Default,,0,0,0,,Niemals eine Lüge erzählen und dich verletzen\n",
+  "json": "{\n  \"Stroke\": \"none\",\n  \"background_alpha\": 0.5,\n  \"background_color\": \"#9C27B0\",\n  \"body\": [\n    {\n      \"content\": \"Rick Astley - Niemals aufgeben\",\n      \"from\": 0.963087,\n      \"location\": 2,\n      \"to\": 5.963087\n    },\n    {\n      \"content\": \"Wir sind keine Fremden in der Liebe\",\n      \"from\": 18.927232,\n      \"location\": 2,\n      \"to\": 21.55\n    },\n    {\n      \"content\": \"Du kennst die Regeln und ich auch\",\n      \"from\": 22.858312,\n      \"location\": 2,\n      \"to\": 26.775\n    },\n    {\n      \"content\": \"An ein volles Engagement denke ich\",\n      \"from\": 27.086174,\n      \"location\": 2,\n      \"to\": 30.55\n    },\n    {\n      \"content\": \"Du würdest das von keinem anderen Kerl bekommen\",\n      \"from\": 31.403987,\n      \"location\": 2,\n      \"to\": 34.8\n    },\n    {\n      \"content\": \"Ich möchte dir nur sagen, wie ich mich fühle\",\n      \"from\": 35.296949,\n      \"location\": 2,\n      \"to\": 39.6\n    },\n    {\n      \"content\": \"Muss dich verstehen lassen\",\n      \"from\": 40.132982,\n      \"location\": 2,\n      \"to\": 42.85\n    },\n    {\n      \"content\": \"Niemals aufgeben, niemals im Stich lassen\",\n      \"from\": 43.205799,\n      \"location\": 2,\n      \"to\": 47.025\n    },\n    {\n      \"content\": \"Niemals herumlaufen und dich verlassen\",\n      \"from\": 47.465266,\n      \"location\": 2,\n      \"to\": 51.35\n    },\n    {\n      \"content\": \"Niemals zum Weinen bringen, niemals Abschied nehmen\",\n      \"from\": 51.585358,\n      \"location\": 2,\n      \"to\": 55.7\n    },\n    {\n      \"content\": \"Niemals eine Lüge erzählen und dich verletzen\",\n      \"from\": 55.902925,\n      \"location\": 2,\n      \"to\": 59.675\n    },\n    {\n      \"content\": \"Wir kennen uns schon so lange\",\n      \"from\": 60.916405,\n      \"location\": 2,\n      \"to\": 64.45\n    },\n    {\n      \"content\": \"Dein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen\",\n      \"from\": 64.893861,\n      \"location\": 2,\n      \"to\": 69.15\n    },\n    {\n      \"content\": \"Im Inneren wissen wir beide, was los ist\",\n      \"from\": 69.502517,\n      \"location\": 2,\n      \"to\": 72.875\n    },\n    {\n      \"content\": \"Wir kennen das Spiel und wir werden es spielen\",\n      \"from\": 73.19451,\n      \"location\": 2,\n      \"to\": 77.25\n    },\n    {\n      \"content\": \"Und wenn du mich fragst, wie es mir geht\",\n      \"from\": 77.523903,\n      \"location\": 2,\n      \"to\": 81.825\n    },\n    {\n      \"content\": \"Sag mir nicht, dass du zu blind bist, um zu sehen\",\n      \"from\": 82.584188,\n      \"location\": 2,\n      \"to\": 85.125\n    },\n    {\n      \"content\": \"Niemals aufgeben, niemals im Stich lassen\",\n      \"from\": 85.445669,\n      \"location\": 2,\n      \"to\": 89.35\n    },\n    {\n      \"content\": \"Niemals herumlaufen und dich verlassen\",\n      \"from\": 89.675907,\n      \"location\": 2,\n      \"to\": 93.325\n    },\n    {\n      \"content\": \"Niemals zum Weinen bringen, niemals Abschied nehmen               \",\n      \"from\": 93.875,\n      \"location\": 2,\n      \"to\": 98.05\n    },\n    {\n      \"content\": \"Niemals eine Lüge erzählen und dich verletzen\",\n      \"from\": 98.144278,\n      \"location\": 2,\n      \"to\": 102.3\n    },\n    {\n      \"content\": \"Niemals aufgeben, niemals im Stich lassen\",\n      \"from\": 102.441218,\n      \"location\": 2,\n      \"to\": 106.475\n    },\n    {\n      \"content\": \"Niemals herumlaufen und dich verlassen\",\n      \"from\": 106.574706,\n      \"location\": 2,\n      \"to\": 110.55\n    },\n    {\n      \"content\": \"Niemals zum Weinen bringen, niemals Abschied nehmen\",\n      \"from\": 110.642571,\n      \"location\": 2,\n      \"to\": 114.825\n    },\n    {\n      \"content\": \"Niemals eine Lüge erzählen und dich verletzen\",\n      \"from\": 114.926369,\n      \"location\": 2,\n      \"to\": 118.8\n    },\n    {\n      \"content\": \"Ooh gib dich auf\",\n      \"from\": 119.6,\n      \"location\": 2,\n      \"to\": 123.275\n    },\n    {\n      \"content\": \"Ooh gib dich auf\",\n      \"from\": 124.153433,\n      \"location\": 2,\n      \"to\": 127.525\n    },\n    {\n      \"content\": \"Ooh werde niemals geben, niemals aufgeben, dich aufgeben\",\n      \"from\": 128.324345,\n      \"location\": 2,\n      \"to\": 131.95\n    },\n    {\n      \"content\": \"Ooh werde niemals geben, niemals aufgeben, dich aufgeben\",\n      \"from\": 132.184764,\n      \"location\": 2,\n      \"to\": 136.1\n    },\n    {\n      \"content\": \"Wir kennen uns schon so lange\",\n      \"from\": 136.85,\n      \"location\": 2,\n      \"to\": 140.675\n    },\n    {\n      \"content\": \"Dein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen      \",\n      \"from\": 141.05,\n      \"location\": 2,\n      \"to\": 145.325\n    },\n    {\n      \"content\": \"Im Inneren wissen wir beide, was los ist\",\n      \"from\": 145.345627,\n      \"location\": 2,\n      \"to\": 149.25\n    },\n    {\n      \"content\": \"Wir kennen das Spiel und wir werden es spielen\",\n      \"from\": 149.308096,\n      \"location\": 2,\n      \"to\": 153.225\n    },\n    {\n      \"content\": \"Ich möchte dir nur sagen, wie ich mich fühle\",\n      \"from\": 153.298112,\n      \"location\": 2,\n      \"to\": 158.075\n    },\n    {\n      \"content\": \"Muss dich verstehen lassen\",\n      \"from\": 158.144195,\n      \"location\": 2,\n      \"to\": 161.375\n    },\n    {\n      \"content\": \"Niemals aufgeben, niemals im Stich lassen\",\n      \"from\": 161.391095,\n      \"location\": 2,\n      \"to\": 165.55\n    },\n    {\n      \"content\": \"Niemals herumlaufen und dich verlassen\",\n      \"from\": 165.632634,\n      \"location\": 2,\n      \"to\": 169.65\n    },\n    {\n      \"content\": \"Niemals zum Weinen bringen, niemals Abschied nehmen\",\n      \"from\": 169.693945,\n      \"location\": 2,\n      \"to\": 174.05\n    },\n    {\n      \"content\": \"Niemals eine Lüge erzählen und dich verletzen\",\n      \"from\": 174.090905,\n      \"location\": 2,\n      \"to\": 178.225\n    },\n    {\n      \"content\": \"Niemals aufgeben, niemals im Stich lassen\",\n      \"from\": 178.259906,\n      \"location\": 2,\n      \"to\": 182.45\n    },\n    {\n      \"content\": \"Niemals herumlaufen und dich verlassen\",\n      \"from\": 182.488678,\n      \"location\": 2,\n      \"to\": 186.325\n    },\n    {\n      \"content\": \"Niemals zum Weinen bringen, niemals Abschied nehmen\",\n      \"from\": 186.361764,\n      \"location\": 2,\n      \"to\": 190.8\n    },\n    {\n      \"content\": \"Niemals eine Lüge erzählen und dich verletzen\",\n      \"from\": 190.849961,\n      \"location\": 2,\n      \"to\": 195.275\n    },\n    {\n      \"content\": \"Niemals aufgeben, niemals im Stich lassen\",\n      \"from\": 195.323861,\n      \"location\": 2,\n      \"to\": 199.275\n    },\n    {\n      \"content\": \"Niemals herumlaufen und dich verlassen\",\n      \"from\": 199.379525,\n      \"location\": 2,\n      \"to\": 203.275\n    },\n    {\n      \"content\": \"Niemals zum Weinen bringen, niemals Abschied nehmen\",\n      \"from\": 203.329682,\n      \"location\": 2,\n      \"to\": 207.725\n    },\n    {\n      \"content\": \"Niemals eine Lüge erzählen und dich verletzen\",\n      \"from\": 207.834543,\n      \"location\": 2,\n      \"to\": 212\n    }\n  ],\n  \"font_color\": \"#FFFFFF\",\n  \"font_size\": 0.4\n}",
+  "lrc": "[00:00.96]Rick Astley - Niemals aufgeben\n[00:18.93]Wir sind keine Fremden in der Liebe\n[00:22.86]Du kennst die Regeln und ich auch\n[00:27.09]An ein volles Engagement denke ich\n[00:31.40]Du würdest das von keinem anderen Kerl bekommen\n[00:35.30]Ich möchte dir nur sagen, wie ich mich fühle\n[00:40.13]Muss dich verstehen lassen\n[00:43.21]Niemals aufgeben, niemals im Stich lassen\n[00:47.47]Niemals herumlaufen und dich verlassen\n[00:51.59]Niemals zum Weinen bringen, niemals Abschied nehmen\n[00:55.90]Niemals eine Lüge erzählen und dich verletzen\n[01:00.92]Wir kennen uns schon so lange\n[01:04.89]Dein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen\n[01:09.50]Im Inneren wissen wir beide, was los ist\n[01:13.19]Wir kennen das Spiel und wir werden es spielen\n[01:17.52]Und wenn du mich fragst, wie es mir geht\n[01:22.58]Sag mir nicht, dass du zu blind bist, um zu sehen\n[01:25.45]Niemals aufgeben, niemals im Stich lassen\n[01:29.68]Niemals herumlaufen und dich verlassen\n[01:33.88]Niemals zum Weinen bringen, niemals Abschied nehmen               \n[01:38.14]Niemals eine Lüge erzählen und dich verletzen\n[01:42.44]Niemals aufgeben, niemals im Stich lassen\n[01:46.57]Niemals herumlaufen und dich verlassen\n[01:50.64]Niemals zum Weinen bringen, niemals Abschied nehmen\n[01:54.93]Niemals eine Lüge erzählen und dich verletzen\n[01:59.60]Ooh gib dich auf\n[02:04.15]Ooh gib dich auf\n[02:08.32]Ooh werde niemals geben, niemals aufgeben, dich aufgeben\n[02:12.18]Ooh werde niemals geben, niemals aufgeben, dich aufgeben\n[02:16.85]Wir kennen uns schon so lange\n[02:21.05]Dein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen      \n[02:25.35]Im Inneren wissen wir beide, was los ist\n[02:29.31]Wir kennen das Spiel und wir werden es spielen\n[02:33.30]Ich möchte dir nur sagen, wie ich mich fühle\n[02:38.14]Muss dich verstehen lassen\n[02:41.39]Niemals aufgeben, niemals im Stich lassen\n[02:45.63]Niemals herumlaufen und dich verlassen\n[02:49.69]Niemals zum Weinen bringen, niemals Abschied nehmen\n[02:54.09]Niemals eine Lüge erzählen und dich verletzen\n[02:58.26]Niemals aufgeben, niemals im Stich lassen\n[03:02.49]Niemals herumlaufen und dich verlassen\n[03:06.36]Niemals zum Weinen bringen, niemals Abschied nehmen\n[03:10.85]Niemals eine Lüge erzählen und dich verletzen\n[03:15.32]Niemals aufgeben, niemals im Stich lassen\n[03:19.38]Niemals herumlaufen und dich verlassen\n[03:23.33]Niemals zum Weinen bringen, niemals Abschied nehmen\n[03:27.83]Niemals eine Lüge erzählen und dich verletzen",
+  "srt": "1\n00:00:00,963 --> 00:00:05,963\nRick Astley - Niemals aufgeben\n\n2\n00:00:18,927 --> 00:00:21,550\nWir sind keine Fremden in der Liebe\n\n3\n00:00:22,858 --> 00:00:26,775\nDu kennst die Regeln und ich auch\n\n4\n00:00:27,086 --> 00:00:30,550\nAn ein volles Engagement denke ich\n\n5\n00:00:31,404 --> 00:00:34,800\nDu würdest das von keinem anderen Kerl bekommen\n\n6\n00:00:35,297 --> 00:00:39,600\nIch möchte dir nur sagen, wie ich mich fühle\n\n7\n00:00:40,133 --> 00:00:42,850\nMuss dich verstehen lassen\n\n8\n00:00:43,206 --> 00:00:47,025\nNiemals aufgeben, niemals im Stich lassen\n\n9\n00:00:47,465 --> 00:00:51,350\nNiemals herumlaufen und dich verlassen\n\n10\n00:00:51,585 --> 00:00:55,700\nNiemals zum Weinen bringen, niemals Abschied nehmen\n\n11\n00:00:55,903 --> 00:00:59,675\nNiemals eine Lüge erzählen und dich verletzen\n\n12\n00:01:00,916 --> 00:01:04,450\nWir kennen uns schon so lange\n\n13\n00:01:04,894 --> 00:01:09,150\nDein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen\n\n14\n00:01:09,503 --> 00:01:12,875\nIm Inneren wissen wir beide, was los ist\n\n15\n00:01:13,195 --> 00:01:17,250\nWir kennen das Spiel und wir werden es spielen\n\n16\n00:01:17,524 --> 00:01:21,825\nUnd wenn du mich fragst, wie es mir geht\n\n17\n00:01:22,584 --> 00:01:25,125\nSag mir nicht, dass du zu blind bist, um zu sehen\n\n18\n00:01:25,446 --> 00:01:29,350\nNiemals aufgeben, niemals im Stich lassen\n\n19\n00:01:29,676 --> 00:01:33,325\nNiemals herumlaufen und dich verlassen\n\n20\n00:01:33,875 --> 00:01:38,050\nNiemals zum Weinen bringen, niemals Abschied nehmen               \n\n21\n00:01:38,144 --> 00:01:42,300\nNiemals eine Lüge erzählen und dich verletzen\n\n22\n00:01:42,441 --> 00:01:46,475\nNiemals aufgeben, niemals im Stich lassen\n\n23\n00:01:46,575 --> 00:01:50,550\nNiemals herumlaufen und dich verlassen\n\n24\n00:01:50,643 --> 00:01:54,825\nNiemals zum Weinen bringen, niemals Abschied nehmen\n\n25\n00:01:54,926 --> 00:01:58,800\nNiemals eine Lüge erzählen und dich verletzen\n\n26\n00:01:59,600 --> 00:02:03,275\nOoh gib dich auf\n\n27\n00:02:04,153 --> 00:02:07,525\nOoh gib dich auf\n\n28\n00:02:08,324 --> 00:02:11,950\nOoh werde niemals geben, niemals aufgeben, dich aufgeben\n\n29\n00:02:12,185 --> 00:02:16,100\nOoh werde niemals geben, niemals aufgeben, dich aufgeben\n\n30\n00:02:16,850 --> 00:02:20,675\nWir kennen uns schon so lange\n\n31\n00:02:21,050 --> 00:02:25,325\nDein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen      \n\n32\n00:02:25,346 --> 00:02:29,250\nIm Inneren wissen wir beide, was los ist\n\n33\n00:02:29,308 --> 00:02:33,225\nWir kennen das Spiel und wir werden es spielen\n\n34\n00:02:33,298 --> 00:02:38,075\nIch möchte dir nur sagen, wie ich mich fühle\n\n35\n00:02:38,144 --> 00:02:41,375\nMuss dich verstehen lassen\n\n36\n00:02:41,391 --> 00:02:45,550\nNiemals aufgeben, niemals im Stich lassen\n\n37\n00:02:45,633 --> 00:02:49,650\nNiemals herumlaufen und dich verlassen\n\n38\n00:02:49,694 --> 00:02:54,050\nNiemals zum Weinen bringen, niemals Abschied nehmen\n\n39\n00:02:54,091 --> 00:02:58,225\nNiemals eine Lüge erzählen und dich verletzen\n\n40\n00:02:58,260 --> 00:03:02,450\nNiemals aufgeben, niemals im Stich lassen\n\n41\n00:03:02,489 --> 00:03:06,325\nNiemals herumlaufen und dich verlassen\n\n42\n00:03:06,362 --> 00:03:10,800\nNiemals zum Weinen bringen, niemals Abschied nehmen\n\n43\n00:03:10,850 --> 00:03:15,275\nNiemals eine Lüge erzählen und dich verletzen\n\n44\n00:03:15,324 --> 00:03:19,275\nNiemals aufgeben, niemals im Stich lassen\n\n45\n00:03:19,380 --> 00:03:23,275\nNiemals herumlaufen und dich verlassen\n\n46\n00:03:23,330 --> 00:03:27,725\nNiemals zum Weinen bringen, niemals Abschied nehmen\n\n47\n00:03:27,835 --> 00:03:32,000\nNiemals eine Lüge erzählen und dich verletzen",
+  "txt": "Rick Astley - Niemals aufgeben\nWir sind keine Fremden in der Liebe\nDu kennst die Regeln und ich auch\nAn ein volles Engagement denke ich\nDu würdest das von keinem anderen Kerl bekommen\nIch möchte dir nur sagen, wie ich mich fühle\nMuss dich verstehen lassen\nNiemals aufgeben, niemals im Stich lassen\nNiemals herumlaufen und dich verlassen\nNiemals zum Weinen bringen, niemals Abschied nehmen\nNiemals eine Lüge erzählen und dich verletzen\nWir kennen uns schon so lange\nDein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen\nIm Inneren wissen wir beide, was los ist\nWir kennen das Spiel und wir werden es spielen\nUnd wenn du mich fragst, wie es mir geht\nSag mir nicht, dass du zu blind bist, um zu sehen\nNiemals aufgeben, niemals im Stich lassen\nNiemals herumlaufen und dich verlassen\nNiemals zum Weinen bringen, niemals Abschied nehmen               \nNiemals eine Lüge erzählen und dich verletzen\nNiemals aufgeben, niemals im Stich lassen\nNiemals herumlaufen und dich verlassen\nNiemals zum Weinen bringen, niemals Abschied nehmen\nNiemals eine Lüge erzählen und dich verletzen\nOoh gib dich auf\nOoh gib dich auf\nOoh werde niemals geben, niemals aufgeben, dich aufgeben\nOoh werde niemals geben, niemals aufgeben, dich aufgeben\nWir kennen uns schon so lange\nDein Herz hat geschnächt, aber du bist zu schüchtern, um es zu sagen      \nIm Inneren wissen wir beide, was los ist\nWir kennen das Spiel und wir werden es spielen\nIch möchte dir nur sagen, wie ich mich fühle\nMuss dich verstehen lassen\nNiemals aufgeben, niemals im Stich lassen\nNiemals herumlaufen und dich verlassen\nNiemals zum Weinen bringen, niemals Abschied nehmen\nNiemals eine Lüge erzählen und dich verletzen\nNiemals aufgeben, niemals im Stich lassen\nNiemals herumlaufen und dich verlassen\nNiemals zum Weinen bringen, niemals Abschied nehmen\nNiemals eine Lüge erzählen und dich verletzen\nNiemals aufgeben, niemals im Stich lassen\nNiemals herumlaufen und dich verlassen\nNiemals zum Weinen bringen, niemals Abschied nehmen\nNiemals eine Lüge erzählen und dich verletzen"
+ }
+}

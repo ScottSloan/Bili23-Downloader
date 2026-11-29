@@ -1,0 +1,34 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {
+   "privilege": "2",
+   "quality": "2",
+   "sid": "265804"
+  },
+  "response_type": "JSON",
+  "url": "https://www.bilibili.com/audio/music-service-c/web/url"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": 0,
+   "data": {
+    "cdns": [
+     "https://upos-sz-mirrorhw.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED"
+    ],
+    "cover": "",
+    "info": "",
+    "qualities": null,
+    "sid": 265804,
+    "size": 6648009,
+    "timeout": 10800,
+    "title": "",
+    "type": 1
+   },
+   "message": "OK",
+   "msg": "success"
+  }
+ }
+}

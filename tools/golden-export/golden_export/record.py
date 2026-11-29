@@ -36,7 +36,7 @@ def run(identity: str, only: str | None) -> int:
                         print("   取流：", "失败 " + info["error_message"][:80] if info["error_occurred"]
                               else list(info["video_quality_choice"]))
                     if x.get("extras") and leaf.get("cid"):
-                        drivers.player_and_extras(leaf)
+                        drivers.player_and_extras(leaf, danmaku=identity == "anon")
                         print("   附加内容：已录制 player/v2、字幕、弹幕第 1 段")
         except Exception as e:  # 录制阶段的异常不中断其他样例
             failed += 1

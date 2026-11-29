@@ -69,7 +69,7 @@ def run() -> int:
                 "oracle_sha": oracle.resolve_ref(paths.ORACLE_REF),
                 "files": {}}
     for p in sorted(paths.FIXTURES.rglob("*.json")):
-        if p.name == "MANIFEST.json":
+        if p.name == "MANIFEST.json" or not p.is_file():
             continue
         manifest["files"][p.relative_to(paths.FIXTURES).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
     (paths.FIXTURES / "MANIFEST.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n",
