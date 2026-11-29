@@ -1,0 +1,19 @@
+{
+ "case": "escape",
+ "category": "chapter",
+ "compare": "exact",
+ "input": {
+  "duration": 300,
+  "view_points": [
+   {
+    "content": "a=b;c#d\\e\nf",
+    "from": 0,
+    "to": 10
+   }
+  ]
+ },
+ "notes": "ChapterParser._to_ffmetadata（chapter.py:41）",
+ "output": {
+  "ffmetadata": ";FFMETADATA1\n\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=10000\ntitle=a\\=b\\;c\\#d\\\\e\\\nf\n"
+ }
+}

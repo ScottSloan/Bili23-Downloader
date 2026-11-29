@@ -1,0 +1,146 @@
+# 黄金样例清单（ADR-001）。全部是公开内容或测试账号自己的数据。
+# identities：用哪些身份录制。anon = 未登录；normal = 无大会员测试账号；vip = 大会员测试账号。
+# streams：是否额外录制取流接口（解析树中第一个可播放条目）。
+# extras：是否额外录制 player/v2（字幕列表、章节）、字幕文件、弹幕第 1 段。
+# 标 TODO 的条目等维护者提供链接。
+
+[[sample]]
+id = "video_single"
+type = "video"
+url = "https://www.bilibili.com/video/BV1GJ411x7h7"
+identities = ["anon", "normal", "vip"]
+streams = true
+extras = true
+note = "单 P 投稿；同时录制 player/v2、弹幕第 1 段"
+
+[[sample]]
+id = "video_ugc_season"
+type = "video"
+url = "https://www.bilibili.com/video/BV1SXYt6jEWs"
+identities = ["anon"]
+note = "属于合集（ugc_season）的投稿"
+
+[[sample]]
+id = "video_multi_p"
+type = "video"
+url = "TODO"
+identities = ["anon", "vip"]
+streams = true
+extras = true
+note = "多 P 投稿；最好带 CC 字幕与分段章节"
+
+[[sample]]
+id = "bangumi_ss"
+type = "bangumi"
+url = "https://www.bilibili.com/bangumi/play/ss28324"
+identities = ["anon", "normal", "vip"]
+streams = true
+note = "番剧 season（排行榜中标注限时免费）"
+
+[[sample]]
+id = "bangumi_md"
+type = "bangumi"
+url = "https://www.bilibili.com/bangumi/media/md28222083"
+identities = ["anon"]
+note = "番剧 media 链接（犬夜叉），先走 pgc/review/user"
+
+[[sample]]
+id = "bangumi_ep"
+type = "bangumi"
+url = "https://www.bilibili.com/bangumi/play/ep289986"
+identities = ["anon"]
+note = "番剧 ep 链接（犬夜叉第 1 话）"
+
+[[sample]]
+id = "cheese"
+type = "cheese"
+url = "TODO"
+identities = ["anon", "normal"]
+streams = true
+note = "课堂，最好有免费试看集"
+
+[[sample]]
+id = "lesson"
+type = "lesson"
+url = "TODO"
+identities = ["normal"]
+streams = true
+note = "会员购课程（需要登录）"
+
+[[sample]]
+id = "list_season"
+type = "list"
+url = "https://space.bilibili.com/517327498/lists/2546?type=season"
+identities = ["anon"]
+note = "合集"
+
+[[sample]]
+id = "list_series"
+type = "list"
+url = "https://space.bilibili.com/517327498/lists/30574?type=series"
+identities = ["anon"]
+note = "系列"
+
+[[sample]]
+id = "favlist"
+type = "favlist"
+url = "TODO"
+identities = ["normal"]
+note = "测试账号自己的收藏夹（或任意公开收藏夹）"
+
+[[sample]]
+id = "space"
+type = "space"
+url = "https://space.bilibili.com/517327498"
+identities = ["anon"]
+note = "UP 主空间"
+
+[[sample]]
+id = "popular_weekly"
+type = "popular"
+url = "https://www.bilibili.com/v/popular/weekly?num=1"
+identities = ["anon", "normal"]
+note = "每周必看；2026-11-29 未登录实测返回 -352"
+
+[[sample]]
+id = "watch_later"
+type = "watch_later"
+url = "bili23://watch_later"
+identities = ["normal"]
+note = "测试账号自己的稍后再看"
+
+[[sample]]
+id = "history"
+type = "history"
+url = "bili23://history"
+identities = ["normal"]
+note = "测试账号自己的历史记录"
+
+[[sample]]
+id = "festival"
+type = "festival"
+url = "TODO"
+identities = ["anon"]
+note = "活动页（重定向到投稿）"
+
+[[sample]]
+id = "b23"
+type = "b23"
+url = "https://b23.tv/BV1GJ411x7h7"
+identities = ["anon"]
+note = "短链重定向"
+
+[[sample]]
+id = "audio_au"
+type = "audio"
+url = "TODO"
+identities = ["anon"]
+streams = true
+note = "音频单曲 au"
+
+[[sample]]
+id = "audio_am"
+type = "audio"
+url = "TODO"
+identities = ["anon"]
+note = "音频歌单 am"

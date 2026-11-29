@@ -1,0 +1,19 @@
+{
+ "case": "invalid_skipped",
+ "category": "chapter",
+ "compare": "exact",
+ "input": {
+  "duration": 300,
+  "view_points": [
+   {
+    "content": "超出时长",
+    "from": 400,
+    "to": 0
+   }
+  ]
+ },
+ "notes": "ChapterParser._to_ffmetadata（chapter.py:41）",
+ "output": {
+  "ffmetadata": ";FFMETADATA1\n"
+ }
+}

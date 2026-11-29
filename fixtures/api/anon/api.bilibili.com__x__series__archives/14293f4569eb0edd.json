@@ -1,0 +1,205 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {
+   "current_mid": "0",
+   "mid": "517327498",
+   "only_normal": "true",
+   "pn": "1",
+   "ps": "30",
+   "series_id": "30574",
+   "sort": "desc",
+   "web_location": "333.1387"
+  },
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/x/series/archives"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": 0,
+   "data": {
+    "aids": [
+     241072906,
+     653555103,
+     560640524,
+     386016096,
+     626482748,
+     328923898,
+     668724071,
+     200100154
+    ],
+    "archives": [
+     {
+      "aid": 241072906,
+      "bvid": "BV1De411e7ZN",
+      "ctime": 1704761720,
+      "desc": "爱与死亡是人类永恒的命题，机器人代表着未来，罗翔与法山叔，两名法律人就这三个话题从法律层面展开思维的碰撞。",
+      "duration": 2620,
+      "enable_vt": 0,
+      "interactive_video": false,
+      "pic": "http://i2.hdslb.com/bfs/archive/b0f771a622956a4009a392567d3320cd40831e66.jpg",
+      "playback_position": 0,
+      "pubdate": 1704769200,
+      "stat": {
+       "view": 1082701
+      },
+      "state": 0,
+      "title": "罗翔X法山叔【爱，死亡与机器人】法律对谈",
+      "ugc_pay": 0,
+      "upMid": 369287008,
+      "vt_display": ""
+     },
+     {
+      "aid": 653555103,
+      "bvid": "BV1iY4y1Q7Rz",
+      "ctime": 1678960813,
+      "desc": "我们应该戴着面具生活吗？在逻辑上，对人虚伪的指责是否都是成立的，但是这并不意味着我们不应该追求正确。",
+      "duration": 2102,
+      "enable_vt": 0,
+      "interactive_video": false,
+      "pic": "http://i2.hdslb.com/bfs/archive/510026cf2321a5fc353960050b81614f3857c967.jpg",
+      "playback_position": 0,
+      "pubdate": 1679043600,
+      "stat": {
+       "view": 826817
+      },
+      "state": 0,
+      "title": "【罗翔X刘擎】人应该如何平衡，真实和虚假的自我？",
+      "ugc_pay": 0,
+      "upMid": 517327498,
+      "vt_display": ""
+     },
+     {
+      "aid": 560640524,
+      "bvid": "BV1Ue4y187dT",
+      "ctime": 1663600188,
+      "desc": "余华《兄弟》新版，开启B站特约对话！\n 为什么余华最爱《兄弟》？罗翔老师最喜欢的作品是哪部？两位又是如何找到自己的“热情与使命”......来听他们怎么说~",
+      "duration": 6140,
+      "enable_vt": 0,
+      "interactive_video": false,
+      "pic": "http://i2.hdslb.com/bfs/archive/f000c3ceed4f94b46cac9e3c65267787b6310770.jpg",
+      "playback_position": 0,
+      "pubdate": 1663642800,
+      "stat": {
+       "view": 7591600
+      },
+      "state": 0,
+      "title": "【余华X罗翔X黄鸭兄】聊聊《兄弟》！余华最喜欢哪本书？",
+      "ugc_pay": 0,
+      "upMid": 517327498,
+      "vt_display": ""
+     },
+     {
+      "aid": 386016096,
+      "bvid": "BV1Wd4y1Q7PT",
+      "ctime": 1658289838,
+      "desc": "聊聊经历过的故事，找到认清自己的道路。\n来到《确实该聊聊》，听听罗翔和papi酱怎么说。",
+      "duration": 2692,
+      "enable_vt": 0,
+      "interactive_video": false,
+      "pic": "http://i2.hdslb.com/bfs/archive/e54f94d47759a33af6f21a12591116b5eb56313a.jpg",
+      "playback_position": 0,
+      "pubdate": 1658300400,
+      "stat": {
+       "view": 8926151
+      },
+      "state": 0,
+      "title": "【罗翔X papi酱X LKs】聊聊自己。28岁的我只有一碗粉…【确实该聊聊】",
+      "ugc_pay": 0,
+      "upMid": 517327498,
+      "vt_display": ""
+     },
+     {
+      "aid": 626482748,
+      "bvid": "BV1Ht4y1X7Hk",
+      "ctime": 1595589845,
+      "desc": "感谢@泛式的视频制作，这一期我们一同分析柯南中黑衣组织的犯罪行为。",
+      "duration": 870,
+      "enable_vt": 0,
+      "interactive_video": false,
+      "pic": "http://i2.hdslb.com/bfs/archive/71a3f2bbfc5d94cadd931f16c70d8d5b5daf07f5.jpg",
+      "playback_position": 0,
+      "pubdate": 1595649633,
+      "stat": {
+       "view": 6464671
+      },
+      "state": 0,
+      "title": "【罗翔X泛式】细数柯南中黑衣组织五大罪行",
+      "ugc_pay": 0,
+      "upMid": 517327498,
+      "vt_display": ""
+     },
+     {
+      "aid": 328923898,
+      "bvid": "BV1TA411v7wD",
+      "ctime": 1595411340,
+      "desc": "和张三比赛吃辣，被辣死怎么判刑？",
+      "duration": 661,
+      "enable_vt": 0,
+      "interactive_video": false,
+      "pic": "http://i0.hdslb.com/bfs/archive/129a8bf1e19ee3e443e696a42d85281c49d9b05f.jpg",
+      "playback_position": 0,
+      "pubdate": 1595415644,
+      "stat": {
+       "view": 4834336
+      },
+      "state": 0,
+      "title": "投 辣 既 遂【盗月社 X 罗翔】",
+      "ugc_pay": 0,
+      "upMid": 99157282,
+      "vt_display": ""
+     },
+     {
+      "aid": 668724071,
+      "bvid": "BV1ga4y1e7Z1",
+      "ctime": 1593764381,
+      "desc": "感谢罗翔老师的配合与解惑\n微博@刑法学人罗翔\n       @朱一旦的枯燥生活\n本期BGM：가려진 진실 (Inst.)\n胡伟立 - 邂逅之际\n川井憲次 - 潇湘子\n黄江琴 - 似水流年\n              庭院深深\nMark Snow - The X-Files (Original Version)\nCarter Burwell - Prologue",
+      "duration": 706,
+      "enable_vt": 0,
+      "interactive_video": false,
+      "pic": "http://i2.hdslb.com/bfs/archive/56c0f4201cd1217bdc5f0dac59adeab5fe364e35.jpg",
+      "playback_position": 0,
+      "pubdate": 1593777628,
+      "stat": {
+       "view": 7923620
+      },
+      "state": 0,
+      "title": "【朱一旦X罗翔】应聘保洁被骗光所有积蓄，朱一旦向罗翔求助！",
+      "ugc_pay": 0,
+      "upMid": 437316738,
+      "vt_display": ""
+     },
+     {
+      "aid": 200100154,
+      "bvid": "BV17z411b7AL",
+      "ctime": 1585907542,
+      "desc": "世界竟有如此多的奇妙物语！\n关注生活中的凉风→微博@凉风Kaze\n给罗老师打个广告~\n《罗老师法律小课堂》独家节目会在每周二、周五的中午12:00发布，欢迎大家关注！",
+      "duration": 1120,
+      "enable_vt": 0,
+      "interactive_video": false,
+      "pic": "http://i2.hdslb.com/bfs/archive/b8cae05b0640ae50557285e57daeb03fa9fc8162.jpg",
+      "playback_position": 0,
+      "pubdate": 1586577635,
+      "stat": {
+       "view": 8440428
+      },
+      "state": 0,
+      "title": "撕别人家作业犯法吗？",
+      "ugc_pay": 0,
+      "upMid": 14110780,
+      "vt_display": ""
+     }
+    ],
+    "page": {
+     "num": 1,
+     "size": 30,
+     "total": 8
+    }
+   },
+   "message": "0",
+   "ttl": 1
+  }
+ }
+}

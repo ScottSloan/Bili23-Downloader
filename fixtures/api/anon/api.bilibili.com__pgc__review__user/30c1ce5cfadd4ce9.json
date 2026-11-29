@@ -1,0 +1,45 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {
+   "media_id": "28222083"
+  },
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/pgc/review/user"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": 0,
+   "message": "success",
+   "result": {
+    "media": {
+     "areas": [
+      {
+       "id": 2,
+       "name": "日本"
+      }
+     ],
+     "cover": "http://i0.hdslb.com/bfs/bangumi/0c39256b7c701547a0ce7082740dc082a50c9e68.jpg",
+     "horizontal_picture": "http://i0.hdslb.com/bfs/bangumi/0c39256b7c701547a0ce7082740dc082a50c9e68.jpg",
+     "media_id": 28222083,
+     "new_ep": {
+      "id": 290152,
+      "index": "167",
+      "index_show": "全167话"
+     },
+     "rating": {
+      "count": 56314,
+      "score": 9.8
+     },
+     "season_id": 28324,
+     "share_url": "https://www.bilibili.com/bangumi/media/md28222083",
+     "title": "犬夜叉",
+     "type": 1,
+     "type_name": "番剧"
+    }
+   }
+  }
+ }
+}

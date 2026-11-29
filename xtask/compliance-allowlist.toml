@@ -11,4 +11,9 @@
 # reason = "Web 端 wbi 重排表，见 R5 §7.3"
 # pr = "#123"
 
-allow = []
+
+[[allow]]
+path = "tools/golden-export/golden_export/redact.py"
+rule = "A3"
+reason = "脱敏复查：检测录制的响应中是否混入令牌字段，本身不使用该参数"
+pr = "P0 golden-export"

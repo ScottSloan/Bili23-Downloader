@@ -1,0 +1,13 @@
+{
+ "case": "buvid_fp_0_seed0",
+ "category": "risk",
+ "compare": "exact",
+ "input": {
+  "key": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "seed": 0
+ },
+ "notes": "murmur3 x64 128（2.x src/util/auth/cookie.py:63）；key 按 ASCII 编码，非 ASCII 时 2.x 抛 UnicodeEncodeError",
+ "output": {
+  "buvid_fp": "ff8d45f90d267ec84e4870aca418385c"
+ }
+}

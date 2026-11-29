@@ -1,0 +1,51 @@
+{
+ "case": "synthetic_lrc",
+ "category": "subtitle",
+ "compare": "exact",
+ "input": {
+  "data": {
+   "Stroke": "none",
+   "background_alpha": 0.5,
+   "background_color": "#9C27B0",
+   "body": [
+    {
+     "content": "第一句",
+     "from": 0,
+     "location": 2,
+     "to": 1.5
+    },
+    {
+     "content": "跨分钟 59.999",
+     "from": 1.5,
+     "location": 2,
+     "to": 59.999
+    },
+    {
+     "content": "超过一小时",
+     "from": 61.04,
+     "location": 2,
+     "to": 3600.5
+    },
+    {
+     "content": "两行\n字幕",
+     "from": 3725.123,
+     "location": 2,
+     "to": 3726
+    },
+    {
+     "content": "特殊字符 {\\b1} <i>标签</i> & 符号",
+     "from": 4000,
+     "location": 8,
+     "to": 4001
+    }
+   ],
+   "font_color": "#FFFFFF",
+   "font_size": 0.4
+  }
+ },
+ "notes": "SubtitlesParser._to_lrc（subtitles.py）",
+ "output": {
+  "suffix": "lrc",
+  "text": "[00:00.00]第一句\n[00:01.50]跨分钟 59.999\n[01:01.04]超过一小时\n[62:05.12]两行\n字幕\n[66:40.00]特殊字符 {\\b1} <i>标签</i> & 符号"
+ }
+}

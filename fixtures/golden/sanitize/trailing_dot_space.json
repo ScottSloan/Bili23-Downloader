@@ -1,0 +1,21 @@
+{
+ "case": "trailing_dot_space",
+ "category": "sanitize",
+ "compare": "exact",
+ "input": {
+  "data": {
+   "a": "dir. ",
+   "b": "file ."
+  },
+  "rule": "{a}/{b}"
+ },
+ "notes": "FileNameFormatter.format（2.x src/util/format/file_name.py:46）。result 中的分隔符取决于平台，跨平台比对用 parts",
+ "output": {
+  "os_sep": "\\",
+  "parts": [
+   "dir",
+   "file"
+  ],
+  "result": "dir\\file"
+ }
+}

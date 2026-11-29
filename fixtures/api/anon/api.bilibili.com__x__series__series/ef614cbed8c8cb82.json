@@ -1,0 +1,49 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {
+   "series_id": "30574",
+   "web_location": "333.1387"
+  },
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/x/series/series"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": 0,
+   "data": {
+    "meta": {
+     "category": 1,
+     "creator": "manual",
+     "ctime": 1605596682,
+     "description": "梦幻联动",
+     "keywords": [
+      "X"
+     ],
+     "last_update_ts": 1704769203,
+     "mid": 517327498,
+     "mtime": 1704769203,
+     "name": "梦幻联动",
+     "raw_keywords": "X",
+     "series_id": 30574,
+     "state": 2,
+     "total": 8
+    },
+    "recent_aids": [
+     241072906,
+     653555103,
+     560640524,
+     386016096,
+     626482748,
+     328923898,
+     668724071,
+     200100154
+    ]
+   },
+   "message": "0",
+   "ttl": 1
+  }
+ }
+}

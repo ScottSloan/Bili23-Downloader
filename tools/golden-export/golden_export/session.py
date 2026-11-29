@@ -1,0 +1,126 @@
+"""
+在对照副本中执行一次解析，并把结果规范化为可比对的 JSON。
+
+用法（在 oracle-venv 中，由 __main__ 以子进程方式调用）：每个进程只服务一种身份、一种模式。
+"""
+
+from __future__ import annotations
+
+from http.cookies import SimpleCookie
+import copy
+
+from . import bootstrap, oracle, net, cred
+
+IDENTITY_ACCOUNT = {"normal": "test-normal", "vip": "test-vip"}
+
+
+class Session:
+    def __init__(self, identity: str, mode: str):
+        assert mode in ("record", "replay")
+        self.identity = identity
+        self.mode = mode
+        self.account_mid: str | None = None
+        self.config = bootstrap.boot(oracle.current(), profile=f"{mode}-{identity}")
+        cfg = self.config
+
+        if identity != "anon":
+            cookie = cred.get_cookie(IDENTITY_ACCOUNT[identity]) if mode == "record" else None
+            if mode == "record":
+                if not cookie:
+                    raise SystemExit(f"凭据库中没有 {IDENTITY_ACCOUNT[identity]}，请先运行 cred set")
+                jar = {k: m.value for k, m in SimpleCookie(cookie).items()}
+                self.account_mid = jar.get("DedeUserID")
+                for name in ("SESSDATA", "bili_jct", "DedeUserID", "DedeUserID__ckMd5"):
+                    if name in jar:
+                        cfg.set(getattr(cfg, name), jar[name], save=False)
+            cfg.set(cfg.is_login, True, save=False)
+            from util.common.runtime import runtime
+            if hasattr(runtime.auth, "is_expired"):
+                try:
+                    runtime.auth.is_expired = False
+                except AttributeError:
+                    pass
+
+        if mode == "record":
+            self.recorder = net.Recorder(identity, self.account_mid)
+            self.recorder.install()
+            self._guest_init()
+        else:
+            self.replayer = net.Replayer(identity)
+            self.replayer.install()
+
+    def _guest_init(self):
+        """同步执行 2.x 启动时的 guest 风控初始化（buvid、bili_ticket、ExClimbWuzhi）与 wbi 密钥获取。"""
+        cfg = self.config
+        from util.thread import async_
+        async_.AsyncTask.run = staticmethod(lambda worker, *a, **k: worker.run())
+        from util.auth.cookie import cookie_manager
+        cfg.set(cfg.buvid_expires, 0, save=False)
+        cfg.set(cfg.bili_ticket_expires, 0, save=False)
+        cookie_manager.init_cookie_info()
+        cfg.set(cfg.img_key, "", save=False)
+        cfg.set(cfg.sub_key, "", save=False)
+        from util.parse.parser.base import ensure_wbi_keys
+        ensure_wbi_keys()
+
+    # ------------------------------------------------------------------
+    def parse(self, url: str, pn: int = 1) -> dict:
+        from util.common.signal_bus import signal_bus
+        from util.parse.episode.tree import EpisodeData
+        from util.parse.worker import ParseWorker
+
+        EpisodeData.table.clear()
+        EpisodeData._active_parsers = 0
+        try:
+            from util.parse.parser.space import Data as SpaceData
+            SpaceData.uname_map.clear()
+        except Exception:
+            pass
+
+        got: dict = {}
+        errors: list = []
+
+        def on_tree(title, category, root, current):
+            got.update(title=title, category=category, root=root, current=current)
+
+        def on_redirect(new_url, *a):
+            got.setdefault("redirects", []).append(new_url)
+
+        signal_bus.parse.update_parse_list.connect(on_tree)
+        signal_bus.parse.parse_url.connect(on_redirect)
+        worker = ParseWorker(url, pn)
+        worker.error.connect(lambda msg, kind: errors.append({"message": msg, "kind": str(kind)}))
+        try:
+            worker.run()
+        finally:
+            signal_bus.parse.update_parse_list.disconnect(on_tree)
+            signal_bus.parse.parse_url.disconnect(on_redirect)
+
+        result = {"url": url, "pn": pn, "parser_type": worker.parser_type, "errors": errors,
+                  "redirects": got.get("redirects", [])}
+        if "root" in got:
+            ids: dict[str, str] = {}
+            result.update(
+                title=got["title"],
+                category=got["category"],
+                current=list(got["current"]) if got.get("current") else None,
+                tree=serialize(got["root"], ids),
+                episode_data=_episode_data(EpisodeData.table, ids),
+            )
+        return result
+
+
+def serialize(node, ids: dict) -> dict:
+    """递归序列化 EpisodeTree。episode_id（uuid4）按出现顺序替换为稳定编号。"""
+    d = node.to_dict()
+    if d.get("episode_id"):
+        d["episode_id"] = ids.setdefault(d["episode_id"], f"E{len(ids) + 1:04d}")
+    d["children"] = [serialize(c, ids) for c in node.children]
+    return d
+
+
+def _episode_data(table: dict, ids: dict) -> dict:
+    out = {}
+    for k, v in table.items():
+        out[ids.get(k, k)] = copy.deepcopy(v)
+    return dict(sorted(out.items()))
