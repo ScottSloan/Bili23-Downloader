@@ -1,0 +1,26 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {},
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/x/web-interface/nav"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": -101,
+   "data": {
+    "isLogin": false,
+    "vipStatus": null,
+    "vipType": null,
+    "wbi_img": {
+     "img_url": "https://i0.hdslb.com/bfs/wbi/00000000000000000000000000000000.png",
+     "sub_url": "https://i0.hdslb.com/bfs/wbi/00000000000000000000000000000000.png"
+    }
+   },
+   "message": "账号未登录",
+   "ttl": 1
+  }
+ }
+}

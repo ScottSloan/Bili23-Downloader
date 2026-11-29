@@ -1,0 +1,83 @@
+{
+ "case": "synthetic_json",
+ "category": "danmaku",
+ "compare": "exact",
+ "input": {
+  "dict_list": [
+   {
+    "color": 16777215,
+    "date": "1700000000",
+    "dmid": "1",
+    "id": "1",
+    "mode": 1,
+    "size": 25,
+    "stime": 1000,
+    "text": "普通弹幕",
+    "uhash": "a1b2c3d4",
+    "weight": 5
+   },
+   {
+    "color": 16711680,
+    "date": "1700000001",
+    "dmid": "2",
+    "id": "2",
+    "mode": 4,
+    "pool": 1,
+    "size": 18,
+    "stime": 61234,
+    "text": "底部 & <特殊> \"字符\" '引号'",
+    "uhash": "0f0f0f0f",
+    "weight": 1
+   },
+   {
+    "color": 65280,
+    "date": "1700000002",
+    "dmid": "3",
+    "id": "3",
+    "mode": 5,
+    "pool": 2,
+    "size": 36,
+    "stime": 3599999,
+    "text": "顶部\b含控制字符\u0001",
+    "uhash": "deadbeef",
+    "weight": 10
+   },
+   {
+    "color": 255,
+    "date": "1700000003",
+    "dmid": "4",
+    "id": "4",
+    "mode": 7,
+    "pool": 2,
+    "size": 25,
+    "stime": 7,
+    "text": "[0,0,\"1-1\",4.5,\"高级弹幕\"]",
+    "uhash": "12345678",
+    "weight": 3
+   },
+   {
+    "color": 1,
+    "date": "1700000006",
+    "dmid": "7",
+    "id": "7",
+    "mode": 8,
+    "size": 25,
+    "stime": 12000,
+    "text": "emoji 😀 与 ‮ 方向符",
+    "uhash": "abcdef01"
+   },
+   {
+    "color": 4294967295,
+    "id": "8",
+    "mode": 1,
+    "size": 25,
+    "stime": 12001,
+    "text": "颜色取最大值、无 uhash"
+   }
+  ]
+ },
+ "notes": "弹幕 JSON 输出（danmaku.py:87）",
+ "output": {
+  "json": "[\n  {\n    \"id\": \"1\",\n    \"stime\": 1000,\n    \"mode\": 1,\n    \"size\": 25,\n    \"color\": 16777215,\n    \"uhash\": \"a1b2c3d4\",\n    \"text\": \"普通弹幕\",\n    \"date\": \"1700000000\",\n    \"weight\": 5,\n    \"dmid\": \"1\"\n  },\n  {\n    \"id\": \"2\",\n    \"stime\": 61234,\n    \"mode\": 4,\n    \"size\": 18,\n    \"color\": 16711680,\n    \"uhash\": \"0f0f0f0f\",\n    \"text\": \"底部 & <特殊> \\\"字符\\\" '引号'\",\n    \"date\": \"1700000001\",\n    \"weight\": 1,\n    \"pool\": 1,\n    \"dmid\": \"2\"\n  },\n  {\n    \"id\": \"3\",\n    \"stime\": 3599999,\n    \"mode\": 5,\n    \"size\": 36,\n    \"color\": 65280,\n    \"uhash\": \"deadbeef\",\n    \"text\": \"顶部\\b含控制字符\\u0001\",\n    \"date\": \"1700000002\",\n    \"weight\": 10,\n    \"pool\": 2,\n    \"dmid\": \"3\"\n  },\n  {\n    \"id\": \"4\",\n    \"stime\": 7,\n    \"mode\": 7,\n    \"size\": 25,\n    \"color\": 255,\n    \"uhash\": \"12345678\",\n    \"text\": \"[0,0,\\\"1-1\\\",4.5,\\\"高级弹幕\\\"]\",\n    \"date\": \"1700000003\",\n    \"weight\": 3,\n    \"pool\": 2,\n    \"dmid\": \"4\"\n  },\n  {\n    \"id\": \"7\",\n    \"stime\": 12000,\n    \"mode\": 8,\n    \"size\": 25,\n    \"color\": 1,\n    \"uhash\": \"abcdef01\",\n    \"text\": \"emoji 😀 与 ‮ 方向符\",\n    \"date\": \"1700000006\",\n    \"dmid\": \"7\"\n  },\n  {\n    \"id\": \"8\",\n    \"stime\": 12001,\n    \"mode\": 1,\n    \"size\": 25,\n    \"color\": 4294967295,\n    \"text\": \"颜色取最大值、无 uhash\"\n  }\n]"
+ }
+}

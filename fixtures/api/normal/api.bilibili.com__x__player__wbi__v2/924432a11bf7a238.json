@@ -1,0 +1,316 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {
+   "bvid": "BV1GJ411x7h7",
+   "cid": "137649199"
+  },
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/x/player/wbi/v2"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": 0,
+   "data": {
+    "aid": 80433022,
+    "allow_bp": false,
+    "answer_status": 0,
+    "arc_aigc": null,
+    "asr_language": "",
+    "bgm_info": {
+     "jump_url": "https://music.bilibili.com/h5/music-detail?music_id=MA400016249620278475&cid=137649199&aid=80433022&na_close_hide=1",
+     "music_id": "MA400016249620278475",
+     "music_title": "发现《Never gonna give you up》"
+    },
+    "block_time": 0,
+    "bvid": "BV1GJ411x7h7",
+    "cid": 137649199,
+    "disable_show_up_info": false,
+    "dm_mask": {
+     "cid": 137649199,
+     "fps": 25,
+     "mask_url": "//upos-sz-staticcos-cmask.bilivideo.com/cmaskboss/137649199_25_2.webmask?REDACTED",
+     "plat": 0,
+     "time": 0
+    },
+    "elec_high_level": {
+     "button_text": "",
+     "intro": "",
+     "jump_url": "",
+     "new": false,
+     "privilege_type": 0,
+     "qa_title": "",
+     "question_text": "",
+     "show_button": false,
+     "sub_title": "",
+     "title": ""
+    },
+    "fawkes": {
+     "config_version": 39492,
+     "ff_version": 21289
+    },
+    "guide_attention": [],
+    "has_next": false,
+    "ip_info": "REDACTED",
+    "is_owner": false,
+    "is_ugc_pay_preview": false,
+    "is_upower_exclusive": false,
+    "is_upower_exclusive_with_qa": false,
+    "is_upower_play": false,
+    "jump_card": [],
+    "last_play_cid": 0,
+    "last_play_time": 0,
+    "level_info": {
+     "current_exp": 4030,
+     "current_level": 3,
+     "current_min": 1500,
+     "level_up": 1670646535,
+     "next_exp": 4500
+    },
+    "login_mid": 10000001,
+    "login_mid_hash": "REDACTED",
+    "max_limit": 1000,
+    "name": "REDACTED",
+    "need_login_subtitle": false,
+    "no_share": false,
+    "now_time": 1795930199,
+    "ocr_language": "",
+    "online_count": 1,
+    "online_switch": {
+     "enable_gray_dash_playback": "500",
+     "new_broadcast": "1",
+     "realtime_dm": "1",
+     "subtitle_submit_switch": "1"
+    },
+    "operation_card": [],
+    "options": {
+     "is_360": false,
+     "without_vip": false
+    },
+    "page_no": 1,
+    "permission": "10000,1001",
+    "preview_toast": "为创作付费，购买观看完整视频|购买观看",
+    "role": "0",
+    "script_pace": 2.07,
+    "script_pace_exp": "0",
+    "self_visible": null,
+    "show_switch": {
+     "long_progress": false
+    },
+    "subtitle": {
+     "allow_submit": false,
+     "font_size_type": 0,
+     "lan": "",
+     "lan_doc": "",
+     "subtitle_position": null,
+     "subtitles": [
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "author_mid": 371800306,
+       "id": 42553898841407491,
+       "id_str": "42553898841407491",
+       "is_lock": true,
+       "lan": "zh-CN",
+       "lan_doc": "中文（中国）",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/662b660a420431045b483f9b560057c262539b87.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/S%13%1BP.%1D%28%29X%2CR%5Ej%1F%25w%0E%02H%5EHO4%14%7B4%08K@%3C%7B%00M%0B%0A%1AM%1A%19%0BI%2A2%14%3C%7DXM%1C%1BJCf%18%7B%16E%5C%15BY_E%0A%0Bv%1D%0FU$%1AVRYY%5E%01%5BZ%5B%08p%7F%1Aae@%11%5D%16%12?REDACTED",
+       "type": 0
+      },
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "id": 35979932100722693,
+       "id_str": "35979932100722693",
+       "is_lock": true,
+       "lan": "zh-Hans",
+       "lan_doc": "中文（简体）",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/795e06e27156d1a494d9aab4d80e4d2f903ded91.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/S%13%1BP.%1D%28%29X%2CR%5Ej%1F%25w%0E%02H%5EHO4%14%7B4%08K@%3C%7B%00M%0B%0A%1AM%1A%19%0BI%2A2%14%3C%7DYB%1B%1CLC3Kx%15@%5EBB%08_I%5C%5BwO%08%0ErKXR%0CX%0DP%0FUY%0E%27%23%1C%60c@%11%5D%16%12?REDACTED",
+       "type": 0
+      },
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "id": 46341217015300099,
+       "id_str": "46341217015300099",
+       "is_lock": true,
+       "lan": "zh-Hant",
+       "lan_doc": "中文（繁體）",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/63b3a5058d58c600e22319773d75cff226aae859.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/S%13%1BP.%1D%28%29X%2CR%5Ej%1F%25w%0E%02H%5EHO4%14%7B4%08K@%3C%7B%00M%0B%0A%1AM%1A%19%0BI%2A2%14%3C%7DXHLJ%1D@fLw@@PEEY%5B%15Z%0D%7D%1FP%5Bq%1C%04U%5C%0F%0F%04%5B%5E_%5C%22%23@lk@%11%5D%16%12?REDACTED",
+       "type": 0
+      },
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "author_mid": 592667008,
+       "id": 50776433779305472,
+       "id_str": "50776433779305472",
+       "is_lock": false,
+       "lan": "zh-HK",
+       "lan_doc": "中文（中國香港）",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/0bc308eaadb54df34abc0ef2d2dec216ded1e7c9.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/%01%1B%5C=_%04%12%12%049f%2F%07H%08%29~%16$5%0D.%0B%0AL%03%2C%01%1A%00M:%1Ce%00%0F%1FF%11%1C%0E%1D%2A%01%12%29%0EH%11%1DUn%1E%17%21F%12%0A%08E9%17HQ%04%0C%04%1A%16%23U:Y%14F%29PXZ%0D%07%0D%5D%0Ct%16GbK%0B%1C%10?REDACTED",
+       "type": 0
+      },
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "id": 36583660892717063,
+       "id_str": "36583660892717063",
+       "is_lock": true,
+       "lan": "en-US",
+       "lan_doc": "English(US)",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/fcd8b6ceaf9a063e5258657754442ede257ee29f.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/S%13%1BP.%1D%28%29X%2CR%5Ej%1F%25w%0E%02H%5EHO4%14%7B4%08K@%3C%7B%00M%0B%0A%1AM%1A%19%0BI%2A2%14%3C%7D%08%18JA%1EC5%1C.BL%09%16EZ%0EEZ%0Av%18%5C%5Bq%1ATV%5D%5E%0C%06%0C%5E%5C%0A&%23J%604@%11%5D%16%12?REDACTED",
+       "type": 0
+      },
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "author_mid": 437457729,
+       "id": 47460123925939200,
+       "id_str": "47460123925939200",
+       "is_lock": true,
+       "lan": "ja",
+       "lan_doc": "日本語",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/bd6b0d9a8667364e53789a7ae6e4ff5ea206f646.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/%01%1B%5C=_%04%12%12%049f%2F%07H%08%29~%16$5%0D.%0B%0AL%03%2C%01%1A%00M:%1Ce%00%0F%1FF%11%1C%0E%1D%2A%01%12%29%0E%1A%17H%04nBK%21%1F@%5E%0ABkE%1EPVY_%13%12r%06%3B%5D%15%17%2C%04%5C%09%08PYZ%0FuAHbK%0B%1C%10?REDACTED",
+       "type": 0
+      },
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "author_mid": 16089720,
+       "id": 49952098114650624,
+       "id_str": "49952098114650624",
+       "is_lock": false,
+       "lan": "ko",
+       "lan_doc": "한국어",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/5db8e34b9bc3ba0d616c12a2951fcd49a49ea364.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/S%13%1BP.%1D%28%29X%2CR%5Ej%1F%25w%0E%02H%5EHO4%14%7B4%08K@%3C%7B%00M%0B%0A%1AM%1A%19%0BI%2A2%14%3C%7D%5B%1FLA%19Fb%1BvF%16%5BD%12Y%0FFY%09-%1F%5B%0Dt%16US%0F%0F%0DVP%0D%5D%04&%27Kof@%11%5D%16%12?REDACTED",
+       "type": 0
+      },
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "author_mid": 388428805,
+       "id": 50660429477774848,
+       "id_str": "50660429477774848",
+       "is_lock": false,
+       "lan": "de-DE",
+       "lan_doc": "Deutsch(DE)",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/2b8aaf09f3d1d2bd068108b85277794f11b37640.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/%01%1B%5C=_%04%12%12%049f%2F%07H%08%29~%16$5%0D.%0B%0AL%03%2C%01%1A%00M:%1Ce%00%0F%1FF%11%1C%0E%1D%2A%01%12%29%0EJ%11F%07%3F@ByAE%0C%0C%15o%13%1FUSVV%1AK%27_kYG%14%7D%5B%5D%0AXS%0B_%5EuANbK%0B%1C%10?REDACTED",
+       "type": 0
+      },
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "author_mid": 369596063,
+       "id": 45667599594291205,
+       "id_str": "45667599594291205",
+       "is_lock": true,
+       "lan": "ru",
+       "lan_doc": "Русский",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/275bcb7853dc17bce4279a838bc132afa299ac5c.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/%01%1B%5C=_%04%12%12%049f%2F%07H%08%29~%16$5%0D.%0B%0AL%03%2C%01%1A%00M:%1Ce%00%0F%1FF%11%1C%0E%1D%2A%01%12%29%0EJDK%04=DEx%12E%0C%5E@j%13%18%00Q%5CP%13%12%7DTf%09%13%12yP%08%0A%08PPU%08%20@%1DbK%0B%1C%10?REDACTED",
+       "type": 0
+      },
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "id": 50034242197965312,
+       "id_str": "50034242197965312",
+       "is_lock": false,
+       "lan": "iw",
+       "lan_doc": "עִבְרִית",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/2d1d86e69b6d3242987eddd18c97fec3ff213aef.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/S%13%1BP.%1D%28%29X%2CR%5Ej%1F%25w%0E%02H%5EHO4%14%7B4%08K@%3C%7B%00M%0B%0A%1AM%1A%19%0BI%2A2%14%3C%7D%5C%1F%1F%1DDC3OvFC%0C%15A%5DYIP%08+J%0D%08w%17%03%5B%5E%0A%0C%01Z%0A%0F%0Fru%19%3C4@%11%5D%16%12?REDACTED",
+       "type": 0
+      },
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "author_mid": 3546965484767441,
+       "id": 1872627710828784896,
+       "id_str": "1872627710828784896",
+       "is_lock": false,
+       "lan": "ca",
+       "lan_doc": "Català",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/ebd6ae083e8940662ab6452411f50be44cd0cb90.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/S%13%1BP.%1D%28%29X%2CR%5Ej%1F%25w%0E%02H%5EHO4%14%7B4%08K@%3C%7B%00M%0B%0A%1AM%1A%19%0BI%2A2%14%3C%7D%0B%19JO%1D%10fA%7CAMQ%12C_%5DB%09%5Dx%1A%5C%5Er%1EQ%04%5C%5C%0B%07%5DX%0AYs%25%1A%60b@%11%5D%16%12?REDACTED",
+       "type": 0
+      },
+      {
+       "ai_status": 0,
+       "ai_type": 0,
+       "author_mid": 1486777491,
+       "id": 1874290156480228352,
+       "id_str": "1874290156480228352",
+       "is_lock": false,
+       "lan": "ase",
+       "lan_doc": "美国手语",
+       "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/3c24e6b9c2b3abaa96db9dbac9ee4e7e0be7e7dd.json?REDACTED",
+       "subtitle_url_v2": "//subtitle.bilibili.com/S%13%1BP.%1D%28%29X%2CR%5Ej%1F%25w%0E%02H%5EHO4%14%7B4%08K@%3C%7B%00M%0B%0A%1AM%1A%19%0BI%2A2%14%3C%7D%5D%18%1CM%19C4@%2C%16%17%5BG%11%08%0AI%5E%5B%2C%17%0D%0E%27LY%07%0CX%0CU%0C%5C%0BXt%23O=6@%11%5D%16%12?REDACTED",
+       "type": 0
+      }
+     ]
+    },
+    "toast_block": false,
+    "view_points": [],
+    "vip": {
+     "avatar_icon": {
+      "icon_resource": {}
+     },
+     "avatar_subscript": 0,
+     "avatar_subscript_url": "",
+     "due_date": 0,
+     "label": {
+      "bg_color": "",
+      "bg_style": 0,
+      "border_color": "",
+      "img_label_uri_hans": "",
+      "img_label_uri_hans_static": "https://i0.hdslb.com/bfs/vip/d7b702ef65a976b20ed854cbd04cb9e27341bb79.png",
+      "img_label_uri_hant": "",
+      "img_label_uri_hant_static": "https://i0.hdslb.com/bfs/activity-plat/static/20220614/e369244d0b14644f5e1a06431e22a4d5/KJunwh19T5.png",
+      "img_label_uri_i18n": "",
+      "img_label_uri_i18n_static": "",
+      "label_goto": null,
+      "label_id": 0,
+      "label_theme": "",
+      "label_type": 0,
+      "path": "",
+      "text": "",
+      "text_color": "",
+      "use_img_label": true
+     },
+     "nickname_color": "",
+     "ott_info": {
+      "overdue_time": 0,
+      "pay_channel_id": "",
+      "pay_type": 0,
+      "status": 0,
+      "vip_type": 0
+     },
+     "role": 0,
+     "status": 0,
+     "super_vip": {
+      "is_super_vip": false
+     },
+     "theme_type": 0,
+     "tv_due_date": 0,
+     "tv_vip_pay_type": 0,
+     "tv_vip_status": 0,
+     "type": 0,
+     "vip_pay_type": 0
+    }
+   },
+   "message": "OK",
+   "ttl": 1
+  }
+ }
+}

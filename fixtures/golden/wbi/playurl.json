@@ -1,0 +1,22 @@
+{
+ "case": "playurl",
+ "category": "wbi",
+ "compare": "exact",
+ "input": {
+  "img_key": "7cd084941338484aae1ad9425b84077c",
+  "params": {
+   "bvid": "BV1GJ411x7h7",
+   "cid": 137649199,
+   "fnval": 4048,
+   "fnver": 0,
+   "fourk": 1,
+   "qn": 127
+  },
+  "sub_key": "4932caff0ff746eab6f01bf08b70ac45",
+  "wts": 1702204169
+ },
+ "notes": "enc_wbi（2.x src/util/parse/parser/base.py:120）",
+ "output": {
+  "query": "bvid=BV1GJ411x7h7&cid=137649199&fnval=4048&fnver=0&fourk=1&qn=127&wts=1702204169&w_rid=8d0668c9139ff11ac1662e2fbc73fa3a"
+ }
+}

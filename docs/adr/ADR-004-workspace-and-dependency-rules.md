@@ -84,6 +84,19 @@
 - 测试分布：单元测试放在 crate 内；跨 crate 的集成测试放在各 crate 的 `tests/` 目录；黄金样例放在 `fixtures/` 下，由 xtask 和各 crate 的测试共同读取。
 - 命名约定：包名统一为 `bili23-*`，目录名用短名称。
 
+### 5. P0 落地的细节【已定·P0，2026-11-29】
+
+| 项 | 落地值 | 位置 |
+|---|---|---|
+| 工具链与 MSRV | `rust-toolchain.toml` 固定 `1.98.1`；`rust-version = "1.98"`，与固定工具链一致，升级工具链时一起改 | 根目录 |
+| 许可证 | `GPL-3.0-only`（与 2.x 一致），所有成员 `publish = false` | `Cargo.toml` |
+| rust lints | `unsafe_code = "deny"`（用 deny 而不是 forbid，以便逐处豁免）；`missing_docs = "warn"` | `[workspace.lints.rust]` |
+| clippy lints | `pedantic` 整组 warn；暂时放行 `must_use_candidate`、`missing_errors_doc`、`missing_panics_doc`（P1 结束时复审）。CI 用 `-D warnings` 把警告视为错误 | `[workspace.lints.clippy]` |
+| 依赖规则配置 | D1～D6 的白名单、禁止清单、豁免都在 `xtask/deps-rules.toml` 中，由 `cargo xtask check-deps` 读取 | `xtask/` |
+| D5 的解释 | 【推断】适配器之间除了"不成环"，直接依赖也默认不允许，确有需要时在 `adapters.allowed_edges` 中登记并写明理由（依据：本节第 3 条"跨 crate 协作通过 bili23-app 编排或通过 domain 中的 trait 完成"） | `xtask/deps-rules.toml` |
+| D6 的范围 | 除 `cfg(target_os)` 外，`cfg(target_family)`、`cfg(windows)`、`cfg(unix)` 也算平台条件编译；`Cargo.toml` 中的 `[target.'cfg(...)']` 段同样检查 | `xtask/src/deps.rs` |
+| 前端空壳 | P0 先建 `apps/cli`（只实现 `--version`）和 `apps/gui`（Tauri 2 空窗口，静态页），用于验证 ADR-005 的打包与签名；两者都不依赖内部 crate | `apps/` |
+
 ## 考虑过的替代方案
 
 | 方案 | 不采用的原因 |

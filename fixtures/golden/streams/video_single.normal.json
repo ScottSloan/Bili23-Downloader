@@ -1,0 +1,215 @@
+{
+ "case": "video_single.normal",
+ "category": "streams",
+ "compare": "exact",
+ "input": {
+  "episode": {
+   "aid": 80433022,
+   "attribute": 257,
+   "bvid": "BV1GJ411x7h7",
+   "cid": 137649199,
+   "ep_id": 0,
+   "sid": 0,
+   "title": "【官方 MV】Never Gonna Give You Up - Rick Astley"
+  },
+  "identity": "normal",
+  "url": "https://www.bilibili.com/video/BV1GJ411x7h7"
+ },
+ "notes": "2.x Previewer 的可用画质 / 编码 / 音质（不含 URL）",
+ "output": {
+  "audio_quality_choice": {
+   "132K": 30232,
+   "192K": 30280,
+   "64K": 30216,
+   "auto": 30300
+  },
+  "audio_streams": {
+   "30216": {
+    "bandwidth": 43962,
+    "codecs": "mp4a.40.5",
+    "id": 30216,
+    "mime_type": "audio/mp4"
+   },
+   "30232": {
+    "bandwidth": 102931,
+    "codecs": "mp4a.40.2",
+    "id": 30232,
+    "mime_type": "audio/mp4"
+   },
+   "30280": {
+    "bandwidth": 203786,
+    "codecs": "mp4a.40.2",
+    "id": 30280,
+    "mime_type": "audio/mp4"
+   }
+  },
+  "declared_quality_map": {
+   "16": [
+    13,
+    7,
+    12
+   ],
+   "32": [
+    13,
+    7,
+    12
+   ],
+   "64": [
+    13,
+    7,
+    12
+   ],
+   "80": [
+    13,
+    7,
+    12
+   ]
+  },
+  "error_message": "",
+  "error_occurred": false,
+  "media_type": "DASH",
+  "video_codec_choice": {
+   "AV1": 13,
+   "AVC/H.264": 7,
+   "HEVC/H.265": 12,
+   "auto": 20
+  },
+  "video_quality_choice": {
+   "1080P": 80,
+   "360P": 16,
+   "480P": 32,
+   "720P": 64,
+   "auto": 200
+  },
+  "video_streams": {
+   "16": {
+    "12": {
+     "bandwidth": 153220,
+     "codecid": 12,
+     "codecs": "hev1.1.6.L120.90",
+     "frame_rate": "25",
+     "height": 360,
+     "id": 16,
+     "mime_type": "video/mp4",
+     "width": 640
+    },
+    "13": {
+     "bandwidth": 155867,
+     "codecid": 13,
+     "codecs": "av01.0.08M.08.0.110.01.01.01.0",
+     "frame_rate": "25",
+     "height": 360,
+     "id": 16,
+     "mime_type": "video/mp4",
+     "width": 640
+    },
+    "7": {
+     "bandwidth": 350253,
+     "codecid": 7,
+     "codecs": "avc1.64001E",
+     "frame_rate": "25",
+     "height": 360,
+     "id": 16,
+     "mime_type": "video/mp4",
+     "width": 640
+    }
+   },
+   "32": {
+    "12": {
+     "bandwidth": 218550,
+     "codecid": 12,
+     "codecs": "hev1.1.6.L120.90",
+     "frame_rate": "25",
+     "height": 480,
+     "id": 32,
+     "mime_type": "video/mp4",
+     "width": 852
+    },
+    "13": {
+     "bandwidth": 184371,
+     "codecid": 13,
+     "codecs": "av01.0.08M.08.0.110.01.01.01.0",
+     "frame_rate": "25",
+     "height": 480,
+     "id": 32,
+     "mime_type": "video/mp4",
+     "width": 852
+    },
+    "7": {
+     "bandwidth": 786766,
+     "codecid": 7,
+     "codecs": "avc1.64001F",
+     "frame_rate": "25",
+     "height": 480,
+     "id": 32,
+     "mime_type": "video/mp4",
+     "width": 852
+    }
+   },
+   "64": {
+    "12": {
+     "bandwidth": 358814,
+     "codecid": 12,
+     "codecs": "hev1.1.6.L120.90",
+     "frame_rate": "25",
+     "height": 720,
+     "id": 64,
+     "mime_type": "video/mp4",
+     "width": 1280
+    },
+    "13": {
+     "bandwidth": 292136,
+     "codecid": 13,
+     "codecs": "av01.0.08M.08.0.110.01.01.01.0",
+     "frame_rate": "25",
+     "height": 720,
+     "id": 64,
+     "mime_type": "video/mp4",
+     "width": 1280
+    },
+    "7": {
+     "bandwidth": 1752673,
+     "codecid": 7,
+     "codecs": "avc1.640028",
+     "frame_rate": "25",
+     "height": 720,
+     "id": 64,
+     "mime_type": "video/mp4",
+     "width": 1280
+    }
+   },
+   "80": {
+    "12": {
+     "bandwidth": 749418,
+     "codecid": 12,
+     "codecs": "hev1.1.6.L150.90",
+     "frame_rate": "25",
+     "height": 1080,
+     "id": 80,
+     "mime_type": "video/mp4",
+     "width": 1920
+    },
+    "13": {
+     "bandwidth": 603657,
+     "codecid": 13,
+     "codecs": "av01.0.08M.08.0.110.01.01.01.0",
+     "frame_rate": "25",
+     "height": 1080,
+     "id": 80,
+     "mime_type": "video/mp4",
+     "width": 1920
+    },
+    "7": {
+     "bandwidth": 2629444,
+     "codecid": 7,
+     "codecs": "avc1.640032",
+     "frame_rate": "25",
+     "height": 1080,
+     "id": 80,
+     "mime_type": "video/mp4",
+     "width": 1920
+    }
+   }
+  }
+ }
+}

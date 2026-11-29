@@ -1,0 +1,29 @@
+{
+ "case": "normal",
+ "category": "chapter",
+ "compare": "exact",
+ "input": {
+  "duration": 300,
+  "view_points": [
+   {
+    "content": "开场",
+    "from": 0,
+    "to": 60
+   },
+   {
+    "content": "正文",
+    "from": 60,
+    "to": 180
+   },
+   {
+    "content": "结尾",
+    "from": 180,
+    "to": 300
+   }
+  ]
+ },
+ "notes": "ChapterParser._to_ffmetadata（chapter.py:41）",
+ "output": {
+  "ffmetadata": ";FFMETADATA1\n\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=60000\ntitle=开场\n\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=60000\nEND=180000\ntitle=正文\n\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=180000\nEND=300000\ntitle=结尾\n"
+ }
+}

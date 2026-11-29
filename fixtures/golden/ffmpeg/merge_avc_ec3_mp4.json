@@ -1,0 +1,65 @@
+{
+ "case": "merge_avc_ec3_mp4",
+ "category": "ffmpeg",
+ "compare": "exact",
+ "input": {
+  "argv_reference": [
+   "ffmpeg",
+   "-y",
+   "-i",
+   "<work>\\v_avc.m4s",
+   "-i",
+   "<work>\\a_ec3.m4s",
+   "-c:v",
+   "copy",
+   "-c:a",
+   "copy",
+   "-strict",
+   "unofficial",
+   "<work>\\out\\e.mp4"
+  ],
+  "inputs": "lavfi 合成，见 ffmpeg.py make_inputs"
+ },
+ "notes": "比对 ffprobe 规范化后的流信息，argv 只作参考（ADR-001）。生成所用 FFmpeg：ffmpeg version 7.1.1-essentials_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers",
+ "output": {
+  "probe": {
+   "chapters": [],
+   "duration_s": 3.0,
+   "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+   "nb_streams": 2,
+   "streams": [
+    {
+     "codec_name": "h264",
+     "codec_tag_string": "avc1",
+     "codec_type": "video",
+     "disposition": [
+      "default"
+     ],
+     "height": 240,
+     "index": 0,
+     "pix_fmt": "yuv420p",
+     "profile": "High",
+     "tags": {
+      "language": "und"
+     },
+     "width": 320
+    },
+    {
+     "channel_layout": "5.1(side)",
+     "channels": 6,
+     "codec_name": "eac3",
+     "codec_tag_string": "ec-3",
+     "codec_type": "audio",
+     "disposition": [
+      "default"
+     ],
+     "index": 1,
+     "sample_rate": "48000",
+     "tags": {
+      "language": "und"
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,104 @@
+"""
+命令行入口：python -m golden_export <命令>
+
+  prepare-oracle          以 git archive 只读解包 2.22 代码到 .cache/，并建立 oracle-venv
+  cred set <账号>         录入测试账号 Cookie（test-normal / test-vip），只存系统凭据库
+  cred show               查看是否已录入（不回显内容）
+  cred delete <账号>      删除
+  record [--identity I] [--only ID]   按 samples.toml 联网录制（I = anon / normal / vip）
+  export                  回放录制 + 纯函数，导出全部黄金样例到 fixtures/golden/
+  verify                  脱敏与体积复查
+  coverage                覆盖率报告（ADR-001 必须等价的类别）
+
+需要 2.x 代码的命令会自动切换到 .cache/oracle-venv 的解释器执行。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import os
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent.parent
+NEEDS_ORACLE = {"record", "export", "_inner"}
+
+
+def _in_oracle_venv() -> bool:
+    from . import paths
+    return Path(sys.prefix).resolve() == paths.VENV.resolve()
+
+
+def _reexec(args: list[str]) -> int:
+    from . import oracle
+    oracle.current()
+    py = oracle.venv_python()
+    if not py.exists():
+        raise SystemExit("还没有 oracle-venv，请先运行 prepare-oracle")
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(HERE))
+    return subprocess.call([str(py), "-B", "-m", "golden_export", *args], env=env)
+
+
+def main(argv: list[str]) -> int:
+    if not argv:
+        print(__doc__)
+        return 2
+    cmd, rest = argv[0], argv[1:]
+
+    if cmd in NEEDS_ORACLE and not _in_oracle_venv():
+        return _reexec(argv)
+
+    if cmd == "prepare-oracle":
+        from . import oracle
+        d = oracle.prepare(force="--force" in rest)
+        print(oracle.ensure_venv(d))
+        return 0
+
+    if cmd == "cred":
+        from . import cred
+        sub = rest[0] if rest else "show"
+        if sub == "set":
+            cred.set_interactive(rest[1])
+        elif sub == "delete":
+            cred.delete(rest[1])
+        else:
+            cred.show()
+        return 0
+
+    if cmd == "record":
+        from . import record
+        identity = rest[rest.index("--identity") + 1] if "--identity" in rest else "anon"
+        only = rest[rest.index("--only") + 1] if "--only" in rest else None
+        return record.run(identity, only)
+
+    if cmd == "export":
+        from . import export
+        return export.run()
+
+    if cmd == "verify":
+        from . import redact, cred, paths
+        mids = []
+        for account in cred.ACCOUNTS:
+            cookie = cred.get_cookie(account)
+            if cookie and "DedeUserID=" in cookie:
+                mids.append(cookie.split("DedeUserID=", 1)[1].split(";", 1)[0].strip())
+        problems = redact.verify(paths.FIXTURES, mids)
+        for p in problems:
+            print("问题：", p)
+        print(f"verify：{len(problems)} 个问题（已对 {len(mids)} 个测试账号 mid 做残留检查）")
+        return 1 if problems else 0
+
+    if cmd == "_inner":
+        from . import export
+        return export.inner(rest)
+
+    if cmd == "coverage":
+        from . import coverage
+        return coverage.run()
+
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,45 @@
+{
+ "case": "remux_flac",
+ "category": "ffmpeg",
+ "compare": "exact",
+ "input": {
+  "argv_reference": [
+   "ffmpeg",
+   "-y",
+   "-i",
+   "<work>\\a_flac.m4s",
+   "-c",
+   "copy",
+   "-movflags",
+   "+faststart",
+   "-strict",
+   "unofficial",
+   "-f",
+   "flac",
+   "<work>\\out\\r.flac"
+  ],
+  "inputs": "lavfi 合成，见 ffmpeg.py make_inputs"
+ },
+ "notes": "比对 ffprobe 规范化后的流信息，argv 只作参考（ADR-001）。生成所用 FFmpeg：ffmpeg version 7.1.1-essentials_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers",
+ "output": {
+  "probe": {
+   "chapters": [],
+   "duration_s": null,
+   "format_name": "flac",
+   "nb_streams": 1,
+   "streams": [
+    {
+     "channel_layout": "mono",
+     "channels": 1,
+     "codec_name": "flac",
+     "codec_tag_string": "[0][0][0][0]",
+     "codec_type": "audio",
+     "disposition": [],
+     "index": 0,
+     "sample_rate": "48000",
+     "tags": {}
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "case": "m4a_to_mp3",
+ "category": "ffmpeg",
+ "compare": "exact",
+ "input": {
+  "argv_reference": [
+   "ffmpeg",
+   "-y",
+   "-i",
+   "<work>\\a_aac.m4a",
+   "-c:a",
+   "libmp3lame",
+   "-q:a",
+   "2",
+   "<work>\\out\\a.mp3"
+  ],
+  "inputs": "lavfi 合成，见 ffmpeg.py make_inputs"
+ },
+ "notes": "比对 ffprobe 规范化后的流信息，argv 只作参考（ADR-001）。生成所用 FFmpeg：ffmpeg version 7.1.1-essentials_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers",
+ "output": {
+  "probe": {
+   "chapters": [],
+   "duration_s": 3.0,
+   "format_name": "mp3",
+   "nb_streams": 1,
+   "streams": [
+    {
+     "channel_layout": "mono",
+     "channels": 1,
+     "codec_name": "mp3",
+     "codec_tag_string": "[0][0][0][0]",
+     "codec_type": "audio",
+     "disposition": [],
+     "index": 0,
+     "sample_rate": "48000",
+     "tags": {}
+    }
+   ]
+  }
+ }
+}

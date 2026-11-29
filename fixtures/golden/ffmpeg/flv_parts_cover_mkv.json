@@ -1,0 +1,104 @@
+{
+ "case": "flv_parts_cover_mkv",
+ "category": "ffmpeg",
+ "compare": "exact",
+ "input": {
+  "argv_reference": [
+   "ffmpeg",
+   "-y",
+   "-f",
+   "concat",
+   "-safe",
+   "0",
+   "-i",
+   "<work>\\parts.txt",
+   "-f",
+   "ffmetadata",
+   "-i",
+   "<work>\\chapter.txt",
+   "-c:v",
+   "copy",
+   "-c:a",
+   "copy",
+   "-strict",
+   "unofficial",
+   "-map",
+   "0:v:0",
+   "-map",
+   "0:a?",
+   "-attach",
+   "<work>\\cover.jpg",
+   "-metadata:s:t:0",
+   "mimetype=image/jpeg",
+   "-metadata:s:t:0",
+   "filename=cover.jpg",
+   "-map_chapters",
+   "1",
+   "<work>\\out\\p.mkv"
+  ],
+  "inputs": "lavfi 合成，见 ffmpeg.py make_inputs"
+ },
+ "notes": "比对 ffprobe 规范化后的流信息，argv 只作参考（ADR-001）。生成所用 FFmpeg：ffmpeg version 7.1.1-essentials_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers",
+ "output": {
+  "probe": {
+   "chapters": [
+    {
+     "end_s": 1.0,
+     "start_s": 0.0,
+     "title": "第一章"
+    },
+    {
+     "end_s": 3.0,
+     "start_s": 1.0,
+     "title": "第二章 =转义"
+    }
+   ],
+   "duration_s": 6.1,
+   "format_name": "matroska,webm",
+   "nb_streams": 3,
+   "streams": [
+    {
+     "codec_name": "h264",
+     "codec_tag_string": "[0][0][0][0]",
+     "codec_type": "video",
+     "disposition": [],
+     "height": 240,
+     "index": 0,
+     "pix_fmt": "yuv420p",
+     "profile": "High",
+     "tags": {},
+     "width": 320
+    },
+    {
+     "channel_layout": "mono",
+     "channels": 1,
+     "codec_name": "aac",
+     "codec_tag_string": "[0][0][0][0]",
+     "codec_type": "audio",
+     "disposition": [],
+     "index": 1,
+     "profile": "LC",
+     "sample_rate": "48000",
+     "tags": {}
+    },
+    {
+     "codec_name": "mjpeg",
+     "codec_tag_string": "[0][0][0][0]",
+     "codec_type": "video",
+     "disposition": [
+      "attached_pic"
+     ],
+     "height": 90,
+     "index": 2,
+     "pix_fmt": "yuvj420p",
+     "profile": "Baseline",
+     "tags": {
+      "filename": "cover.jpg",
+      "mimetype": "image/jpeg"
+     },
+     "width": 160
+    }
+   ]
+  }
+ }
+}

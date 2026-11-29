@@ -1,0 +1,29 @@
+{
+ "request": {
+  "body": null,
+  "method": "POST",
+  "params": {
+   "key_id": "ec02"
+  },
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/bapis/bilibili.api.ticket.v1.Ticket/GenWebTicket"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": 0,
+   "data": {
+    "context": {},
+    "created_at": 1795930173,
+    "nav": {
+     "img": "00000000000000000000000000000000",
+     "sub": "00000000000000000000000000000000"
+    },
+    "ticket": "REDACTED",
+    "ttl": 259200
+   },
+   "message": "OK",
+   "ttl": 1
+  }
+ }
+}

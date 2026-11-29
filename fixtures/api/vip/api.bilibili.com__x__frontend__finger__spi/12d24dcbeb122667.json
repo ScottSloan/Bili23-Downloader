@@ -1,0 +1,20 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {},
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/x/frontend/finger/spi"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": 0,
+   "data": {
+    "b_3": "REDACTED",
+    "b_4": "REDACTED"
+   },
+   "message": "ok"
+  }
+ }
+}

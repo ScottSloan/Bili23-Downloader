@@ -1,0 +1,13 @@
+{
+ "case": "hmac_ts0",
+ "category": "risk",
+ "compare": "exact",
+ "input": {
+  "key": "XgwSnGZ1p",
+  "message": "ts0"
+ },
+ "notes": "bili_ticket 的 hexsign：HMAC-SHA256（Web 端公开常量，cookie.py:167、239）",
+ "output": {
+  "hex": "327a306250398c2b527fea0bab19f76c30baaeb93ab30c69c429445f7b9e5534"
+ }
+}

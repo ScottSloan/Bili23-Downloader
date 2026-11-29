@@ -1,0 +1,97 @@
+{
+ "case": "watch_later.normal",
+ "category": "parse",
+ "compare": "exact",
+ "input": {
+  "identity": "normal",
+  "type": "watch_later",
+  "url": "bili23://watch_later"
+ },
+ "notes": "测试账号自己的稍后再看；规范化：episode_id 按出现顺序编号",
+ "output": {
+  "category": "WATCH_LATER",
+  "current": null,
+  "episode_data": {
+   "E0001": {
+    "source_title": "Watch Later"
+   }
+  },
+  "errors": [],
+  "parser_type": "watch_later",
+  "pn": 1,
+  "redirects": [],
+  "title": "Watch Later",
+  "tree": {
+   "aid": 0,
+   "attribute": 0,
+   "badge": "",
+   "bvid": "",
+   "children": [
+    {
+     "aid": 0,
+     "attribute": 32768,
+     "badge": "",
+     "bvid": "",
+     "children": [
+      {
+       "aid": 521076977,
+       "attribute": 8321,
+       "badge": "",
+       "bvid": "BV1YM411z7Ez",
+       "children": [],
+       "cid": 1392243731,
+       "cover": "http://i1.hdslb.com/bfs/archive/8a6629548ab75c1d05b82147f4c3c69843530eb4.jpg",
+       "duration": 47971,
+       "ep_id": "",
+       "episode_id": "E0001",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 1671973559,
+       "number": 1,
+       "part_number": 0,
+       "pubtime": 1670604228,
+       "related_titles": {},
+       "sid": 0,
+       "title": "全锚点+全任务+全成就+全宝箱+全神瞳+全兰那罗+全摩拉堆+全摩拉箱/原神3.0须弥雨林宝箱全收集一条龙/森林书/水天供书/正法炬书/吉祥具书/石锁机关秘话",
+       "url": "https://www.bilibili.com/video/BV1YM411z7Ez",
+       "viewtime": 0
+      }
+     ],
+     "cid": 0,
+     "cover": "",
+     "duration": 0,
+     "ep_id": 0,
+     "episode_id": "",
+     "episode_number": 0,
+     "episode_plot": "",
+     "favtime": 0,
+     "number": "Watch Later",
+     "part_number": 0,
+     "pubtime": 0,
+     "related_titles": {},
+     "sid": 0,
+     "title": "",
+     "url": "",
+     "viewtime": 0
+    }
+   ],
+   "cid": 0,
+   "cover": "",
+   "duration": 0,
+   "ep_id": 0,
+   "episode_id": "",
+   "episode_number": 0,
+   "episode_plot": "",
+   "favtime": 0,
+   "number": "",
+   "part_number": 0,
+   "pubtime": 0,
+   "related_titles": {},
+   "sid": 0,
+   "title": "",
+   "url": "",
+   "viewtime": 0
+  },
+  "url": "bili23://watch_later"
+ }
+}

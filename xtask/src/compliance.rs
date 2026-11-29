@@ -66,6 +66,7 @@ struct RuleConfig {
 
 #[derive(Debug, Deserialize)]
 struct Allowlist {
+    #[serde(default)]
     allow: Vec<AllowEntry>,
 }
 

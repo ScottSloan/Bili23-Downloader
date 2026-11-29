@@ -1,0 +1,255 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {
+   "bvid": "BV1HW1MzZERS",
+   "cid": "43986454161"
+  },
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/x/player/wbi/v2"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": 0,
+   "data": {
+    "aid": 117692975549069,
+    "allow_bp": false,
+    "answer_status": 0,
+    "arc_aigc": null,
+    "asr_language": "cmn",
+    "bgm_info": {
+     "jump_url": "https://music.bilibili.com/h5/music-detail?music_id=MA536269818391710888&cid=43986454161&aid=117692975549069&na_close_hide=1",
+     "music_id": "MA536269818391710888",
+     "music_title": "发现《Burning Desires 绝望吧台》"
+    },
+    "block_time": 0,
+    "bvid": "BV1HW1MzZERS",
+    "cid": 43986454161,
+    "disable_show_up_info": false,
+    "elec_high_level": {
+     "button_text": "",
+     "intro": "",
+     "jump_url": "",
+     "new": false,
+     "privilege_type": 0,
+     "qa_title": "",
+     "question_text": "",
+     "show_button": false,
+     "sub_title": "",
+     "title": ""
+    },
+    "fawkes": {
+     "config_version": 39492,
+     "ff_version": 21289
+    },
+    "guide_attention": [
+     {
+      "from": 0,
+      "pos_x": 340.17,
+      "pos_y": 37.5,
+      "to": 5,
+      "type": 1
+     }
+    ],
+    "has_next": true,
+    "ip_info": "REDACTED",
+    "is_owner": false,
+    "is_ugc_pay_preview": false,
+    "is_upower_exclusive": false,
+    "is_upower_exclusive_with_qa": false,
+    "is_upower_play": false,
+    "jump_card": [],
+    "last_play_cid": 0,
+    "last_play_time": 0,
+    "level_info": {
+     "current_exp": 0,
+     "current_level": 0,
+     "current_min": 0,
+     "level_up": 0,
+     "next_exp": 0
+    },
+    "login_mid": 0,
+    "login_mid_hash": "REDACTED",
+    "max_limit": 6000,
+    "name": "",
+    "need_login_subtitle": true,
+    "no_share": false,
+    "now_time": 1795930154,
+    "ocr_language": "",
+    "online_count": 1,
+    "online_switch": {
+     "enable_gray_dash_playback": "500",
+     "new_broadcast": "1",
+     "realtime_dm": "1",
+     "subtitle_submit_switch": "1"
+    },
+    "operation_card": [],
+    "options": {
+     "is_360": false,
+     "without_vip": false
+    },
+    "page_no": 1,
+    "permission": "0",
+    "preview_toast": "为创作付费，购买观看完整视频|购买观看",
+    "role": "",
+    "script_pace": 2.277,
+    "script_pace_exp": "0",
+    "self_visible": null,
+    "show_switch": {
+     "long_progress": false
+    },
+    "subtitle": {
+     "allow_submit": false,
+     "font_size_type": 0,
+     "lan": "",
+     "lan_doc": "",
+     "subtitle_position": null,
+     "subtitles": []
+    },
+    "toast_block": false,
+    "view_points": [
+     {
+      "content": "开场热身",
+      "from": 0,
+      "imgUrl": "http://i0.hdslb.com/bfs/vchapter/43986454161_0.jpg",
+      "logoUrl": "",
+      "team_name": "",
+      "team_type": "",
+      "to": 313,
+      "type": 2
+     },
+     {
+      "content": "绝望吧台",
+      "from": 313,
+      "imgUrl": "http://i0.hdslb.com/bfs/vchapter/43986454161_313.jpg",
+      "logoUrl": "",
+      "team_name": "",
+      "team_type": "",
+      "to": 582,
+      "type": 2
+     },
+     {
+      "content": "工地？空洞骑士？",
+      "from": 582,
+      "imgUrl": "http://i0.hdslb.com/bfs/vchapter/43986454161_582.jpg",
+      "logoUrl": "",
+      "team_name": "",
+      "team_type": "",
+      "to": 900,
+      "type": 2
+     },
+     {
+      "content": "Link Up 血火相连",
+      "from": 900,
+      "imgUrl": "http://i0.hdslb.com/bfs/vchapter/43986454161_900.jpg",
+      "logoUrl": "",
+      "team_name": "",
+      "team_type": "",
+      "to": 1093,
+      "type": 2
+     },
+     {
+      "content": "串烧",
+      "from": 1093,
+      "imgUrl": "http://i0.hdslb.com/bfs/vchapter/43986454161_1093.jpg",
+      "logoUrl": "",
+      "team_name": "",
+      "team_type": "",
+      "to": 1699,
+      "type": 2
+     },
+     {
+      "content": "Y哥 YMIR",
+      "from": 1699,
+      "imgUrl": "http://i0.hdslb.com/bfs/vchapter/43986454161_1699.jpg",
+      "logoUrl": "",
+      "team_name": "",
+      "team_type": "",
+      "to": 1951,
+      "type": 2
+     },
+     {
+      "content": "串烧|boss战斗曲",
+      "from": 1951,
+      "imgUrl": "http://i0.hdslb.com/bfs/vchapter/43986454161_1951.jpg",
+      "logoUrl": "",
+      "team_name": "",
+      "team_type": "",
+      "to": 2879,
+      "type": 2
+     },
+     {
+      "content": "法厄同之歌",
+      "from": 2879,
+      "imgUrl": "http://i0.hdslb.com/bfs/vchapter/43986454161_2879.jpg",
+      "logoUrl": "",
+      "team_name": "",
+      "team_type": "",
+      "to": 3172,
+      "type": 2
+     },
+     {
+      "content": "发牌！ ",
+      "from": 3172,
+      "imgUrl": "http://i0.hdslb.com/bfs/vchapter/43986454161_3172.jpg",
+      "logoUrl": "",
+      "team_name": "",
+      "team_type": "",
+      "to": 3440,
+      "type": 2
+     }
+    ],
+    "vip": {
+     "avatar_icon": {
+      "icon_resource": {}
+     },
+     "avatar_subscript": 0,
+     "avatar_subscript_url": "",
+     "due_date": 0,
+     "label": {
+      "bg_color": "",
+      "bg_style": 0,
+      "border_color": "",
+      "img_label_uri_hans": "",
+      "img_label_uri_hans_static": "",
+      "img_label_uri_hant": "",
+      "img_label_uri_hant_static": "",
+      "img_label_uri_i18n": "",
+      "img_label_uri_i18n_static": "",
+      "label_goto": null,
+      "label_id": 0,
+      "label_theme": "",
+      "label_type": 0,
+      "path": "",
+      "text": "",
+      "text_color": "",
+      "use_img_label": false
+     },
+     "nickname_color": "",
+     "ott_info": {
+      "overdue_time": 0,
+      "pay_channel_id": "",
+      "pay_type": 0,
+      "status": 0,
+      "vip_type": 0
+     },
+     "role": 0,
+     "status": 0,
+     "super_vip": {
+      "is_super_vip": false
+     },
+     "theme_type": 0,
+     "tv_due_date": 0,
+     "tv_vip_pay_type": 0,
+     "tv_vip_status": 0,
+     "type": 0,
+     "vip_pay_type": 0
+    }
+   },
+   "message": "OK",
+   "ttl": 1
+  }
+ }
+}

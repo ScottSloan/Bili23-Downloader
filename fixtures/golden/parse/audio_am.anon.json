@@ -1,0 +1,1056 @@
+{
+ "case": "audio_am.anon",
+ "category": "parse",
+ "compare": "exact",
+ "input": {
+  "identity": "anon",
+  "type": "audio",
+  "url": "https://www.bilibili.com/audio/am86055?type=2"
+ },
+ "notes": "音频歌单 am；规范化：episode_id 按出现顺序编号",
+ "output": {
+  "category": "AUDIO",
+  "current": null,
+  "episode_data": {},
+  "errors": [],
+  "parser_type": "audio",
+  "pn": 1,
+  "redirects": [],
+  "title": "【单曲循环】四月热门日翻精选",
+  "tree": {
+   "aid": 0,
+   "attribute": 0,
+   "badge": "",
+   "bvid": "",
+   "children": [
+    {
+     "aid": 0,
+     "attribute": 32768,
+     "badge": "",
+     "bvid": "",
+     "children": [
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/1951ea74f2931629ae4182da0e142891c33a9989.jpg",
+       "duration": 242,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 1,
+       "part_number": 0,
+       "pubtime": 1521886808,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 276736,
+       "title": "【ゆう十】PLANET",
+       "uploader_info": {
+        "uploader": "ゆう十",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au276736",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/586d2b5d91399f8632b57cb2d1e19bb32faf83f8.jpg",
+       "duration": 285,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 2,
+       "part_number": 0,
+       "pubtime": 1521284544,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 271832,
+       "title": "【AUZ】さくら~小樱小樱想见你（原版清明樱花祭）",
+       "uploader_info": {
+        "uploader": "AUZ",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au271832",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/05c3dc91e0ea80b3a0caf25879d21568b760f94f.jpg",
+       "duration": 274,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 3,
+       "part_number": 0,
+       "pubtime": 1520585471,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 265804,
+       "title": "【佑可猫】Sincerely（《紫罗兰永恒花园》OP）",
+       "uploader_info": {
+        "uploader": "佑可猫",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au265804",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/ce73309d76e93daeab14119a3fe2ceb120f6c69e.jpg",
+       "duration": 255,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 4,
+       "part_number": 0,
+       "pubtime": 1520750177,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 261761,
+       "title": "Lemon（cover米津玄师）",
+       "uploader_info": {
+        "uploader": "枫华",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au261761",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/c4dcf2f2b05431fbf37924dc832a47c67e648493.jpg",
+       "duration": 292,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 5,
+       "part_number": 0,
+       "pubtime": 1523264937,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 286141,
+       "title": "【Overlord】HYDRA",
+       "uploader_info": {
+        "uploader": "叁夜子",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au286141",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/87f8fbfb9a4b40b56f0144c8acc8d59f976d02ed.jpg",
+       "duration": 173,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 6,
+       "part_number": 0,
+       "pubtime": 1522577346,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 281337,
+       "title": "【胖达x旋子】Lemon",
+       "uploader_info": {
+        "uploader": "最大值胖达 · 早木旋子",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au281337",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/ee690ca9efbafdcc41e55123f79bb6bbf93a7ff0.jpg",
+       "duration": 275,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 7,
+       "part_number": 0,
+       "pubtime": 1523209613,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 285978,
+       "title": "《Sincerely》卷炉makurokuma",
+       "uploader_info": {
+        "uploader": "卷炉makurokuma",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au285978",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/e5250857b514c28d25583b79fb88441955e418b4.jpg",
+       "duration": 255,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 8,
+       "part_number": 0,
+       "pubtime": 1524338164,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 294104,
+       "title": "【米津玄師】Lemon 歌ってみた ver.Sou",
+       "uploader_info": {
+        "uploader": "Sou",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au294104",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/442c867533d29fa64755c702e80ee3754c0ea095.jpg",
+       "duration": 299,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 9,
+       "part_number": 0,
+       "pubtime": 1521394263,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 273200,
+       "title": "樱花樱花想见你 （cover R.S.P）",
+       "uploader_info": {
+        "uploader": "伊夏",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au273200",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/cce3037a82886602e0bcaa942526dae493ea6540.jpg",
+       "duration": 245,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 10,
+       "part_number": 0,
+       "pubtime": 1521390547,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 272987,
+       "title": "深昏睡",
+       "uploader_info": {
+        "uploader": "蓮莉Rei",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au272987",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/b15da073618653fcac061a47c912c492a4d054fd.jpg",
+       "duration": 267,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 11,
+       "part_number": 0,
+       "pubtime": 1523335227,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 286708,
+       "title": "【碎花】私、アイドル宣言",
+       "uploader_info": {
+        "uploader": "Sawako碎花子",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au286708",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/8164019e218c37b20f047d5d546655fc00a5a2f5.jpg",
+       "duration": 274,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 12,
+       "part_number": 0,
+       "pubtime": 1523169873,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 285902,
+       "title": "flos",
+       "uploader_info": {
+        "uploader": "Yuzuru筝",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au285902",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/c37891beb5c7168220dd972df2044ad183551040.jpg",
+       "duration": 226,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 13,
+       "part_number": 0,
+       "pubtime": 1523624235,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 265537,
+       "title": "【小伞翻唱】Erika/石楠花【あめのむらくもP 】",
+       "uploader_info": {
+        "uploader": "小伞",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au265537",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/1784c0f52a84fbdf24fa2771ae8514c30e4702ca.jpg",
+       "duration": 218,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 14,
+       "part_number": 0,
+       "pubtime": 1520459850,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 264684,
+       "title": "【kasu】樱草花的食用方法",
+       "uploader_info": {
+        "uploader": "kasu",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au264684",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/3a21c3c4176021c2007861b605825bee2d3418b4.jpg",
+       "duration": 267,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 15,
+       "part_number": 0,
+       "pubtime": 1583406108,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 280286,
+       "title": "私、アイドル宣言（我的偶像宣言）",
+       "uploader_info": {
+        "uploader": "蓝夕",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au280286",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/b54d84708ed97f0a335f090b7a69e337e936bc3d.jpg",
+       "duration": 245,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 16,
+       "part_number": 0,
+       "pubtime": 1521193793,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 270715,
+       "title": "深昏睡",
+       "uploader_info": {
+        "uploader": "柠央Reo",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au270715",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/1d33c247d5415b7a6af55127ba13d201f699ed7d.jpg",
+       "duration": 89,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 17,
+       "part_number": 0,
+       "pubtime": 1520255052,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 263007,
+       "title": "紫罗兰永恒花园ED -tvsize-",
+       "uploader_info": {
+        "uploader": "smallnini",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au263007",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/8858205b2ccedbb8ffd4efbf6b597fab082303ad.jpg",
+       "duration": 302,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 18,
+       "part_number": 0,
+       "pubtime": 1524648304,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 295628,
+       "title": "冬のエピローグ（《四月是你的谎言》OP-CD附带曲）",
+       "uploader_info": {
+        "uploader": "稀有姬",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au295628",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/d88cc31c6e1d73a2eb8b6eab0949e4d9e27affb8.jpg",
+       "duration": 159,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 19,
+       "part_number": 0,
+       "pubtime": 1520205149,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 261750,
+       "title": "告白予行練習",
+       "uploader_info": {
+        "uploader": "小裙边边边",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au261750",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/02a48f42fe9c85c8d9de7c141a77f3abf7934da8.jpg",
+       "duration": 184,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 20,
+       "part_number": 0,
+       "pubtime": 1520095285,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 260693,
+       "title": "夏夕空 with和夜子（2016piano ver.）",
+       "uploader_info": {
+        "uploader": "匀子Cyrena",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au260693",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/8e99fcf4ddc51a13c857d4dfef0e1af4abcba3c5.jpg",
+       "duration": 393,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 21,
+       "part_number": 0,
+       "pubtime": 1520307335,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 263353,
+       "title": "【律月】恐山ル・ヴォワール（与恐山相会）",
+       "uploader_info": {
+        "uploader": "律律子 · 祈月",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au263353",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/12675bbb2100dda24a1412fa1c2782f01a645cce.jpg",
+       "duration": 216,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 22,
+       "part_number": 0,
+       "pubtime": 1523974161,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 291008,
+       "title": "マリーの架空世界（茉莉的架空世界）",
+       "uploader_info": {
+        "uploader": "白喵",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au291008",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/e9a0f6a1e6008615f3e33b1efd9b08a7315a82be.jpg",
+       "duration": 165,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 23,
+       "part_number": 0,
+       "pubtime": 1520759825,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 267381,
+       "title": "【热恋组】玄冬桜",
+       "uploader_info": {
+        "uploader": "苦逼君 · AISA",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au267381",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/ae8ccae06f9f160bf5a2fa5e139ab9faf567a082.jpg",
+       "duration": 315,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 24,
+       "part_number": 0,
+       "pubtime": 1523673360,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 288229,
+       "title": "ヤキモチ",
+       "uploader_info": {
+        "uploader": "霜竭",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au288229",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/c07a24a05da5f8741c12857404e40aa506bb46f6.jpg",
+       "duration": 299,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 25,
+       "part_number": 0,
+       "pubtime": 1524304737,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 293691,
+       "title": "樱花樱花想见你",
+       "uploader_info": {
+        "uploader": "miri",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au293691",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/ab96000426d65720c8dd6879218dec320fdd3a20.jpg",
+       "duration": 231,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 26,
+       "part_number": 0,
+       "pubtime": 1521400614,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 273047,
+       "title": "ロキ roki / 歌ってみた",
+       "uploader_info": {
+        "uploader": "软软 · Nineko",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au273047",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/1506d299703c3d6a7bfaea582dc2f765a0dcf1ee.jpg",
+       "duration": 201,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 27,
+       "part_number": 0,
+       "pubtime": 1520738510,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 267116,
+       "title": "【PromiSe】 チョコレートタウン",
+       "uploader_info": {
+        "uploader": "PromiSe",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au267116",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/e4e4135c37289ac5311bc4a34d55df1f63ef1d34.jpg",
+       "duration": 287,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 28,
+       "part_number": 0,
+       "pubtime": 1521975206,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 277376,
+       "title": "みちしるべ",
+       "uploader_info": {
+        "uploader": "ゆゆ子だ",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au277376",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/c2046073212ff58b433efa61fc4915b8fa46a856.jpg",
+       "duration": 265,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 29,
+       "part_number": 0,
+       "pubtime": 1631542157,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 293723,
+       "title": "私、アイドル宣言",
+       "uploader_info": {
+        "uploader": "Sakurako",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au293723",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/1b4ec1fdfee74fb4088aa7e11b3fec823e4a50f8.jpg",
+       "duration": 290,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 30,
+       "part_number": 0,
+       "pubtime": 1523242200,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 286361,
+       "title": "アイネクライネ acoustic ver.",
+       "uploader_info": {
+        "uploader": "抹茶",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au286361",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/8f39b78d633a6f506cfdef2282ef730775086d19.jpg",
+       "duration": 270,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 31,
+       "part_number": 0,
+       "pubtime": 1520437418,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 264638,
+       "title": "小夜子（acoustic ver）",
+       "uploader_info": {
+        "uploader": "初音未来",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au264638",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/cc84aef4b867a2ec6105dc14f6745e16e0a049b1.jpg",
+       "duration": 280,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 32,
+       "part_number": 0,
+       "pubtime": 1520592027,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 265810,
+       "title": "【大酥】水星（一起去水星旅行吧❤）",
+       "uploader_info": {
+        "uploader": "大酥",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au265810",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/2af1af495907bab70f72842709d37176dc60f451.jpg",
+       "duration": 294,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 33,
+       "part_number": 0,
+       "pubtime": 1523590268,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 288386,
+       "title": "アイネクライネ / Eine Kleine",
+       "uploader_info": {
+        "uploader": "泰莎星人",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au288386",
+       "viewtime": 0
+      },
+      {
+       "aid": 0,
+       "attribute": 65536,
+       "badge": "",
+       "bvid": "",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i0.hdslb.com/bfs/music/1740a86c667b7e23da313e8818ff461a24122052.jpg",
+       "duration": 272,
+       "ep_id": 0,
+       "episode_id": "",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 34,
+       "part_number": 0,
+       "pubtime": 1523084742,
+       "related_titles": {
+        "source_title": "【单曲循环】四月热门日翻精选"
+       },
+       "sid": 285208,
+       "title": "flos (国人首翻)",
+       "uploader_info": {
+        "uploader": "傘妹",
+        "uploader_uid": 0
+       },
+       "url": "https://www.bilibili.com/audio/au285208",
+       "viewtime": 0
+      }
+     ],
+     "cid": 0,
+     "cover": "",
+     "duration": 0,
+     "ep_id": 0,
+     "episode_id": "",
+     "episode_number": 0,
+     "episode_plot": "",
+     "favtime": 0,
+     "number": "Music",
+     "part_number": 0,
+     "pubtime": 0,
+     "related_titles": {},
+     "sid": 0,
+     "title": "【单曲循环】四月热门日翻精选",
+     "url": "",
+     "viewtime": 0
+    }
+   ],
+   "cid": 0,
+   "cover": "",
+   "duration": 0,
+   "ep_id": 0,
+   "episode_id": "",
+   "episode_number": 0,
+   "episode_plot": "",
+   "favtime": 0,
+   "number": "",
+   "part_number": 0,
+   "pubtime": 0,
+   "related_titles": {},
+   "sid": 0,
+   "title": "",
+   "url": "",
+   "viewtime": 0
+  },
+  "url": "https://www.bilibili.com/audio/am86055?type=2"
+ }
+}

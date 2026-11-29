@@ -1,0 +1,18 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {
+   "season_id": "0"
+  },
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/pgc/view/web/season"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": -404,
+   "message": "啥都木有"
+  }
+ }
+}

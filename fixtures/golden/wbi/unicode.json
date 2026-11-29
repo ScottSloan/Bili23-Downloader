@@ -1,0 +1,19 @@
+{
+ "case": "unicode",
+ "category": "wbi",
+ "compare": "exact",
+ "input": {
+  "img_key": "7cd084941338484aae1ad9425b84077c",
+  "params": {
+   "keyword": "罗翔 说刑法",
+   "pn": 1,
+   "ps": 40
+  },
+  "sub_key": "4932caff0ff746eab6f01bf08b70ac45",
+  "wts": 1702204169
+ },
+ "notes": "enc_wbi（2.x src/util/parse/parser/base.py:120）",
+ "output": {
+  "query": "keyword=%E7%BD%97%E7%BF%94+%E8%AF%B4%E5%88%91%E6%B3%95&pn=1&ps=40&wts=1702204169&w_rid=10033d0059c668eccc32c4e5fe295af4"
+ }
+}

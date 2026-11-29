@@ -1,0 +1,303 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {},
+  "response_type": "JSON",
+  "url": "https://aisubtitle.hdslb.com/bfs/subtitle/662b660a420431045b483f9b560057c262539b87.json"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "Stroke": "none",
+   "background_alpha": 0.5,
+   "background_color": "#9C27B0",
+   "body": [
+    {
+     "content": "永不放弃你——瑞克·艾斯里",
+     "from": 0.121,
+     "location": 2,
+     "to": 5.121
+    },
+    {
+     "content": "我们对爱情并不陌生",
+     "from": 18.55,
+     "location": 2,
+     "to": 22.275
+    },
+    {
+     "content": "你知道规则我也一样",
+     "from": 22.85,
+     "location": 2,
+     "to": 25.784334
+    },
+    {
+     "content": "我想要一份实打实的承诺",
+     "from": 26.9,
+     "location": 2,
+     "to": 30.875
+    },
+    {
+     "content": "你再不会从其他男人那得到它",
+     "from": 31.155529,
+     "location": 2,
+     "to": 34.95
+    },
+    {
+     "content": "我只是想告诉你我的感觉",
+     "from": 35.074733,
+     "location": 2,
+     "to": 40.074733
+    },
+    {
+     "content": "想让你明白",
+     "from": 40.249635,
+     "location": 2,
+     "to": 43
+    },
+    {
+     "content": "永不放弃你,不让你失望",
+     "from": 43,
+     "location": 2,
+     "to": 47.3
+    },
+    {
+     "content": "永不会弃你而去",
+     "from": 47.375557,
+     "location": 2,
+     "to": 51.275
+    },
+    {
+     "content": "永不让你哭泣,永不说再见",
+     "from": 51.66809,
+     "location": 2,
+     "to": 55.525
+    },
+    {
+     "content": "永不撒谎,不伤害你",
+     "from": 55.962151,
+     "location": 2,
+     "to": 59.65
+    },
+    {
+     "content": "我们已相识许久",
+     "from": 60.25,
+     "location": 2,
+     "to": 64.45
+    },
+    {
+     "content": "你的心在痛你只是羞于开口",
+     "from": 64.556724,
+     "location": 2,
+     "to": 69.025
+    },
+    {
+     "content": "我们心里都清楚发生的一切",
+     "from": 69.087041,
+     "location": 2,
+     "to": 73.05
+    },
+    {
+     "content": "我们知道这个游戏并决定参与其中",
+     "from": 73.121623,
+     "location": 2,
+     "to": 77.3
+    },
+    {
+     "content": "如果你问我我的感觉",
+     "from": 77.340102,
+     "location": 2,
+     "to": 82.175
+    },
+    {
+     "content": "不要告诉我你熟视无睹",
+     "from": 82.512161,
+     "location": 2,
+     "to": 85.2
+    },
+    {
+     "content": "永不放弃你,不让你失望",
+     "from": 85.297339,
+     "location": 2,
+     "to": 89.525
+    },
+    {
+     "content": "永不会弃你而去",
+     "from": 89.525,
+     "location": 2,
+     "to": 93.45
+    },
+    {
+     "content": "永不让你哭泣,永不说再见",
+     "from": 93.602822,
+     "location": 2,
+     "to": 97.9
+    },
+    {
+     "content": "永不撒谎,不伤害你",
+     "from": 98.055641,
+     "location": 2,
+     "to": 101.675
+    },
+    {
+     "content": "永不放弃你,不让你失望",
+     "from": 101.849297,
+     "location": 2,
+     "to": 106.375
+    },
+    {
+     "content": "永不会弃你而去",
+     "from": 106.524586,
+     "location": 2,
+     "to": 110.475
+    },
+    {
+     "content": "永不让你哭泣,永不说再见",
+     "from": 110.633091,
+     "location": 2,
+     "to": 114.825
+    },
+    {
+     "content": "永不撒谎,不伤害你",
+     "from": 114.952324,
+     "location": 2,
+     "to": 119.325
+    },
+    {
+     "content": "(哦 放弃你)",
+     "from": 119.625,
+     "location": 2,
+     "to": 123.4
+    },
+    {
+     "content": "(哦 放弃你)",
+     "from": 123.679951,
+     "location": 2,
+     "to": 127.25
+    },
+    {
+     "content": "(哦) 永不, 永不 (放弃你)",
+     "from": 128.175,
+     "location": 2,
+     "to": 130.05
+    },
+    {
+     "content": "(哦) 永不, 永不 (放弃你)",
+     "from": 132.140421,
+     "location": 2,
+     "to": 134.6
+    },
+    {
+     "content": "我们已相识许久",
+     "from": 136.452024,
+     "location": 2,
+     "to": 140.375
+    },
+    {
+     "content": "你的心在痛你只是羞于开口",
+     "from": 140.536636,
+     "location": 2,
+     "to": 144.975
+    },
+    {
+     "content": "心中我们都清楚发生的一切",
+     "from": 145.158424,
+     "location": 2,
+     "to": 149.4
+    },
+    {
+     "content": "我们知道这个游戏并决定参与其中",
+     "from": 149.638195,
+     "location": 2,
+     "to": 153.25
+    },
+    {
+     "content": "我只想告诉你我的感觉",
+     "from": 153.471291,
+     "location": 2,
+     "to": 157.825
+    },
+    {
+     "content": "让你明白",
+     "from": 157.825,
+     "location": 2,
+     "to": 161.2
+    },
+    {
+     "content": "永不放弃你,不让你失望",
+     "from": 161.370895,
+     "location": 2,
+     "to": 165.4
+    },
+    {
+     "content": "永不会弃你而去",
+     "from": 165.58024,
+     "location": 2,
+     "to": 169.775
+    },
+    {
+     "content": "永不让你哭泣,永不说再见",
+     "from": 169.927872,
+     "location": 2,
+     "to": 174.05
+    },
+    {
+     "content": "永不撒谎,不伤害你",
+     "from": 174.222148,
+     "location": 2,
+     "to": 178.4
+    },
+    {
+     "content": "永不放弃你,不让你失望",
+     "from": 178.455942,
+     "location": 2,
+     "to": 182.25
+    },
+    {
+     "content": "永不会弃你而去",
+     "from": 182.431641,
+     "location": 2,
+     "to": 186.5
+    },
+    {
+     "content": "永不让你哭泣,永不说再见",
+     "from": 186.657811,
+     "location": 2,
+     "to": 190.775
+    },
+    {
+     "content": "永不撒谎,不伤害你",
+     "from": 190.94795,
+     "location": 2,
+     "to": 194.625
+    },
+    {
+     "content": "永不放弃你,不让你失望",
+     "from": 194.934818,
+     "location": 2,
+     "to": 199.175
+    },
+    {
+     "content": "永不会弃你而去",
+     "from": 199.338836,
+     "location": 2,
+     "to": 203.275
+    },
+    {
+     "content": "永不让你哭泣,永不说再见",
+     "from": 203.475602,
+     "location": 2,
+     "to": 207.375
+    },
+    {
+     "content": "永不撒谎,不伤害你",
+     "from": 207.425,
+     "location": 2,
+     "to": 211.425
+    }
+   ],
+   "font_color": "#FFFFFF",
+   "font_size": 0.4
+  }
+ }
+}

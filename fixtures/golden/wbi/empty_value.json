@@ -1,0 +1,18 @@
+{
+ "case": "empty_value",
+ "category": "wbi",
+ "compare": "exact",
+ "input": {
+  "img_key": "7cd084941338484aae1ad9425b84077c",
+  "params": {
+   "a": "",
+   "b": 0
+  },
+  "sub_key": "4932caff0ff746eab6f01bf08b70ac45",
+  "wts": 1702204169
+ },
+ "notes": "enc_wbi（2.x src/util/parse/parser/base.py:120）",
+ "output": {
+  "query": "a=&b=0&wts=1702204169&w_rid=56e4a4bd919f98a2fe196321e477874b"
+ }
+}
