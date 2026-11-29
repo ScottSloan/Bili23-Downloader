@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | **提议** |
+| 状态 | **已接受**（2026-11-29，P0 结束后由维护者评审通过） |
 | 日期 | 2026-11-28 |
 | 关联 | Plan A5、第 4 节"网络层"、10.1；#509；ADR-004、ADR-006 |
 
@@ -94,7 +94,7 @@
 | 配置文件 | **TOML**（`toml` crate）。理由：Docker / NAS 用户会直接手改配置，TOML 支持注释，可读性更好 |
 | 错误 | 库 crate 用 `thiserror`；`anyhow` 只用在可执行程序里 |
 | 日志 | `tracing` + `tracing-subscriber` + `tracing-appender`（按天滚动）；脱敏规则见 Plan 10.3 |
-| 时间 | `jiff` 或 `time`（P1 定，要和命名引擎的日期格式化器一起考虑） |
+| 时间 | `jiff`【已定·2026-11-29，W2】 |
 | protobuf（弹幕） | `prost` |
 
 ## 考虑过的替代方案
@@ -122,5 +122,5 @@
 
 ## 待定事项
 
-- 时间库的具体选型（`jiff` 或 `time`）。迁移库已确定为 `rusqlite_migration`（R4）。
+- 时间库已定为 `jiff`（W2，2026-11-29）；迁移库已定为 `rusqlite_migration`（R4）。
 - 不支持 PAC 脚本。如果系统代理只配置了 PAC，"跟随系统"模式会识别不到代理，此时在设置页提示用户改用手动 HTTP 代理（Clash / mihomo 的 HTTP 端口或 mixed 端口）。
