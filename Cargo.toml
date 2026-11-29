@@ -57,6 +57,9 @@ tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
 tokio-util = "0.7"
 http = "1"
 url = "2"
+# 风控：bili_ticket 的 HMAC 签名、_uuid / b_lsid 的随机部分（P2 清单第 3 项）
+hmac = "0.13"
+rand = "0.10"
 
 # bili23-media
 prost = { version = "0.14", default-features = false, features = ["derive", "std"] }

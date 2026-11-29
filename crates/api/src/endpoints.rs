@@ -155,6 +155,9 @@ pub const COOKIE_DOMAIN: Host = Host::Suffix(".bilibili.com");
 /// 公共的 Referer（2.x `util/network/request.py:448-466`）。
 pub const REFERER: &str = "https://www.bilibili.com/";
 
+/// 登录接口的 `go_url` 参数（2.x `auth/qrcode.py:85`、`auth/sms.py:90`）。
+pub const GO_URL: &str = "https://www.bilibili.com/";
+
 const API: &str = "api.bilibili.com";
 const WWW: &str = "www.bilibili.com";
 const PASSPORT: &str = "passport.bilibili.com";
