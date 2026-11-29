@@ -158,6 +158,18 @@ pub const REFERER: &str = "https://www.bilibili.com/";
 /// 登录接口的 `go_url` 参数（2.x `auth/qrcode.py:85`、`auth/sms.py:90`）。
 pub const GO_URL: &str = "https://www.bilibili.com/";
 
+// 条目网页地址的前缀（2.x 各 episode parser 拼接的 `url` 字段）。只用于展示与"在浏览器中打开"，不发请求。
+/// 投稿：`VIDEO_PAGE + bvid`，分P再加 `?p=N`（2.x `episode/video.py:57,96`）
+pub const VIDEO_PAGE: &str = "https://www.bilibili.com/video/";
+/// 番剧：`BANGUMI_EP_PAGE + ep_id`
+pub const BANGUMI_EP_PAGE: &str = "https://www.bilibili.com/bangumi/play/ep";
+/// 课堂：`CHEESE_PAGE + ep_id`（2.x `episode/cheese.py:69`）
+pub const CHEESE_PAGE: &str = "https://www.bilibili.com/cheese/play/";
+/// 音频：`AUDIO_PAGE + sid`（2.x `episode/audio.py:48`）
+pub const AUDIO_PAGE: &str = "https://www.bilibili.com/audio/au";
+/// 会员购课程：`LESSON_PAGE + "?courseId=…&lessonId=…&itemId=…"`（2.x `episode/lesson.py:127-132`）
+pub const LESSON_PAGE: &str = "https://mall.bilibili.com/lesson/play";
+
 const API: &str = "api.bilibili.com";
 const WWW: &str = "www.bilibili.com";
 const PASSPORT: &str = "passport.bilibili.com";

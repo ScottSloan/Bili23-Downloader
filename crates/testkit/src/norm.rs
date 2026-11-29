@@ -338,6 +338,131 @@ pub fn from_v2(output: &Value) -> Result<NormTree, String> {
     })
 }
 
+/// 3.x 的解析结果 → 规范化树。
+#[allow(clippy::too_many_lines)] // 逐字段映射，拆开反而不易与 NormItem 对照
+pub fn from_v3(src: &bili23_domain::ParsedSource) -> NormTree {
+    use bili23_domain::{
+        ContentKind, NodeKind, ParsedGroup, ParsedNode, Shape, SourceKind, TargetKey,
+    };
+    fn group_name(k: NodeKind) -> &'static str {
+        match k {
+            NodeKind::Root | NodeKind::Item => "root",
+            NodeKind::Collection => "collection",
+            NodeKind::Section => "section",
+            NodeKind::MultiPart => "multi_part",
+            NodeKind::InteractiveGraph => "interactive",
+        }
+    }
+    fn node(g: &ParsedGroup, metas: &[Value]) -> NormNode {
+        NormNode::Group {
+            kind: group_name(g.kind).to_owned(),
+            title: g.title.clone(),
+            children: g
+                .children
+                .iter()
+                .map(|c| match c {
+                    ParsedNode::Group(g) => node(g, metas),
+                    ParsedNode::Item(it) => NormNode::Item(Box::new(item(it, metas))),
+                })
+                .collect(),
+        }
+    }
+    fn item(it: &bili23_domain::ParsedItem, metas: &[Value]) -> NormItem {
+        let mut flags: Vec<String> = Vec::new();
+        let source = match it.source {
+            Some(SourceKind::Space) => Some("space"),
+            Some(SourceKind::Favlist) => Some("favlist"),
+            Some(SourceKind::WatchLater) => Some("watch_later"),
+            Some(SourceKind::History) => Some("history"),
+            Some(SourceKind::Popular) => Some("weekly"),
+            Some(SourceKind::CollectionList) => Some("collection_list"),
+            Some(SourceKind::Direct | SourceKind::AudioMenu) | None => None,
+        };
+        flags.extend(source.map(str::to_owned));
+        for (on, name) in [
+            (it.in_collection, "in_collection"),
+            (it.unresolved, "unresolved"),
+            (it.as_single_video, "as_single_video"),
+            (it.fav_multi_part, "fav_multi_part"),
+        ] {
+            if on {
+                flags.push(name.to_owned());
+            }
+        }
+        flags.sort();
+        NormItem {
+            order: it.order,
+            title: it.title.clone(),
+            aid: it.aid,
+            bvid: it.bvid.clone(),
+            cid: it.cid,
+            ep_id: it.ep_id,
+            sid: it.sid,
+            duration: it.duration,
+            pubtime: it.pubtime,
+            favtime: it.favtime,
+            viewtime: it.viewtime,
+            cover: it.cover.clone(),
+            badge: it.badge.clone(),
+            episode_number: it.episode_number,
+            part_number: it.part_number,
+            episode_plot: it.episode_plot.clone(),
+            url: it.url.clone(),
+            titles: it.titles.clone(),
+            content: match it.content {
+                ContentKind::Ugc => "video",
+                ContentKind::Pgc => "bangumi",
+                ContentKind::Cheese => "cheese",
+                ContentKind::Audio => "audio",
+                ContentKind::Lesson => "lesson",
+            }
+            .to_owned(),
+            shape: match it.shape {
+                Some(Shape::Single) => "normal",
+                Some(Shape::Part) => "part",
+                Some(Shape::InteractiveNode) => "interactive",
+                None => "",
+            }
+            .to_owned(),
+            flags,
+            uploader: it
+                .uploader
+                .as_ref()
+                .map(|u| serde_json::json!({"uploader": u.name, "uploader_uid": u.uid})),
+            meta: it.meta.and_then(|i| metas.get(i).cloned()),
+        }
+    }
+    NormTree {
+        version: NORM_VERSION,
+        link_kind: src.link_kind.as_str().to_owned(),
+        error: None,
+        title: src.title.clone(),
+        category: Some(src.category.clone()),
+        page: u64::from(src.page),
+        target: src.target.map(|t| match t {
+            TargetKey::Cid(n) => ("cid".to_owned(), n),
+            TargetKey::EpId(n) => ("ep_id".to_owned(), n),
+        }),
+        redirects: src.redirects.clone(),
+        root: Some(node(&src.root, &src.metas)),
+    }
+}
+
+/// 3.x 解析失败时的规范化树（只比"失败"这一点，2.x 的错误类别与 3.x 的错误码不做逐字比对）。
+pub fn failed(link_kind: &str) -> NormTree {
+    NormTree {
+        version: NORM_VERSION,
+        link_kind: link_kind.to_owned(),
+        error: Some("failed".to_owned()),
+        title: String::new(),
+        category: None,
+        page: 1,
+        target: None,
+        redirects: Vec::new(),
+        root: None,
+    }
+}
+
 /// 一处差异。
 #[derive(Debug, Clone, PartialEq)]
 pub struct NormDiff {

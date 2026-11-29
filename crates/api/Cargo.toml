@@ -32,6 +32,8 @@ tokio-util.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+# 集成测试需要回放传输层：对自身打开 replay feature（只影响测试构建）
+bili23-api = { path = ".", features = ["replay"] }
 base64.workspace = true
 bili23-testkit.workspace = true
 proptest.workspace = true
