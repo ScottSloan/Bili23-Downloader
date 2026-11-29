@@ -305,6 +305,10 @@ fn check_adapters(model: &Model, rules: &Rules, out: &mut Vec<Violation>) {
     for a in &adapters {
         for e in model.direct(&a.id, all) {
             let dep = model.name(&e.to);
+            // 对自身的 dev 依赖（为集成测试打开 feature，例如 bili23-api 的 replay）不是适配器之间的依赖
+            if e.to == a.id {
+                continue;
+            }
             if adapters.iter().any(|b| b.id == e.to) {
                 graph.entry(a.name.as_str()).or_default().insert(dep);
                 let allowed = rules
@@ -624,6 +628,12 @@ mod tests {
             .rules_hit();
         // 两条未登记的直接依赖 + 一个环
         assert_eq!(hits, ["D5", "D5", "D5"]);
+        // 对自身的 dev 依赖（打开测试用 feature）不算
+        let hits = Builder::new()
+            .member("bili23-api", "crates/api")
+            .dep("bili23-api", "bili23-api", Kind::Dev)
+            .rules_hit();
+        assert!(hits.is_empty(), "{hits:?}");
     }
 
     #[test]
