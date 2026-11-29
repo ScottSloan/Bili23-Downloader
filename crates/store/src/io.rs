@@ -229,6 +229,10 @@ impl ConfigStore {
     }
 
     /// 读取配置；文件不存在时按界面语言新建（W4：附加文件限定词在此时写入，之后固定不变）。
+    ///
+    /// # Errors
+    ///
+    /// IO 失败返回 `IO_*`；文件不是合法的 TOML 或取值不合法时返回 `CFG_INVALID`（带键路径或行列号）；版本高于本程序时返回 `CFG_VERSION_TOO_NEW`；迁移失败返回 `CFG_MIGRATION_FAILED`。
     pub fn load_or_init(&self, locale: &str) -> Result<Loaded, CoreError> {
         let path = self.path();
         if !path.exists() {
@@ -343,6 +347,10 @@ impl ConfigStore {
     }
 
     /// 保存配置：只写入与默认值不同的键，保留已有文件中的注释与不认识的键。
+    ///
+    /// # Errors
+    ///
+    /// 配置不合法时返回 `CFG_INVALID`；IO 失败返回 `IO_*`。
     pub fn save(&self, config: &Config) -> Result<(), CoreError> {
         let path = self.path();
         config

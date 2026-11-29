@@ -82,6 +82,10 @@ pub struct DanmakuElem {
 pub struct DecodeError(#[from] prost::DecodeError);
 
 /// 解码若干个 seg.so 分段，按 2.x 的规则过滤掉没有 `stime` 或 `text` 的条目。
+///
+/// # Errors
+///
+/// 任一分段不是合法的 protobuf 时返回 [`DecodeError`]。
 pub fn decode_segments<B: AsRef<[u8]>>(segments: &[B]) -> Result<Vec<DanmakuElem>, DecodeError> {
     let mut out = Vec::new();
     for seg in segments {

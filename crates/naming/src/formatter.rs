@@ -47,6 +47,10 @@ const fn flow(t: VarType) -> Flow {
 }
 
 /// 静态检查格式化器链，返回最终类型是否为可输出的文本 / 整数。
+///
+/// # Errors
+///
+/// 链不合法时返回 [`FormatError`]：类型不匹配、时间变量缺少 `date`、模式串中有非法字符、`tz` 写在 `date` 之后。
 pub fn check(ty: VarType, chain: &[Formatter]) -> Result<(), FormatError> {
     let mut cur = flow(ty);
     for (i, f) in chain.iter().enumerate() {
@@ -163,6 +167,10 @@ enum Cur {
 }
 
 /// 执行格式化器链。链已经通过 [`check`]；返回 `None` 表示变量为空（且没有 `default`）。
+///
+/// # Errors
+///
+/// 链没有先通过 [`check`] 时，可能返回 [`FormatError`]。
 pub fn apply(
     value: Option<Value>,
     chain: &[Formatter],

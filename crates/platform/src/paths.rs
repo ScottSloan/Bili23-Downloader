@@ -161,6 +161,10 @@ pub fn compute(os: Os, base: &BaseDirs, ov: &Overrides) -> AppPaths {
 pub struct NoBaseDirs;
 
 /// 按当前进程的环境解析路径：读取环境变量、可执行文件位置与便携标记、系统基础目录。
+///
+/// # Errors
+///
+/// 没有覆盖目录、又取不到系统基础目录（`HOME`、`APPDATA` 等未设置）时返回 [`NoBaseDirs`]。
 pub fn resolve(data_dir_arg: Option<PathBuf>) -> Result<AppPaths, NoBaseDirs> {
     let data_dir_env = std::env::var_os(DATA_DIR_ENV)
         .filter(|v| !v.is_empty())
