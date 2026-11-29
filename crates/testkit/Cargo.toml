@@ -10,7 +10,8 @@ publish.workspace = true
 
 [dependencies]
 serde.workspace = true
-serde_json.workspace = true
+# float_roundtrip：JSON 语义比对时按正确舍入解析浮点，避免差 1 ulp 的值被误判为相等
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 toml.workspace = true
 
 [lints]

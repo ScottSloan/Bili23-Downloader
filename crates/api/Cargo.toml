@@ -1,0 +1,23 @@
+[package]
+name = "bili23-api"
+description = "B 站 Web 端接口：URL 识别、wbi 签名（P1 只有纯函数模块）；P2 起加入 HTTP、风控、登录、parser、取流"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bili23-domain.workspace = true
+md-5.workspace = true
+regex.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+bili23-testkit.workspace = true
+proptest.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
