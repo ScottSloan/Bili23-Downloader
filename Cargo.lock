@@ -287,6 +287,7 @@ name = "bili23-api"
 version = "3.0.0-alpha.0"
 dependencies = [
  "base64 0.23.1",
+ "bili23-api",
  "bili23-domain",
  "bili23-testkit",
  "hmac",
@@ -392,6 +393,7 @@ dependencies = [
 name = "bili23-testkit"
 version = "3.0.0-alpha.0"
 dependencies = [
+ "bili23-domain",
  "serde",
  "serde_json",
  "toml",

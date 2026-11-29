@@ -8,6 +8,7 @@ pub mod error;
 pub mod event;
 pub mod ids;
 pub mod link;
+pub mod parse;
 pub mod quality;
 pub mod source_key;
 
@@ -21,6 +22,9 @@ pub use ids::{
 };
 pub use link::{
     AudioRef, BangumiRef, CheeseRef, LinkKind, LinkTarget, ListRef, RecognizedLink, VideoRef,
+};
+pub use parse::{
+    LessonIds, PageInfo, ParsedGroup, ParsedItem, ParsedNode, ParsedSource, TargetKey, Uploader,
 };
 pub use quality::{AudioCodec, AudioQuality, VideoCodec, VideoQuality};
 pub use source_key::{SourceKey, SourceKeyParseError};
