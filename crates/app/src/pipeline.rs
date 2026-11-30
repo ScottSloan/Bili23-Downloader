@@ -7,7 +7,9 @@
 //! | 取流（`resolve`） | 按偏好请求下载用的取流接口，选流（缺档时按画质补取一次），补上 `on_stream_selected` 的变量，渲染**最终路径**（此后不变）；生成回退链用的解析器 |
 //! | 下载 | 由 `bili23-download` 完成（候选：原始 → 首选地区镜像 → 另一地区镜像） |
 //! | 后处理 | 合并 / 重封装到临时文件，完成后改名到最终路径；产物组冲突时整组改名 `stem (1)`（D4） |
-//! | 入库 / 清理 | 媒体库登记与查重第 2 检查点在第 B8 批接入；取消或删除时清理临时目录，不删除任何成品（D2） |
+//! | 查重与预留（`resolve` 中） | 查重第 2 检查点按**实际变体**判定（草案 03 §6.1）：跳过、询问（`awaiting_decision`）或继续；继续时以 `task_id` 预留产物组的最终基名，与磁盘上已有的文件或其他任务的预留冲突时整组改名 `stem (1)`（D4） |
+//! | 入库（`register`） | 以 `task_id` 为幂等键登记变体与文件（草案 03 §7），发出媒体库变化事件 |
+//! | 清理（`discard`） | 释放预留、清理临时目录，不删除任何成品（D2） |
 //!
 //! 临时文件放在输出目录下的 `.bili23-tmp/<task_id>/`，与成品在同一个卷上，最后原子改名（P3 清单 Q11）。
 
@@ -23,19 +25,21 @@ use bili23_domain::select::{
     select_video,
 };
 use bili23_domain::{
-    AudioCodec, AudioQuality, CoreError, ErrorCode, MediaForm, NamingContext, NodeId, SessionId,
-    StreamInfo, StreamTarget, TaskId, TaskState, VideoCodec, VideoQuality,
+    AudioCodec, AudioQuality, CoreError, DedupAction, DedupPolicy, ErrorCode, FileRole, MediaForm,
+    NamingContext, NodeId, SessionId, StreamInfo, StreamTarget, TaskId, TaskState, VariantKind,
+    VariantProfile, VideoCodec, VideoQuality,
 };
 use bili23_download::fallback::{FallbackOutcome, ResolveStep, StreamResolver};
 use bili23_download::{
     Candidate, FileSpec, NewTask, ResolveOutcome, TaskContext, TaskPipeline, TaskRecord, Tier,
 };
+use bili23_library::{GroupRef, RegFile, Registration};
 use bili23_naming::{
     Catalog, DispatchReason, LimitOptions, NamingRule, RenderContext, Value as NValue,
 };
-use bili23_store::config::{CdnArea, Container, Postprocess, StreamSelection};
+use bili23_store::config::{CdnArea, Container, KeepOriginal, Postprocess, StreamSelection};
 use serde::{Deserialize, Serialize};
-use serde_json::Value as Json;
+use serde_json::{Value as Json, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::{App, Inner};
@@ -117,6 +121,10 @@ struct Plan {
     hevc: bool,
     /// 纯音频时的扩展名
     audio_ext: &'static str,
+    /// 实际变体（媒体库登记与查重使用）
+    profile: VariantProfile,
+    /// 成品主文件（后处理完成后填入）
+    main: Option<PathBuf>,
 }
 
 /// 正式的任务流水线。持有 `App` 的弱引用（避免 App → 任务服务 → 流水线 → App 的引用环）。
@@ -187,6 +195,81 @@ fn render(
 
 fn join(dir: &Path, segments: &[String]) -> PathBuf {
     segments.iter().fold(dir.to_path_buf(), |p, s| p.join(s))
+}
+
+fn container_ext(c: Container) -> &'static str {
+    match c {
+        Container::Mp4 => "mp4",
+        Container::Mkv => "mkv",
+    }
+}
+
+/// 产物组中各产物相对基名的后缀（草案 02 §6），预留时据此判断冲突。字幕的语言要下载时才知道，不在其中。
+fn group_suffixes(ext: &str, q: &bili23_store::config::Qualifiers) -> Vec<String> {
+    use bili23_naming::group::{Artifact, Qualifiers, file_name};
+    let q = Qualifiers {
+        danmaku: q.danmaku.clone(),
+        subtitle: q.subtitle.clone(),
+        metadata: q.metadata.clone(),
+    };
+    let mut arts = vec![
+        Artifact::Cover { ext: "jpg".into() },
+        Artifact::Nfo,
+        Artifact::Metadata,
+    ];
+    for e in ["ass", "xml", "json"] {
+        arts.push(Artifact::Danmaku { ext: e.into() });
+    }
+    if !ext.is_empty() {
+        arts.push(Artifact::Main { ext: ext.into() });
+    }
+    arts.iter()
+        .map(|a| file_name("x", a, &q).trim_start_matches('x').to_owned())
+        .collect()
+}
+
+/// 条目所属的组（草案 03 §2）：番剧按季。其余的组（合集、课程）在 L2 补全。
+fn groups_of(spec: &TaskSpec) -> Vec<GroupRef> {
+    let v = &spec.naming.vars;
+    let mut out = Vec::new();
+    if let Some(NValue::Int(id)) = v.get("season_id") {
+        let title = match v.get("season_title").or_else(|| v.get("source_title")) {
+            Some(NValue::Text(t)) => t.clone(),
+            _ => String::new(),
+        };
+        out.push(GroupRef {
+            group_key: format!("bili:pgc:season:{id}"),
+            title,
+        });
+    }
+    out
+}
+
+/// 建任务时按偏好得到的变体（第 1 检查点用）：没有指定的字段为 `None`，与任何值都匹配。
+fn preference_profile(spec: &TaskSpec) -> VariantProfile {
+    let kind = match spec.streams {
+        StreamSelection::Av => VariantKind::Av,
+        StreamSelection::VideoOnly => VariantKind::VideoOnly,
+        StreamSelection::AudioOnly => VariantKind::AudioOnly,
+        StreamSelection::None => VariantKind::AttachmentsOnly,
+    };
+    let mut p = VariantProfile::of_kind(kind);
+    p.video_quality = spec
+        .preference
+        .video_quality
+        .and_then(VideoQuality::from_qn)
+        .map(|q| q.as_str().to_owned());
+    p.video_codec = spec
+        .preference
+        .video_codec
+        .and_then(VideoCodec::from_codecid)
+        .map(|c| c.as_str().to_owned());
+    p.audio_quality = spec
+        .preference
+        .audio_quality
+        .and_then(AudioQuality::from_id)
+        .map(|q| q.as_str().to_owned());
+    p
 }
 
 /// 纯音频的扩展名（2.x `REMUX_AUDIO_MUXERS`）。
@@ -414,6 +497,7 @@ impl StreamResolver for AppResolver {
 }
 
 impl TaskPipeline for AppPipeline {
+    #[allow(clippy::too_many_lines)] // 取流、选流、最终路径、查重、预留是一条顺序流程
     fn resolve<'a>(
         &'a self,
         ctx: &'a TaskContext,
@@ -447,6 +531,82 @@ impl TaskPipeline for AppPipeline {
             }
             let segments = render(&spec.naming, &vars, &spec.output_dir, true)?;
             let stem = join(&spec.output_dir, &segments);
+            let ext = if video.is_some() {
+                container_ext(spec.postprocess.container)
+            } else if let Some(id) = audio {
+                audio_ext(&info, id, spec.postprocess.m4a_to_mp3)
+            } else {
+                ""
+            };
+            let profile = VariantProfile {
+                kind: match (video.is_some(), audio.is_some()) {
+                    (true, true) => VariantKind::Av,
+                    (true, false) => VariantKind::VideoOnly,
+                    (false, true) => VariantKind::AudioOnly,
+                    (false, false) => VariantKind::AttachmentsOnly,
+                },
+                video_quality: video
+                    .and_then(|v| VideoQuality::from_qn(v.qn))
+                    .map(|q| q.as_str().to_owned()),
+                video_codec: video
+                    .and_then(|v| VideoCodec::from_codecid(v.codecid))
+                    .map(|c| c.as_str().to_owned()),
+                audio_quality: audio
+                    .and_then(AudioQuality::from_id)
+                    .map(|q| q.as_str().to_owned()),
+                container: (!ext.is_empty()).then(|| ext.to_owned()),
+                original_files: spec.postprocess.keep_original_streams != KeepOriginal::None,
+            };
+            // 查重第 2 检查点：按实际变体判定（草案 03 §6.1）。用户回答过时按回答执行
+            let source_key = ctx.record.source_key.clone();
+            if !source_key.is_empty() {
+                let variants = app.inner.library.dedup_variants(&source_key).await?;
+                let case = bili23_library::dedup::assess(&variants, &profile);
+                let answer = ctx
+                    .decision
+                    .as_ref()
+                    .and_then(|d| d.get("choice"))
+                    .and_then(Json::as_str)
+                    .map(|c| DedupAction::from_code(c).unwrap_or(DedupAction::Skip));
+                let action = answer.unwrap_or_else(|| {
+                    bili23_library::dedup::decide(case, &DedupPolicy::default(), true)
+                });
+                match action {
+                    DedupAction::Skip => {
+                        return Ok(ResolveOutcome::Skip {
+                            reason: json!({"kind": "exists", "case": case, "profile": profile}),
+                        });
+                    }
+                    DedupAction::Ask | DedupAction::FindFirst => {
+                        let existing: Vec<Json> = variants
+                            .iter()
+                            .map(|(p, st)| json!({"profile": p, "status": st}))
+                            .collect();
+                        return Ok(ResolveOutcome::Ask {
+                            question: json!({"case": case, "profile": profile, "existing": existing}),
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            // 产物组预留：与磁盘上已有的文件、其他任务的预留冲突时整组改名（D4），此后最终路径不再改变
+            let dir = stem.parent().map(Path::to_path_buf).unwrap_or_default();
+            let base = stem
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let reserved = app
+                .inner
+                .library
+                .reserve(
+                    ctx.record.id,
+                    &source_key,
+                    &dir,
+                    &base,
+                    group_suffixes(ext, &cfg.naming.qualifiers),
+                )
+                .await?;
+            let stem = dir.join(reserved);
             let temp = spec
                 .output_dir
                 .join(TEMP_DIR)
@@ -462,6 +622,8 @@ impl TaskPipeline for AppPipeline {
                 audio_ext: audio.map_or("m4a", |id| {
                     audio_ext(&info, id, spec.postprocess.m4a_to_mp3)
                 }),
+                profile,
+                main: None,
             };
             self.plans
                 .lock()
@@ -569,6 +731,7 @@ impl TaskPipeline for AppPipeline {
                 Err(bili23_media::runner::RunError::Cancelled) => return Ok(Vec::new()),
                 Err(bili23_media::runner::RunError::Failed(e)) => return Err(e),
             }
+            // 基名已经预留过；万一预留之后有人在同一位置放了同名文件，仍然不覆盖（D4）
             let dest = free_name(&plan.stem, ext).await;
             if let Some(dir) = dest.parent() {
                 tokio::fs::create_dir_all(dir)
@@ -578,15 +741,66 @@ impl TaskPipeline for AppPipeline {
             tokio::fs::rename(&out_tmp, &dest)
                 .await
                 .map_err(|e| bili23_download::fetch::io_error(&e, &dest))?;
+            if let Some(p) = self
+                .plans
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get_mut(&ctx.record.id)
+            {
+                p.main = Some(dest.clone());
+            }
             // 合并成功后删掉临时目录（保留原始流的选项在第 B7 批接入）
             remove_temp(&plan.temp).await;
             Ok(Vec::new())
         })
     }
 
-    fn register<'a>(&'a self, _ctx: &'a TaskContext) -> BoxFuture<'a, Result<(), CoreError>> {
-        // 媒体库登记在第 B8 批接入
-        Box::pin(async { Ok(()) })
+    fn register<'a>(&'a self, ctx: &'a TaskContext) -> BoxFuture<'a, Result<(), CoreError>> {
+        Box::pin(async move {
+            let app = self.app()?;
+            let spec = spec_of(&ctx.record)?;
+            let plan = self
+                .plans
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(&ctx.record.id)
+                .cloned();
+            let Some(plan) = plan else {
+                // 启动恢复时补做登记：计划随进程丢失，媒体库按 task_id 判断是否已登记过（草案 03 §7）
+                return Ok(());
+            };
+            if ctx.record.source_key.is_empty() {
+                return Ok(());
+            }
+            let files = plan
+                .main
+                .iter()
+                .map(|p| RegFile {
+                    path: p.clone(),
+                    role: FileRole::Main,
+                    group_key: None,
+                })
+                .collect();
+            let reg = Registration {
+                task_id: ctx.record.id,
+                source_key: ctx.record.source_key.clone(),
+                content_kind: ctx.record.content_kind,
+                title: ctx.record.title.clone(),
+                groups: groups_of(&spec),
+                profile: plan.profile.clone(),
+                embedded: Vec::new(),
+                completed_at_ms: jiff::Timestamp::now().as_millisecond(),
+                download_root: spec.output_dir.clone(),
+                files,
+            };
+            let (_, changes) = app.inner.library.register(reg).await?;
+            app.publish_library_changes(None, &changes);
+            self.plans
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&ctx.record.id);
+            Ok(())
+        })
     }
 
     fn discard<'a>(&'a self, record: &'a TaskRecord) -> BoxFuture<'a, ()> {
@@ -595,6 +809,9 @@ impl TaskPipeline for AppPipeline {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .remove(&record.id);
+            if let Ok(app) = self.app() {
+                let _ = app.inner.library.release(record.id).await;
+            }
             if let Ok(spec) = spec_of(record) {
                 remove_temp(&spec.output_dir.join(TEMP_DIR).join(record.id.to_string())).await;
             }
@@ -739,9 +956,27 @@ impl App {
                 meta: input.meta.clone(),
                 cover: item.item.cover.clone(),
             };
+            // 查重第 1 检查点（草案 03 §6.1）：按偏好初判。只有策略为"跳过"时在这里生效；
+            // "询问"要等选定码流后按实际变体判断（第 2 检查点），避免按偏好误判
+            let key = item
+                .source_key
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default();
+            let mut state = TaskState::Queued;
+            if !key.is_empty() {
+                let wanted = preference_profile(&spec);
+                let variants = self.inner.library.dedup_variants(&key).await?;
+                let case = bili23_library::dedup::assess(&variants, &wanted);
+                if bili23_library::dedup::decide(case, &DedupPolicy::default(), true)
+                    == DedupAction::Skip
+                {
+                    state = TaskState::Skipped;
+                }
+            }
             tasks.push(NewTask {
                 id: crate::ids::task(),
-                state: TaskState::Queued,
+                state,
                 title: item.item.title.clone(),
                 content_kind: item.item.content,
                 source_key: item.source_key.map(|k| k.to_string()).unwrap_or_default(),
