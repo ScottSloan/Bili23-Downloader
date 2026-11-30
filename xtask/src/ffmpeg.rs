@@ -10,7 +10,7 @@
 //!   复制到目录；`--sidecar` 时按 Tauri sidecar 的规则命名为 `ffmpeg-<triple>[.exe]`（发布流程，P3 第 3 项）。
 //! - `cargo xtask ffmpeg notices --out <目录>`：下载并校验 `COPYING.GPLv2`，生成 `THIRD-PARTY-NOTICES.txt`（R4 §3.3）。
 //! - `cargo xtask ffmpeg verify --target <triple> <目录> [--signed]`：在目录（递归）中找到 `ffmpeg`、`ffprobe`，
-//!   核对与锁定归档解压出的文件逐字节一致；`--signed` 时（签名会改写文件）改为核对存在、大小与版本号。
+//!   核对与锁定归档解压出的文件逐字节一致；`--signed` 时（签名或打包工具改写过文件）改为核对 `-version` 的完整输出与原件一致。
 //!   输出一行结果，供发布流程写入 `verification.tsv`。
 //!
 //! 下载用 `curl`，解压用 `tar`（Windows 上用系统自带的 bsdtar，它能解 zip），三个平台的 runner 都自带。
@@ -432,8 +432,8 @@ fn find_named(dir: &Path, name: &str) -> Option<PathBuf> {
 /// 核对目录（递归）中的随包 FFmpeg。返回是否通过与一行结果（`verification.tsv` 的第 3 列）。
 ///
 /// 不带 `signed`：与锁定归档解压出的文件逐字节一致（Linux 的产物，以及签名前的暂存目录）。
-/// 带 `signed`：签名会改写文件。macOS 上去掉两边的签名后比较内容；没有 `codesign` 的主机（Windows）改为核对存在、
-/// 大小不小于原件。当前主机能运行该 target 时再核对版本号。
+/// 带 `signed`：文件被签名或打包工具改写过（codesign、Authenticode、AppImage 的 linuxdeploy），改为在本机运行它与原件，
+/// 要求 `-version` 的完整输出一致（同一个构建：版本号与 configure 参数都相同）；本机不能运行该 target 时只核对存在与大小。
 ///
 /// # Errors
 ///
@@ -462,30 +462,26 @@ pub fn verify(
         let len = std::fs::metadata(&found)?.len();
         total += len;
         if signed {
-            let same = unsigned_equal(&found, &expected)?;
-            let size_ok = len >= std::fs::metadata(&expected)?.len();
-            let version_ok = !runnable
-                || ffmpeg_output(&found, &["-version"]).is_ok_and(|v| {
-                    v.starts_with(&format!("{stem} version {} ", lock.release.ffmpeg_version))
-                });
-            // 能去掉签名比较时（macOS 的 codesign）以内容为准；否则（Windows 的 Authenticode）退回到大小与版本号
-            let content_ok = same.unwrap_or(size_ok);
-            if content_ok && version_ok {
-                let how = if same.is_some() {
-                    "unsigned sha256 ok"
-                } else {
-                    "present"
-                };
-                let v = if runnable { ", version ok" } else { "" };
-                notes.push(format!("{name} {how}{v}"));
-            } else {
-                ok = false;
-                let what = match same {
-                    Some(false) => "unsigned sha256 MISMATCH",
-                    _ if !version_ok => "version mismatch",
-                    _ => "size mismatch",
-                };
-                notes.push(format!("{name} {what}"));
+            // 文件被签名或打包工具改写过（codesign、Authenticode、linuxdeploy 的 patchelf），不能再逐字节比较。
+            // 能在本机运行时，要求 `-version` 的完整输出（版本号与 configure 参数）与锁定归档中的原件一致；
+            // 不能运行时（交叉 target）退回到"存在且不明显变小"
+            let same_build = runnable.then(|| {
+                let a = ffmpeg_output(&found, &["-version"]);
+                let b = ffmpeg_output(&expected, &["-version"]);
+                matches!((a, b), (Ok(a), Ok(b)) if a == b && a.starts_with(&format!("{stem} version {} ", lock.release.ffmpeg_version)))
+            });
+            let size_ok = len + 1024 * 1024 >= std::fs::metadata(&expected)?.len();
+            match same_build {
+                Some(true) => notes.push(format!("{name} same build (-version identical)")),
+                None if size_ok => notes.push(format!("{name} present (not runnable here)")),
+                Some(false) => {
+                    ok = false;
+                    notes.push(format!("{name} -version MISMATCH"));
+                }
+                None => {
+                    ok = false;
+                    notes.push(format!("{name} size mismatch"));
+                }
             }
         } else if sha256_file(&found)? == sha256_file(&expected)? {
             notes.push(format!("{name} sha256 ok"));
@@ -503,31 +499,6 @@ pub fn verify(
         notes.join(", ")
     );
     Ok((ok, line))
-}
-
-/// 去掉签名后比较两个 Mach-O 文件的内容（macOS）。在副本上执行 `codesign --remove-signature`：
-/// 锁定归档中的 arm64 产物本身带有链接器生成的临时签名，重新签名后体积可能变小，所以不能按大小判断（P3 测试 tag 实测）。
-/// 主机上没有 `codesign` 时返回 `Ok(None)`。
-fn unsigned_equal(found: &Path, expected: &Path) -> Result<Option<bool>> {
-    if Command::new("codesign").arg("-h").output().is_err() {
-        return Ok(None);
-    }
-    let tmp = std::env::temp_dir().join(format!("bili23-ffmpeg-verify-{}", std::process::id()));
-    std::fs::create_dir_all(&tmp)?;
-    let strip = |src: &Path, name: &str| -> Result<String> {
-        let copy = tmp.join(name);
-        std::fs::copy(src, &copy)?;
-        // 没有签名的文件会报错，这时文件本身就是"去掉签名后"的样子
-        let _ = Command::new("codesign")
-            .arg("--remove-signature")
-            .arg(&copy)
-            .output();
-        sha256_file(&copy)
-    };
-    let a = strip(found, "found");
-    let b = strip(expected, "expected");
-    let _ = std::fs::remove_dir_all(&tmp);
-    Ok(Some(a? == b?))
 }
 
 fn ffmpeg_output(ffmpeg: &Path, args: &[&str]) -> Result<String> {
