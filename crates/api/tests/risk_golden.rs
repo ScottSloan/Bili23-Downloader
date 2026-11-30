@@ -6,6 +6,7 @@ use regex::Regex;
 
 #[test]
 fn risk_golden() {
+    bili23_testkit::require_fixtures!("golden/risk");
     run_category("risk", |case| {
         let name = case.case.as_str();
         if name.starts_with("buvid_fp_") {

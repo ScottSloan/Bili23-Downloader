@@ -1,7 +1,9 @@
 # 3.x 日常 CI（ADR-005、ADR-007）。
 # 只在 PR 上触发；不设 schedule 定时任务，也不设 workflow_dispatch（ADR-007）。
 # next 受保护、只能经 PR 合入，合并前已在 PR 上跑过同样的检查，所以不再响应 push 到 next（2026-11-30）。
-# 覆盖率、随包 FFmpeg 的产物比对、媒体库真实文件系统三项较重，移到 release.yml 构建之前的端到端测试阶段（2026-11-30）。
+# CI 只做静态检查（格式、依赖规则、合规、clippy、文档、musl 编译），不运行测试（ADR-009，2026-11-30）：
+# 黄金样例与接口录制只留在本地，全部测试在发布前于本机运行 `cargo xtask pre-release`。
+# 三平台的作业名仍叫 test (…)，因为它是 next 分支保护的必需检查；改名需要同时修改分支保护设置。
 name: CI
 
 on:
@@ -72,19 +74,13 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: cargo-nextest
-
+      # clippy 带 --all-targets，测试代码也要在三平台编译通过，只是不运行
       - name: clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       # 开发用的 `bili23 dev`（feature dev，发布产物不开启）也要编译通过，避免它在 CI 之外悄悄失效
       - name: clippy（bili23 dev）
         run: cargo clippy -p bili23-cli --features dev --all-targets --locked -- -D warnings
-
-      - name: 测试
-        run: cargo nextest run --workspace --locked
 
       - name: 文档
         env:

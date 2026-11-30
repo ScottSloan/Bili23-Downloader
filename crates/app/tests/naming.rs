@@ -61,6 +61,7 @@ fn int(v: Option<&Value>) -> Option<i64> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn bangumi_variables() {
+    bili23_testkit::require_fixtures!("api/anon");
     let (app, s, items) = parsed("https://www.bilibili.com/bangumi/play/ss28324").await;
     let first = &items[0];
     let input = app.naming_input(s, first.node_id).unwrap();
@@ -81,6 +82,7 @@ async fn bangumi_variables() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn collection_and_part_variables() {
+    bili23_testkit::require_fixtures!("api/anon");
     let (app, s, items) = parsed("https://www.bilibili.com/video/BV1NhWk6xEgR").await;
     // BV1NhWk6xEgR 是合集中的一个 3P 稿件
     let part = items

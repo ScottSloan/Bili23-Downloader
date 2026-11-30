@@ -15,7 +15,7 @@
 | 最近一个阶段的会话 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672)（P3） |
 | 下一步 | 在新会话中开始 P4，先给出 P4 执行清单（见第 6 节） |
 | 是否有阻塞 | 没有。P3 有两项验收没有在 3.x 上实测（1600+ 任务经代理 2 小时长测、对应场景的峰值内存），你决定不跑，记在第 4 节 |
-| 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；`coverage`、`ffmpeg-products`、`library-realfs` 在 2026-11-30 移到 `release.yml` 构建之前）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。还没有正式的 CLI 命令（P4）与界面（P5） |
+| 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；2026-11-30 起这四项都是静态检查，CI 与发布流程都不运行测试，测试在本机运行，发布前跑 `cargo xtask pre-release`，见 ADR-009）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。还没有正式的 CLI 命令（P4）与界面（P5） |
 
 ---
 
@@ -100,6 +100,7 @@
 | 媒体库：文件监听、后台定期检查、盘符变化时提示更新根目录、接管文件的变体由 ffprobe 补全 | 推迟到 P6（L2 界面需要时再做） | 草案 03 v0.3；P3 清单 Q13 |
 | `library_remove_records` / `library_reveal` / `library_adopt` 的返回类型移到 domain | P4 纳入 CLI 契约前完成 | P3 报告第 7 节 |
 | 自定义命名规则的存储（`naming.bindings` 指向的规则库） | P5；P3 一律使用内置默认规则 | P3 报告第 3 节 |
+| 过程文档（STATUS.md、`docs/phases/`、`docs/research/`、`docs/design/`、Plan、`porting-ledger.md`） | 开发期照常入库；**3.0 正式版发布前停止跟踪**，只留在本地。ADR 与 `docs/ffmpeg-components.md`（被 `bili23-media` 用 `include_str!` 编译进程序）继续入库。届时同步修改 CLAUDE.md 中依赖这些文件的约定 | [半期审计](docs/audits/2026-11-30-midterm-repo-audit.md) F 节 |
 ---
 
 ## 5. 外部待办（不属于 3.x 本身的工作，但会影响 3.x）
@@ -144,7 +145,8 @@
    - 阶段中途只做编译检查（`cargo check`、`cargo clippy`），必要时只跑与改动直接相关的单元测试；冒烟测试和端到端测试只在阶段收尾时运行；
    - 每个阶段只提交一个 PR：中途的改动只在本地分支提交，收尾验收时整体推送，CI 跑完再合并；
    - 长任务可以分几轮进行，每轮结束时把进度记进本看板；
-   - PR 的 CI 只有 lint 与三平台 test（`next` 的必需检查就是这四项）；`coverage`、`ffmpeg-products`、`library-realfs` 在 `release.yml` 构建之前运行，失败就不发布。`ci.yml` 不再响应 push 到 `next`（合并前已在 PR 上跑过）。
+   - CI 只做静态检查（ADR-009）：lint 与三平台 test（`next` 的必需检查就是这四项，三平台作业只做 clippy、文档、musl 编译检查）；`release.yml` 构建之前不再跑测试。`ci.yml` 不再响应 push 到 `next`（合并前已在 PR 上跑过）。
+   - 测试都在本机运行：阶段收尾跑全量测试（`BILI23_REQUIRE_FIXTURES=1`）；打 `v3.*` tag 之前运行 `cargo xtask pre-release`，全部通过才推送 tag。它只覆盖本机平台。
 6. **阶段验收**以 Plan 第 8 节中该阶段的"验收标准"为准。没有通过的项目，要么在本阶段内补上，要么经你同意后写进第 4 节，作为推迟事项。
 
 ---
@@ -169,3 +171,4 @@
 | 2026-11-30 | P3 | P3 开始，执行清单 [P3-checklist](docs/phases/P3-checklist.md) 经确认（Q1～Q19、W8、2.x 缺陷 10 条全部按建议；本阶段代码与文档 PR 的推送、建 PR、CI 绿后合并已授权，联网与测试 tag 逐项询问）。W8 按清单 3.1 节定（`BILI23_SOURCE_KEY`、`trash` crate、迁移前备份 + 每周滚动 4 份），待 P3 实现后写入草案 03 并移出第 3 节 |
 | 2026-11-30 | P3 | P3 完成，报告见 [P3-report](docs/phases/P3-report.md)。PR #539～#543、#545～#557：SQLite 基础设施与任务库、随包 FFmpeg 的运行与产物比对进 CI、下载地址 / CDN 表 / 选流 / `media.stream_options` / 互动视频探查、下载引擎（续传、完整性、CDN 回退）、调度器与 `task.*`、后处理与附加内容（SourceKey 标签、弹幕 ASS、NFO、JSON）、媒体库 L1（三平台真实文件系统 CI）、正式的任务流水线与 `bili23 dev download`、发布流程随包 FFmpeg（两次测试 tag，修了两类核对问题）。验收：产物流信息（19/19，随包 9.0.1）、去重与文件状态（三平台）、6.1 回归项（#509 长测除外）通过；3.x 的 1600+ 任务 2 小时长测与该场景的峰值内存、#555 的测试 tag 你决定不做，记入第 4 节。W8 已定（`BILI23_SOURCE_KEY`、`trash` crate、迁移前备份 + 每周滚动 4 份），写入草案 03 v0.3，移出第 3 节。有意差异新增 D14～D22。ADR-005、ADR-006 追加"P3 落地的细节"。吞吐（R7 §5.2）：3.x 中位数 19.06 MB/s、CPU 平均 11～16%、峰值工作集约 36 MB（2.22 为 8.92 MB/s、11～19%、268.6 MB；没有交替测量） |
 | 2026-11-30 | P3 | 按你的要求调整工作方式（写入 CLAUDE.md 与第 7 节）：阶段中途只做 check / clippy，测试只在收尾时跑；每个阶段只提交一个 PR；长任务可以分轮。CI：`coverage`、`ffmpeg-products`、`library-realfs` 移到 `release.yml` 构建之前（失败不发布），`ci.yml` 只在 PR 上触发，`next` 的必需检查改为 lint 与三平台 test 四项 |
+| 2026-11-30 | 半期审计 | 开发半期仓库审计，报告见 [2026-11-30-midterm-repo-audit](docs/audits/2026-11-30-midterm-repo-audit.md)：已跟踪 243,644 行，其中 fixtures 占 68.5%，有效手写生产代码约 2.6 万行；没有误跟踪的构建产物、依赖或凭据。按你的决定：补全 `.gitignore`；黄金样例（`golden/ffmpeg/` 除外）、接口录制、`tools/golden-export/`、`tools/perf-baseline/` 改为只留在本地（410 个文件停止跟踪），读它们的测试用 `require_fixtures!` 缺数据即跳过，`BILI23_REQUIRE_FIXTURES=1` 时不允许跳过（约定写入 CLAUDE.md 与 `fixtures/README.md`）；过程文档在 3.0 发布前停止跟踪（第 4 节）；本机 `target/` 清理，释放 89.4 GiB。新增 [ADR-009](docs/adr/ADR-009-local-tests-and-fixtures.md)（取代 ADR-005 §3 第 5 条）：CI 只做静态检查，`ci.yml` 三平台作业去掉测试（作业名不变，仍是必需检查），`release.yml` 去掉构建前的 coverage、ffmpeg-products、library-realfs；测试都在本机运行，发布前跑新增的 `cargo xtask pre-release` |

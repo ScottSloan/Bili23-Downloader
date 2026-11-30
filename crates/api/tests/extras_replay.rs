@@ -42,6 +42,7 @@ fn target(bvid: &str, cid: u64, duration: u64) -> ExtrasTarget {
 
 #[tokio::test]
 async fn danmaku_and_chapters_anon() {
+    bili23_testkit::require_fixtures!("api", "golden/danmaku");
     let plan = ExtrasPlan {
         danmaku: true,
         subtitles: true,
@@ -90,6 +91,7 @@ async fn danmaku_and_chapters_anon() {
 
 #[tokio::test]
 async fn subtitles_match_golden_inputs() {
+    bili23_testkit::require_fixtures!("api", "golden/subtitle");
     let plan = ExtrasPlan {
         subtitles: true,
         ..ExtrasPlan::default()

@@ -1,6 +1,6 @@
 //! FFmpeg 产物比对（ADR-001 必须等价：编码、轨道、封面附件、章节、字幕）。两种模式：
 //!
-//! 1. **随包模式**（`ffmpeg_products_bundled`，发布流程 release.yml 的 `ffmpeg-products` job 三平台运行）：
+//! 1. **随包模式**（`ffmpeg_products_bundled`，发布前由 `cargo xtask pre-release` 在本机运行）：
 //!    用 `BILI23_FFMPEG_DIR` 中的随包 FFmpeg / ffprobe（`cargo xtask ffmpeg fetch`，版本见
 //!    `tools/ffmpeg.lock.toml`）处理入库的小输入 `fixtures/ffmpeg-inputs/`，执行 3.x 构造的 argv，
 //!    规范化后与 `fixtures/golden/ffmpeg/` 比对。7.1.1 与随包版本之间的字段表述差异逐条登记在

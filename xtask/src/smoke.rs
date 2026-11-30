@@ -61,7 +61,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<bool> {
         |d| root.join(d),
     );
     let samples_path = root.join("tools/golden-export/smoke.toml");
-    let samples: SampleFile = toml::from_str(&std::fs::read_to_string(&samples_path)?)?;
+    let samples: SampleFile =
+        toml::from_str(&std::fs::read_to_string(&samples_path).with_context(|| {
+            format!(
+                "读取 {} 失败（tools/golden-export/ 只留在本地，不入库）",
+                samples_path.display()
+            )
+        })?)?;
     std::fs::create_dir_all(&dir)?;
     let ge = root.join("tools/golden-export");
     let api = dir.join("api");

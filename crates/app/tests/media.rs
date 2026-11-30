@@ -192,10 +192,12 @@ async fn stream_options_cache_and_invalidation() {
 /// 互动视频（P2 推迟项）：用真实录制回放。可以探查 → 探查出全部节点 → 再次探查与刷新后节点 ID 不变；
 /// 节点上限、取消与非剧情图节点。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[allow(clippy::too_many_lines)] // 一条完整的探查流程，按顺序写更好读
 async fn explore_interactive_with_recordings() {
     use bili23_api::replay::ReplayTransport;
     use bili23_app::Filter;
     use bili23_domain::{EventKind, NodeKind, SourceState};
+    bili23_testkit::require_fixtures!("api/anon");
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/api/anon");
     let t = Arc::new(ReplayTransport::open(&root).unwrap());

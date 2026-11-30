@@ -9,6 +9,7 @@
 //! - `coverage-gate <llvm-cov.json>`：按 crate 执行覆盖率门槛（P1 执行清单 Q5）
 //! - `ffmpeg fetch | check | dir`：随包 FFmpeg 的下载校验与组件核对（P3 清单第 2 项）
 //! - `probe-diff <2.x 目录> <3.x 目录> --pairs <文件>`：真实产物的流信息比对（P3 清单 Q17，本机手动运行）
+//! - `pre-release [--skip-realfs]`：发布前在本机运行的全部测试（ADR-009，不进 CI）
 
 mod compliance;
 mod coverage;
@@ -17,13 +18,14 @@ mod diff;
 mod endpoints;
 mod ffmpeg;
 mod manifest;
+mod pre_release;
 mod probe_diff;
 mod smoke;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str = "用法：cargo xtask <check-deps | check-compliance | check-endpoints | diff <2.x 目录> <3.x 目录> [--report <文件>] | smoke --live | artifacts-manifest <目录> [--verification <文件>] | coverage-gate <llvm-cov.json> | ffmpeg <fetch | check | dir> | probe-diff <2.x 目录> <3.x 目录> --pairs <文件>>";
+const USAGE: &str = "用法：cargo xtask <check-deps | check-compliance | check-endpoints | diff <2.x 目录> <3.x 目录> [--report <文件>] | smoke --live | artifacts-manifest <目录> [--verification <文件>] | coverage-gate <llvm-cov.json> | ffmpeg <fetch | check | dir> | probe-diff <2.x 目录> <3.x 目录> --pairs <文件> | pre-release [--skip-realfs]>";
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -45,6 +47,7 @@ fn main() -> ExitCode {
         Some("coverage-gate") => coverage::run(&root, &args[1..]),
         Some("ffmpeg") => ffmpeg::run(&root, &args[1..]),
         Some("probe-diff") => probe_diff::run(&root, &args[1..]),
+        Some("pre-release") => pre_release::run(&root, &args[1..]),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);

@@ -1050,6 +1050,7 @@ mod tests {
 
     #[test]
     fn every_endpoint_has_fixture() {
+        bili23_testkit::require_fixtures!("api");
         let dirs = fixture_dirs();
         for e in ALL {
             if e.fixture != Fixture::Recorded {

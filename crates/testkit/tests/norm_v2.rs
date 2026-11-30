@@ -18,6 +18,7 @@ fn count_items(n: &Value) -> usize {
 
 #[test]
 fn every_parse_case_converts() {
+    bili23_testkit::require_fixtures!("golden/parse");
     let cases = load("parse");
     assert_eq!(cases.len(), 34);
     for case in &cases {

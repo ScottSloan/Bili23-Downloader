@@ -1,6 +1,6 @@
 //! 真实文件系统上的"存在 / 缺失 / 已变更 / 无法访问"（P3 清单第 9 项：三平台都正确）。
 //!
-//! 只在 `BILI23_REAL_FS=1` 时运行（发布流程 release.yml 的 `library-realfs` 任务三平台各跑一次；本机可以手动运行）：
+//! 只在 `BILI23_REAL_FS=1` 时运行（发布前由 `cargo xtask pre-release` 在本机运行，只覆盖本机平台，ADR-009）：
 //! - Windows：`subst` 建一个虚拟盘符，再删掉；
 //! - macOS：`hdiutil` 挂载一个 2 MB 的 dmg，再卸载；
 //! - Linux：`sudo mount -t tmpfs` 挂载，再卸载（需要免密 sudo，GitHub runner 满足）。

@@ -3,9 +3,33 @@
 
 # Rust
 /target/
+# cargo llvm-cov 的其他输出方式
+*.profraw
+lcov.info
+/coverage/
+
+# insta 待审快照
+*.snap.new
+*.pending-snap
+
+# 发布流程在仓库根留下的产物（release.yml）
+/dist/
+/downloaded/
+/verification.tsv
 
 # 本地缓存：2.x 对照副本、Python 虚拟环境、性能基线备份等
 /.cache/
+
+# 只留在本地的对照数据与工具（2026-11-30 半期审计，见 fixtures/README.md）
+# 黄金样例中 ffmpeg/ 与 ffmpeg-diffs.toml 仍入库：发布流程的 ffmpeg-products 端到端测试要用
+/fixtures/api/
+/fixtures/golden/*
+!/fixtures/golden/ffmpeg/
+!/fixtures/golden/ffmpeg-diffs.toml
+/fixtures/MANIFEST.json
+/fixtures/COVERAGE.md
+/tools/golden-export/
+/tools/perf-baseline/
 
 # 前端
 node_modules/
@@ -14,12 +38,28 @@ node_modules/
 __pycache__/
 *.py[cod]
 .venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # 编辑器与系统
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+*.swp
+*~
+
+# 日志、临时与备份文件
+*.log
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# Claude Code 的本地设置（项目级 .claude/ 中可共享的文件仍可入库）
+.claude/settings.local.json
 
 # 凭据（任何时候都不应出现在仓库中）
 *.cookie

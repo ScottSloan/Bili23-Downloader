@@ -243,6 +243,7 @@ mod tests {
     /// 那些文件的摘要按脱敏前的真实值计算）；目录名必须等于地址的 slug。
     #[test]
     fn digests_match_file_names() {
+        bili23_testkit::require_fixtures!("api");
         let mut checked = 0;
         let mut placeholder = 0;
         for identity in ["anon", "normal", "vip"] {
@@ -274,6 +275,7 @@ mod tests {
 
     #[test]
     fn lookup_hits_and_misses() {
+        bili23_testkit::require_fixtures!("api/anon");
         let t = ReplayTransport::open(&fixtures().join("anon")).unwrap();
         assert!(!t.is_empty() && t.len() > 20);
         let req = |url: &str, query: Vec<(&str, &str)>, response| WireRequest {

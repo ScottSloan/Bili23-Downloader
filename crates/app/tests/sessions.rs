@@ -168,6 +168,7 @@ fn items(snap: &bili23_domain::SessionSnapshot) -> Vec<&bili23_domain::NodeView>
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_sessions_are_isolated() {
+    bili23_testkit::require_fixtures!("api/anon");
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/api/anon");
     let t = Arc::new(Jitter {
         inner: ReplayTransport::open(&root).unwrap(),
@@ -744,6 +745,7 @@ async fn cookie_login_persists_and_logout_clears() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn selection_on_bangumi_and_sweep() {
+    bili23_testkit::require_fixtures!("api/anon");
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/api/anon");
     let t = Arc::new(ReplayTransport::open(&root).unwrap());
     let dir = temp_dir("sel");
@@ -819,6 +821,7 @@ async fn selection_on_bangumi_and_sweep() {
 /// BV1XrHy6BERF：合集中的单P稿件）。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn issue_497_with_recordings() {
+    bili23_testkit::require_fixtures!("api/anon");
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/api/anon");
     let t = Arc::new(ReplayTransport::open(&root).unwrap());
     let dir = temp_dir("497");

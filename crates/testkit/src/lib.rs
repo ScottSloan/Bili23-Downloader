@@ -15,6 +15,10 @@
 //!
 //! [`run_category`] 会遍历类别目录下的**全部**样例，新导出的样例自动纳入测试；
 //! 失败是否允许，由 `crates/testkit/golden-diffs.toml` 决定（见该文件开头的说明）。
+//!
+//! 黄金样例（`fixtures/golden/`，`ffmpeg/` 除外）与接口录制（`fixtures/api/`）只留在本地、不入库
+//! （2026-11-30 半期审计）。依赖它们的测试在开头写 [`require_fixtures!`]：CI 与新克隆中没有这些数据时跳过，
+//! 设置 `BILI23_REQUIRE_FIXTURES=1` 时改为失败。
 
 #[cfg(feature = "fake-cdn")]
 pub mod fake_cdn;
@@ -95,6 +99,54 @@ pub fn fixtures_root() -> PathBuf {
         .join("../../fixtures")
         .canonicalize()
         .expect("找不到 fixtures/ 目录")
+}
+
+/// `paths`（相对 `fixtures/`）中不存在的那些。
+fn missing_fixtures<'a>(root: &Path, paths: &[&'a str]) -> Vec<&'a str> {
+    paths
+        .iter()
+        .copied()
+        .filter(|p| !root.join(p).exists())
+        .collect()
+}
+
+/// 只留在本地的测试数据（相对 `fixtures/` 的路径）是否都在。
+///
+/// 缺少时打印一行说明并返回 `false`，调用方应跳过测试；通常用 [`require_fixtures!`]。
+///
+/// # Panics
+///
+/// 设置了 `BILI23_REQUIRE_FIXTURES=1` 而数据不全时 panic，避免本地完整运行时悄悄跳过。
+#[must_use]
+pub fn fixtures_present(paths: &[&str]) -> bool {
+    let missing = missing_fixtures(&fixtures_root(), paths);
+    if missing.is_empty() {
+        return true;
+    }
+    assert!(
+        !std::env::var("BILI23_REQUIRE_FIXTURES").is_ok_and(|v| v == "1"),
+        "BILI23_REQUIRE_FIXTURES=1，但缺少本地测试数据：{missing:?}"
+    );
+    eprintln!("跳过：缺少只留在本地的测试数据 {missing:?}（见 fixtures/README.md）");
+    false
+}
+
+/// 缺少只留在本地的测试数据时，让当前测试函数直接返回（跳过）。
+///
+/// ```ignore
+/// #[test]
+/// fn wbi_golden() {
+///     bili23_testkit::require_fixtures!("golden/wbi");
+///     // …
+/// }
+/// ```
+#[macro_export]
+macro_rules! require_fixtures {
+    ($($path:expr),+ $(,)?) => {
+        if !$crate::fixtures_present(&[$($path),+]) {
+            return;
+        }
+    };
 }
 
 /// 读取一个类别下的全部样例，按样例名排序。
@@ -488,7 +540,18 @@ mod tests {
     }
 
     #[test]
+    fn missing_fixtures_lists_absent_paths() {
+        let root = fixtures_root();
+        assert!(missing_fixtures(&root, &["ffmpeg-inputs", "golden/ffmpeg"]).is_empty());
+        assert_eq!(
+            missing_fixtures(&root, &["ffmpeg-inputs", "no/such/dir"]),
+            ["no/such/dir"]
+        );
+    }
+
+    #[test]
     fn loads_real_fixtures_and_diffs() {
+        crate::require_fixtures!("golden/wbi", "golden/risk");
         let cases = load("wbi");
         assert!(cases.iter().any(|c| c.case == "basic"));
         let basic = cases.iter().find(|c| c.case == "basic").unwrap();

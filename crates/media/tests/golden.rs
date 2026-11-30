@@ -65,6 +65,7 @@ fn from_dict(d: &Value) -> DanmakuElem {
 
 #[test]
 fn danmaku_golden() {
+    bili23_testkit::require_fixtures!("golden/danmaku");
     run_category("danmaku", |case| {
         let cid = case
             .input
@@ -110,6 +111,7 @@ fn danmaku_golden() {
 
 #[test]
 fn subtitle_golden() {
+    bili23_testkit::require_fixtures!("golden/subtitle");
     let style = subtitle::AssStyle::default();
     run_category("subtitle", |case| {
         let data = case.input_field("data");
@@ -144,6 +146,7 @@ fn subtitle_golden() {
 
 #[test]
 fn chapter_golden() {
+    bili23_testkit::require_fixtures!("golden/chapter");
     run_category("chapter", |case| {
         let vps = case
             .input_field("view_points")

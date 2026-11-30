@@ -43,7 +43,7 @@ mod tests {
         assert_eq!(e.code, ErrorCode::IoNotFound);
     }
 
-    /// 真的移入回收站：只在 CI 的真实文件系统任务（`BILI23_REAL_FS=1`）或本机手动时运行，
+    /// 真的移入回收站：只在 `BILI23_REAL_FS=1` 时运行（发布前的 `cargo xtask pre-release`，或本机手动），
     /// 避免在开发机上平白多出回收站条目。Linux 上请把 `XDG_DATA_HOME` 指到与临时目录同一个文件系统。
     #[test]
     fn real_trash_when_enabled() {

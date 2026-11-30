@@ -159,6 +159,7 @@ mod tests {
     /// 3.x 一侧的结果由 `cargo xtask diff` 的同一套逻辑比对；这里直接调用 app 的同一个入口以免依赖已构建的 CLI。
     #[test]
     fn golden_dir_compares_with_itself_shape() {
+        bili23_testkit::require_fixtures!("golden/parse");
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let dir = root.join("fixtures/golden/parse");
         let tmp = std::env::temp_dir().join(format!("xtask-diff-{}", std::process::id()));

@@ -5,7 +5,7 @@
 # 接入 release.yml 和 Tauri sidecar 的工作在 P3 完成，本文件目前只记录数据。
 #
 # 升级步骤：ffmpeg-build 发布新 Release → 用该 Release 中的 SHA256SUMS 更新本文件 → 提 PR，
-# 在 CI 中跑一遍媒体处理的集成测试。
+# 在本机运行 `cargo xtask pre-release` 跑一遍媒体处理的集成测试（ADR-009：CI 不运行测试）。
 # 注意：ffmpeg-build 的构建不能逐字节复现，所以必须取正式 tag 构建出的 Release 里的值，
 # 不能用试跑产生的值。
 
