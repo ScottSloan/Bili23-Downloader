@@ -41,4 +41,6 @@ pub use stream::{
     AudioQualityOption, AudioStream, DeclaredQuality, MediaForm, StreamInfo, StreamOptions,
     StreamTarget, VideoQualityOption, VideoStream,
 };
-pub use task::{TaskListQuery, TaskPage, TaskSort, TaskState, TaskSummary};
+pub use task::{
+    TaskListQuery, TaskPage, TaskProgress, TaskSort, TaskState, TaskSummary, TaskTransition,
+};

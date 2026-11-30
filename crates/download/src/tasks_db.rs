@@ -6,7 +6,7 @@
 //!
 //! 状态迁移规则不在这里检查，由状态机（`state` 模块，第 B6 批）负责；这里只做持久化。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use bili23_domain::{
@@ -17,6 +17,8 @@ use bili23_store::sqlite::rusqlite::{self, OptionalExtension, ToSql, params_from
 use bili23_store::sqlite::{Db, DbSpec, OpenReport, db_err};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::fetch::ResumeState;
 
 /// 库名（也是文件名）。
 pub const DB_NAME: &str = "tasks.db";
@@ -299,6 +301,369 @@ impl TaskStore {
     /// `limit` 不在 1～1000、游标无效或与本次的排序方式不符时为 `ARG_INVALID`；读取失败时为 `IO_DATABASE`。
     pub async fn list(&self, query: TaskListQuery) -> Result<TaskPage, CoreError> {
         self.db.read(move |conn| list_blocking(conn, &query)).await
+    }
+}
+
+/// 调度器需要的完整任务记录。
+#[derive(Debug, Clone, PartialEq)]
+pub struct TaskRecord {
+    /// 任务 ID
+    pub id: TaskId,
+    /// 状态
+    pub state: TaskState,
+    /// 代际计数
+    pub generation: i64,
+    /// 标题快照
+    pub title: String,
+    /// 内容类型
+    pub content_kind: ContentKind,
+    /// 来源键
+    pub source_key: String,
+    /// 批次
+    pub batch_id: Option<String>,
+    /// 创建时间（Unix 毫秒）
+    pub created_at_ms: i64,
+    /// 预览路径
+    pub preview_path: Option<String>,
+    /// 最终路径（选定码流后确定）
+    pub final_path: Option<String>,
+    /// 固化的任务参数
+    pub spec: Value,
+    /// 结果附带信息（错误、警告、待回答的问题）
+    pub outcome: Option<Value>,
+    /// 是否已登记到媒体库
+    pub registered: bool,
+}
+
+fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskRecord> {
+    let conv = |e: String| {
+        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, e.into())
+    };
+    let id: String = row.get("task_id")?;
+    let state: String = row.get("state")?;
+    let kind: String = row.get("content_kind")?;
+    let spec: String = row.get("spec")?;
+    let outcome: Option<String> = row.get("outcome")?;
+    Ok(TaskRecord {
+        id: id
+            .parse()
+            .map_err(|e: bili23_domain::IdParseError| conv(e.to_string()))?,
+        state: TaskState::from_code(&state).ok_or_else(|| conv(format!("state {state}")))?,
+        generation: row.get("generation")?,
+        title: row.get("title")?,
+        content_kind: ContentKind::from_code(&kind)
+            .ok_or_else(|| conv(format!("content_kind {kind}")))?,
+        source_key: row.get("source_key")?,
+        batch_id: row.get("batch_id")?,
+        created_at_ms: row.get("created_at")?,
+        preview_path: row.get("preview_path")?,
+        final_path: row.get("final_path")?,
+        spec: serde_json::from_str(&spec).map_err(|e| conv(e.to_string()))?,
+        outcome: outcome
+            .map(|o| serde_json::from_str(&o))
+            .transpose()
+            .map_err(|e| conv(e.to_string()))?,
+        registered: row.get::<_, i64>("registered")? != 0,
+    })
+}
+
+/// 一次状态写入。
+#[derive(Debug, Clone, PartialEq)]
+pub struct StateWrite {
+    /// 任务
+    pub id: TaskId,
+    /// 新状态
+    pub state: TaskState,
+    /// 新的代际计数
+    pub generation: i64,
+    /// 结果附带信息；`None` 表示清除
+    pub outcome: Option<Value>,
+}
+
+impl TaskStore {
+    /// 读一个任务的完整记录。
+    ///
+    /// # Errors
+    ///
+    /// 读取失败时为 `IO_DATABASE`。
+    pub async fn record(&self, id: TaskId) -> Result<Option<TaskRecord>, CoreError> {
+        self.db
+            .read(move |conn| {
+                conn.query_row(
+                    "SELECT * FROM tasks WHERE task_id = ?1",
+                    [id.to_string()],
+                    row_to_record,
+                )
+                .optional()
+                .map_err(|e| db_err(DB_NAME, &e))
+            })
+            .await
+    }
+
+    /// 启动时读出全部**非终态**的任务，以及已完成但还没登记到媒体库的任务（草案 03 §7），按创建顺序。
+    ///
+    /// # Errors
+    ///
+    /// 读取失败时为 `IO_DATABASE`。
+    pub async fn load_unfinished(&self) -> Result<Vec<TaskRecord>, CoreError> {
+        self.db
+            .read(|conn| {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT * FROM tasks
+                         WHERE state NOT IN ('completed', 'completed_with_warnings', 'failed', 'cancelled', 'skipped')
+                            OR (state IN ('completed', 'completed_with_warnings') AND registered = 0)
+                         ORDER BY rid",
+                    )
+                    .map_err(|e| db_err(DB_NAME, &e))?;
+                let rows = stmt
+                    .query_map([], row_to_record)
+                    .map_err(|e| db_err(DB_NAME, &e))?;
+                rows.collect::<Result<Vec<_>, _>>()
+                    .map_err(|e| db_err(DB_NAME, &e))
+            })
+            .await
+    }
+
+    /// 在一个事务中写入一批状态（调度器按 tick 合并提交）。进入"已完成"类状态时记下完成时间。
+    ///
+    /// # Errors
+    ///
+    /// 写入失败时为 `IO_DATABASE`，整批回滚。
+    pub async fn write_states(
+        &self,
+        writes: Vec<StateWrite>,
+        now_ms: i64,
+    ) -> Result<(), CoreError> {
+        if writes.is_empty() {
+            return Ok(());
+        }
+        self.db
+            .write_tx(move |tx| {
+                let mut stmt = tx
+                    .prepare_cached(
+                        "UPDATE tasks SET state = ?2, generation = ?3, outcome = ?4, updated_at = ?5,
+                             completed_at = CASE WHEN ?6 THEN COALESCE(completed_at, ?5) ELSE NULL END
+                         WHERE task_id = ?1",
+                    )
+                    .map_err(|e| db_err(DB_NAME, &e))?;
+                for w in &writes {
+                    stmt.execute(rusqlite::params![
+                        w.id.to_string(),
+                        w.state.as_str(),
+                        w.generation,
+                        w.outcome.as_ref().map(Value::to_string),
+                        now_ms,
+                        w.state.is_finished_ok(),
+                    ])
+                    .map_err(|e| db_err(DB_NAME, &e))?;
+                }
+                Ok(())
+            })
+            .await
+    }
+
+    /// 记下最终路径（选定码流后、写入第一个字节之前确定，此后不变，草案 02 §7.2）。
+    ///
+    /// # Errors
+    ///
+    /// 写入失败时为 `IO_DATABASE`。
+    pub async fn set_final_path(&self, id: TaskId, path: String) -> Result<(), CoreError> {
+        self.db
+            .write(move |conn| {
+                conn.execute(
+                    "UPDATE tasks SET final_path = ?2 WHERE task_id = ?1",
+                    rusqlite::params![id.to_string(), path],
+                )
+                .map(|_| ())
+                .map_err(|e| db_err(DB_NAME, &e))
+            })
+            .await
+    }
+
+    /// 标记已登记到媒体库。
+    ///
+    /// # Errors
+    ///
+    /// 写入失败时为 `IO_DATABASE`。
+    pub async fn mark_registered(&self, id: TaskId) -> Result<(), CoreError> {
+        self.db
+            .write(move |conn| {
+                conn.execute(
+                    "UPDATE tasks SET registered = 1 WHERE task_id = ?1",
+                    [id.to_string()],
+                )
+                .map(|_| ())
+                .map_err(|e| db_err(DB_NAME, &e))
+            })
+            .await
+    }
+
+    /// 落盘一个文件的续传状态，并更新任务的已下载 / 总字节数（全部文件之和）。
+    ///
+    /// # Errors
+    ///
+    /// 写入失败时为 `IO_DATABASE`。
+    pub async fn save_resume(
+        &self,
+        id: TaskId,
+        key: String,
+        part_path: String,
+        state: ResumeState,
+    ) -> Result<(), CoreError> {
+        self.db
+            .write_tx(move |tx| {
+                let id = id.to_string();
+                let err = |e: rusqlite::Error| db_err(DB_NAME, &e);
+                let size = i64::try_from(state.size).unwrap_or(i64::MAX);
+                let chunk = i64::try_from(state.chunk_size).unwrap_or(i64::MAX);
+                let done = state.done() == state.size;
+                tx.execute(
+                    "INSERT INTO task_files (task_id, file_key, role, size, etag, part_path, chunk_size, done)
+                     VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7)
+                     ON CONFLICT (task_id, file_key) DO UPDATE SET
+                         size = ?3, etag = ?4, part_path = ?5, chunk_size = ?6, done = ?7",
+                    rusqlite::params![id, key, size, state.etag, part_path, chunk, done],
+                )
+                .map_err(err)?;
+                tx.execute(
+                    "DELETE FROM task_chunks WHERE task_id = ?1 AND file_key = ?2",
+                    rusqlite::params![id, key],
+                )
+                .map_err(err)?;
+                let mut ins = tx
+                    .prepare_cached(
+                        "INSERT INTO task_chunks (task_id, file_key, idx, written) VALUES (?1, ?2, ?3, ?4)",
+                    )
+                    .map_err(err)?;
+                for (i, w) in state.written.iter().enumerate().filter(|(_, w)| **w > 0) {
+                    ins.execute(rusqlite::params![
+                        id,
+                        key,
+                        i64::try_from(i).unwrap_or(i64::MAX),
+                        i64::try_from(*w).unwrap_or(i64::MAX)
+                    ])
+                    .map_err(err)?;
+                }
+                tx.execute(
+                    "UPDATE tasks SET
+                         done_bytes = (SELECT COALESCE(SUM(c.written), 0) FROM task_chunks c WHERE c.task_id = ?1),
+                         total_bytes = (SELECT SUM(f.size) FROM task_files f WHERE f.task_id = ?1)
+                     WHERE task_id = ?1",
+                    [&id],
+                )
+                .map_err(err)?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// 读一个任务全部文件的续传状态（按文件键）。
+    ///
+    /// # Errors
+    ///
+    /// 读取失败时为 `IO_DATABASE`。
+    pub async fn load_resume(&self, id: TaskId) -> Result<HashMap<String, ResumeState>, CoreError> {
+        self.db
+            .read(move |conn| {
+                let id = id.to_string();
+                let err = |e: rusqlite::Error| db_err(DB_NAME, &e);
+                let mut files = conn
+                    .prepare_cached(
+                        "SELECT file_key, size, etag, chunk_size FROM task_files WHERE task_id = ?1",
+                    )
+                    .map_err(err)?;
+                let rows = files
+                    .query_map([&id], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, Option<i64>>(1)?,
+                            r.get::<_, Option<String>>(2)?,
+                            r.get::<_, i64>(3)?,
+                        ))
+                    })
+                    .map_err(err)?;
+                let mut out = HashMap::new();
+                for row in rows {
+                    let (key, size, etag, chunk) = row.map_err(err)?;
+                    let size = u64::try_from(size.unwrap_or(0)).unwrap_or(0);
+                    let chunk = u64::try_from(chunk).unwrap_or(1).max(1);
+                    let n = usize::try_from(size.div_ceil(chunk)).unwrap_or(0);
+                    out.insert(
+                        key,
+                        ResumeState {
+                            size,
+                            etag,
+                            chunk_size: chunk,
+                            written: vec![0; n],
+                        },
+                    );
+                }
+                let mut chunks = conn
+                    .prepare_cached(
+                        "SELECT file_key, idx, written FROM task_chunks WHERE task_id = ?1",
+                    )
+                    .map_err(err)?;
+                let rows = chunks
+                    .query_map([&id], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, i64>(1)?,
+                            r.get::<_, i64>(2)?,
+                        ))
+                    })
+                    .map_err(err)?;
+                for row in rows {
+                    let (key, idx, written) = row.map_err(err)?;
+                    if let Some(st) = out.get_mut(&key)
+                        && let Some(slot) = usize::try_from(idx)
+                            .ok()
+                            .and_then(|i| st.written.get_mut(i))
+                    {
+                        *slot = u64::try_from(written).unwrap_or(0);
+                    }
+                }
+                Ok(out)
+            })
+            .await
+    }
+
+    /// 清除一个任务的续传状态（重新下载时）。
+    ///
+    /// # Errors
+    ///
+    /// 写入失败时为 `IO_DATABASE`。
+    pub async fn clear_resume(&self, id: TaskId) -> Result<(), CoreError> {
+        self.db
+            .write(move |conn| {
+                conn.execute(
+                    "DELETE FROM task_files WHERE task_id = ?1",
+                    [id.to_string()],
+                )
+                .map(|_| ())
+                .map_err(|e| db_err(DB_NAME, &e))
+            })
+            .await
+    }
+
+    /// 删除任务记录（连同文件与分片记录）。不碰磁盘上的任何文件。
+    ///
+    /// # Errors
+    ///
+    /// 写入失败时为 `IO_DATABASE`。
+    pub async fn delete(&self, ids: Vec<TaskId>) -> Result<(), CoreError> {
+        self.db
+            .write_tx(move |tx| {
+                let mut stmt = tx
+                    .prepare_cached("DELETE FROM tasks WHERE task_id = ?1")
+                    .map_err(|e| db_err(DB_NAME, &e))?;
+                for id in &ids {
+                    stmt.execute([id.to_string()])
+                        .map_err(|e| db_err(DB_NAME, &e))?;
+                }
+                Ok(())
+            })
+            .await
     }
 }
 
