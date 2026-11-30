@@ -11,7 +11,7 @@
 //! | `page:1-3` | 按页码 |
 //! | `source:2` | 限定到第 2 个来源（批量模式） |
 //! | `available` | 去掉不可用的条目（失效、需付费等） |
-//! | `not-in-library` | 去掉媒体库中已存在的条目（P3 之前不过滤，结果中标记 `library_unavailable`） |
+//! | `not-in-library` | 去掉媒体库中已经完整的条目（草案 03 §6.3）；查不了库时不过滤，结果中标记 `library_unavailable` |
 //! | `!子句` | 排除 |
 //!
 //! 多个子句用空格分隔，表示取交集；只有排除子句时，从 `loaded` 开始排除。
@@ -261,11 +261,44 @@ impl App {
             .filter(|(p, _)| !*p)
             .map(|(_, c)| c)
             .collect();
-        let chosen: Vec<&Row<'_>> = rows
+        let mut chosen: Vec<&Row<'_>> = rows
             .iter()
             .filter(|r| positives.iter().all(|c| matches(c, r)))
-            .filter(|r| !negatives.iter().any(|c| matches(c, r)))
+            // `!not-in-library` 不在这里处理（它的 `matches` 恒为真），见下方的媒体库过滤
+            .filter(|r| {
+                !negatives
+                    .iter()
+                    .any(|c| !matches!(c, Clause::NotInLibrary) && matches(c, r))
+            })
             .collect();
+        // `not-in-library`：去掉媒体库中已经完整的条目（`!not-in-library` 只保留它们）。查不了库时不过滤，并在结果中标记
+        let lib_pos = positives.iter().any(|c| matches!(c, Clause::NotInLibrary));
+        let lib_neg = negatives.iter().any(|c| matches!(c, Clause::NotInLibrary));
+        let mut library_unavailable = false;
+        if lib_pos || lib_neg {
+            let key_of = |r: &Row<'_>| {
+                r.node
+                    .item
+                    .as_ref()
+                    .and_then(|i| i.source_key.as_ref())
+                    .map(ToString::to_string)
+            };
+            let keys: Vec<String> = chosen.iter().filter_map(|r| key_of(r)).collect();
+            match self.inner.library.lookup(keys).await {
+                Ok(entries) => {
+                    let complete: HashSet<String> = entries
+                        .into_iter()
+                        .filter(|e| e.status == Some(bili23_domain::ItemStatus::Complete))
+                        .map(|e| e.source_key)
+                        .collect();
+                    chosen.retain(|r| {
+                        let in_lib = key_of(r).is_some_and(|k| complete.contains(&k));
+                        if lib_pos { !in_lib } else { in_lib }
+                    });
+                }
+                Err(_) => library_unavailable = true,
+            }
+        }
         let wants_all = positives.iter().any(|c| matches!(c, Clause::All));
         let source_filter: Vec<usize> = positives
             .iter()
@@ -300,9 +333,7 @@ impl App {
                 .map(|r| r.node.node_id)
                 .collect(),
             needs_loading,
-            library_unavailable: clauses
-                .iter()
-                .any(|(_, c)| matches!(c, Clause::NotInLibrary)),
+            library_unavailable,
         })
     }
 }

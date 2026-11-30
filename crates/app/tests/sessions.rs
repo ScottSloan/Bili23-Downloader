@@ -799,12 +799,16 @@ async fn selection_on_bangumi_and_sweep() {
         .node_ids
         .len();
     assert_eq!(first_section, main);
-    assert!(
-        app.resolve_selection(s, "not-in-library")
-            .await
-            .unwrap()
-            .library_unavailable
-    );
+    // 媒体库为空：`not-in-library` 不去掉任何条目，媒体库可用（P3 接入后）
+    let all = app
+        .resolve_selection(s, "all")
+        .await
+        .unwrap()
+        .node_ids
+        .len();
+    let r = app.resolve_selection(s, "not-in-library").await.unwrap();
+    assert!(!r.library_unavailable);
+    assert_eq!(r.node_ids.len(), all);
     // 空闲超过阈值（0 分钟）的会话转为休眠
     assert_eq!(app.sweep_dormant().await, 1);
     assert!(app.list_sessions().await[0].dormant);

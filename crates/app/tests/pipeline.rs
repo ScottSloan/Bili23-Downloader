@@ -11,11 +11,12 @@ use std::time::Duration;
 use bili23_api::net::{BoxFuture, Payload, Transport, TransportError, WireRequest, WireResponse};
 use bili23_api::replay::ReplayTransport;
 use bili23_app::pipeline::CreateOptions;
+use bili23_app::tasks::ConflictDecision;
 use bili23_app::{App, AppOptions, Filter};
-use bili23_domain::{EventKind, ExpandPolicy, Projection, TaskState};
+use bili23_domain::{EventKind, ExpandPolicy, ItemStatus, Projection, TaskState};
 use bili23_platform::secret::MemoryStore;
 use bili23_testkit::fake_cdn::FakeCdn;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn inputs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ffmpeg-inputs")
@@ -220,7 +221,106 @@ async fn parse_create_download_merge() {
             .collect();
         assert_eq!(kinds, ["video", "audio"]);
     }
+
+    // 媒体库：已登记为完整的变体（草案 03 §7 幂等登记）
+    let key = task.source_key.clone();
+    let looked = app.library_lookup(vec![key.clone()]).await.unwrap();
+    assert_eq!(looked[0].status, Some(ItemStatus::Complete), "{looked:?}");
+    assert_eq!(looked[0].variants.len(), 1);
+    // 选择表达式 `not-in-library` 去掉已经完整的条目（草案 03 §6.3）
+    let sel = app.resolve_selection(s, "not-in-library").await.unwrap();
+    assert!(
+        sel.node_ids.is_empty() && !sel.library_unavailable,
+        "{sel:?}"
+    );
+    let sel = app
+        .resolve_selection(s, "all !not-in-library")
+        .await
+        .unwrap();
+    assert_eq!(sel.node_ids, vec![node]);
+
+    // 再次下载同一个条目：相同变体已存在 → 询问（草案 03 §6.2 默认策略）
+    let mut changed = app.subscribe(
+        Filter {
+            kinds: vec![EventKind::TaskStateChanged],
+            ..Filter::default()
+        },
+        None,
+    );
+    let create_again = |app: App| async move {
+        app.task_create(
+            s,
+            vec![node],
+            CreateOptions {
+                output_dir: Some(dir.join("downloads")),
+                ..CreateOptions::default()
+            },
+        )
+        .await
+        .unwrap()[0]
+    };
+    let second = create_again(app.clone()).await;
+    let asked = wait_state(&mut changed, second, TaskState::AwaitingDecision).await;
+    let item = asked.payload["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == second.to_string() && t["to"] == "awaiting_decision")
+        .cloned()
+        .unwrap();
+    assert_eq!(item["detail"]["case"], "same_variant_present", "{item}");
+    // 回答"跳过"
+    app.task_resolve_conflicts(vec![ConflictDecision {
+        id: second,
+        answer: json!({"choice": "skip"}),
+    }])
+    .await
+    .unwrap();
+    wait_state(&mut changed, second, TaskState::Skipped).await;
+
+    // 第三次：回答"仍然下载" → 另存为 `stem (1).mp4`，不覆盖原来的文件（D4）
+    let third = create_again(app.clone()).await;
+    wait_state(&mut changed, third, TaskState::AwaitingDecision).await;
+    app.task_resolve_conflicts(vec![ConflictDecision {
+        id: third,
+        answer: json!({"choice": "download_anyway"}),
+    }])
+    .await
+    .unwrap();
+    wait_state(&mut changed, third, TaskState::Completed).await;
+    let names: Vec<String> = walk(&out)
+        .iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "mp4"))
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert!(names.iter().any(|n| n.ends_with(" (1).mp4")), "{names:?}");
+    let looked = app.library_lookup(vec![key]).await.unwrap();
+    assert_eq!(looked[0].status, Some(ItemStatus::Complete));
     app.shutdown(Duration::from_secs(2)).await;
+}
+
+/// 等到某个任务进入某个状态，返回那条 `task.state_changed` 事件。
+async fn wait_state(
+    sub: &mut bili23_app::Subscription,
+    id: bili23_domain::TaskId,
+    want: TaskState,
+) -> bili23_app::Event {
+    tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            let e = sub.recv().await.unwrap();
+            let hit = e.payload["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["id"] == id.to_string() && t["to"] == want.as_str());
+            if hit {
+                return e;
+            }
+        }
+    })
+    .await
+    .unwrap()
 }
 
 fn walk(dir: &Path) -> Vec<PathBuf> {
