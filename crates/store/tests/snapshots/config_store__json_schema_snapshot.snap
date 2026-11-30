@@ -114,6 +114,60 @@ expression: config_schema()
       },
       "type": "object"
     },
+    "Extras": {
+      "description": "附加内容（P3 清单第 8 项；Q10）。任何一项失败都只降级为\"完成（有警告）\"，不影响主产物（#488）。",
+      "properties": {
+        "chapters": {
+          "default": false,
+          "description": "章节：嵌入主文件（视频有章节时）",
+          "type": "boolean"
+        },
+        "cover": {
+          "default": false,
+          "description": "封面：另存为 `stem.jpg`",
+          "type": "boolean"
+        },
+        "danmaku_formats": {
+          "default": [],
+          "description": "弹幕格式：`xml` / `json` / `ass`，可以多选；空表示不下载",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "embed_cover": {
+          "default": false,
+          "description": "封面：嵌入主文件（MKV 为附件，MP4 为 attached_pic）",
+          "type": "boolean"
+        },
+        "embed_subtitles": {
+          "default": false,
+          "description": "输出 MKV 时把字幕嵌入为字幕轨（另存的字幕文件照常生成）",
+          "type": "boolean"
+        },
+        "json_metadata": {
+          "default": false,
+          "description": "JSON 元数据",
+          "type": "boolean"
+        },
+        "nfo": {
+          "default": false,
+          "description": "NFO（Kodi / Jellyfin）",
+          "type": "boolean"
+        },
+        "subtitle_format": {
+          "default": "srt",
+          "description": "字幕文件格式：`srt` / `ass` / `lrc` / `txt` / `json`",
+          "type": "string"
+        },
+        "subtitles": {
+          "default": false,
+          "description": "字幕",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "FfmpegSource": {
       "description": "FFmpeg 的来源（ADR-005 §3）。",
       "oneOf": [
@@ -491,6 +545,21 @@ expression: config_schema()
         "streams": "av"
       },
       "description": "下载"
+    },
+    "extras": {
+      "$ref": "#/$defs/Extras",
+      "default": {
+        "chapters": false,
+        "cover": false,
+        "danmaku_formats": [],
+        "embed_cover": false,
+        "embed_subtitles": false,
+        "json_metadata": false,
+        "nfo": false,
+        "subtitle_format": "srt",
+        "subtitles": false
+      },
+      "description": "附加内容（弹幕、字幕、章节、封面、NFO、JSON 元数据）"
     },
     "naming": {
       "$ref": "#/$defs/Naming",
