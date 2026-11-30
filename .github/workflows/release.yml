@@ -456,7 +456,7 @@ jobs:
       - name: 构建 GUI 安装包
         working-directory: apps/gui/src-tauri
         env:
-          # linuxdeploy 默认会 strip 包内的 ELF，随包的 ffmpeg / ffprobe 就与锁定的归档不一致了（P3 测试 tag 实测）
+          # 不让 linuxdeploy strip 包内的 ELF（P3 测试 tag 实测）；它仍会用 patchelf 改写 ELF，AppImage 的核对见下一步
           NO_STRIP: "true"
         run: cargo tauri build --target "$GNU" --bundles appimage,deb,rpm --config tauri.release-linux.conf.json -- --locked
 
@@ -500,8 +500,10 @@ jobs:
                 [ ! -e "$dir/usr/bin/$f" ] || { echo "::error::$name 把 $f 装进了 usr/bin"; failed=1; }
               done
             fi
-            # Linux 产物不签名，与锁定归档解压出的文件逐字节一致
-            line="$(cargo xtask ffmpeg verify --target "$MUSL" "$dir")" || failed=1
+            # deb / rpm / CLI 与锁定归档解压出的文件逐字节一致；AppImage 的 linuxdeploy 会改写 ELF（patchelf），
+            # 只能核对是同一个构建（-version 的完整输出一致，P3 第二次测试 tag 实测）
+            mode=""; [ "$kind" = AppImage ] && mode="--signed"
+            line="$(cargo xtask ffmpeg verify --target "$MUSL" "$dir" $mode)" || failed=1
             for lic in COPYING.GPLv2 THIRD-PARTY-NOTICES.txt; do
               find "$dir" -name "$lic" | grep -q . || { line="FAILED $lic missing; $line"; failed=1; }
             done
