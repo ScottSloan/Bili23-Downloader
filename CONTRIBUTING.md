@@ -2,7 +2,7 @@
 
 感谢你愿意参与！提交 issue 或 PR 之前，请先读完本文。
 
-> `next` 分支是 3.x 的开发主线，尚未发布。2.x 的问题请在 issue 中选择"2.x"，2.x 的代码在 `main` 分支。
+> `next` 分支是 3.x 的开发主线，尚未发布。2.x 的问题请在 issue 中写明版本号（2.x），2.x 的代码在 `main` 分支。
 
 ## 1. 合规红线（不可逾越）
 
@@ -55,18 +55,22 @@
 
 ```sh
 cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy -p bili23-cli --features dev --all-targets --locked -- -D warnings   # 开发用的 `bili23 dev`
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 cargo xtask check-deps
 cargo xtask check-compliance
 cargo xtask check-endpoints
 cargo deny check
 ```
 
+Linux 上 CI 还会检查 `bili23-platform`、`bili23-api` 能否为 `x86_64-unknown-linux-musl` 编译（`cargo check -p bili23-platform -p bili23-api --target x86_64-unknown-linux-musl --locked`）。
+
 测试只在本地运行：
 
 ```sh
 cargo nextest run --workspace     # 缺少只留在本地的测试数据时，相应测试会跳过（见 fixtures/README.md）
-cargo xtask pre-release           # 发布前由维护者运行：全量测试、覆盖率门槛、FFmpeg 产物比对、媒体库真实文件系统
+cargo xtask pre-release           # 阶段收尾（可加 --skip-realfs）与发布前由维护者在主检出目录运行：全量测试、覆盖率门槛、FFmpeg 产物比对、媒体库真实文件系统
 ```
 
 需要先安装 `cargo-nextest`、`cargo-llvm-cov` 与 `cargo-deny`：`cargo install --locked cargo-nextest cargo-llvm-cov cargo-deny`。工具链版本由 `rust-toolchain.toml` 固定。

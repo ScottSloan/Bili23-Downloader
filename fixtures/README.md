@@ -18,6 +18,7 @@
 - CI 和新克隆中没有这些数据，相应测试**跳过**（输出"跳过：缺少只留在本地的测试数据"）；
 - 本地数据齐全时照常运行；
 - 想确保一个都不跳过，运行前设置 `BILI23_REQUIRE_FIXTURES=1`，缺数据时测试会失败；发布前运行的 `cargo xtask pre-release` 会自动设置它。
+- 这个变量只管本地数据。FFmpeg 产物比对与任务流水线端到端另看 `BILI23_FFMPEG_DIR` 与 `BILI23_REQUIRE_FFMPEG=1`，媒体库真实文件系统测试要 `BILI23_REAL_FS=1` 才运行；阶段收尾与发布前都用 `cargo xtask pre-release`（阶段收尾可加 `--skip-realfs`），它会把这些一起设好。
 
 CI 不运行测试（[ADR-009](../docs/adr/ADR-009-local-tests-and-fixtures.md)），全部测试都在本机运行。
 

@@ -143,3 +143,11 @@
 | 测试 tag 的发现 | ① linuxdeploy 默认 strip 包内 ELF，设 `NO_STRIP=true` 后仍用 patchelf 改写 → AppImage 改用上一行的"同一构建"核对；② arm64 的 FFmpeg 本身带链接器的临时签名，重新签名后体积可能变小，`codesign --remove-signature` 也不能还原原件 → 同上；③ Windows 安装包、便携版、CLI 的签名与核对一次通过，macOS x86_64 的签名与公证（含静态链接的 FFmpeg）通过 |
 | 体积 | 每个产物增加约 18.8～20.5 MiB（未压缩），zip 后约 7.4 MiB |
 | 运行时的来源 | 配置 `postprocess.ffmpeg_source`（`bundled` / `system` / `custom` + `ffmpeg_dir`）；环境变量 `BILI23_FFMPEG_DIR` 优先；随包缺失时退回系统 PATH（开发环境、从源码运行） |
+
+## 文档核对注记（2026-12-01）
+
+> 对照 P3 结束时的源码逐条核对后追加。本节不改动上文已接受的结论，只记录实现与原文的出入、已被后来的决定取代的说法；以本节与对应源码为准。条目编号见 [推迟事项总表](../deferred-items.md)。
+
+1. 上文"让 FFmpeg 产物比对进入 CI"已由 ADR-009 取代：产物比对只在发布前本机运行的 `cargo xtask pre-release` 中执行，只覆盖本机平台。
+2. 打包没有使用 cargo-dist：`release.yml` 用 `cargo tauri build` 加手写的归档步骤与 xtask（`ffmpeg stage/notices/verify`、`artifacts-manifest`）。
+3. `bili23 doctor` 不能直接调用 `bili23_media::components`：CLI 只能依赖 app 与 domain（ADR-004 D4），组件核对要由 app 提供用例（P4-08）。

@@ -361,7 +361,7 @@ bili23-rpc ─┘           │
 |---|---|---|---|
 | `bili23-domain` | 领域类型、内容类型位标记、来源键（SourceKey）、错误码、事件类型 | `tree.py`、`task/info.py`、`enum.py`、`common/data/*` | P1 |
 | `bili23-naming` | **新设计**：模板 AST、格式化器、变量目录（带元数据）、文件名清洗、实时预览、校验（非法字符、空结果、重名、路径长度） | `rule_template.py`、`file_name.py`（只参考变量与清洗规则） | P1 |
-| `bili23-store` | 3.x 配置 schema v1 及迁移框架；SQLite（任务库、媒体库、缓存），从第一天起做 schema 版本化 | 不兼容 2.x | P1 / P3 |
+| `bili23-store` | 3.x 配置 schema v1 及迁移框架；SQLite（任务库、媒体库、缓存），从第一天起做 schema 版本化（见附录 B-1） | 不兼容 2.x | P1 / P3 |
 | `bili23-platform` | 凭据（DPAPI / Secret Service / Keychain，使用 3.x 自己的服务名）、目录、系统代理、reveal、卷和挂载点识别、进程标志 | `secret/*`、`io/directory.py` | P1 / P3 |
 | `bili23-api` | HTTP 封装、wbi、风控、登录、parser、取流 | `network/*`、`parse/parser/*`、`auth/*` | P2 |
 | `bili23-download` | 下载状态机、分片、限速、续传、校验、CDN、调度。Source 抽象分为有限长度的 HTTP 源和直播流源（后者 3.0 之后实现） | `download/*`、`task/manager.py` | P3 |
@@ -425,9 +425,9 @@ bili23-rpc ─┘           │
 ### 7.7 公共 API 设计原则与版本策略
 
 1. **服务化**：`command` / `query` / `subscribe`。CLI、Tauri、RPC 都是同一接口的传输方式。
-2. **DTO 与领域类型分离**：DTO 带 `schema_version`，用 `specta` 或 `ts-rs` 生成 TypeScript 类型，前后端共用。
+2. **DTO 与领域类型分离**：DTO 带 `schema_version`，用 `specta` 或 `ts-rs` 生成 TypeScript 类型，前后端共用。（见附录 B-2）
 3. **没有全局可变单例**：多会话、多库、多账号都按显式句柄管理。
-4. **长操作可取消、可观测**：都接受 `CancellationToken`，并打 tracing span。
+4. **长操作可取消、可观测**：都接受 `CancellationToken`，并打 tracing span。（见附录 B-3）
 5. **错误**：`CoreError { code, retryable, context }`，错误码发布后不复用。
 6. **版本**：
    - 3.0 之前，各 crate 统一用 `0.x`。
@@ -449,9 +449,9 @@ bili23-rpc ─┘           │
 | **P1 core 基础**（5–7 周） | 纯逻辑与基础设施 | domain；naming（新 AST、格式化器、变量目录、预览、清洗）；store（配置 schema v1、迁移框架）；platform（凭据使用 3.x 服务名、目录）；URL 识别；wbi 算法；弹幕和字幕的格式转换；FFmpeg argv 构造 | 对应 crate 和 API 文档 | 命名 AST 设计不够用，到 U 轨道做可视化编辑器时又要返工 | 必须等价的样例 100% 通过；命名引擎能表达 2.x 全部内置预设；`domain` 不依赖 IO；三平台全绿；纯逻辑 crate 覆盖率 80% 以上 |
 | **P2 网络与多会话解析**（6–8 周） | 13 类链接解析，结果与 2.22 等价 | api（reqwest、代理、Cookie、风控、登录状态机、全部 parser、取流）；app 中的多 ParseSession（增量与分页推送、封面缓存）；`bili23 dev parse` | 录制回放测试；本地手动运行的真实接口冒烟（不在 CI 中运行，ADR-007）；差分工具（2.22 与 3.x 规范化后的树 JSON 做 diff） | 接口变化；风控；测试账号被封 | 回放全绿；真实冒烟中 95% 以上与 2.22 一致，差异逐条登记；多会话并发解析互不干扰；#509 场景不泄漏连接 |
 | **P3 下载、后处理与媒体清单 L1**（8–10 周） | 端到端产物正确，并能去重 | download（状态机，Source 抽象预留直播）；任务库；FFmpeg 运行；附加内容；调度；library L1 | 故障注入套件；产物比对（ffprobe 规范化输出）；长时间稳定性测试 | 状态机竞态；FFmpeg 分发 | 6.1 节所有回归项通过；产物的流信息与 2.22 一致；去重和"存在 / 缺失 / 无法访问"三平台都正确；1600 任务连续 2 小时以上不卡；峰值内存不高于 2.22 |
-| **P4 CLI alpha**（3–4 周） | 跨平台 CLI 达到可用 | `parse / download / task / login / config / library / doctor`；JSON 契约；退出码 | CLI 二进制；契约文档与快照测试 | 被当成正式版用于生产 | 端到端全绿；三平台干净环境完成"登录 → 解析 → 下载 → 合并 → 入库"全流程 |
-| **P5 Tauri GUI → 3.0 beta**（12–16 周） | 按 U 轨道的设计实现 GUI | 多标签解析页（封面视图和树视图可切换）、下载列表、可视化命名编辑器、设置、登录（geetest 放在 WebView 中）、媒体清单界面、动效；i18n；三平台打包签名；FFmpeg 随包分发；"3.x 不继承 2.x 数据"的首次启动告知 | 3.0 beta | WebKitGTK 兼容性；动效性能；包体积 | 能力对齐清单逐项打勾（**不要求 UI 与 2.x 一致**）；U3 可用性测试的关键任务成功率达标；CLI 与 GUI 契约一致；冷启动快于 2.22；1000 集以上的列表滚动和动画保持流畅（帧率目标在 U2 定）；**与 2.x 并存安装互不影响**（第 9.4 节清单逐项验证）；检测到 2.x 时三平台都能正确提示可以卸载（P1-16） |
-| **P6 媒体库 L2 → 3.0 正式版**（6–8 周，可与 P5 后半段重叠） | 主推功能：解析、下载、整理一体化 | 媒体库界面（海报墙 / 列表 / 分组）、B 站元数据刷新、媒体信息（ffprobe）、接管已有文件（可选，P2-11）、MetadataProvider 接口 | **3.0 正式版** | 范围膨胀；大规模媒体库的性能 | Jellyfin/Kodi 能正确识别 B 站元数据生成的 NFO 和图片；万级文件规模下扫描和浏览满足性能预算；3.0 发布清单（能力对齐、并存安装、合规声明、"不继承 2.x 数据"的告知）全部通过 |
+| **P4 CLI alpha**（3–4 周）（见附录 B-12） | 跨平台 CLI 达到可用 | `parse / download / task / login / config / library / doctor`；JSON 契约；退出码 | CLI 二进制；契约文档与快照测试 | 被当成正式版用于生产 | 端到端全绿；三平台干净环境完成"登录 → 解析 → 下载 → 合并 → 入库"全流程 |
+| **P5 Tauri GUI → 3.0 beta**（12–16 周）（见附录 B-12） | 按 U 轨道的设计实现 GUI | 多标签解析页（封面视图和树视图可切换）、下载列表、可视化命名编辑器、设置、登录（geetest 放在 WebView 中）、媒体清单界面、动效；i18n；三平台打包签名；FFmpeg 随包分发；"3.x 不继承 2.x 数据"的首次启动告知 | 3.0 beta | WebKitGTK 兼容性；动效性能；包体积 | 能力对齐清单逐项打勾（**不要求 UI 与 2.x 一致**）；U3 可用性测试的关键任务成功率达标；CLI 与 GUI 契约一致；冷启动快于 2.22；1000 集以上的列表滚动和动画保持流畅（帧率目标在 U2 定）；**与 2.x 并存安装互不影响**（第 9.4 节清单逐项验证）；检测到 2.x 时三平台都能正确提示可以卸载（P1-16） |
+| **P6 媒体库 L2 → 3.0 正式版**（6–8 周，可与 P5 后半段重叠）（见附录 B-12） | 主推功能：解析、下载、整理一体化 | 媒体库界面（海报墙 / 列表 / 分组）、B 站元数据刷新、媒体信息（ffprobe）、接管已有文件（可选，P2-11）、MetadataProvider 接口 | **3.0 正式版** | 范围膨胀；大规模媒体库的性能 | Jellyfin/Kodi 能正确识别 B 站元数据生成的 NFO 和图片；万级文件规模下扫描和浏览满足性能预算；3.0 发布清单（能力对齐、并存安装、合规声明、"不继承 2.x 数据"的告知）全部通过 |
 | **3.1** | 外部刮削，及第一批 backlog | 媒体库 L3（TMDB 刮削、匹配与人工修正）；6.2 节中优先级最高的 3.1+ 条目 | 3.1 | TMDB 条款；匹配准确率 | 番剧匹配准确率达到目标值（在 P0 调研后确定） |
 | **P7 Daemon / Docker / MCP / 订阅**（3.0 之后，4–6 周） | 支持长期运行的形态【已定·P0-4】 | rpc（JSON-RPC over HTTP / Unix socket / stdio，兼容 MCP）；鉴权；持久调度器（#495）；Docker 镜像（#487） | daemon 与镜像 | 安全暴露面 | 默认只监听环回地址，强制 token；RPC 与 CLI 契约一致 |
 | **3.x 后续** | 直播录制与其余 backlog | 直播录制（实现直播流 Source + 调度触发，参考 1.x）；6.2 节中其余标为 3.1+ 的条目 | 3.2… | 范围蔓延 | 每个条目都有验收用例 |
@@ -501,13 +501,13 @@ bili23-rpc ─┘           │
 | GUI 以子进程方式调用 CLI | — | 不采用 |
 | C ABI | 第三方语言绑定 | 暂不需要 |
 
-**CLI 与 GUI 同时运行**：默认用数据目录锁确定唯一的"引擎持有者"。CLI 检测到 GUI 正在运行时给出提示，P7 之后可以改为直接连接 GUI 的引擎。
+**CLI 与 GUI 同时运行**：默认用数据目录锁确定唯一的"引擎持有者"。（见附录 B-4）CLI 检测到 GUI 正在运行时给出提示，P7 之后可以改为直接连接 GUI 的引擎。
 
 ### 9.3 CLI 约定与 GUI 接入
 
 **CLI**：
 - 用 `clap` 解析参数。
-- 子命令：`parse`、`download`、`task`、`login`、`config`、`library {scan,status,relocate}`、`doctor`、`completions`。
+- 子命令：`parse`、`download`、`task`、`login`、`config`、`library {scan,status,relocate}`、`doctor`、`completions`。（见附录 B-5）
 - URL 既可以作为参数传入，也可以从 stdin 读取（`-`）。
 - 用 `--select` 选集，选择表达式由 core 解析，与 GUI 共用。
 
@@ -529,13 +529,13 @@ bili23-rpc ─┘           │
 | 6 | 部分失败 |
 | 7 | 后处理失败 |
 | 8 | 资源不可用（下架或地区限制） |
-| 9 | 已存在（去重命中，且未指定覆盖） |
+| 9 | 已存在（去重命中，且未指定覆盖）（见附录 B-6） |
 | 130 | 被中断 |
 
 **错误处理**：
 - 人类可读模式下显示一行摘要，加 `--verbose` 展开原因链。
-- JSON 模式输出 `{code, message, retryable, context}`。
-- `--non-interactive` 模式下，凡是需要交互的地方都直接返回 4，不等待输入。
+- JSON 模式输出 `{code, message, retryable, context}`。（见附录 B-7）
+- `--non-interactive` 模式下，凡是需要交互的地方都直接返回 4，不等待输入。（见附录 B-6）
 
 **GUI**：
 - Tauri 2 的 Rust 侧持有 App 实例；command 只做一层薄封装，事件通过 emit 推给前端。
@@ -589,10 +589,10 @@ bili23-rpc ─┘           │
 
 | 环节 | 方式 | 现状 |
 |---|---|---|
-| 构建、单元/集成测试 | GitHub macOS runner：arm64 用 `macos-latest`，Intel 用 `macos-15-intel` | 3.x 的 CI 从 P0 起就纳入 macOS |
+| 构建、单元/集成测试 | GitHub macOS runner：arm64 用 `macos-latest`，Intel 用 `macos-15-intel` | 3.x 的 CI 从 P0 起就纳入 macOS（见附录 B-8） |
 | 签名、公证、装订票据 | runner 上执行（3.x 用 tauri-action，凭据沿用 `apple_signing` 环境） | 【事实】凭据已实测可用：签名通过，arm64 公证 Accepted |
 | 模拟 Gatekeeper 首次打开 | runner 上给 .app 加 `com.apple.quarantine` 属性，再执行 `spctl --assess --type execute` | 写进 3.x 的发布流程 |
-| 启动冒烟 | runner 有图形会话，可以启动应用，检查进程存活并读取日志 | P5 起加入 |
+| 启动冒烟 | runner 有图形会话，可以启动应用，检查进程存活并读取日志 | P5 起加入（见附录 B-8） |
 | 必须人眼确认的部分 | 社区志愿者（例如 PR #504、#471 的作者都有 Apple Silicon Mac），或按需租用云端 Mac：从浏览器下载后首次打开、VoiceOver、全屏与标题栏、窗口效果 | 每个 beta 和正式版发布前，按清单走查一遍 |
 
 尚未验证：
@@ -606,15 +606,15 @@ bili23-rpc ─┘           │
 | 方面 | 应对 |
 |---|---|
 | 文件名与路径 | naming 统一清洗：默认按 Windows 最严格的规则，处理保留名、长路径（`\\?\`）和 Unicode 规范化（macOS 的 NFD） |
-| 凭据 | `SecretStore` trait；不可用时回退为权限 0600 的明文并给出提示 |
-| 代理与证书 | 按平台探测系统代理，写成规格和测试；rustls + `rustls-native-certs` |
+| 凭据 | `SecretStore` trait；不可用时回退为权限 0600 的明文并给出提示（见附录 B-9） |
+| 代理与证书 | 按平台探测系统代理，写成规格和测试；rustls + `rustls-native-certs`（见附录 B-10） |
 | FFmpeg | 支持 BUNDLED / SYSTEM / CUSTOM 三种来源；FFmpeg 二进制【已定】取自 `ScottSloan/ffmpeg-build` 的 CI Release，用锁定文件记录版本，下载后校验 SHA-256（ADR-005），以此替代 Python-Static；macOS 上随包的二进制要一起签名；`doctor` 检查编码器和封装器（参考 #476） |
 | 子进程 | Windows 加 `CREATE_NO_WINDOW`；Unix 用进程组；看门狗超时后杀掉整棵进程树 |
 | 卷与挂载（媒体库） | Windows 用卷 GUID 和盘符；macOS 看 `/Volumes`；Linux 读 mountinfo；网络盘离线判为"无法访问" |
 | 打开文件位置 | Windows 用 `SHOpenFolderAndSelectItems`，macOS 用 `open -R`，Linux 优先 D-Bus FileManager1，退而用 xdg-open |
 | WebView | WebView2（Win10+）、WKWebView、WebKitGTK（版本差异大），在 U2 spike 中验证 |
-| 字体（弹幕 ASS） | 用 `fontdb` 读取系统字体，提供回退列表；字形度量用 skrifa（R4：`ttf-parser` 已发布停止维护公告，`ab_glyph` 依赖它，也会受影响） |
-| 打包 | 【已定·P0-3】目标平台：Windows x64（Win10 1809+）、macOS arm64 + x86_64（按架构分别出 dmg）、Linux x64 + arm64。GUI 用 `tauri-action`，Windows 只出 NSIS 安装包（不出 MSI），另外产出 dmg 和 AppImage/deb/rpm，GUI 安装包内附带 CLI；独立的 CLI 压缩包用 `cargo-dist`（dist）。详见 ADR-005。不做 Windows arm64 和 Flatpak。Linux arm64 需要 arm64 runner 或交叉编译（WebKitGTK 依赖较重，优先用原生 arm64 runner） |
+| 字体（弹幕 ASS） | （见附录 B-10）用 `fontdb` 读取系统字体，提供回退列表；字形度量用 skrifa（R4：`ttf-parser` 已发布停止维护公告，`ab_glyph` 依赖它，也会受影响） |
+| 打包 | （见附录 B-10）【已定·P0-3】目标平台：Windows x64（Win10 1809+）、macOS arm64 + x86_64（按架构分别出 dmg）、Linux x64 + arm64。GUI 用 `tauri-action`，Windows 只出 NSIS 安装包（不出 MSI），另外产出 dmg 和 AppImage/deb/rpm，GUI 安装包内附带 CLI；独立的 CLI 压缩包用 `cargo-dist`（dist）。详见 ADR-005。不做 Windows arm64 和 Flatpak。Linux arm64 需要 arm64 runner 或交叉编译（WebKitGTK 依赖较重，优先用原生 arm64 runner） |
 
 ### 9.5 仓库与分支策略（【已定·P0-2】方案 A）
 
@@ -660,7 +660,7 @@ bili23-rpc ─┘           │
 | 行为对照（**只覆盖必须等价项**） | 从 2.22 导出解析结果、wbi 与风控算法、弹幕 XML、字幕、FFmpeg 产物的流信息 | `xtask golden`、`insta` | P0 导出，P1–P3 使用 |
 | 契约测试 | DTO 和事件的 schema 快照；CLI `--json` 快照；同一用例分别走 App、CLI、Tauri 三条路径 | `insta`、`schemars`、`specta` | P2 起 |
 | 集成测试 | 录制回放；本地 Range 服务器加故障注入；假 CONNECT 代理（#509）；真实 FFmpeg 处理 DV、HEVC、封面附件；媒体库测试（临时目录模拟移动、删除、卷离线） | `wiremock` / `axum`、`tempfile` | P2–P3 |
-| 端到端测试 | CLI 全流程；GUI 关键路径（Tauri WebDriver）；前端组件测试和视觉回归 | `assert_cmd`、`tauri-driver`、Playwright / Vitest | P4、P5 |
+| 端到端测试 | CLI 全流程；GUI 关键路径（Tauri WebDriver）；前端组件测试和视觉回归（见附录 B-11） | `assert_cmd`、`tauri-driver`、Playwright / Vitest | P4、P5 |
 | 差分测试 | 约 100 条 URL（覆盖 13 类链接），比较 2.22 和 3.x 规范化后的解析树和产物流信息 | `xtask diff` | P2–P5，每个阶段验收前在本地运行，B 站接口变化时也要运行 |
 | 真实接口冒烟 | 【已定】只在本地手动运行，不做 CI 定时任务；测试账号凭据只放在本机的系统凭据库中；每个阶段验收前必须运行 | `cargo xtask smoke --live` | P2 起 |
 | 稳定性与性能 | 1600 个任务（含代理）连续 2 小时以上；解析 1000 集以上；1000 行以上列表的滚动与动画帧率；万级文件规模的媒体库扫描 | 自建 harness、`criterion` | P3、P5、P6 |
@@ -679,12 +679,14 @@ bili23-rpc ─┘           │
   - 用 `criterion` 覆盖热点函数。
   - 宏观指标：冷启动、解析耗时、吞吐、峰值内存、媒体库扫描耗时、列表帧率。
   - CI 中对比 P0 基线，劣化即告警。
+  - 注记（2026-12-01）：已由 ADR-009 取代，CI 只做静态检查；性能对照在本机手动运行。
 
 ### 10.4 代码质量与 CI
 
 - 用 `rust-toolchain.toml` 固定工具链，并声明 MSRV。
 - 每次提交跑 `fmt`、`clippy -D warnings`、`nextest`、`cargo deny`、`cargo machete`。前端跑 lint、类型检查和组件测试。
-- 三平台矩阵（Windows、macOS、Ubuntu）全部进 CI，补上 2.x 缺失的 macOS；另做 Linux arm64 交叉编译检查。
+  - 注记（2026-12-01）：已由 ADR-009 取代，CI 只做静态检查（fmt、clippy、文档、依赖与合规门禁、cargo-deny），测试在本机运行，发布前跑 `cargo xtask pre-release`。
+- 三平台矩阵（Windows、macOS、Ubuntu）全部进 CI，补上 2.x 缺失的 macOS；另做 Linux arm64 交叉编译检查。（见附录 B-11）
 - xtask 检查依赖方向。
 - 所有决策写成 ADR；`cargo doc` 不允许有警告。
 - 提交规范沿用 gitmoji 加中文说明，注释保持"解释为什么"的风格。
@@ -773,3 +775,24 @@ bili23-rpc ─┘           │
 - version_code 为 170400。
 - 有直播录制实现：`src/utils/parse/live.py`、`live_stream.py`、`gui/window/live_recording.py`、`live_recording_option.py`。
 - 数据目录：Windows 为 `%APPDATA%\Bili23 Downloader`，Linux 为 `~/.config/Bili23 Downloader`，macOS 为 `~/Library/Application Support/Bili23 Downloader`。
+
+---
+
+## 附录 B：与实现的对照注记（2026-12-01 文档核对）
+
+> 本 Plan 是规划定稿，正文不再改写。正文中标有"见附录 B-n"的地方，对照 P3 结束时的源码有以下出入，**以本附录与源码为准**。编号 P4-xx 等见 [推迟事项总表](deferred-items.md)。
+
+| # | 正文 | 实际情况 |
+|---|---|---|
+| B-1 | 7.3：store 负责"SQLite（任务库、媒体库、缓存）"；library 负责"NFO 与图片输出" | store 只提供 SQLite 基础设施（单写者、迁移、备份）；`tasks.db` 在 `bili23-download`，`library.db` 在 `bili23-library`（ADR-004 的 `allowed_edges`）；`cache.db` 还没有建（P5-09）；NFO 在 `crates/media/src/metadata.rs` |
+| B-2 | 7.7：DTO 带 `schema_version`，用 specta / ts-rs 生成 TS 类型 | `schema_version` 目前只在事件封套上；用 schemars、specta 给 domain 的 DTO 生成 schema 或类型，已定（W21-b）：`schema_version` 只放在事件封套与 CLI 顶层输出；`schemars` 加入 D1 白名单（ADR-006 文末"W21 的结论"） |
+| B-3 | 7.7、9.3、10.3：tracing span、日志写 stderr、按天滚动的日志文件 | 还没有引入 `tracing`（P4-12） |
+| B-4 | 9.2：用数据目录锁确定唯一的引擎持有者 | 没有跨进程锁，SQLite 的单写者只在进程内有效；两个 CLI 进程同时运行的行为要在 P4 定（P4-13） |
+| B-5 | 9.3：`library {scan,status,relocate}` | 以 ADR-006"P3 落地的细节"与 STATUS 第 6 节为准：`library lookup / check / relocate / find-moved / reveal / adopt`（另有 `verify`、`roots`、`undo-relocate` 等，P4 定） |
+| B-6 | 9.3：退出码 9 是"已存在（去重命中，且未指定覆盖）"；`--non-interactive` 时需要交互的地方都返回 4 | 代码把整个 `LIB_*` 类别映射为 9；`LIB_DUPLICATE`、`DL_PARTIAL_FAILURE` 从未被产生；草案 03 §6.2 写的是"非交互时查重的询问按跳过处理并退出 9"。已定（W21-a）：只有 `LIB_DUPLICATE` 为 9，其余 `LIB_*` 为 1；6 与 9 由 CLI 按任务汇总状态得出；非交互时查重询问按跳过处理，4 只用于登录类交互（ADR-006 文末"W21 的结论"） |
+| B-7 | 9.3：JSON 模式输出 `{code, message, retryable, context}`，`--verbose` 展开原因链 | `CoreError` 序列化为 `code, category, retryable, context, dev_message`，没有 `message` 与原因链字段（ADR-006 §6，P4-09） |
+| B-8 | 9.4：单元 / 集成测试在 macOS runner 上运行；P5 起在 runner 上做启动冒烟 | ADR-009 起 CI 只做静态检查，测试与冒烟只在本机运行，macOS / Linux 的运行时问题只能靠实机发现（MAN-04、P5-06） |
+| B-9 | 9.4：凭据库不可用时回退为 0600 的明文 | 已定为**明确报错，不回落到明文**（P1 清单 Q7；`crates/platform/src/secret.rs`） |
+| B-10 | 9.4：`rustls-native-certs`；弹幕 ASS 用 fontdb / skrifa 读取字体度量；打包用 tauri-action、cargo-dist | 实际用 `rustls-platform-verifier`；弹幕 ASS 用估算字宽，不读取字体（ADR-001 定为仅参考）；`release.yml` 用 `cargo tauri build` 加手写归档步骤与 xtask |
+| B-11 | 10.2、10.4：`xtask golden`、`wiremock` / `axum`、`assert_cmd`、`criterion`、`cargo machete`、Linux arm64 交叉编译检查、CI 跑测试 | 黄金样例由本机的 `tools/golden-export`（Python）导出，比对用 `cargo xtask diff` / `probe-diff`；假 CDN 在 `crates/testkit`；`assert_cmd`、`criterion`、`cargo machete` 都没有使用；CI 只做 x86_64 musl 检查，arm64 只在 `release.yml` 中用原生 runner 构建；CI 不运行测试（ADR-009） |
+| B-12 | 8.1：P4 验收"三平台干净环境"；P5 范围含"FFmpeg 随包分发"；P6 范围含"接管已有文件" | P4：测试只在本机运行，没有实机的平台验不了（P4-06）。随包 FFmpeg 已在 P3 完成（#545、#551、#555）；接管已有文件的 core 部分（`library.adopt`）已在 P3 实现，P6 只做界面 |
