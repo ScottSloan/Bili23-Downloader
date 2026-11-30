@@ -63,6 +63,12 @@ code_enum! {
         SessionClosed => "parse.session_closed",
         /// 订阅落后太多、缓冲区中已没有需要补发的事件，订阅者应重新取快照（P2 清单 Q16）。P2 新增
         Resync => "system.resync",
+        /// 媒体库条目或其变体发生变化（草案 03 §10）。P3 新增
+        LibraryItemChanged => "library.item_changed",
+        /// 文件状态变化。P3 新增
+        FileStateChanged => "library.file_state_changed",
+        /// 根目录变为可达或不可达。P3 新增
+        RootReachabilityChanged => "library.root_reachability_changed",
     }
 }
 
@@ -105,7 +111,10 @@ impl EventKind {
             | Self::TargetUnresolvable
             | Self::SessionDormant
             | Self::SessionClosed
-            | Self::Resync => EventClass::State,
+            | Self::Resync
+            | Self::LibraryItemChanged
+            | Self::FileStateChanged
+            | Self::RootReachabilityChanged => EventClass::State,
         }
     }
 }

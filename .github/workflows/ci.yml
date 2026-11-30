@@ -174,3 +174,38 @@ jobs:
 
       - name: 产物比对与 runner 测试
         run: cargo nextest run -p bili23-media --locked
+
+  # 媒体库在真实文件系统上的"存在 / 缺失 / 已变更 / 无法访问"（P3 清单第 9 项：三平台都正确）。
+  # Windows 用 subst 盘符、macOS 用 hdiutil 挂载 dmg、Linux 用 sudo mount tmpfs 模拟移动盘的接入与拔出；
+  # 同时让回收站（W8-2）真实走一遍。不设为必需检查。
+  library-realfs:
+    name: library-realfs (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    env:
+      BILI23_REAL_FS: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 安装工具链（按 rust-toolchain.toml）
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest
+
+      # Linux 的回收站在 $XDG_DATA_HOME/Trash，要求与被删文件在同一个文件系统上
+      - name: 回收站的位置（Linux）
+        if: runner.os == 'Linux'
+        run: |
+          echo "XDG_DATA_HOME=$RUNNER_TEMP/xdg-data" >> "$GITHUB_ENV"
+          echo "BILI23_REAL_FS_DIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/xdg-data"
+
+      - name: 真实文件系统测试
+        run: cargo nextest run -p bili23-app -p bili23-platform --locked -E 'test(realfs) | test(real_trash)'

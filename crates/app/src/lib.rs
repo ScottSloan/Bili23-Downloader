@@ -4,7 +4,8 @@
 //! - `bili23-platform`：路径（`paths::resolve`）、凭据库（`secret`）、本地时区（`tz`）；
 //! - `bili23-store`：配置（`ConfigStore`）、状态文件（`state`）；
 //! - `bili23-api`：网络层、风控、登录、parser、取流；
-//! - `bili23-download`：任务库与调度器（[`tasks`]）。
+//! - `bili23-download`：任务库与调度器（[`tasks`]）；
+//! - `bili23-library`：媒体库 L1（`library.db`），平台能力由 `bili23-platform` 注入。
 //!
 //! 前端（CLI、GUI）只依赖本 crate 与 `bili23-domain`（ADR-004 D4）。
 
@@ -18,6 +19,7 @@ pub mod dev;
 pub mod events;
 pub mod ids;
 pub mod interactive_ops;
+pub mod library_ops;
 pub mod login;
 pub mod media_ops;
 pub mod naming_ops;
@@ -94,6 +96,7 @@ pub(crate) struct Inner {
     pub tasks: tokio_util::task::TaskTracker,
     /// 下载任务服务（第一次使用时启动，见 [`tasks`]）
     pub task_service: tokio::sync::OnceCell<tasks::TaskService>,
+    pub library: bili23_library::Library,
 }
 
 /// 对外的唯一入口。
@@ -174,6 +177,7 @@ impl App {
                 .with_next_day(move |now| next_local_midnight(now, &tz)),
         );
         api.set_hooks(risk.clone());
+        let (library, backup_err) = library_ops::open_library(&paths.data)?;
         let covers = cover_cache::CoverCache::new(
             paths.cache.join("covers"),
             cover_cache::DEFAULT_CAP_BYTES,
@@ -194,8 +198,17 @@ impl App {
             shutdown: CancellationToken::new(),
             tasks: tokio_util::task::TaskTracker::new(),
             task_service: tokio::sync::OnceCell::new(),
+            library,
         });
         let app = Self { inner };
+        if let Some(e) = backup_err {
+            // 媒体库的滚动备份失败不阻止启动，发一条 sticky 通知（W8-3）
+            app.inner.events.publish(
+                Scope::default(),
+                EventKind::Notice,
+                serde_json::json!({"code": e.code.as_str(), "sticky": true, "context": {"what": "library_backup"}}),
+            );
+        }
         app.install_risk_sink();
         persist::restore_device(&app);
         Ok(app)
@@ -299,6 +312,7 @@ impl App {
         let _ = tokio::time::timeout(left, self.inner.tasks.wait()).await;
         persist::save_device(self);
         persist::save_sessions(self);
+        self.inner.library.db().close();
     }
 
     pub(crate) fn spawn<F>(&self, fut: F)

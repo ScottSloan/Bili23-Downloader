@@ -11,6 +11,17 @@ publish.workspace = true
 [dependencies]
 bili23-domain.workspace = true
 bili23-store.workspace = true
+blake3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt", "time", "sync"] }
+tokio-util.workspace = true
+uuid = { workspace = true, features = ["v7"] }
+xxhash-rust.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "test-util"] }
 
 [lints]
 workspace = true

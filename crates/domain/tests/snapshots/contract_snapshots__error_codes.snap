@@ -44,6 +44,8 @@ MEDIA_DANMAKU_DECODE MEDIA exit=7 retryable=false
 MEDIA_SUBTITLE_FORMAT MEDIA exit=7 retryable=false
 LIB_ROOT_UNREACHABLE LIB exit=9 retryable=false
 LIB_DUPLICATE LIB exit=9 retryable=false
+LIB_RELOCATE_MISMATCH LIB exit=9 retryable=false
+LIB_NOT_FOUND LIB exit=9 retryable=false
 CFG_INVALID CFG exit=1 retryable=false
 CFG_VERSION_TOO_NEW CFG exit=1 retryable=false
 CFG_MIGRATION_FAILED CFG exit=1 retryable=false
@@ -51,6 +53,7 @@ IO_PERMISSION IO exit=1 retryable=false
 IO_NOT_FOUND IO exit=1 retryable=false
 IO_SECRET_UNAVAILABLE IO exit=1 retryable=false
 IO_OTHER IO exit=1 retryable=false
+IO_TRASH_UNSUPPORTED IO exit=1 retryable=false
 IO_DATABASE IO exit=1 retryable=false
 IO_DB_VERSION_TOO_NEW IO exit=1 retryable=false
 POLICY_BLOCKED POLICY exit=1 retryable=false

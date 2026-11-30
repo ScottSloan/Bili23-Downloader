@@ -20,17 +20,23 @@ dirs.workspace = true
 jiff = { workspace = true, features = ["tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 keyring-core.workspace = true
 thiserror.workspace = true
+trash.workspace = true
 
 # 凭据库的各平台实现（P1 执行清单 Q7）：Linux 用纯 Rust 的 Secret Service（zbus），保证静态 musl 构建
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store.workspace = true
-windows-sys.workspace = true
+# 卷识别（GetVolumePathNameW / GetVolumeNameForVolumeMountPointW / GetVolumeInformationW）
+windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store.workspace = true
+libc.workspace = true
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 zbus-secret-service-keyring-store.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

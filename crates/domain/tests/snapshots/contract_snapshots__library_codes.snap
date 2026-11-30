@@ -1,0 +1,10 @@
+---
+source: crates/domain/tests/contract_snapshots.rs
+expression: "[line(\"VariantKind\", VariantKind::ALL), line(\"FileState\", FileState::ALL),\nline(\"ItemStatus\", ItemStatus::ALL), line(\"RemoveFiles\", RemoveFiles::ALL),\nline(\"DedupCase\", DedupCase::ALL),\nline(\"DedupAction\", DedupAction::ALL),].join(\"\n\")"
+---
+VariantKind: av audio_only video_only attachments_only
+FileState: present changed missing unreachable unknown
+ItemStatus: complete partial missing unreachable
+RemoveFiles: none trash permanent
+DedupCase: not_in_library same_variant_present other_variant missing unreachable
+DedupAction: proceed skip ask download_anyway new_variant replace overwrite find_first
