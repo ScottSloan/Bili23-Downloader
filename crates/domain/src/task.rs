@@ -139,6 +139,35 @@ pub struct TaskPage {
     pub next: Option<String>,
 }
 
+/// 一次状态迁移（`task.state_changed` 的载荷，可以批量携带多项；ADR-006 §4"不丢、不覆盖"）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TaskTransition {
+    /// 任务
+    pub id: TaskId,
+    /// 原状态；新建的任务为 `None`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<TaskState>,
+    /// 新状态
+    pub to: TaskState,
+    /// 附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，
+    /// 自动重试排队时为 `{"auto_retry_in_secs": n, "attempt": k}`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<serde_json::Value>,
+}
+
+/// 一个任务的进度（`task.progress` 的载荷，按 tick 合并后批量推送）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskProgress {
+    /// 任务
+    pub id: TaskId,
+    /// 已下载字节数（全部文件之和）
+    pub done: u64,
+    /// 总字节数（全部文件之和；还没取到大小的文件不计入）
+    pub total: u64,
+    /// 最近一个 tick 的速度（字节每秒）
+    pub speed_bps: u64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
