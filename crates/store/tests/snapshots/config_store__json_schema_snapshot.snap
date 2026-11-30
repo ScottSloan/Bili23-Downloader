@@ -4,6 +4,21 @@ expression: config_schema()
 ---
 {
   "$defs": {
+    "CdnArea": {
+      "description": "CDN 的首选地区（2.x `Area`）。",
+      "oneOf": [
+        {
+          "const": "cn",
+          "description": "中国大陆与港澳台",
+          "type": "string"
+        },
+        {
+          "const": "ov",
+          "description": "其他地区",
+          "type": "string"
+        }
+      ]
+    },
     "Container": {
       "description": "合并容器。",
       "oneOf": [
@@ -30,6 +45,31 @@ expression: config_schema()
           "minimum": 0,
           "type": "integer"
         },
+        "cdn_area": {
+          "$ref": "#/$defs/CdnArea",
+          "default": "cn",
+          "description": "CDN 的首选地区：只决定候选地址的顺序，另一地区的镜像排在最后（#486，有意差异 D22）"
+        },
+        "cdn_mirrors_cn": {
+          "description": "国内镜像主机名；不设置时用内置列表（2.x `config.py:255-288`）。设为空列表表示不改写",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "cdn_mirrors_ov": {
+          "description": "海外镜像主机名；不设置时用内置列表（2.x `config.py:300-309`）",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "connections_per_task": {
           "default": 4,
           "description": "单个任务的分片并发数（1～10，2.x 默认 4）",
@@ -44,6 +84,11 @@ expression: config_schema()
             "string",
             "null"
           ]
+        },
+        "fallback_other_codec": {
+          "default": true,
+          "description": "回退链在同画质的其他编码上重试（#486，R6 §2.5 第 2 条；P3 清单 Q5）",
+          "type": "boolean"
         },
         "max_concurrent_tasks": {
           "default": 1,
@@ -68,6 +113,26 @@ expression: config_schema()
         }
       },
       "type": "object"
+    },
+    "FfmpegSource": {
+      "description": "FFmpeg 的来源（ADR-005 §3）。",
+      "oneOf": [
+        {
+          "const": "bundled",
+          "description": "随包",
+          "type": "string"
+        },
+        {
+          "const": "system",
+          "description": "系统 PATH",
+          "type": "string"
+        },
+        {
+          "const": "custom",
+          "description": "用户指定的目录",
+          "type": "string"
+        }
+      ]
     },
     "KeepOriginal": {
       "description": "合并后保留的原始流。",
@@ -210,6 +275,18 @@ expression: config_schema()
           "$ref": "#/$defs/Container",
           "default": "mp4",
           "description": "合并容器"
+        },
+        "ffmpeg_dir": {
+          "description": "`ffmpeg_source = \"custom\"` 时的目录（ffprobe 在同一目录下查找）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ffmpeg_source": {
+          "$ref": "#/$defs/FfmpegSource",
+          "default": "bundled",
+          "description": "FFmpeg 的来源（ADR-005 §3）：随包 / 系统 PATH / 用户指定目录"
         },
         "keep_original_streams": {
           "$ref": "#/$defs/KeepOriginal",
@@ -407,7 +484,9 @@ expression: config_schema()
       "$ref": "#/$defs/Download",
       "default": {
         "auto_retry_max_attempts": 5,
+        "cdn_area": "cn",
         "connections_per_task": 4,
+        "fallback_other_codec": true,
         "max_concurrent_tasks": 1,
         "streams": "av"
       },
@@ -455,6 +534,7 @@ expression: config_schema()
       "$ref": "#/$defs/Postprocess",
       "default": {
         "container": "mp4",
+        "ffmpeg_source": "bundled",
         "keep_original_streams": "none",
         "m4a_to_mp3": false,
         "max_concurrent_ffmpeg": 1,

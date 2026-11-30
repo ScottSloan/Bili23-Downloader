@@ -129,6 +129,7 @@ pub(crate) fn engine_config(cfg: &bili23_store::Config) -> EngineConfig {
             connections: usize::from(cfg.download.connections_per_task.max(1)),
             ..FetchConfig::default()
         },
+        other_codec: cfg.download.fallback_other_codec,
         ..EngineConfig::default()
     }
 }

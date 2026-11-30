@@ -1,0 +1,760 @@
+//! 任务流水线（P3 清单第 7、8 项；草案 02 §7、草案 03 §7）：`bili23_download::TaskPipeline` 的正式实现，
+//! 以及由解析会话中的节点建任务的 `task.create`。
+//!
+//! | 阶段 | 做什么 |
+//! |---|---|
+//! | 建任务 | 每个节点：命名输入（[`crate::naming_ops`]）、取流对象、偏好、后处理选项、命名规则快照，固化成 [`TaskSpec`]；渲染预览路径 |
+//! | 取流（`resolve`） | 按偏好请求下载用的取流接口，选流（缺档时按画质补取一次），补上 `on_stream_selected` 的变量，渲染**最终路径**（此后不变）；生成回退链用的解析器 |
+//! | 下载 | 由 `bili23-download` 完成（候选：原始 → 首选地区镜像 → 另一地区镜像） |
+//! | 后处理 | 合并 / 重封装到临时文件，完成后改名到最终路径；产物组冲突时整组改名 `stem (1)`（D4） |
+//! | 入库 / 清理 | 媒体库登记与查重第 2 检查点在第 B8 批接入；取消或删除时清理临时目录，不删除任何成品（D2） |
+//!
+//! 临时文件放在输出目录下的 `.bili23-tmp/<task_id>/`，与成品在同一个卷上，最后原子改名（P3 清单 Q11）。
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
+
+use bili23_api::cdn::{Area, CandidateKind, CdnOptions};
+use bili23_api::net::BoxFuture;
+use bili23_api::playurl::urls::StreamUrls;
+use bili23_domain::select::{
+    StreamPreference, VideoChoice, merge_video_streams, pick_after_supplement, select_audio,
+    select_video,
+};
+use bili23_domain::{
+    AudioCodec, AudioQuality, CoreError, ErrorCode, MediaForm, NamingContext, NodeId, SessionId,
+    StreamInfo, StreamTarget, TaskId, TaskState, VideoCodec, VideoQuality,
+};
+use bili23_download::fallback::{FallbackOutcome, ResolveStep, StreamResolver};
+use bili23_download::{
+    Candidate, FileSpec, NewTask, ResolveOutcome, TaskContext, TaskPipeline, TaskRecord, Tier,
+};
+use bili23_naming::{
+    Catalog, DispatchReason, LimitOptions, NamingRule, RenderContext, Value as NValue,
+};
+use bili23_store::config::{CdnArea, Container, Postprocess, StreamSelection};
+use serde::{Deserialize, Serialize};
+use serde_json::Value as Json;
+use tokio_util::sync::CancellationToken;
+
+use crate::{App, Inner};
+
+/// 任务参数的格式版本（固化在 `tasks.db` 的 `spec` 中；只增不改，ADR-002 §5）。
+pub const SPEC_VERSION: u32 = 1;
+/// 临时目录名。
+pub const TEMP_DIR: &str = ".bili23-tmp";
+/// 请求 CDN 时带的 Referer（2.x 下载请求的做法；地址在接口目录中）。
+const REFERER: &str = bili23_api::endpoints::REFERER;
+
+/// 命名规则的快照（草案 02 §7.1：建任务时固化，之后修改规则不影响已建的任务）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NamingSnapshot {
+    /// 规则
+    pub rule: NamingRule,
+    /// 命名上下文
+    pub context: NamingContext,
+    /// 分派原因
+    pub reason: DispatchReason,
+    /// 建任务时的变量表
+    pub vars: BTreeMap<String, NValue>,
+    /// 时间变量的时区（配置 `naming.timezone`）
+    pub timezone: String,
+    /// "兼容 260 路径"
+    pub compat_260: bool,
+}
+
+/// 固化的任务参数。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TaskSpec {
+    /// 格式版本
+    pub v: u32,
+    /// 取流对象
+    pub target: StreamTarget,
+    /// 选流偏好（只固化偏好，不固化具体的 qn，P3 清单 Q4）
+    pub preference: StreamPreference,
+    /// 下载哪几路流
+    pub streams: StreamSelection,
+    /// 后处理选项
+    pub postprocess: Postprocess,
+    /// 输出根目录
+    pub output_dir: PathBuf,
+    /// 命名规则快照
+    pub naming: NamingSnapshot,
+    /// 元数据快照（NFO、JSON 元数据使用，#498：按来源隔离）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<Json>,
+    /// 封面地址
+    #[serde(default)]
+    pub cover: String,
+}
+
+/// `task.create` 的选项（下载选项对话框 / CLI 参数）。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CreateOptions {
+    /// 输出目录；不设置时用配置 `download.default_dir`
+    pub output_dir: Option<PathBuf>,
+    /// 选流偏好；不设置时用配置（全部"自动"）
+    pub preference: Option<StreamPreference>,
+    /// 下载哪几路流；不设置时用配置
+    pub streams: Option<StreamSelection>,
+    /// `batch_index` 的起始号（D3；默认 1）
+    pub batch_start: Option<u64>,
+}
+
+/// 取流阶段定下的计划，留给后处理使用（进程内；重启后取流阶段会重新生成）。
+#[derive(Debug, Clone)]
+struct Plan {
+    /// 最终基名（不含扩展名）
+    stem: PathBuf,
+    /// 临时目录
+    temp: PathBuf,
+    /// 媒体形式
+    form: MediaForm,
+    /// 是否有视频（决定成品的容器）
+    has_video: bool,
+    /// 视频是否 HEVC（MKV 要打 `hvc1` 标签）
+    hevc: bool,
+    /// 纯音频时的扩展名
+    audio_ext: &'static str,
+}
+
+/// 正式的任务流水线。持有 `App` 的弱引用（避免 App → 任务服务 → 流水线 → App 的引用环）。
+pub(crate) struct AppPipeline {
+    inner: Weak<Inner>,
+    plans: Mutex<HashMap<TaskId, Plan>>,
+}
+
+impl AppPipeline {
+    pub(crate) fn new(app: &App) -> Self {
+        Self {
+            inner: Arc::downgrade(&app.inner),
+            plans: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn app(&self) -> Result<App, CoreError> {
+        self.inner
+            .upgrade()
+            .map(|inner| App { inner })
+            .ok_or_else(|| CoreError::new(ErrorCode::Internal, "app has been dropped"))
+    }
+}
+
+fn spec_of(record: &TaskRecord) -> Result<TaskSpec, CoreError> {
+    serde_json::from_value(record.spec.clone()).map_err(|e| {
+        CoreError::new(ErrorCode::Internal, format!("bad task spec: {e}"))
+            .with("task_id", record.id.to_string())
+    })
+}
+
+fn time_zone(name: &str) -> jiff::tz::TimeZone {
+    match name {
+        "" | "local" => bili23_platform::tz::local_time_zone().unwrap_or_else(|f| f),
+        other => jiff::tz::TimeZone::get(other).unwrap_or(jiff::tz::TimeZone::UTC),
+    }
+}
+
+/// 渲染命名规则，返回相对输出目录的路径段（最后一段是文件基名）。
+fn render(
+    snap: &NamingSnapshot,
+    vars: &BTreeMap<String, NValue>,
+    output_dir: &Path,
+    stream_selected: bool,
+) -> Result<Vec<String>, CoreError> {
+    let catalog = Catalog::builtin();
+    let mut ctx = RenderContext::new(&catalog, time_zone(&snap.timezone));
+    ctx.options = snap.rule.options;
+    ctx.stream_selected = stream_selected;
+    ctx.limits = Some(LimitOptions {
+        compat_260: snap.compat_260,
+        root: output_dir.to_string_lossy().into_owned(),
+        // 为最长的附加文件后缀预留长度（例如 `.弹幕.ass`、`.info.json`）
+        reserved_suffix: ".danmaku.json".to_owned(),
+    });
+    let r = bili23_naming::render(&snap.rule.template, vars, &ctx).map_err(|e| {
+        CoreError::new(ErrorCode::ArgInvalidNamingRule, e.to_string())
+            .with("rule_id", snap.rule.id.clone())
+    })?;
+    if r.segments.is_empty() {
+        return Err(
+            CoreError::new(ErrorCode::ArgInvalidNamingRule, "empty file name")
+                .with("rule_id", snap.rule.id.clone()),
+        );
+    }
+    Ok(r.segments)
+}
+
+fn join(dir: &Path, segments: &[String]) -> PathBuf {
+    segments.iter().fold(dir.to_path_buf(), |p, s| p.join(s))
+}
+
+/// 纯音频的扩展名（2.x `REMUX_AUDIO_MUXERS`）。
+fn audio_ext(info: &StreamInfo, id: u32, to_mp3: bool) -> &'static str {
+    if to_mp3 {
+        return "mp3";
+    }
+    match info.audio.iter().find(|a| a.id == id).and_then(|a| a.codec) {
+        Some(AudioCodec::Flac) => "flac",
+        Some(AudioCodec::Eac3) => "ec3",
+        _ => "m4a",
+    }
+}
+
+fn tier(kind: CandidateKind) -> Tier {
+    match kind {
+        CandidateKind::Original => Tier::Original,
+        CandidateKind::Mirror => Tier::Preferred,
+        CandidateKind::OtherAreaMirror => Tier::Other,
+    }
+}
+
+fn cdn_options(d: &bili23_store::config::Download) -> CdnOptions {
+    let mut o = CdnOptions {
+        area: match d.cdn_area {
+            CdnArea::Cn => Area::Cn,
+            CdnArea::Ov => Area::Ov,
+        },
+        ..CdnOptions::default()
+    };
+    if let Some(cn) = &d.cdn_mirrors_cn {
+        o.cn_mirrors.clone_from(cn);
+    }
+    if let Some(ov) = &d.cdn_mirrors_ov {
+        o.ov_mirrors.clone_from(ov);
+    }
+    o
+}
+
+fn file(key: String, part: PathBuf, urls: &[String], opts: &CdnOptions) -> FileSpec {
+    FileSpec {
+        key,
+        part_path: part,
+        candidates: bili23_api::cdn::candidates(urls, opts, &|_| false)
+            .into_iter()
+            .map(|c| Candidate::new(c.url, tier(c.kind)))
+            .collect(),
+        headers: vec![("Referer".into(), REFERER.into())],
+    }
+}
+
+/// 请求下载用的取流接口，整理出可选流与全部地址。
+async fn fetch_streams(
+    app: &App,
+    target: &StreamTarget,
+    qn: Option<u32>,
+) -> Result<(StreamInfo, StreamUrls), CoreError> {
+    let v = app
+        .inner
+        .api
+        .json(&bili23_api::playurl::download_request(target, qn))
+        .await?;
+    let info = bili23_api::playurl::organize(target, &v)?;
+    let urls = bili23_api::playurl::urls::extract(target, &v)?;
+    Ok((info, urls))
+}
+
+/// 选流（2.x `video_info.py`、`audio_info.py`）：缺档时按画质补取一次（2.x `supplement_video_info`）。
+async fn choose(
+    app: &App,
+    spec: &TaskSpec,
+    info: &mut StreamInfo,
+    urls: &mut StreamUrls,
+) -> Result<(Option<VideoChoice>, Option<u32>), CoreError> {
+    let want_video = matches!(
+        spec.streams,
+        StreamSelection::Av | StreamSelection::VideoOnly
+    );
+    let want_audio = matches!(
+        spec.streams,
+        StreamSelection::Av | StreamSelection::AudioOnly
+    );
+    let mut video = if want_video {
+        select_video(info, &spec.preference)
+    } else {
+        None
+    };
+    if let Some(c) = video.filter(|c| !c.present) {
+        let (extra, extra_urls) = fetch_streams(app, &spec.target, Some(c.qn)).await?;
+        merge_video_streams(info, &extra.video);
+        for v in extra_urls.video {
+            if urls.video(v.qn, v.codecid).is_none() {
+                urls.video.push(v);
+            }
+        }
+        video = pick_after_supplement(info, c.qn, c.codecid);
+    }
+    let audio = if want_audio {
+        select_audio(info, &spec.preference)
+    } else {
+        None
+    };
+    Ok((video, audio))
+}
+
+/// 回退链用的解析器（P3 清单 Q5）。
+struct AppResolver {
+    inner: Weak<Inner>,
+    spec: TaskSpec,
+    temp: PathBuf,
+    cdn: CdnOptions,
+    form: MediaForm,
+    video: Option<VideoChoice>,
+    audio: Option<u32>,
+    state: Mutex<(StreamInfo, StreamUrls)>,
+}
+
+impl AppResolver {
+    fn files(&self, urls: &StreamUrls, codecid: Option<u32>) -> Option<Vec<FileSpec>> {
+        let mut out = Vec::new();
+        match self.form {
+            MediaForm::Dash | MediaForm::M4a => {
+                if let Some(v) = self.video {
+                    let c = codecid.unwrap_or(v.codecid);
+                    let u = urls.video(v.qn, c)?;
+                    out.push(file(
+                        "video".into(),
+                        self.temp.join(format!("video.{}.{c}.part", v.qn)),
+                        u,
+                        &self.cdn,
+                    ));
+                }
+                if let Some(id) = self.audio {
+                    let u = urls.audio(id)?;
+                    out.push(file(
+                        "audio".into(),
+                        self.temp.join(format!("audio.{id}.part")),
+                        u,
+                        &self.cdn,
+                    ));
+                }
+            }
+            MediaForm::Flv | MediaForm::Mp4 => {
+                if self.video.is_some() || self.audio.is_some() {
+                    for (i, seg) in urls.durl.iter().enumerate() {
+                        out.push(file(
+                            format!("seg.{i}"),
+                            self.temp.join(format!("seg.{i}.part")),
+                            seg,
+                            &self.cdn,
+                        ));
+                    }
+                }
+            }
+        }
+        Some(out)
+    }
+
+    /// 同画质的其他编码，按偏好中的编码优先级排列（不含已选的编码）。
+    fn other_codecs(&self, info: &StreamInfo) -> Vec<u32> {
+        let Some(v) = self.video else {
+            return Vec::new();
+        };
+        let mut codecs: Vec<u32> = info
+            .video
+            .iter()
+            .filter(|s| s.qn == v.qn && s.codecid != v.codecid)
+            .map(|s| s.codecid)
+            .collect();
+        codecs.dedup();
+        let prio = &self.spec.preference.video_codec_priority;
+        codecs.sort_by_key(|c| prio.iter().position(|p| p == c).unwrap_or(usize::MAX));
+        codecs
+    }
+}
+
+impl StreamResolver for AppResolver {
+    fn resolve(
+        &self,
+        step: ResolveStep,
+    ) -> BoxFuture<'_, Result<Option<Vec<FileSpec>>, CoreError>> {
+        Box::pin(async move {
+            match step {
+                ResolveStep::Initial => {
+                    let st = self
+                        .state
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    Ok(self.files(&st.1, None))
+                }
+                ResolveStep::Refetch => {
+                    let app = self
+                        .inner
+                        .upgrade()
+                        .map(|inner| App { inner })
+                        .ok_or_else(|| {
+                            CoreError::new(ErrorCode::Internal, "app has been dropped")
+                        })?;
+                    let qn = self
+                        .video
+                        .map(|v| v.qn)
+                        .or(self.spec.preference.video_quality);
+                    let fresh = fetch_streams(&app, &self.spec.target, qn).await?;
+                    let files = self.files(&fresh.1, None);
+                    *self
+                        .state
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = fresh;
+                    Ok(files)
+                }
+                ResolveStep::OtherCodec(n) => {
+                    let st = self
+                        .state
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    let others = self.other_codecs(&st.0);
+                    let Some(c) = others.get(n as usize - 1).copied() else {
+                        return Ok(None);
+                    };
+                    Ok(self.files(&st.1, Some(c)))
+                }
+            }
+        })
+    }
+}
+
+impl TaskPipeline for AppPipeline {
+    fn resolve<'a>(
+        &'a self,
+        ctx: &'a TaskContext,
+    ) -> BoxFuture<'a, Result<ResolveOutcome, CoreError>> {
+        Box::pin(async move {
+            let app = self.app()?;
+            let spec = spec_of(&ctx.record)?;
+            let cfg = app.config();
+            let (mut info, mut urls) =
+                fetch_streams(&app, &spec.target, spec.preference.video_quality).await?;
+            let (video, audio) = choose(&app, &spec, &mut info, &mut urls).await?;
+            if video.is_none() && audio.is_none() && spec.streams != StreamSelection::None {
+                return Err(CoreError::new(
+                    ErrorCode::ResNotFound,
+                    "no stream matches the preference",
+                )
+                .with("task_id", ctx.record.id.to_string()));
+            }
+            // 选定码流后补上 on_stream_selected 的变量，渲染最终路径（草案 02 §7.2）
+            let mut vars = spec.naming.vars.clone();
+            if let Some(v) = video {
+                if let Some(q) = VideoQuality::from_qn(v.qn) {
+                    vars.insert("video_quality".into(), NValue::Text(q.as_str().into()));
+                }
+                if let Some(c) = VideoCodec::from_codecid(v.codecid) {
+                    vars.insert("video_codec".into(), NValue::Text(c.as_str().into()));
+                }
+            }
+            if let Some(q) = audio.and_then(AudioQuality::from_id) {
+                vars.insert("audio_quality".into(), NValue::Text(q.as_str().into()));
+            }
+            let segments = render(&spec.naming, &vars, &spec.output_dir, true)?;
+            let stem = join(&spec.output_dir, &segments);
+            let temp = spec
+                .output_dir
+                .join(TEMP_DIR)
+                .join(ctx.record.id.to_string());
+            let hevc = video
+                .is_some_and(|v| VideoCodec::from_codecid(v.codecid) == Some(VideoCodec::Hevc));
+            let plan = Plan {
+                stem: stem.clone(),
+                temp: temp.clone(),
+                form: info.form,
+                has_video: video.is_some(),
+                hevc,
+                audio_ext: audio.map_or("m4a", |id| {
+                    audio_ext(&info, id, spec.postprocess.m4a_to_mp3)
+                }),
+            };
+            self.plans
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(ctx.record.id, plan);
+            let resolver = AppResolver {
+                inner: self.inner.clone(),
+                temp,
+                cdn: cdn_options(&cfg.download),
+                form: info.form,
+                video,
+                audio,
+                state: Mutex::new((info, urls)),
+                spec,
+            };
+            Ok(ResolveOutcome::Ready {
+                resolver: Arc::new(resolver),
+                final_path: Some(stem.to_string_lossy().into_owned()),
+            })
+        })
+    }
+
+    fn post_process<'a>(
+        &'a self,
+        ctx: &'a TaskContext,
+        files: &'a FallbackOutcome,
+        cancel: &'a CancellationToken,
+    ) -> BoxFuture<'a, Result<Vec<CoreError>, CoreError>> {
+        Box::pin(async move {
+            let app = self.app()?;
+            let spec = spec_of(&ctx.record)?;
+            let plan = self
+                .plans
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(&ctx.record.id)
+                .cloned()
+                .ok_or_else(|| CoreError::new(ErrorCode::Internal, "missing plan for task"))?;
+            if files.files.is_empty() {
+                // 只下载附加内容（attachments_only），没有主文件
+                return Ok(Vec::new());
+            }
+            let part = |key: &str| {
+                files
+                    .files
+                    .iter()
+                    .find(|(f, _)| f.key == key)
+                    .map(|(f, _)| f.part_path.clone())
+            };
+            let ext = if plan.has_video {
+                match spec.postprocess.container {
+                    Container::Mp4 => "mp4",
+                    Container::Mkv => "mkv",
+                }
+            } else {
+                plan.audio_ext
+            };
+            let out_tmp = plan.temp.join(format!("out.{ext}"));
+            let extras = bili23_media::ffmpeg::Extras::default();
+            let argv = match plan.form {
+                MediaForm::Flv | MediaForm::Mp4 => {
+                    let parts: Vec<PathBuf> = files
+                        .files
+                        .iter()
+                        .map(|(f, _)| f.part_path.clone())
+                        .collect();
+                    let list = plan.temp.join("concat.txt");
+                    tokio::fs::write(&list, bili23_media::ffmpeg::concat_list(&parts))
+                        .await
+                        .map_err(|e| bili23_download::fetch::io_error(&e, &list))?;
+                    bili23_media::ffmpeg::merge_video_parts(&list, &out_tmp, &extras)
+                }
+                MediaForm::Dash | MediaForm::M4a => match (part("video"), part("audio")) {
+                    (Some(v), Some(a)) => bili23_media::ffmpeg::merge_video_audio(
+                        &v, &a, &out_tmp, &extras, plan.hevc,
+                    ),
+                    (Some(v), None) => {
+                        let list = plan.temp.join("concat.txt");
+                        tokio::fs::write(
+                            &list,
+                            bili23_media::ffmpeg::concat_list(std::slice::from_ref(&v)),
+                        )
+                        .await
+                        .map_err(|e| bili23_download::fetch::io_error(&e, &list))?;
+                        bili23_media::ffmpeg::merge_video_parts(&list, &out_tmp, &extras)
+                    }
+                    (None, Some(a)) if spec.postprocess.m4a_to_mp3 => {
+                        bili23_media::ffmpeg::convert_m4a_to_mp3(&a, &out_tmp)
+                    }
+                    (None, Some(a)) => bili23_media::ffmpeg::remux_audio(&a, &out_tmp),
+                    (None, None) => return Ok(Vec::new()),
+                },
+            };
+            let ffmpeg = app.ffmpeg()?;
+            match bili23_media::runner::run(
+                &ffmpeg,
+                &argv,
+                &bili23_media::runner::RunOptions::default(),
+                cancel,
+                |_| {},
+            )
+            .await
+            {
+                Ok(_) => {}
+                Err(bili23_media::runner::RunError::Cancelled) => return Ok(Vec::new()),
+                Err(bili23_media::runner::RunError::Failed(e)) => return Err(e),
+            }
+            let dest = free_name(&plan.stem, ext).await;
+            if let Some(dir) = dest.parent() {
+                tokio::fs::create_dir_all(dir)
+                    .await
+                    .map_err(|e| bili23_download::fetch::io_error(&e, dir))?;
+            }
+            tokio::fs::rename(&out_tmp, &dest)
+                .await
+                .map_err(|e| bili23_download::fetch::io_error(&e, &dest))?;
+            // 合并成功后删掉临时目录（保留原始流的选项在第 B7 批接入）
+            remove_temp(&plan.temp).await;
+            Ok(Vec::new())
+        })
+    }
+
+    fn register<'a>(&'a self, _ctx: &'a TaskContext) -> BoxFuture<'a, Result<(), CoreError>> {
+        // 媒体库登记在第 B8 批接入
+        Box::pin(async { Ok(()) })
+    }
+
+    fn discard<'a>(&'a self, record: &'a TaskRecord) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            self.plans
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&record.id);
+            if let Ok(spec) = spec_of(record) {
+                remove_temp(&spec.output_dir.join(TEMP_DIR).join(record.id.to_string())).await;
+            }
+        })
+    }
+}
+
+/// 删除任务的临时目录；`.bili23-tmp` 空了也一并删除（还有其他任务在用时删除会失败，忽略即可）。
+async fn remove_temp(task_temp: &Path) {
+    let _ = tokio::fs::remove_dir_all(task_temp).await;
+    if let Some(parent) = task_temp.parent() {
+        let _ = tokio::fs::remove_dir(parent).await;
+    }
+}
+
+/// 不覆盖已有文件：同名时改用 `stem (1)`、`stem (2)`……（D4：不同条目之间不覆盖）。
+async fn free_name(stem: &Path, ext: &str) -> PathBuf {
+    let base = stem
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let dir = stem.parent().map(Path::to_path_buf).unwrap_or_default();
+    for n in 0u32.. {
+        let name = if n == 0 {
+            format!("{base}.{ext}")
+        } else {
+            format!("{base} ({n}).{ext}")
+        };
+        let p = dir.join(name);
+        if tokio::fs::metadata(&p).await.is_err() {
+            return p;
+        }
+    }
+    unreachable!("u32 用尽之前总能找到空位")
+}
+
+impl App {
+    /// 当前配置下的 FFmpeg（ADR-005 §3：随包 / 系统 / 用户指定；环境变量 `BILI23_FFMPEG_DIR` 优先）。
+    ///
+    /// # Errors
+    ///
+    /// 找不到 FFmpeg（`MEDIA_FFMPEG_MISSING`）。
+    pub fn ffmpeg(&self) -> Result<PathBuf, CoreError> {
+        use bili23_media::locate::{Env, Source, locate};
+        use bili23_store::config::FfmpegSource;
+        let cfg = self.config();
+        let source = match cfg.postprocess.ffmpeg_source {
+            FfmpegSource::Bundled => Source::Bundled,
+            FfmpegSource::System => Source::System,
+            FfmpegSource::Custom => {
+                Source::Custom(cfg.postprocess.ffmpeg_dir.clone().unwrap_or_default())
+            }
+        };
+        let env = Env::current();
+        locate(&source, &env)
+            .or_else(|e| match source {
+                // 开发环境与从源码运行时没有随包的 FFmpeg：退回系统 PATH
+                Source::Bundled => locate(&Source::System, &env).map_err(|_| e),
+                _ => Err(e),
+            })
+            .map(|l| l.ffmpeg)
+    }
+
+    /// 启动任务服务（使用正式的流水线）。重复调用无效果。
+    ///
+    /// # Errors
+    ///
+    /// 见 [`App::start_tasks`]。
+    pub async fn ensure_tasks(&self) -> Result<(), CoreError> {
+        if self.inner.task_service.get().is_some() {
+            return Ok(());
+        }
+        self.start_tasks(Arc::new(AppPipeline::new(self))).await
+    }
+
+    /// `task.create`：由解析会话中的节点建任务。每个节点一个任务；节点不是可下载的条目时报 `ARG_INVALID`
+    /// （整批都不建）。返回新任务的 ID，顺序与 `node_ids` 相同。
+    ///
+    /// # Errors
+    ///
+    /// 会话或节点无效（`ARG_INVALID`）；没有输出目录（`ARG_INVALID`）；命名规则无效（`ARG_INVALID_NAMING_RULE`）；
+    /// 任务服务启动失败。
+    pub async fn task_create(
+        &self,
+        session: SessionId,
+        node_ids: Vec<NodeId>,
+        opts: CreateOptions,
+    ) -> Result<Vec<TaskId>, CoreError> {
+        let cfg = self.config();
+        let output_dir = opts
+            .output_dir
+            .clone()
+            .or_else(|| cfg.download.default_dir.clone())
+            .ok_or_else(|| {
+                CoreError::new(ErrorCode::ArgInvalid, "no output directory")
+                    .with("field", "output_dir")
+            })?;
+        let preference = opts
+            .preference
+            .clone()
+            .unwrap_or_else(|| self.stream_preference());
+        let streams = opts.streams.unwrap_or(cfg.download.streams);
+        let now_ms = jiff::Timestamp::now().as_millisecond();
+        let batch = crate::ids::task().to_string();
+        let mut tasks = Vec::with_capacity(node_ids.len());
+        for (i, node) in node_ids.iter().enumerate() {
+            let input = self.naming_input(session, *node)?;
+            let (view, _) = self.node_detail(session, *node).await?;
+            let item = view.item.ok_or_else(|| {
+                CoreError::new(ErrorCode::ArgInvalid, "node is not an item")
+                    .with("node_id", node.to_string())
+            })?;
+            let target = StreamTarget::from_item(&item.item).ok_or_else(|| {
+                CoreError::new(ErrorCode::ArgInvalid, "node needs to be resolved first")
+                    .with("node_id", node.to_string())
+            })?;
+            let mut vars = input.vars.clone();
+            crate::naming_ops::add_create_vars(
+                &mut vars,
+                now_ms / 1000,
+                opts.batch_start.unwrap_or(1) + i as u64,
+            );
+            // 自定义规则的存储在 P5 接入（`naming.bindings` 指向的规则库）；P3 使用内置的默认规则
+            let rule = bili23_naming::defaults::default_rule(input.context);
+            let naming = NamingSnapshot {
+                rule,
+                context: input.context,
+                reason: input.reason,
+                vars,
+                timezone: cfg.naming.timezone.clone(),
+                compat_260: cfg.naming.compat_260,
+            };
+            let preview = render(&naming, &naming.vars, &output_dir, false)?;
+            let spec = TaskSpec {
+                v: SPEC_VERSION,
+                target,
+                preference: preference.clone(),
+                streams,
+                postprocess: cfg.postprocess.clone(),
+                output_dir: output_dir.clone(),
+                naming,
+                meta: input.meta.clone(),
+                cover: item.item.cover.clone(),
+            };
+            tasks.push(NewTask {
+                id: crate::ids::task(),
+                state: TaskState::Queued,
+                title: item.item.title.clone(),
+                content_kind: item.item.content,
+                source_key: item.source_key.map(|k| k.to_string()).unwrap_or_default(),
+                batch_id: Some(batch.clone()),
+                created_at_ms: now_ms,
+                preview_path: Some(join(&output_dir, &preview).to_string_lossy().into_owned()),
+                spec: serde_json::to_value(&spec)
+                    .map_err(|e| CoreError::new(ErrorCode::Internal, e.to_string()))?,
+            });
+        }
+        let ids: Vec<TaskId> = tasks.iter().map(|t| t.id).collect();
+        self.ensure_tasks().await?;
+        self.create_tasks(tasks).await?;
+        Ok(ids)
+    }
+}
