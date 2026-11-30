@@ -127,6 +127,8 @@ code_enum! {
         MediaFfmpegFailed => "MEDIA_FFMPEG_FAILED",
         /// FFmpeg 被看门狗终止
         MediaWatchdog => "MEDIA_WATCHDOG",
+        /// FFmpeg 缺少组件需求清单中的组件（`docs/ffmpeg-components.md`）
+        MediaComponentMissing => "MEDIA_COMPONENT_MISSING",
         /// 弹幕数据无法解码
         MediaDanmakuDecode => "MEDIA_DANMAKU_DECODE",
         /// 字幕数据格式不符

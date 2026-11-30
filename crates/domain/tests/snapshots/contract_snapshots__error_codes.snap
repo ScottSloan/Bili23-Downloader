@@ -39,6 +39,7 @@ DL_PARTIAL_FAILURE DL exit=6 retryable=false
 MEDIA_FFMPEG_MISSING MEDIA exit=7 retryable=false
 MEDIA_FFMPEG_FAILED MEDIA exit=7 retryable=false
 MEDIA_WATCHDOG MEDIA exit=7 retryable=false
+MEDIA_COMPONENT_MISSING MEDIA exit=7 retryable=false
 MEDIA_DANMAKU_DECODE MEDIA exit=7 retryable=false
 MEDIA_SUBTITLE_FORMAT MEDIA exit=7 retryable=false
 LIB_ROOT_UNREACHABLE LIB exit=9 retryable=false

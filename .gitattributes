@@ -6,3 +6,7 @@
 *.jpg binary
 *.ico binary
 *.icns binary
+# 产物比对的入库输入（P3 清单 Q9）
+fixtures/ffmpeg-inputs/*.m4s binary
+fixtures/ffmpeg-inputs/*.m4a binary
+fixtures/ffmpeg-inputs/*.flv binary

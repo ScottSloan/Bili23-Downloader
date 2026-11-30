@@ -1,0 +1,15 @@
+# 随包 FFmpeg 与生成黄金样例的 FFmpeg 7.1.1 之间的版本差异（P3 清单 Q9）。
+#
+# 只登记"同一事实在新版本中的表述变化"，由 crates/media/tests/ffmpeg_products.rs 的
+# ffmpeg_products_bundled 读取：比对前把黄金样例中 pointer 指向的值（必须等于 golden）替换为 bundled。
+# 编码、轨道数、封面附件（disposition）、章节、DV 配置的差异**不允许**登记，出现时按 3.x 缺陷处理。
+# 升级随包 FFmpeg 时同步更新 ffmpeg_version，并逐条复核。
+#
+# [[diff]]
+# case = "merge_avc_aac_mp4"
+# pointer = "/streams/1/channel_layout"
+# golden = "stereo"
+# bundled = "……"
+# reason = "……"
+
+ffmpeg_version = "9.0.1"
