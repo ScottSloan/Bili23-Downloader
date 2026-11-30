@@ -89,6 +89,8 @@ pub struct SourceEntry {
     pub resolved: HashMap<NodeId, Vec<ParsedItem>>,
     /// 休眠前已加载的页码（休眠时 `pages` 被清空）
     pub dormant_pages: Vec<u32>,
+    /// 互动视频：可以探查（`parse.explore_interactive`）
+    pub interactive: Option<bili23_api::parse::video::Interactive>,
 }
 
 impl SourceEntry {
@@ -110,6 +112,7 @@ impl SourceEntry {
             pages: BTreeMap::new(),
             resolved: HashMap::new(),
             dormant_pages: Vec::new(),
+            interactive: None,
         }
     }
 

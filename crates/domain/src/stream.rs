@@ -222,6 +222,19 @@ pub struct StreamInfo {
     pub preview_only: bool,
 }
 
+/// `media.stream_options` 中一个节点的结果（P3 清单 Q4）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StreamOptions {
+    /// 节点
+    pub node_id: crate::ids::NodeId,
+    /// 可选流；取流失败或节点不能取流时为 `None`
+    pub info: Option<StreamInfo>,
+    /// 失败原因
+    pub error: Option<crate::error::CoreError>,
+    /// 按当前配置的偏好自动选流时的预计大小（字节）：流给出 `size` 时用它，否则按码率 × 时长估算；无法估算时为 `None`
+    pub estimated_bytes: Option<u64>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

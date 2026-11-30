@@ -37,10 +37,11 @@ def inner(args: list[str]) -> int:
     from . import bootstrap, oracle
     if args[0] == "pure":
         bootstrap.boot(oracle.current(), profile="export-pure")
-        from .exporters import pure, ffmpeg, p1
+        from .exporters import pure, ffmpeg, p1, p3
         only = set(args[args.index("--only") + 1].split(",")) if "--only" in args else None
         pure.run(only)
         p1.run(only)
+        p3.run(only)
         if only is None or "ffmpeg" in only:
             ffmpeg.run()
         return 0
@@ -63,8 +64,14 @@ def replay(identity: str) -> int:
         case = f"{x['id']}.{identity}"
         before = len(s.replayer.missed)
         batch = x["type"] == "batch"
+        interactive = x["type"] == "interactive"
         try:
-            r = s.parse_batch(x["urls"]) if batch else s.parse(x["url"], x.get("pn", 1))
+            if batch:
+                r = s.parse_batch(x["urls"])
+            elif interactive:
+                r = s.parse_interactive(x["url"])
+            else:
+                r = s.parse(x["url"], x.get("pn", 1))
         except net.MissingRecording:
             pass
         if len(s.replayer.missed) > before:
@@ -75,6 +82,11 @@ def replay(identity: str) -> int:
         if batch:
             writer.write("parse_batch", case, compare="exact",
                          input={"urls": x["urls"], "type": x["type"], "identity": identity},
+                         output=r, notes=f"{x.get('note', '')}；规范化：episode_id 按出现顺序编号")
+            continue
+        if interactive:
+            writer.write("parse_interactive", case, compare="exact",
+                         input={"url": x["url"], "type": x["type"], "identity": identity},
                          output=r, notes=f"{x.get('note', '')}；规范化：episode_id 按出现顺序编号")
             continue
         inp = {"url": x["url"], "type": x["type"], "identity": identity}
@@ -91,11 +103,15 @@ def replay(identity: str) -> int:
         try:
             if x.get("streams"):
                 info = drivers.stream_info(leaf)
-                writer.write("streams", case, compare="exact",
-                             input={"url": x["url"], "identity": identity,
-                                    "episode": {k: leaf.get(k) for k in ("attribute", "bvid", "cid", "aid",
-                                                                         "ep_id", "sid", "title")}},
+                inp = {"url": x["url"], "identity": identity,
+                       "episode": {k: leaf.get(k) for k in ("attribute", "bvid", "cid", "aid",
+                                                            "ep_id", "sid", "title")}}
+                writer.write("streams", case, compare="exact", input=inp,
                              output=info, notes="2.x Previewer 的可用画质 / 编码 / 音质（不含 URL）")
+                if not info["error_occurred"]:
+                    from .exporters import p3
+                    p3.export_real_cdn(case, inp)
+                    p3.export_stream_select(case, inp, leaf)
             if x.get("extras") and leaf.get("cid"):
                 ext = drivers.player_and_extras(leaf, danmaku=identity == "anon")
                 _export_extras(case, leaf, ext)

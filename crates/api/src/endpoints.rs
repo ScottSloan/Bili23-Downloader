@@ -230,7 +230,7 @@ endpoint!(
     web = "Web 播放器的互动视频接口（wbi 签名）",
     others = true,
     src = "parse/parser/video.py:154",
-    fixture = Pending("2.x 只在用户确认探查后请求，P0 未录制")
+    fixture = Recorded
 );
 endpoint!(
     PGC_REVIEW_USER,
@@ -671,6 +671,37 @@ endpoint!(
     src = "util/network/download_url.py:256-278",
     fixture = NotApplicable("地址由服务端下发且带时效签名")
 );
+/// CDN 主机名黑名单（子串匹配，只匹配主机名；2.x `util/network/cdn.py:127-143`）：PCDN、MCDN 与已知的 P2P 节点。
+pub const CDN_HOST_BLACKLIST: [&str; 7] = [
+    "mcdn",
+    "pcdn",
+    "szbdyd.com",
+    "mountaintoys.cn",
+    // 挂在 upos- 前缀下的 P2P 节点：不响应 HEAD，直连 GET 断开（2.x `cdn.py:132-135`）
+    "upos-sz-mirror14b.bilivideo.com",
+    // bilibili-accelerator 的 P2P 实测名单，预防性收录（2.x `cdn.py:136-139`）
+    "nexusedgeio.com",
+    "ahdohpiechei.com",
+];
+
+/// 国内 CDN 镜像（改写目标，2.x `util/common/config.py:255-288`）：华为 3 个、腾讯 3 个、阿里 2 个。都属于 C01。
+pub const CDN_MIRRORS_CN: [&str; 8] = [
+    "upos-sz-mirror08c.bilivideo.com",
+    "upos-sz-mirrorhw.bilivideo.com",
+    "upos-sz-mirrorhwb.bilivideo.com",
+    "upos-sz-mirrorcos.bilivideo.com",
+    "upos-sz-mirrorcosb.bilivideo.com",
+    "upos-sz-mirrorcoso1.bilivideo.com",
+    "upos-sz-mirrorali.bilivideo.com",
+    "upos-sz-mirroralib.bilivideo.com",
+];
+
+/// 海外 CDN 镜像（2.x `config.py:300-309`）。Akamai 作为改写目标一律 403，2.x 已移除（`config.py:290-298`）。
+pub const CDN_MIRRORS_OV: [&str; 2] = [
+    "upos-sz-mirroraliov.bilivideo.com",
+    "upos-sz-mirrorcosov.bilivideo.com",
+];
+
 endpoint!(
     ZONE,
     "C04",

@@ -174,7 +174,8 @@ fn group_kind(label: &str) -> &'static str {
         "合集" => "collection",
         "章节" => "section",
         "分P" => "multi_part",
-        "互动视频" => "interactive",
+        // 互动视频来源的根就是剧情图：2.x 用类别名（INTERACTIVE_VIDEO 的界面文案）作为根的 number
+        "互动视频" | "Interactive Video" => "interactive",
         _ => "root",
     }
 }
@@ -640,6 +641,7 @@ mod tests {
         assert_eq!(diff(&a, &b, 0).len(), 0);
         assert_eq!(group_kind("分P"), "multi_part");
         assert_eq!(group_kind("互动视频"), "interactive");
+        assert_eq!(group_kind("Interactive Video"), "interactive");
         assert_eq!(shape_of(bit::PART | bit::VIDEO), "part");
         assert_eq!(shape_of(bit::INTERACTIVE), "interactive");
     }

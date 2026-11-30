@@ -41,6 +41,8 @@ pub struct Session {
     pub dormant: AtomicBool,
     /// 最近一次访问
     pub last_access: Mutex<Instant>,
+    /// `media.stream_options` 的会话内缓存
+    pub(crate) streams: crate::media_ops::StreamCache,
 }
 
 impl std::fmt::Debug for Session {
@@ -85,7 +87,7 @@ enum Trigger {
 }
 
 impl App {
-    fn session(&self, id: SessionId) -> Result<Arc<Session>, CoreError> {
+    pub(crate) fn session(&self, id: SessionId) -> Result<Arc<Session>, CoreError> {
         let s = self
             .inner
             .sessions
@@ -106,7 +108,7 @@ impl App {
         }
     }
 
-    fn publish(
+    pub(crate) fn publish(
         &self,
         session: SessionId,
         op: Option<OperationId>,
@@ -128,6 +130,7 @@ impl App {
             cancel: self.inner.shutdown.child_token(),
             dormant: AtomicBool::new(false),
             last_access: Mutex::new(Instant::now()),
+            streams: Mutex::default(),
         });
         let id = s.id;
         self.inner
@@ -192,7 +195,10 @@ impl App {
             .collect()
     }
 
-    fn begin_op(&self, session: &Session) -> (OperationId, CancellationToken, watch::Sender<bool>) {
+    pub(crate) fn begin_op(
+        &self,
+        session: &Session,
+    ) -> (OperationId, CancellationToken, watch::Sender<bool>) {
         let op = ids::operation();
         let cancel = session.cancel.child_token();
         let (tx, rx) = watch::channel(false);
@@ -206,7 +212,7 @@ impl App {
         (op, cancel, tx)
     }
 
-    fn finish_op(
+    pub(crate) fn finish_op(
         &self,
         session: SessionId,
         op: OperationId,
@@ -450,6 +456,8 @@ impl App {
                 (e.id, pages)
             })
             .collect();
+        // 刷新后条目可能变化，取流缓存一并作废
+        lock(&s.streams).clear();
         let (op, cancel, done) = self.begin_op(&s);
         let app = self.clone();
         self.spawn(async move {
@@ -478,6 +486,7 @@ impl App {
             e.dormant_pages = e.pages.keys().copied().collect();
             e.pages.clear();
         }
+        lock(&s.streams).clear();
         s.dormant.store(true, Ordering::SeqCst);
         self.publish(session, None, EventKind::SessionDormant, json!({}));
         Ok(())
@@ -563,6 +572,19 @@ impl App {
                 }
                 Ok(Outcome::Interactive(info)) => {
                     e.state = SourceState::Loaded;
+                    // 来源先只有剧情图这个根分组，节点由 `parse.explore_interactive` 增量探查后追加；
+                    // 刷新时已探查到的节点保留（同一稿件）
+                    let keep = e.pages.get(&page).is_some_and(|p| {
+                        p.category == bili23_api::interactive::CATEGORY
+                            && e.interactive.as_ref().is_some_and(|i| i.bvid == info.bvid)
+                    });
+                    if !keep {
+                        e.pages.insert(
+                            page,
+                            bili23_api::interactive::placeholder(&info, Vec::new()),
+                        );
+                    }
+                    e.interactive = Some(info.clone());
                     hint = Some(
                         json!({"interactive_explorable": {"aid": info.aid, "bvid": info.bvid, "cid": info.cid, "title": info.title}}),
                     );
@@ -694,7 +716,7 @@ impl App {
         self.emit_state_with(s, source, op, None);
     }
 
-    fn emit_state_with(
+    pub(crate) fn emit_state_with(
         &self,
         s: &Arc<Session>,
         source: SourceId,
@@ -731,7 +753,7 @@ impl App {
     }
 
     #[allow(clippy::unused_self)] // 保持与其他查询一致的调用形式
-    fn source_nodes(&self, s: &Session, source: SourceId) -> Vec<NodeView> {
+    pub(crate) fn source_nodes(&self, s: &Session, source: SourceId) -> Vec<NodeView> {
         let sources = lock(&s.sources);
         let others = Self::other_keys(&sources, s.id, source);
         sources
@@ -741,7 +763,7 @@ impl App {
             .unwrap_or_default()
     }
 
-    fn node_ids(&self, s: &Session, source: SourceId) -> HashSet<NodeId> {
+    pub(crate) fn node_ids(&self, s: &Session, source: SourceId) -> HashSet<NodeId> {
         self.source_nodes(s, source)
             .into_iter()
             .map(|n| n.node_id)
@@ -866,6 +888,7 @@ impl App {
                         if let Some(e) = lock(&s.sources).iter_mut().find(|e| e.id == source) {
                             e.resolved.insert(node, parts);
                         }
+                        lock(&s.streams).remove(&node);
                         let nodes = app.source_nodes(&s, source);
                         let changed: Vec<&NodeView> = nodes
                             .iter()

@@ -23,6 +23,8 @@ use crate::endpoints;
 use crate::net::{ApiClient, ApiRequest};
 use crate::parse::build::{arr, b, s, schema, u};
 
+pub mod urls;
+
 /// 投稿取流的 `fnval`（2.x `parser/base.py:151`）。
 pub const UGC_FNVAL: i64 = 4048;
 /// 番剧取流的 `fnval`（2.x `preview/previewer.py:177`；是否需要调整见 R5 §6.2 第 3 项，待核实）。
@@ -52,28 +54,53 @@ const M4A_ID: u32 = 30280;
 const M4A_BANDWIDTH: u64 = 192_000;
 const M4A_CODECS: &str = "mp4a.40.2";
 
-/// 构造取流请求。`qn` 为 `None` 表示"自动"，按 2.x 各接口的规则取值（见模块文档与 `*_AUTO_QN`）；音频与会员购课程没有画质参数。
+/// 构造取流请求（预览，即 `media.stream_options`）。`qn` 为 `None` 表示"自动"，按 2.x 预览器各接口的规则取值
+/// （见模块文档与 `*_AUTO_QN`）；音频与会员购课程没有画质参数。
 pub fn request(target: &StreamTarget, qn: Option<VideoQuality>) -> ApiRequest {
-    let pick = |auto: u32| i64::from(qn.map_or(auto, VideoQuality::qn));
+    let auto = match target {
+        StreamTarget::Pgc { .. } => PGC_AUTO_QN,
+        StreamTarget::Pugv { .. } => PUGV_AUTO_QN,
+        _ => UGC_AUTO_QN,
+    };
+    build(target, qn.map_or(auto, VideoQuality::qn))
+}
+
+/// 2.x 界面上"自动"画质的取值（`VIDEO_QUALITY` 的 auto 项）。下载阶段的番剧、课堂请求会把它原样作为 `qn` 发出。
+pub const AUTO_QN: u32 = 200;
+
+/// 下载阶段的取流请求（2.x `download/downloader/parse_worker.py:166-250`）。`qn` 为任务固化的画质，`None` 表示"自动"。
+///
+/// 与预览请求的区别（必须等价，照搬 2.x）：投稿"自动"时请求 127，指定时请求该画质；番剧、课堂直接把任务的画质
+/// 作为 `qn`，"自动"时就是 200。
+pub fn download_request(target: &StreamTarget, qn: Option<u32>) -> ApiRequest {
+    let qn = match target {
+        StreamTarget::Ugc { .. } => qn.unwrap_or(UGC_AUTO_QN),
+        _ => qn.unwrap_or(AUTO_QN),
+    };
+    build(target, qn)
+}
+
+fn build(target: &StreamTarget, qn: u32) -> ApiRequest {
+    let qn = i64::from(qn);
     match target {
         StreamTarget::Ugc { bvid, cid } => ApiRequest::new(&endpoints::PLAYURL_UGC)
             .param("bvid", bvid.as_str())
             .param("cid", cid.to_string())
-            .param("qn", pick(UGC_AUTO_QN))
+            .param("qn", qn)
             .param("fnver", 0)
             .param("fnval", UGC_FNVAL)
             .param("fourk", 1),
         StreamTarget::Pgc { bvid, cid } => ApiRequest::new(&endpoints::PLAYURL_PGC)
             .param("bvid", bvid.as_str())
             .param("cid", cid.to_string())
-            .param("qn", pick(PGC_AUTO_QN))
+            .param("qn", qn)
             .param("fnver", 0)
             .param("fnval", PGC_FNVAL)
             .param("fourk", 1),
         StreamTarget::Pugv { aid, cid, ep_id } => ApiRequest::new(&endpoints::PLAYURL_PUGV)
             .param("avid", aid.to_string())
             .param("cid", cid.to_string())
-            .param("qn", pick(PUGV_AUTO_QN))
+            .param("qn", qn)
             .param("fnver", 0)
             .param("fnval", PUGV_FNVAL)
             .param("fourk", 1)
@@ -525,6 +552,38 @@ mod tests {
             bvid: "BV1".into(),
             cid: 2,
         }
+    }
+
+    /// 下载阶段的 `qn`（2.x `parse_worker.py:166-215`）：投稿"自动"请求 127；番剧、课堂"自动"原样发 200。
+    #[test]
+    fn download_request_qn_matches_v2() {
+        let qn = |r: &ApiRequest| {
+            params(r)
+                .into_iter()
+                .find(|(k, _)| k == "qn")
+                .map(|(_, v)| v)
+        };
+        assert_eq!(qn(&download_request(&ugc(), None)).as_deref(), Some("127"));
+        assert_eq!(
+            qn(&download_request(&ugc(), Some(64))).as_deref(),
+            Some("64")
+        );
+        let pgc = StreamTarget::Pgc {
+            bvid: "BV1".into(),
+            cid: 2,
+        };
+        assert_eq!(qn(&download_request(&pgc, None)).as_deref(), Some("200"));
+        assert_eq!(qn(&download_request(&pgc, Some(80))).as_deref(), Some("80"));
+        let pugv = StreamTarget::Pugv {
+            aid: 1,
+            cid: 2,
+            ep_id: 3,
+        };
+        assert_eq!(qn(&download_request(&pugv, None)).as_deref(), Some("200"));
+        assert_eq!(
+            params(&download_request(&StreamTarget::Audio { sid: 9 }, None)),
+            params(&request(&StreamTarget::Audio { sid: 9 }, None))
+        );
     }
 
     #[test]
