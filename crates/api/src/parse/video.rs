@@ -25,6 +25,14 @@ pub struct Interactive {
     pub cid: u64,
     /// 标题
     pub title: String,
+    /// 封面
+    pub cover: String,
+    /// 发布时间
+    pub pubtime: i64,
+    /// 角标（充电专属）
+    pub badge: String,
+    /// 稿件级元数据快照（与普通投稿相同的字段）
+    pub meta: Value,
 }
 
 /// 链接中的 `p=` 页码（2.x 的正则 `p=(\d+)`）。
@@ -69,6 +77,10 @@ pub async fn parse(
             bvid: s(data, "bvid"),
             cid: u(data, "cid"),
             title: s(data, "title"),
+            cover: s(data, "pic"),
+            pubtime: i(data, "pubdate"),
+            badge: upower_badge(data),
+            meta: video_meta(data)?,
         }));
     }
     Ok(Outcome::Source(Box::new(build(
@@ -88,17 +100,7 @@ pub fn build(
     page: Option<u64>,
     target_bvid: Option<&str>,
 ) -> Result<ParsedSource, CoreError> {
-    let owner = data
-        .get("owner")
-        .ok_or_else(|| schema("P01", "missing owner"))?;
-    let meta = json!({
-        "description": s(data, "desc"),
-        "tid": u(data, "tid"),
-        "tid_v2": u(data, "tid_v2"),
-        "uploader": s(owner, "name"),
-        "uploader_uid": u(owner, "mid"),
-        "uploader_face": s(owner, "face"),
-    });
+    let meta = video_meta(data)?;
     let mut counter = Counter::default();
     let root = match data.get("ugc_season") {
         Some(season) if !season.is_null() => ugc_season(season, &mut counter, target_bvid),
@@ -130,6 +132,25 @@ pub fn build(
     })
 }
 
+/// 稿件级元数据快照（2.x `episode/base.py:88-104`）。
+///
+/// # Errors
+///
+/// 缺少 `owner` 时返回 `PARSE_SCHEMA_CHANGED`。
+pub fn video_meta(data: &Value) -> Result<Value, CoreError> {
+    let owner = data
+        .get("owner")
+        .ok_or_else(|| schema("P01", "missing owner"))?;
+    Ok(json!({
+        "description": s(data, "desc"),
+        "tid": u(data, "tid"),
+        "tid_v2": u(data, "tid_v2"),
+        "uploader": s(owner, "name"),
+        "uploader_uid": u(owner, "mid"),
+        "uploader_face": s(owner, "face"),
+    }))
+}
+
 /// 所有条目都引用同一份稿件级元数据（2.x 同一次解析共用一个 `episode_id`）。
 fn set_meta(g: &mut ParsedGroup, idx: usize) {
     for c in &mut g.children {
@@ -140,7 +161,7 @@ fn set_meta(g: &mut ParsedGroup, idx: usize) {
     }
 }
 
-fn upower_badge(data: &Value) -> String {
+pub(crate) fn upower_badge(data: &Value) -> String {
     if b(data, "is_upower_exclusive") {
         "充电专属".to_owned()
     } else {
@@ -148,7 +169,7 @@ fn upower_badge(data: &Value) -> String {
     }
 }
 
-fn video_url(bvid: &str, page: Option<u64>) -> String {
+pub(crate) fn video_url(bvid: &str, page: Option<u64>) -> String {
     match page {
         Some(p) => format!("{}{bvid}?p={p}", endpoints::VIDEO_PAGE),
         None => format!("{}{bvid}", endpoints::VIDEO_PAGE),

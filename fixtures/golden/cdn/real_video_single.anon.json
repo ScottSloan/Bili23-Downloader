@@ -1,0 +1,238 @@
+{
+ "case": "real_video_single.anon",
+ "category": "cdn",
+ "compare": "exact",
+ "input": {
+  "episode": {
+   "aid": 80433022,
+   "attribute": 257,
+   "bvid": "BV1GJ411x7h7",
+   "cid": 137649199,
+   "ep_id": 0,
+   "sid": 0,
+   "title": "【官方 MV】Never Gonna Give You Up - Rick Astley"
+  },
+  "identity": "anon",
+  "url": "https://www.bilibili.com/video/BV1GJ411x7h7"
+ },
+ "notes": "真实取流响应：每条流的原始地址（query_worker.get_download_urls）；第一条视频流（或第一段 durl）与第一条音频流的候选地址（CDN.get_candidate_urls）",
+ "output": {
+  "audio": [
+   {
+    "id": 30232,
+    "urls": [
+     "https://xy221x178x103x82xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://xy221x178x103x82xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://b-baaa48cy14bhperp2d2ww0z3vzh8a.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-estgoss.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://b-baaa48cy14bhperp2d2ww0z3vzh8a.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-estgoss.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED"
+    ]
+   },
+   {
+    "id": 30216,
+    "urls": [
+     "https://xy171x43x247x16xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED",
+     "https://xy171x43x247x16xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED",
+     "https://809al93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED",
+     "https://809al93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30216.m4s?REDACTED"
+    ]
+   },
+   {
+    "id": 30280,
+    "urls": [
+     "https://xy123x6x176x25xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED",
+     "https://xy123x6x176x25xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED",
+     "https://809al93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED",
+     "https://809al93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30280.m4s?REDACTED"
+    ]
+   }
+  ],
+  "candidates": [
+   {
+    "area": "CN",
+    "prefer_mirrors": true,
+    "stream": "video",
+    "urls": [
+     "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorhw.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorhwb.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcosb.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirroralib.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED"
+    ]
+   },
+   {
+    "area": "CN",
+    "prefer_mirrors": false,
+    "stream": "video",
+    "urls": [
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorhw.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorhwb.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcosb.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirroralib.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED"
+    ]
+   },
+   {
+    "area": "OV",
+    "prefer_mirrors": true,
+    "stream": "video",
+    "urls": [
+     "https://upos-sz-mirroraliov.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED"
+    ]
+   },
+   {
+    "area": "OV",
+    "prefer_mirrors": false,
+    "stream": "video",
+    "urls": [
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirroraliov.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED"
+    ]
+   },
+   {
+    "area": "CN",
+    "prefer_mirrors": true,
+    "stream": "audio",
+    "urls": [
+     "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorhw.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorhwb.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorcosb.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirroralib.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-estgoss.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED"
+    ]
+   },
+   {
+    "area": "CN",
+    "prefer_mirrors": false,
+    "stream": "audio",
+    "urls": [
+     "https://upos-sz-estgoss.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorhw.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorhwb.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorcosb.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirroralib.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED"
+    ]
+   },
+   {
+    "area": "OV",
+    "prefer_mirrors": true,
+    "stream": "audio",
+    "urls": [
+     "https://upos-sz-mirroraliov.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-estgoss.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED"
+    ]
+   },
+   {
+    "area": "OV",
+    "prefer_mirrors": false,
+    "stream": "audio",
+    "urls": [
+     "https://upos-sz-estgoss.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirroraliov.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED",
+     "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30232.m4s?REDACTED"
+    ]
+   }
+  ],
+  "durl": [],
+  "media_type": "DASH",
+  "video": [
+   {
+    "codecid": 12,
+    "qn": 32,
+    "urls": [
+     "https://809al93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://809al93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100110.m4s?REDACTED"
+    ]
+   },
+   {
+    "codecid": 7,
+    "qn": 32,
+    "urls": [
+     "https://809aj93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED",
+     "https://809aj93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED",
+     "https://upos-sz-mirrorhwo1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED",
+     "https://upos-sz-mirrorhw.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED",
+     "https://upos-sz-mirrorhwo1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED",
+     "https://upos-sz-mirrorhw.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30032.m4s?REDACTED"
+    ]
+   },
+   {
+    "codecid": 13,
+    "qn": 32,
+    "urls": [
+     "https://xy171x43x247x16xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED",
+     "https://xy171x43x247x16xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED",
+     "https://809aj93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED",
+     "https://809aj93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100023.m4s?REDACTED"
+    ]
+   },
+   {
+    "codecid": 12,
+    "qn": 16,
+    "urls": [
+     "https://xy118x212x136x217xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED",
+     "https://xy118x212x136x217xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED",
+     "https://809aj93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED",
+     "https://809aj93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2x1-1-100109.m4s?REDACTED"
+    ]
+   },
+   {
+    "codecid": 7,
+    "qn": 16,
+    "urls": [
+     "https://b-baaa91b316bhperp2d2ww0t3vlo8a.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED",
+     "https://b-baaa91b316bhperp2d2ww0t3vlo8a.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-30016.m4s?REDACTED"
+    ]
+   },
+   {
+    "codecid": 13,
+    "qn": 16,
+    "urls": [
+     "https://xy36x251x228x26xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED",
+     "https://xy36x251x228x26xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED",
+     "https://809aj93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED",
+     "https://809aj93l.edge.mountaintoys.cn:4483/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/99/91/137649199/137649199_da2-1-100022.m4s?REDACTED"
+    ]
+   }
+  ]
+ }
+}

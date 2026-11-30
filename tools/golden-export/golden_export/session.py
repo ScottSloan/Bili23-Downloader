@@ -170,6 +170,79 @@ class Session:
         return result
 
 
+    def parse_interactive(self, url: str) -> dict:
+        """互动视频：先跑单链接解析，拿到 2.x 弹出"是否探查全部节点"对话框时的数据（show_interactive_video_dialog），
+        再按对话框的默认选项（自动探查全部节点）跑 ProgressParseWorker + ParserType.INTERACTIVE_VIDEO，
+        收集追加的节点，按单链接的同一格式序列化（P3 清单第 4 项）。
+
+        录制模式下每次请求互动视频节点（edgeinfo_v2）前等待 3 秒（R5 §8.2）；2.x 自身是连续请求的。
+        """
+        from util.common.data.auto_parse import AutoParsePayload
+        from util.common.enum import ParserType
+        from util.common.signal_bus import signal_bus
+        from util.parse.episode.tree import EpisodeData
+        from util.parse.parser import video as video_parser
+        from util.parse.worker import ParseWorker, ProgressParseWorker
+
+        EpisodeData.table.clear()
+        EpisodeData._active_parsers = 0
+        dialog: list = []
+        errors: list = []
+        signal_bus.parse.show_interactive_video_dialog.connect(lambda d: dialog.append(d))
+        worker = ParseWorker(url, 1)
+        worker.error.connect(lambda msg, kind: errors.append({"message": msg, "kind": str(kind)}))
+        try:
+            worker.run()
+        finally:
+            signal_bus.parse.show_interactive_video_dialog.disconnect()
+        # 链接类型仍是投稿（ParseWorker 识别的 parser_type），探查结果是同一来源的第 1 页
+        result = {"url": url, "pn": 1, "parser_type": worker.parser_type, "errors": errors, "redirects": []}
+        if not dialog:
+            return result
+
+        got: dict = {}
+        appended: list = []
+
+        def on_tree(title, category, root, current):
+            got.update(title=title, category=category, root=root, current=current)
+
+        def on_append(nodes):
+            appended.extend(nodes)
+
+        real_edge = video_parser.InteractiveVideoParser.get_edge_info
+        if self.mode == "record":
+            import time
+
+            def slow_edge(parser, cid, edge_id=0):
+                time.sleep(3.0)
+                return real_edge(parser, cid, edge_id)
+            video_parser.InteractiveVideoParser.get_edge_info = slow_edge
+        signal_bus.parse.update_parse_list.connect(on_tree)
+        signal_bus.parse.append_parse_list_nodes.connect(on_append)
+        pw = ProgressParseWorker(AutoParsePayload(data=dialog[0], auto_parse=True,
+                                                  parser_type=ParserType.INTERACTIVE_VIDEO))
+        pw.error.connect(lambda msg, kind: errors.append({"message": msg, "kind": str(kind)}))
+        try:
+            pw.run()
+        finally:
+            signal_bus.parse.update_parse_list.disconnect(on_tree)
+            signal_bus.parse.append_parse_list_nodes.disconnect(on_append)
+            video_parser.InteractiveVideoParser.get_edge_info = real_edge
+        if "root" in got:
+            inner = got["root"].child(0)
+            for n in appended:
+                inner.add_child(n)
+            ids: dict[str, str] = {}
+            result.update(
+                title=got["title"],
+                category=got["category"],
+                current=None,
+                tree=serialize(got["root"], ids),
+                episode_data=_episode_data(EpisodeData.table, ids),
+            )
+        return result
+
+
 def serialize(node, ids: dict) -> dict:
     """递归序列化 EpisodeTree。episode_id（uuid4）按出现顺序替换为稳定编号。"""
     d = node.to_dict()

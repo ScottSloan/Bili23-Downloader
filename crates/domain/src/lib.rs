@@ -10,6 +10,7 @@ pub mod ids;
 pub mod link;
 pub mod parse;
 pub mod quality;
+pub mod select;
 pub mod session;
 pub mod source_key;
 pub mod stream;
@@ -30,13 +31,14 @@ pub use parse::{
     LessonIds, PageInfo, ParsedGroup, ParsedItem, ParsedNode, ParsedSource, TargetKey, Uploader,
 };
 pub use quality::{AudioCodec, AudioQuality, VideoCodec, VideoQuality};
+pub use select::{StreamPreference, VideoChoice};
 pub use session::{
     ExpandPolicy, ItemView, NodeView, Projection, SelectionResult, SessionSnapshot, SessionSummary,
     SourceState, SourceSummary, TargetState,
 };
 pub use source_key::{SourceKey, SourceKeyParseError};
 pub use stream::{
-    AudioQualityOption, AudioStream, DeclaredQuality, MediaForm, StreamInfo, StreamTarget,
-    VideoQualityOption, VideoStream,
+    AudioQualityOption, AudioStream, DeclaredQuality, MediaForm, StreamInfo, StreamOptions,
+    StreamTarget, VideoQualityOption, VideoStream,
 };
 pub use task::{TaskListQuery, TaskPage, TaskSort, TaskState, TaskSummary};

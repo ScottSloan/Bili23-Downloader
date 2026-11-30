@@ -1,0 +1,84 @@
+{
+ "case": "real_audio_au.anon",
+ "category": "cdn",
+ "compare": "exact",
+ "input": {
+  "episode": {
+   "aid": 0,
+   "attribute": 65536,
+   "bvid": "",
+   "cid": 0,
+   "ep_id": 0,
+   "sid": 265804,
+   "title": "【佑可猫】Sincerely（《紫罗兰永恒花园》OP）"
+  },
+  "identity": "anon",
+  "url": "https://www.bilibili.com/audio/au265804"
+ },
+ "notes": "真实取流响应：每条流的原始地址（query_worker.get_download_urls）；第一条视频流（或第一段 durl）与第一条音频流的候选地址（CDN.get_candidate_urls）",
+ "output": {
+  "audio": [
+   {
+    "id": 30280,
+    "urls": [
+     "https://upos-sz-mirrorhw.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED"
+    ]
+   }
+  ],
+  "candidates": [
+   {
+    "area": "CN",
+    "prefer_mirrors": true,
+    "stream": "audio",
+    "urls": [
+     "https://upos-sz-mirror08c.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorhw.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorhwb.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorcosb.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorali.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirroralib.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED"
+    ]
+   },
+   {
+    "area": "CN",
+    "prefer_mirrors": false,
+    "stream": "audio",
+    "urls": [
+     "https://upos-sz-mirrorhw.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirror08c.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorhwb.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorcos.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorcosb.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorali.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirroralib.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED"
+    ]
+   },
+   {
+    "area": "OV",
+    "prefer_mirrors": true,
+    "stream": "audio",
+    "urls": [
+     "https://upos-sz-mirroraliov.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorcosov.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorhw.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED"
+    ]
+   },
+   {
+    "area": "OV",
+    "prefer_mirrors": false,
+    "stream": "audio",
+    "urls": [
+     "https://upos-sz-mirrorhw.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirroraliov.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED",
+     "https://upos-sz-mirrorcosov.bilivideo.com/ugaxcode/i180309sy1n0asphswde2n3dmpqs66c4-192k.m4a?REDACTED"
+    ]
+   }
+  ],
+  "durl": [],
+  "media_type": "M4A",
+  "video": []
+ }
+}

@@ -191,3 +191,13 @@ url = "https://space.bilibili.com/517327498"
 pn = 2
 identities = ["anon"]
 note = "UP 主空间第 2 页"
+
+# ---- P3 B4 补录（2026-11-30）----
+# type = "interactive"：先单链接解析，再按 2.x 对话框的默认选项探查全部节点（ProgressParseWorker + INTERACTIVE_VIDEO）。
+
+[[sample]]
+id = "video_interactive"
+type = "interactive"
+url = "https://www.bilibili.com/video/BV1fY4y197js"
+identities = ["anon"]
+note = "公开互动视频（【布罗利】传说中的超级选择题）：6 个节点、10 个(节点, 选项)状态；P2 推迟的互动视频增量探查"

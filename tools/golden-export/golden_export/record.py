@@ -32,7 +32,12 @@ def run(identity: str, only: str | None) -> int:
     for x in todo:
         print(f"== [{identity}] {x['id']}  {x['url']}" + (f"  pn={x['pn']}" if x.get("pn") else ""))
         try:
-            r = s.parse_batch(x["urls"]) if x["type"] == "batch" else s.parse(x["url"], x.get("pn", 1))
+            if x["type"] == "batch":
+                r = s.parse_batch(x["urls"])
+            elif x["type"] == "interactive":
+                r = s.parse_interactive(x["url"])
+            else:
+                r = s.parse(x["url"], x.get("pn", 1))
             if r["errors"]:
                 print("   解析报错（作为样例照样保留）：", r["errors"][0]["message"][:120])
             if "tree" in r and (x.get("streams") or x.get("extras")):

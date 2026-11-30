@@ -4,8 +4,10 @@
 
 pub mod auth;
 pub mod bvid;
+pub mod cdn;
 pub mod cover;
 pub mod endpoints;
+pub mod interactive;
 pub mod net;
 pub mod parse;
 pub mod playurl;

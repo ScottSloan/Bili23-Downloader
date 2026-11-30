@@ -31,7 +31,12 @@ SUPPLEMENTARY = {
     "naming": "内置命名预设与命名测试用例的渲染结果",
     # P2 第 10 项：批量解析（#497 / `21829991`），对应 parse 类别中 2.x 的另一条解析路径
     "parse_batch": "批量解析一组稿件链接（每条只保留目标稿件）",
+    # P3 清单第 4、5 项：互动视频的增量探查（parse 的另一条解析路径）、下载地址与候选、下载阶段的选流
+    "parse_interactive": "互动视频探查全部节点后的解析树",
+    "cdn": "取流响应中的下载地址与 CDN 候选（过滤、镜像改写、地区顺序）",
+    "stream_select": "下载阶段按偏好选流（画质 / 编码 / 音质）",
 }
+PHASE = {"parse_batch": "P2", "parse_interactive": "P3", "cdn": "P3", "stream_select": "P3"}
 
 
 def _cases(cat: str) -> list[dict]:
@@ -52,7 +57,7 @@ def run() -> int:
             gaps.append(f"类别 {cat} 没有样例")
     for cat, desc in SUPPLEMENTARY.items():
         n = len(_cases(cat))
-        phase = "P2" if cat == "parse_batch" else "P1"
+        phase = PHASE.get(cat, "P1")
         lines.append(f"| `{cat}`（{phase} 辅助） | {desc} | {n} | {'✅' if n else '❌ 缺失'} |")
         if not n:
             gaps.append(f"类别 {cat} 没有样例")

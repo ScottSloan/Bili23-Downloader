@@ -1,0 +1,64 @@
+{
+ "case": "synthetic_host_equals_mirror",
+ "category": "cdn",
+ "compare": "exact",
+ "input": {
+  "urls": [
+   "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+   "https://upos-sz-mirroraliov.bilivideo.com/upgcxcode/1/1/a.m4s?e=x"
+  ]
+ },
+ "notes": "2.x CDN.get_candidate_urls（节点健康度清空）；area × prefer_cdn_server_provider",
+ "output": {
+  "candidates": [
+   {
+    "area": "CN",
+    "prefer_mirrors": true,
+    "urls": [
+     "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorhw.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorhwb.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorcosb.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirroralib.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirroraliov.bilivideo.com/upgcxcode/1/1/a.m4s?e=x"
+    ]
+   },
+   {
+    "area": "CN",
+    "prefer_mirrors": false,
+    "urls": [
+     "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirroraliov.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorhw.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorhwb.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorcosb.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorcoso1.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirroralib.bilivideo.com/upgcxcode/1/1/a.m4s?e=x"
+    ]
+   },
+   {
+    "area": "OV",
+    "prefer_mirrors": true,
+    "urls": [
+     "https://upos-sz-mirroraliov.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/1/1/a.m4s?e=x"
+    ]
+   },
+   {
+    "area": "OV",
+    "prefer_mirrors": false,
+    "urls": [
+     "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirroraliov.bilivideo.com/upgcxcode/1/1/a.m4s?e=x",
+     "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/1/1/a.m4s?e=x"
+    ]
+   }
+  ]
+ }
+}
