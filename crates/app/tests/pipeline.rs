@@ -227,6 +227,17 @@ async fn parse_create_download_merge() {
     let looked = app.library_lookup(vec![key.clone()]).await.unwrap();
     assert_eq!(looked[0].status, Some(ItemStatus::Complete), "{looked:?}");
     assert_eq!(looked[0].variants.len(), 1);
+    // 选择表达式 `not-in-library` 去掉已经完整的条目（草案 03 §6.3）
+    let sel = app.resolve_selection(s, "not-in-library").await.unwrap();
+    assert!(
+        sel.node_ids.is_empty() && !sel.library_unavailable,
+        "{sel:?}"
+    );
+    let sel = app
+        .resolve_selection(s, "all !not-in-library")
+        .await
+        .unwrap();
+    assert_eq!(sel.node_ids, vec![node]);
 
     // 再次下载同一个条目：相同变体已存在 → 询问（草案 03 §6.2 默认策略）
     let mut changed = app.subscribe(
