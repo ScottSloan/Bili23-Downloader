@@ -87,6 +87,7 @@
 | 覆盖率（`next` @ `6f13510` 的 CI） | domain 99.88%、naming 99.44%、**api 98.15%**、media 99.72%（以上门槛 80%）；store 97.46%、platform 80.44%、testkit 97.10%、**app 86.88%**（只统计） |
 | 合规门禁 | `check-compliance` 错误 0；10 条 G2 警告都是取流与错误码中的 DRM 判断（`RES_DRM_PROTECTED`），按 R3 属于"拒绝"一侧 |
 | 发布产物不含 `dev` | `help_lists_dev_only_with_feature` 在 CI（不开 `dev`）中断言 `--help` 没有 `dev`；本机 release 构建也核对过 |
+| 性能对照：core 解析 1282 集（R7 §4 的 P2 项，收尾后补测） | **达成**。同一份录制、同样方法：3.x app 会话路径首次 0.042 s、之后中位数 0.039 s（2.22 为 0.095 s、0.049 s），进程峰值工作集 37.8 MB（2.22 为 98.4 MB）。详见 R7 第 5.1 节；测试 `crates/app/tests/perf.rs`（`#[ignore]`，本机手动运行） |
 | 三平台代理实测 | Windows：去掉环境变量后，3.x 与 Python `urllib` 探测到的系统代理一致（都是本机的 HTTP 代理端口）。CI 三平台的环境变量部分通过。macOS / Linux 的系统设置部分没有实测（U2，推迟）。不支持 PAC（与 2.x 相同） |
 
 ## 3. 偏离计划的地方
