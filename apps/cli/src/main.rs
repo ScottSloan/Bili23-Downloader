@@ -8,6 +8,8 @@ use clap::{Parser, Subcommand};
 
 #[cfg(feature = "dev")]
 mod dev;
+#[cfg(feature = "dev")]
+mod dev_download;
 
 /// Bili23 Downloader 3.x
 #[derive(Debug, Parser)]
