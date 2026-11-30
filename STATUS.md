@@ -118,12 +118,15 @@
 
 **在新会话中进行。** P3 已完成（报告见 [P3-report](docs/phases/P3-report.md)）。P4 会话开始时，先给出 **P4 执行清单**，你确认后再动手。范围与验收标准以 Plan 8.1 的 P4 行为准，草案如下：
 
-0. **开始前**：通读 P3 报告第 7 节"给 P4 的提示"；第 4 节中与 P4 有关的推迟项（媒体库返回类型移到 domain）。
+0. **开始前**：
+   - 半期审计与 ADR-009 已单独合入 `next`，P4 从最新的 `next` 开分支即可；
+   - 通读 P3 报告第 7 节"给 P4 的提示"；第 4 节中与 P4 有关的推迟项（媒体库返回类型移到 domain）；
+   - 读 [ADR-009](docs/adr/ADR-009-local-tests-and-fixtures.md)：CI 不运行测试，黄金样例与接口录制只在主检出目录中，新测试读它们要加 `require_fixtures!`。
 1. **命令**：`parse / download / task / login / config / library / doctor`（Plan 9.3）。`download` 复用 `bili23 dev download` 的流程（会话 → 选择 → `task_create` → 订阅事件），去掉测试身份与临时数据目录；`--non-interactive` 时查重的"询问"按跳过处理（草案 03 §6.2）；`library` 覆盖 `lookup / check / relocate / find-moved / reveal / adopt`。
 2. **JSON 契约**：`--json` 输出结果 DTO 或 `CoreError`，`--jsonl` 输出事件封套（ADR-006 §7）；用 `schemars` 导出 schema、`insta` 快照守护；`library.*` 的返回类型先移到 domain。
 3. **退出码**（Plan 9.3、ADR-006 §6）：批量部分失败 6、去重命中且未指定处理方式 9 等，逐项测试。
 4. **`doctor`**：FFmpeg 来源与组件核对（`bili23_media::components`）、数据目录、凭据库、代理探测、检查更新（ADR-005 §4）。
-5. **验收**（Plan 8.1）：端到端全绿；三平台干净环境完成"登录 → 解析 → 下载 → 合并 → 入库"全流程（CI runner 上用假 CDN 与录制回放；真实联网在本机手动运行）。
+5. **验收**（Plan 8.1）：端到端全绿；干净环境完成"登录 → 解析 → 下载 → 合并 → 入库"全流程（假 CDN 与录制回放、真实联网都在本机运行，ADR-009：CI 不运行测试；本机没有的平台记入第 4 节）。
 6. **结束时**：写阶段报告 `docs/phases/P4-report.md`，更新本看板。
 
 ## 7. 阶段会话约定
