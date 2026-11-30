@@ -9,15 +9,22 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+bili23-domain.workspace = true
 prost.workspace = true
 # preserve_order：字幕 JSON 原样输出时保留服务端的键顺序（与 2.x 一致，P1 执行清单 Q3）
 # float_roundtrip：浮点按正确舍入解析，否则读入的值会差 1 ulp，重新输出时与 2.x 不一致（风险 F6）
 serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
 thiserror.workspace = true
+# FFmpeg / ffprobe 子进程（P3 清单 Q7）
+tokio = { workspace = true, features = ["process", "io-util", "time", "macros", "rt"] }
+tokio-util.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
 bili23-testkit.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
+toml.workspace = true
+serde.workspace = true
 
 [lints]
 workspace = true

@@ -119,8 +119,58 @@ jobs:
         with:
           tool: cargo-nextest,cargo-llvm-cov
 
+      # media 的 runner / probe 测试需要真实 FFmpeg：取随包版本（按锁定文件校验 SHA-256），保持 media 的覆盖率门槛
+      - name: 缓存随包 FFmpeg
+        uses: actions/cache@v6
+        with:
+          path: .cache/ffmpeg
+          key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ffmpeg.lock.toml') }}
+
+      - name: 获取随包 FFmpeg
+        run: echo "BILI23_FFMPEG_DIR=$(cargo xtask ffmpeg fetch)" >> "$GITHUB_ENV"
+
       - name: 统计覆盖率
         run: cargo llvm-cov nextest --workspace --exclude bili23-gui --exclude bili23-cli --locked --json --output-path target/llvm-cov.json
 
       - name: 按 crate 执行门槛（xtask/coverage-rules.toml）
         run: cargo xtask coverage-gate target/llvm-cov.json
+
+  # 随包 FFmpeg 的产物比对（P3 清单 Q9）：三平台用锁定文件中的 FFmpeg 执行 3.x 的 argv，
+  # 读入库输入 fixtures/ffmpeg-inputs/，与黄金样例比对；同时跑组件需求清单核对与 media runner 的测试。
+  # 暂不设为 next 的必需检查（跑稳后再提议）。
+  ffmpeg-products:
+    name: ffmpeg-products (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    env:
+      BILI23_REQUIRE_FFMPEG: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 安装工具链（按 rust-toolchain.toml）
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest
+
+      - name: 缓存随包 FFmpeg
+        uses: actions/cache@v6
+        with:
+          path: .cache/ffmpeg
+          key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ffmpeg.lock.toml') }}
+
+      - name: 获取随包 FFmpeg（校验 SHA-256）
+        shell: bash
+        run: echo "BILI23_FFMPEG_DIR=$(cargo xtask ffmpeg fetch)" >> "$GITHUB_ENV"
+
+      - name: 组件需求清单核对（docs/ffmpeg-components.md）
+        run: cargo xtask ffmpeg check
+
+      - name: 产物比对与 runner 测试
+        run: cargo nextest run -p bili23-media --locked

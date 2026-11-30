@@ -12,6 +12,8 @@ publish.workspace = true
 anyhow.workspace = true
 # `cargo xtask diff` 用 testkit 的规范化树比对 2.22 与 3.x（规则 T1 对 xtask 有例外，见 deps-rules.toml）
 bili23-domain.workspace = true
+# `cargo xtask ffmpeg check` 复用组件需求清单的解析与核对（P3 清单 Q8）
+bili23-media.workspace = true
 bili23-testkit.workspace = true
 cargo_metadata.workspace = true
 regex.workspace = true

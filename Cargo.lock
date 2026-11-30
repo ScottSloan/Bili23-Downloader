@@ -438,10 +438,15 @@ name = "bili23-media"
 version = "3.0.0-alpha.0"
 dependencies = [
  "base64 0.23.1",
+ "bili23-domain",
  "bili23-testkit",
  "prost",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "toml",
 ]
 
 [[package]]
@@ -4807,6 +4812,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",
@@ -5829,6 +5835,7 @@ version = "3.0.0-alpha.0"
 dependencies = [
  "anyhow",
  "bili23-domain",
+ "bili23-media",
  "bili23-testkit",
  "cargo_metadata",
  "regex",
