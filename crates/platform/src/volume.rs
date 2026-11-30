@@ -5,7 +5,7 @@
 //! | 平台 | 标识 | 挂载位置 |
 //! |---|---|---|
 //! | Windows | 卷 GUID（`\\?\Volume{…}\`）；没有 GUID 时（`subst` 盘符等）用卷序列号；网络共享用 UNC | 盘符或挂载目录 |
-//! | macOS | `statfs` 的 `f_fsid` | `f_mntonname`（例如 `/Volumes/<名称>`） |
+//! | macOS | 设备号 + `statfs` 的 `f_mntfromname`（来源设备） | `f_mntonname`（例如 `/Volumes/<名称>`） |
 //! | Linux | mountinfo 中的文件系统 UUID（`/dev/disk/by-uuid`），没有时用设备号与文件系统类型 | 挂载点 |
 //!
 //! `path` 本身可以不存在：从最近一个存在的上级目录判断；一直到根都不存在（例如盘符已经消失）时返回 `None`。
@@ -115,12 +115,24 @@ mod imp {
 mod imp {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
     use std::path::Path;
 
     use super::VolumeInfo;
 
+    fn c_text(buf: &[libc::c_char]) -> String {
+        let bytes: Vec<u8> = buf
+            .iter()
+            .take_while(|&&b| b != 0)
+            .map(|&b| b.cast_unsigned())
+            .collect();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
     #[allow(unsafe_code)] // statfs 只有 C 接口（ADR-004 §4：platform 中的 FFI 逐处豁免）
     pub(super) fn volume_of(path: &Path) -> Option<VolumeInfo> {
+        // `fsid_t` 的字段在 macOS 的 libc 绑定中不公开：设备号取自 std，statfs 只用来取挂载点与来源设备
+        let dev = std::fs::metadata(path).ok()?.dev();
         let c = CString::new(path.as_os_str().as_bytes()).ok()?;
         // SAFETY: statfs 结构体全零是合法的初值；c 以 0 结尾
         let mut st: libc::statfs = unsafe { std::mem::zeroed() };
@@ -128,15 +140,9 @@ mod imp {
         if unsafe { libc::statfs(c.as_ptr(), &raw mut st) } != 0 {
             return None;
         }
-        let mount: Vec<u8> = st
-            .f_mntonname
-            .iter()
-            .take_while(|&&b| b != 0)
-            .map(|&b| b.cast_unsigned())
-            .collect();
         Some(VolumeInfo {
-            id: format!("fsid:{:x}:{:x}", st.f_fsid.val[0], st.f_fsid.val[1]),
-            mount: String::from_utf8_lossy(&mount).into_owned(),
+            id: format!("dev:{dev:x}:{}", c_text(&st.f_mntfromname)),
+            mount: c_text(&st.f_mntonname),
         })
     }
 }
