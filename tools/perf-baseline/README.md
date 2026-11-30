@@ -123,9 +123,10 @@ python tools/perf-baseline/perf.py monitor-name bili23 2
 ```
 
 ```powershell
-target/release/bili23 dev download "https://www.bilibili.com/video/BV1R1e4zKEh1" --identity vip --max-tasks 1 --dir .cache/p3-tput/out-1
+target/release/bili23 dev download "https://www.bilibili.com/video/BV1R1e4zKEh1" --identity vip --qn 125 --max-tasks 1 --dir .cache/p3-tput/out-1
 ```
 
+- `--qn 125`（4K HDR 真彩）与 2.22 测量时的画质一致；不带时"自动"会选到账号可用的最高档（8K）。默认的 `--select auto` 只下载链接指向的这一个稿件（它属于一个合集）；
 - 判定（Q16 ②）：吞吐中位数不低于 2.22（8.92 MB/s），进程 CPU 不高于 2.22，峰值工作集与 2.22 的 268.6 MB 比较；
 - 每次结束后删除输出目录。
 
