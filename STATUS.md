@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-11-30（P2 完成）
+> 最后更新：2026-11-30（P2 完成；E5 完成、W13 已定）
 
 ---
 
@@ -14,7 +14,7 @@
 | 当前阶段 | **P2 网络与多会话解析**：✅ 已完成（报告见 [P2-report](docs/phases/P2-report.md)）；**P3 下载、后处理与媒体库 L1**：⏳ 下一步 |
 | 最近一个阶段的会话 | [P2：网络与多会话解析（Bili23 3.x）](claude://claude.ai/epitaxy/local_3a33c0d3-cd50-483e-be84-fda593576de0)（P2） |
 | 下一步 | 在新会话中开始 P3，先给出 P3 执行清单（见第 6 节） |
-| 是否有阻塞 | 没有。P3 开始前要处理的外部事项见第 5 节 E5（随包 FFmpeg）与第 3 节 W13 |
+| 是否有阻塞 | 没有。E5（ffmpeg-build 发布 Release）和 W13（FFmpeg 许可证）已于 2026-11-30 完成。P3 开始前还剩一项：由你手动测 2.22 的性能基线（第 4 节）。另外最好先拿到 E4 的日志 |
 | 代码状态 | `next` 受保护（必须 PR，lint、三平台 test、coverage 五项检查通过才能合并）。P1 完成了 core 的纯逻辑与基础设施。P2 加入了：`bili23-api` 的网络层（reqwest + rustls，三个客户端连接池隔离、按错误码重试、代理、CookieStore）、接口目录（47 条端点，`check-endpoints` 进 CI）、风控与 wbi 密钥、登录状态机、13 类链接的 parser 与 5 种取流；新 crate `bili23-app`（多解析会话、事件 seq 与快照、目标定位、选择表达式、封面缓存、登录接入凭据库）；`bili23 dev`（feature `dev`，发布产物不含）与 `cargo xtask diff` / `smoke --live`。黄金样例比 P1 多 6 个（`parse` 5 个、新类别 `parse_batch` 1 个），接口录制 122 个文件。还没有下载、任务库、媒体库与界面 |
 
 ---
@@ -62,7 +62,6 @@
 | W10 | 进度事件的默认推送频率（暂定每个任务 4 Hz）；`config.schema` 驱动设置页生成的程度 | ADR-006 | P5 实测后定 | P5 |
 | W11 | 前端代码规范工具（ESLint + Prettier，或 Biome）；i18n 方案（i18next 或 FormatJS） | ADR-008、Plan P2-13 | P5 前定 | P5 |
 | W12 | 对社区的回复：#462 以合规理由关闭；#471 在 2.x 中不合并；PR #492 关闭，需求转入 3.x 媒体库；#266 的承诺已逾期，需要重新说明 | Plan P2-14、6.2 | 按建议处理 | 由你安排 |
-| W13 | FFmpeg 产物的许可证是否为 GPL-2.0-or-later | ADR-005、R4 | 需要维护者确认 | P3 前 |
 | W14 | TMDB 的接入方式（内置 API Key 还是由用户填写）与署名要求 | Plan P1-10 | 由用户自行填写 | 3.1 前 |
 | W17 | issue 标签 `next`、`v2`，里程碑 `3.0`、`3.1`（ADR-007 第 5 条）；issue 模板的"版本"下拉框（在 `main` 上，属于 2.x 内容） | ADR-007、P0 清单 X6 | 标签和里程碑随时可建；issue 模板留到 3.0 切换默认分支时 | 由你安排 |
 
@@ -88,11 +87,11 @@
 | 性能基线：1600 任务连续 2 小时（#509）、下载吞吐 | 推迟到 P3 开始前。由你用 `tools/perf-baseline`（`gui` 与 `monitor` 子命令）手动测量，结果汇总进 R7 | R7 第 3 节 |
 | 性能基线：解析列表的 GUI 渲染；macOS / Linux 基线 | 推迟到 P5 | R7 第 3 节 |
 | NSIS 卸载程序签名 | 推迟到 P5，需要 `bundle.windows.signCommand` 钩子 | ADR-005"P0 实测与回填" |
-| 安装包与便携版随附 FFmpeg | 推迟到 P3 前，取决于 E5（ffmpeg-build 发布 Release） | ADR-005"P0 实测与回填" |
+| 安装包与便携版随附 FFmpeg | 在 P3 中接入。E5 已完成，锁定文件为 `tools/ffmpeg.lock.toml`（ffmpeg-build `v9.0.1-1`） | ADR-005"P0 实测与回填" |
 | 弹幕 ASS | 推迟到 P3，与附加内容一起实现（ADR-001 中属于"仅参考"） | P1 清单 Q9 |
 | "数据根目录与 Tauri path API 一致"的断言 | 推迟到 P5（需要 Tauri） | P1 清单第 8 项 |
 | Linux 上 Secret Service 的真实往返测试 | CI runner 没有 Secret Service，测试标为 `#[ignore]`；由你在 Linux 本机运行一次 `cargo nextest run -p bili23-platform --run-ignored all` | P1 报告第 4 节 |
-| FFmpeg 产物比对进入 CI | 推迟到随包 FFmpeg 就绪（E5）之后；在此之前在本机手动运行 `tests/ffmpeg_products.rs` | P1 报告第 2.1 节 |
+| FFmpeg 产物比对进入 CI | 在 P3 中接入（随包 FFmpeg 已就绪）；在此之前在本机手动运行 `tests/ffmpeg_products.rs` | P1 报告第 2.1 节 |
 | `must_use_candidate` 是否收紧 | P1 复审后继续放行，3.0 发布前再复审 | P1 报告第 3.1 节 |
 | 互动视频的增量探查（api 的 P02 + D02 graph_version、`parse.explore_interactive`） | 推迟到 P3（你在 P2 收尾时同意）。P2 解析到互动视频时只把来源标为"可以探查"；需要联网补录一个互动视频样例 | P2 报告第 3 节 |
 | app 层的 `media.stream_options`（代表条目的候选与回退） | 推迟到 P3（同上），与下载器的选流一起设计；api 层的取流与"可选流"DTO 已完成 | P2 报告第 3 节 |
@@ -114,7 +113,6 @@
 | E2 | 2.22 发布前：把 PR #503 的正文与 CHANGELOG 对齐（日期、遗漏的条目）；`pyproject.toml` 的 version 还写着 2.20.0 | 你 | — |
 | E3 | 2.22 发布后：核对 #494、#507、#509 是否已自动关闭 | 你 | R6 第 3.4 节 |
 | E4 | #486：向报告者要一个 BV 号和对应的日志 | 你 | P3 的 CDN 回退设计 |
-| E5 | ffmpeg-build 仓库：发布 Release 并附带 `SHA256SUMS`；把 Linux x64/arm64 的构建放进 CI；校验源码包；补充 GPL 许可与源码获取说明；开启 `--enable-ffprobe` | 你 | P3 之前必须完成（ADR-005） |
 
 ---
 
@@ -123,15 +121,16 @@
 **在新会话中进行。** P2 已完成（报告见 [P2-report](docs/phases/P2-report.md)）。P3 会话开始时，先给出 **P3 执行清单**，你确认后再动手。范围与验收标准以 Plan 8.1 的 P3 行为准，草案如下：
 
 0. **开始前**：
-   - 第 5 节 E5（ffmpeg-build 发布 Release 与 `SHA256SUMS`）要在 P3 之前完成；
-   - 第 3 节 W13（FFmpeg 产物的许可证）、W8（媒体容器标签名、Linux 回收站、媒体库备份）在 P3 中定；
+   - ~~E5（ffmpeg-build 发布 Release）~~ 已完成（2026-11-30），锁定文件为 `tools/ffmpeg.lock.toml`；~~W13~~ 已定为 GPL-2.0-or-later；
+   - 第 3 节 W8（媒体容器标签名、Linux 回收站、媒体库备份）在 P3 中定；
+   - 2.22 的性能基线（1600 个任务连续 2 小时、下载吞吐）由你先测好；
    - 通读 P2 报告第 7 节"给 P3 的提示"。
 1. **P2 推迟过来的两项**：app 层的 `media.stream_options`（与下载器的选流、回退一起设计）；互动视频的增量探查（P02 + D02，需要联网补录一个互动视频样例）。
 2. **download**：任务状态机（Source 抽象为直播预留能力）、分段下载与断点续传、完整性校验（流式哈希，ledger 第 7 行）、CDN 回退（E4）、代理下的连接池（ledger 第 19 行的另一半：1600 任务经代理连续 2 小时）。下载客户端已在 `bili23-api` 中按用途分开（固定 HTTP/1.1、`Accept-Encoding: identity`）。
 3. **任务库**：SQLite（`task.list` 的排序、筛选与键集分页在库中完成，ledger 第 4、5 行）；`cache.db` 一并考虑。
 4. **后处理**：FFmpeg 运行与合并名额（ledger 第 12 行）、MKV 封面附件与 DV（第 8、9 行）、附加内容（弹幕 ASS、字幕、章节、NFO 与 JSON 元数据，ledger 第 6、11、14、20 行）；附加内容失败只降级（#488）。
 5. **media library L1**（草案 03）：MediaItem / Variant / FileEntry 登记，文件状态，按"来源键 + 变体"查重，"打开文件位置"按文件定位（ledger 第 18 行）。
-6. **期间要定**：parser 中发现的 2.x 缺陷 10 条（P2 报告第 5 节）在生成文件名与元数据时统一决定；W8、W13。
+6. **期间要定**：parser 中发现的 2.x 缺陷 10 条（P2 报告第 5 节）在生成文件名与元数据时统一决定；W8。
 7. **性能基线**：第 4 节中"1600 任务连续 2 小时、下载吞吐"的 2.22 基线要在 P3 开始前由你测量。
 8. **结束时**：写阶段报告 `docs/phases/P3-report.md`，更新本看板。
 
@@ -174,3 +173,4 @@
 | 2026-11-29 | P1 | W18 已处理：按你的决定删除了远端与本地全部已合并的功能分支（P1 的 6 个；P0 的分支此前已不在远端），删除前逐个核对过分支内容与 `next` 中的合并提交一致；仓库已开启"合并后自动删除分支"与"允许自动合并"。W18 移出第 3 节 |
 | 2026-11-29 | P1 | W16 已处理（PR #520）：`xtask/compliance-rules.toml` 的 `[a2] digests` 填入 54 条 SHA-256 摘要（appkey 27、appsec 27），来源为 bilibili-API-collect `docs/misc/sign/APPKey.md`（@ `cfc5fdd`，CC BY-NC 4.0）中全部非 Web 端条目，只存摘要、不存原值。A2 的候选串改为 16 / 32 位字母数字串（部分 App 端密钥不是十六进制），转小写后计算摘要；命中时输出只保留前 4 位与长度，原值不进 CI 日志。W16 移出第 3 节 |
 | 2026-11-30 | P2 | P2 完成，报告见 [P2-report](docs/phases/P2-report.md)。PR #522～#524、#526～#530：api 网络层与接口目录（`check-endpoints` 进 CI）、风控与登录状态机、录制回放与规范化树、13 类 parser 与 5 种取流、`bili23-app` 多解析会话、`bili23 dev` 与差分工具、补录与冒烟的修正。验收：回放全绿（parse 34、parse_batch 1、streams 13、risk 14）；真实冒烟与 2.22 一致 92/92（HTTP/1.1 首轮 84/92，8 条风控中止经重跑一致；HTTP/2 一次 92/92），API 客户端默认保持 HTTP/1.1（HTTP/2 只快约 5%）；多会话测试全绿；#509 本机 2 小时压测通过。W6、W7 已定（不恢复会话、可选开启、不设上限；目标所在页顺序加载、上限 20 页；`order` 来源内全局连续；会员购 SourceKey 不加 `lesson_id`；后台不自动展开），写入草案 01 v0.3；`parse.add_sources` 定名与 `NET_*` 细分写入 ADR-006 新增的"P2 落地的细节"一节。有意差异新增 D10～D13。新增推迟事项：互动视频探查与 `media.stream_options`（P3）、`parse.replace_source`（随筛选 backlog）、系列 / 收藏夹第 2 页与大歌单的补录、macOS / Linux 代理实测、短信真实流程（P5）、2.x 缺陷 10 条（P3 定）、多账号切换与 Cookie 自动刷新（backlog）；课堂与会员购课程的成功样例继续推迟 |
+| 2026-11-30 | 规划（E5 跟进） | E5 完成：ffmpeg-build 通过 [ffmpeg-build#2](https://github.com/ScottSloan/ffmpeg-build/pull/2) 改造为五平台 CI 构建与 Release 发布，首个 Release 为 `v9.0.1-1`，包含 ffprobe、源码校验和 GPL 许可。W13 定为 GPL-2.0-or-later。新增锁定文件 `tools/ffmpeg.lock.toml`，并同步更新 ADR-005 第 3 节 |

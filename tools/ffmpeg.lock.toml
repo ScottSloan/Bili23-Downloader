@@ -1,0 +1,55 @@
+# 随包 FFmpeg / ffprobe 的锁定文件（ADR-005 第 3 节）
+#
+# 来源：https://github.com/ScottSloan/ffmpeg-build 的 CI Release，构建过程全部公开。
+# 发布流程按本文件下载归档，并校验 SHA-256，不一致就让构建失败。
+# 接入 release.yml 和 Tauri sidecar 的工作在 P3 完成，本文件目前只记录数据。
+#
+# 升级步骤：ffmpeg-build 发布新 Release → 用该 Release 中的 SHA256SUMS 更新本文件 → 提 PR，
+# 在 CI 中跑一遍媒体处理的集成测试。
+# 注意：ffmpeg-build 的构建不能逐字节复现，所以必须取正式 tag 构建出的 Release 里的值，
+# 不能用试跑产生的值。
+
+[release]
+repo = "ScottSloan/ffmpeg-build"
+tag = "v9.0.1-1"
+published_at = "2026-11-30T05:38:49Z"
+ffmpeg_version = "9.0.1"
+# W13 已定：开启了 --enable-gpl，未开启 --enable-version3 / --enable-nonfree。
+# 五个平台上 `ffmpeg -L` 的输出都已核实。
+license = "GPL-2.0-or-later"
+
+# 每个归档中都包含 ffmpeg 和 ffprobe。
+# 键名为 3.x 使用的 Rust target triple，与 Tauri sidecar 的命名一致。
+# 注意 Windows 产物实际是用 mingw-w64 交叉编译的，只依赖系统 DLL；
+# 按 msvc target 命名，是为了直接对应 3.x 的构建目标。
+[artifacts.x86_64-pc-windows-msvc]
+file = "ffmpeg-x86_64-pc-windows-msvc.zip"
+sha256 = "e543a24352a8af62428dd88e98c4e664cae495d710a823b064a0178acdf21afe"
+
+[artifacts.aarch64-apple-darwin]
+file = "ffmpeg-aarch64-apple-darwin.tar.xz"
+sha256 = "416ff3b7f8a884015b962dfcf2eeae443e557c503d50692efc1c697b64c730be"
+
+[artifacts.x86_64-apple-darwin]
+file = "ffmpeg-x86_64-apple-darwin.tar.xz"
+sha256 = "47cbfb86178151ef2523fa6ea89d8ae4965bb060a88649284c07e99b9121074b"
+
+# Linux 的 GUI（gnu target）和 CLI（musl target）共用这份静态 musl 构建。
+[artifacts.x86_64-unknown-linux-musl]
+file = "ffmpeg-x86_64-unknown-linux-musl.tar.xz"
+sha256 = "d7f70c0c2a06b848542745bc02c0d8c22dd179d16d8caee1301de3f44941d98e"
+
+[artifacts.aarch64-unknown-linux-musl]
+file = "ffmpeg-aarch64-unknown-linux-musl.tar.xz"
+sha256 = "7e5c4a9a770fe8f5d1128516f54830e47f315a5f8c3a14f759cf12c8c5afca6f"
+
+# 对应源码（GPL 的源码提供义务，R4 第 3.3 节）。这三个源码包都随 Release 一起发布。
+[sources]
+ffmpeg = { file = "ffmpeg-9.0.1.tar.xz", sha256 = "cf38e0e28c7e5605942c4a77755349b0145804a397af37eb1fb4c77cb237f635" }
+lame = { file = "lame-3.100.tar.gz", sha256 = "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e" }
+zlib = { file = "zlib-1.4.tar.gz", sha256 = "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584" }
+
+# 随包附带并校验的其他文件：GPL 许可文本、构建元数据。
+[extras]
+license_text = { file = "COPYING.GPLv2", sha256 = "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643" }
+buildinfo = { file = "buildinfo.json", sha256 = "8a22c1a1cecdf4980d236f47937a7d77cb039631ebe02ae77499a2ef98c4e80d" }
