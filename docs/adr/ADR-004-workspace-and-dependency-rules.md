@@ -114,3 +114,15 @@
 
 - CI 中运行 `cargo xtask check-deps`，违反规则时构建失败。
 - P1 结束时，`bili23-domain` 和 `bili23-naming` 能在没有 tokio 的环境下编译并通过测试。
+
+## 文档核对注记（2026-12-01）
+
+> 对照 P3 结束时的源码逐条核对后追加。本节不改动上文已接受的结论，只记录实现与原文的出入、已被后来的决定取代的说法；以本节与对应源码为准。条目编号见 [推迟事项总表](../deferred-items.md)。
+
+1. crate 列表：另有 `bili23-testkit`（测试辅助）。依赖规则 T1：testkit 只能作为 dev 依赖，xtask 例外（`cargo xtask diff` 需要 `NormTree`），见 `xtask/deps-rules.toml`。
+2. D5 的例外：`adapters.allowed_edges` 登记了 download → api、download → store、library → store 三条直连边（P3 清单 Q1），理由写在 `xtask/deps-rules.toml`。新增边时同样要登记并写理由。
+3. lint：P1 结束时已恢复 `missing_errors_doc`、`missing_panics_doc`，目前只放行 `must_use_candidate`（根 `Cargo.toml` 的 `[workspace.lints.clippy]`）。
+4. 前端：`apps/cli` 已依赖 `bili23-app` 与 `bili23-domain`（"空壳不依赖内部 crate"只在 P0 成立）；空壳前端目录是 `apps/gui/shell-web/`，P5 建正式前端时统一命名。
+5. `deny.toml` 中 MPL-2.0 的例外是 5 个 crate（不是 7 个）。
+6. 职责表的出入：系统代理探测在 api；合规检查点目前由 api 的取流层直接拒绝 DRM（`RES_DRM_PROTECTED`），`POLICY_BLOCKED` 还没有任何地方产生。
+7. `tools/golden-export/` 与 `fixtures/api/`、`fixtures/golden/`（`ffmpeg/` 除外）已不入库（ADR-009）。

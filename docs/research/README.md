@@ -10,8 +10,8 @@
 | [R4](R4-dependencies-licenses.md) | 依赖与许可证对照 | 依赖图中没有 OpenSSL；7 个 MPL-2.0 包按 crate 设例外；`refinery` 与 rusqlite 冲突，改用 `rusqlite_migration`；tauri-specta 只有 RC 版；`ttf-parser` 停止维护，改用 skrifa；`directories` 已归档，改用 `dirs`；不使用 verhub-sdk；FFmpeg 推断为 GPL-2.0-or-later | ADR-002/003/004/005/008、Plan 第 9.4 节 |
 | [R5](R5-api-catalog.md) | B 站接口目录与禁用关键字初稿 | 共 49 个接口；没有发现违反 R1–R6 的情况；取流接口实际有 5 种；2.x 遇到风控错误会重试，这与 ADR-003 冲突 | ADR-003（按错误码分别处理）、Plan 第 4 节、ADR-000（禁用关键字初稿） |
 | [R6](R6-open-items-check.md) | 待确认项复核与标识核实 | #494 已满足；#486 根因未能复现，给出了 7 条验收标准；#509 和 #507 合入 main 后会自动关闭；Windows 上 1.x 与 2.x 共用 AppId；2.x 的 macOS 应用包名是 `Bili23-Downloader.app`；WebView2 的数据目录位于缓存根目录下 | Plan 第 6.2、6.4、9.4 节，ADR-002 |
-| [R7](R7-perf-baseline-v2.22.md) | 2.22 性能基线（P0） | 冷启动中位数 1.43 s、常驻 181 MB；core 解析 1282 集 0.049 s；已完成列表首批 2.4 ms；1080p 10 分钟合并 0.4～0.6 s。1600 任务 2 小时与下载吞吐待手动测量 | Plan 第 4 节、P3 / P5 验收 |
+| [R7](R7-perf-baseline-v2.22.md) | 2.22 性能基线（P0） | 冷启动中位数 1.43 s、常驻 181 MB；core 解析 1282 集 0.049 s；已完成列表首批 2.4 ms；1080p 10 分钟合并 0.4～0.6 s。2.22 的 1600 任务长测（约 78 分钟）与下载吞吐见 §2.5、§2.6；3.x 的对照结果见 §5（1600 任务经代理 2 小时长测未测，推迟事项 MAN-03） | Plan 第 4 节、P3 / P5 验收 |
 
-另见 [porting-ledger](../porting-ledger.md)：逐个对照 2.x 的修复与 3.x 的待办，其中列出了 5 项有意差异（D1–D5）。
+另见 [porting-ledger](../porting-ledger.md)：逐个对照 2.x 的修复与 3.x 的待办，以及 3.x 有意与 2.x 不同的行为（有意差异，D1 起编号，持续增加）。
 
 > 2026-11-28 的决定：R5 第 8.2 节的"夜间冒烟"方案改为**在本地手动运行**，不在 CI 中设定时任务（ADR-007）。

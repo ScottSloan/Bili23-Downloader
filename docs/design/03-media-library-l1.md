@@ -8,6 +8,8 @@
 | 输入 | 2.x 去重、产物与元数据调研（`hash_id.py`、`task/db.py`、`task/info.py`、`merger.py`、`additional/*`、`item_delegate.py`、`metadata*.py`），证据以"2.x 文件:行号"标注 |
 
 > 本文只描述模型、状态机和接口，不涉及实现代码。L2（媒体库浏览与 B 站元数据）和 L3（TMDB 刮削）只在需要时提及，以保证 L1 的模型能继续扩展到它们。
+>
+> **2026-12-01 文档核对**：正文中标有【实现差异，见文末】的段落与 P3 结束时的实现不一致，以文末"与 P3 实现的差异"一节与源码为准；P4 / P6 开工前请先读那一节。
 
 ---
 
@@ -35,7 +37,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | 实体 | 关键字段（示意） | 说明 |
 |---|---|---|
 | **LibraryRoot** | `root_id`、`path`（当前绝对路径）、`volume_hint`（见 5.2）、`label`、`last_reachable_at`、`path_history` | 下载目录会自动登记为根目录。可以有多个根目录，例如用户换过下载位置 |
-| **MediaGroup** | `group_key`：`bili:pgc:season:{id}`、`bili:ugc:collection:{id}`、`bili:ugc:archive:{aid}`（多P稿件）、`bili:cheese:season:{id}`、`bili:lesson:course:{id}`；`title` 快照 | 承载组级共享的文件，例如 `tvshow.nfo`、`poster.jpg`。L2 的海报墙就按组展示 |
+| **MediaGroup** | 【实现差异，见文末】`group_key`：`bili:pgc:season:{id}`、`bili:ugc:collection:{id}`、`bili:ugc:archive:{aid}`（多P稿件）、`bili:cheese:season:{id}`、`bili:lesson:course:{id}`；`title` 快照 | 承载组级共享的文件，例如 `tvshow.nfo`、`poster.jpg`。L2 的海报墙就按组展示 |
 | **MediaItem** | `item_id`、`source_key`（**唯一**，定义与草案 01 相同）、`content_kind`、`title` 快照、`groups[]`、`first_added_at`、`meta_ref`（L2 使用） | 一个来源条目对应一条记录，不管下载过几次 |
 | **Variant** | `variant_id`、`item_id`、`profile`（见下表）、`task_id`、`completed_at`、`embedded[]`（已嵌入主文件的内容，例如封面、字幕、章节）、`superseded_by?` | 一次成功交付的"版本"。同一条目可以有多个 Variant |
 | **FileEntry** | `file_id`、`root_id`、`rel_path`、`role`（见下表）、`size`、`mtime`、`quick_hash`、`full_hash?`、`state`、`last_checked_at` | 一个实际的磁盘文件 |
@@ -96,10 +98,10 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 
 | 机制 | 做法 |
 |---|---|
-| 根目录可达性 | **先检查根目录**：在阻塞线程池中执行 stat，并设置超时（默认 3 秒）。超时或报错就把整个根目录标记为 Unreachable，跳过其下所有文件。离线的 SMB 路径在 Windows 上 stat 可能卡几十秒，这一步是必需的 |
+| 根目录可达性 | **先检查根目录**：在阻塞线程池中执行 stat，并设置超时（默认 3 秒）。超时或报错就把整个根目录标记为 Unreachable【实现差异，见文末】，跳过其下所有文件。离线的 SMB 路径在 Windows 上 stat 可能卡几十秒，这一步是必需的 |
 | 按需检查 | 解析列表显示库内状态，或用户打开媒体库视图时，只对**可见条目**的主文件做 stat。结果有有效期（默认 10 分钟），期内不重复检查 |
-| 后台检查 | 可选开启，低优先级，限制并发数，按根目录轮流执行，暂停下载期间也可以运行。默认关闭 |
-| 文件监听 | 可选开启，按根目录设置，使用 `notify`。网络盘上监听不可靠，默认只对本地盘开启 |
+| 后台检查 | 【推迟到 P6】可选开启，低优先级，限制并发数，按根目录轮流执行，暂停下载期间也可以运行。默认关闭 |
+| 文件监听 | 【推迟到 P6】可选开启，按根目录设置，使用 `notify`。网络盘上监听不可靠，默认只对本地盘开启 |
 | 完整校验 | 用户手动发起，对主文件计算完整哈希（BLAKE3），作为长操作执行，可以取消 |
 
 **快速哈希**：把文件大小，以及开头、中间、结尾各 1 MiB 的内容，一起算 xxh3-128。网络盘上也很便宜，足以识别"同一个文件"。2.x 记录的 md5 是原始流的，不能代表成品（调研第 6 节）。
@@ -120,11 +122,11 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | 平台 | 标识来源 |
 |---|---|
 | Windows | 卷 GUID 或卷序列号，以及盘符 |
-| macOS | 卷 UUID，以及 `/Volumes/<名称>` |
+| macOS | 设备号加 `f_mntfromname`，以及 `/Volumes/<名称>`（v0.3 修订第 3 条：libc 绑定没有暴露 `f_fsid`） |
 | Linux | 文件系统 UUID（来自 mountinfo），以及挂载点 |
 | 网络共享 | UNC 路径或挂载点字符串 |
 
-如果发现某个卷换了挂载位置（例如移动盘的盘符从 E: 变成了 F:），**提示用户**一键更新根目录路径，不自动修改。
+如果发现某个卷换了挂载位置（例如移动盘的盘符从 E: 变成了 F:），**提示用户**一键更新根目录路径，不自动修改。【推迟到 P6，需要界面；L1 只提供 `library.relocate_*` 用例】
 
 ### 5.3 批量重新指定根目录
 
@@ -155,7 +157,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 
 ### 6.2 命中情形与默认策略
 
-| 情形 | 默认策略（可配置） | 可选策略 |
+| 情形 | 默认策略（可配置）【实现差异，见文末】 | 可选策略 |
 |---|---|---|
 | 库中没有这个条目 | 直接下载 | — |
 | 已有**相同变体**，且文件存在 | **询问**（与 2.x 的默认值一致） | 跳过 / 仍然下载（另存一份，按产物组规则改名）/ 覆盖（先移入回收站再写入） |
@@ -164,12 +166,12 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | 文件位于**不可达**的根目录 | 询问 | 仍然下载（写入当前下载目录）/ 跳过 |
 
 - **"询问"可以批量处理**：多个条目同时命中时，汇总在一个对话框里展示，按情形分组，可以统一选择，也可以逐条调整，并附带"以后都这样处理"的选项。2.x 是一个一个排队弹窗的（`parse.py:815-848`）。
-- **CLI**：使用 `--on-exists skip|redownload|new-variant|replace`。没有指定时，命中"相同变体且存在"就跳过，并以**退出码 9** 结束（ADR-006）。`--non-interactive` 模式下绝不询问。
+- **CLI**【实现差异，见文末】：使用 `--on-exists skip|redownload|new-variant|replace`。没有指定时，命中"相同变体且存在"就跳过，并以**退出码 9** 结束（ADR-006）。`--non-interactive` 模式下绝不询问。
 - 被跳过的条目在任务列表中标记为"已存在，已跳过"，用户可以看到原因。
 
 ### 6.3 解析列表中的库内状态
 
-- 解析会话的条目按 SourceKey **批量**调用 `library.lookup`，得到汇总状态，显示为徽标，例如"已下载 · 1080P"、"文件缺失"、"磁盘未接入"。
+- 【实现差异，见文末】解析会话的条目按 SourceKey **批量**调用 `library.lookup`，得到汇总状态，显示为徽标，例如"已下载 · 1080P"、"文件缺失"、"磁盘未接入"。
 - 未展开的稿件（键为 `bili:ugc:{aid}`）汇总它的全部分P："已下载 3/5 个分P"。这替代了 2.x 按 bvid 统计 cid 个数的做法（`db.py:400-427`）。
 - 选择表达式 `not-in-library`（草案 01）排除状态为 Complete 的条目。
 
@@ -182,7 +184,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
   2. 登记成功后，再把任务标记为"已入库"。
   3. 启动时扫描"已完成但未入库"的任务，补做登记。
 - **最终路径在写入第一个字节之前就确定了**（草案 02 第 7.2 节）。此时只做"预留"：在媒体库中记一条 pending 记录，用于产物组的冲突检测，防止两个任务同时写同一个基名。任务失败或取消时，释放这条预留。
-- **合并失败的任务**：中间文件和原始流继续由任务域管理，可以重试合并，**不登记**进媒体库。只有用户选择"保留原始文件，放弃合并"时，才以 `video_only` / `audio_only` 变体登记。
+- **合并失败的任务**：中间文件和原始流继续由任务域管理，可以重试合并，**不登记**进媒体库。只有用户选择"保留原始文件，放弃合并"时【实现差异，见文末】，才以 `video_only` / `audio_only` 变体登记。
 
 ---
 
@@ -202,7 +204,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 |---|---|
 | NFO | `<uniqueid type="bili23">{source_key}</uniqueid>`，同时保留 `bvid`、`ep_id`、`season_id` 等常规 uniqueid，兼容其他工具 |
 | JSON 元数据 | 顶层加上 `source_key` 字段和 `schema_version` |
-| 媒体容器 | 写入自定义元数据标签，例如 `BILI23_SOURCE_KEY`（MKV 用 tag，MP4 用 freeform 或 comment，具体写法在 P3 验证） |
+| 媒体容器 | 写入自定义元数据标签，例如 `BILI23_SOURCE_KEY`（已定·W8-1：MKV 全局 tag；MP4 / M4A 用 `mdta` 自由键，不占用 `comment`；MP3 写 ID3 `TXXX`；见 §13 第 2 项） |
 | 弹幕 XML | 保持原有格式（其中的 `<chatid>` 就是 cid） |
 
 即使文件被改名，也能通过读取这些信息找回对应的来源条目。
@@ -227,7 +229,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | `library.lookup(source_keys[])` | Query | 批量返回汇总状态和变体摘要（性能目标：1000 个键在 50ms 以内） |
 | `library.item(item_id \| source_key)` | Query | 条目详情：变体、文件、各文件的状态 |
 | `library.list(filter, page)` | Query | 列表、筛选、分页（L2 的主要入口，L1 也用来做管理视图） |
-| `library.check(scope)` | Command，长操作 | scope 可以是条目、根目录或全部 |
+| `library.check(scope)` | Command，长操作 | 【实现差异，见文末】 scope 可以是条目、根目录或全部 |
 | `library.verify_full(scope)` | Command，长操作 | 完整哈希校验 |
 | `library.roots.list` / `rename` | Query / Command | — |
 | `library.relocate_root(root, new_path)` | Command | 两阶段：先返回抽样验证报告，用户确认后再调用 `commit` |
@@ -247,11 +249,13 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | `RootReachabilityChanged{ root_id, reachable }` | 根目录变为可达或不可达 |
 | `OperationProgress` / `OperationFinished` | 检查、扫描、查找等长操作的进度与结束 |
 
-解析会话会订阅 `LibraryItemChanged`，以便更新条目的库内状态（草案 01 中的 `NodesUpdated`）。
+解析会话会订阅 `LibraryItemChanged`【实现差异，见文末】，以便更新条目的库内状态（草案 01 中的 `NodesUpdated`）。
 
 ---
 
 ## 11. 配置项（草案）
+
+【实现差异，见文末】P3 没有加入任何 `library.*` 配置键，下表的默认值目前写死在代码中（`DedupPolicy::default()`、检查有效期与超时）。
 
 | 配置项 | 默认值 |
 |---|---|
@@ -261,8 +265,8 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | 文件位于不可达根目录时 | 询问 |
 | 按需检查的有效期 | 10 分钟 |
 | 根目录检查超时 | 3 秒 |
-| 后台检查 | 关闭 |
-| 文件监听 | 仅本地盘开启 |
+| 后台检查 | 关闭（P6） |
+| 文件监听 | 仅本地盘开启（P6） |
 | 删除文件的方式 | 移入回收站 |
 
 ---
@@ -290,7 +294,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | 1 | ~~是否提供"接管已有文件"~~ | 【已定】纳入 3.0：识别规则和登记逻辑在 L1 实现，界面放在 L2 |
 | 2 | ~~媒体容器中写入 SourceKey 的具体标签名与写法~~ | 【已定·W8-1，P3】统一键名 `BILI23_SOURCE_KEY`：MKV 全局 tag；MP4 / M4A 用 `-movflags +use_metadata_tags` 写 `mdta` 自由键，不占用 `comment`；MP3 写 ID3 `TXXX`；FLAC 写 Vorbis comment；裸 E-AC-3 没有元数据，不写。随包 ffprobe 9.0.1 能读回（`crates/media/tests/ffmpeg_products.rs` 的 SourceKey 场景） |
 | 3 | ~~各命中情形的默认策略~~ | 【已定】采用第 11 节表中的默认值：相同变体询问、其他变体询问、文件缺失时重新下载、根目录不可达时询问 |
-| 4 | ~~回收站在 Linux 上的实现与网络盘上的行为~~ | 【已定·W8-2，P3】`trash` crate（Windows 回收站、macOS 废纸篓、Linux freedesktop Trash，含挂载点上的 `.Trash-$uid`），封装在 `bili23-platform::trash`；不支持回收站的位置返回 `IO_TRASH_UNSUPPORTED`，由调用方提示"改为永久删除 / 取消"，**不自动降级**。三平台真实回收站在 `library-realfs` job 中验证（2026-11-30 起在发布流程 release.yml 的构建之前运行） |
+| 4 | ~~回收站在 Linux 上的实现与网络盘上的行为~~ | 【已定·W8-2，P3】`trash` crate（Windows 回收站、macOS 废纸篓、Linux freedesktop Trash，含挂载点上的 `.Trash-$uid`），封装在 `bili23-platform::trash`；不支持回收站的位置返回 `IO_TRASH_UNSUPPORTED`，由调用方提示"改为永久删除 / 取消"，**不自动降级**。三平台真实回收站原在 CI 的 `library-realfs` job 中验证；ADR-009 起改为发布前在本机运行 `cargo xtask pre-release`，只覆盖本机平台（macOS / Linux 有实机时再验证，推迟事项总表 MAN-04） |
 | 5 | ~~媒体库数据库的备份策略~~ | 【已定·W8-3，P3】每次 schema 迁移前用 SQLite 在线备份 API 备份 `library.db.v{旧版本}.{时间}.bak`；每周首次启动时滚动备份一份到数据目录 `backups/`，保留最近 4 份；备份失败不阻止启动，只发 sticky 通知。`tasks.db` 只做迁移前备份 |
 
 ---
@@ -306,3 +310,16 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | 5 | §9 接管已有文件：L1 只从扩展名推断变体，画质与编码记为未知，等媒体信息检查（ffprobe，L2）补上 | `crates/library/src/adopt.rs` |
 | 6 | §6.1 第 1 检查点：只有策略为"跳过"时在建任务时生效；"询问"留到第 2 检查点按实际变体判断，避免按偏好误判 | `crates/app/src/pipeline.rs` |
 | 7 | §7"预留"：以 `task_id` 预留产物组的最终基名，与磁盘上任何已有产物或其他任务的预留冲突时整组改名；登记成功即释放预留 | 同上；`crates/library/src/lib.rs` 的 `reserve` |
+
+## 与 P3 实现的差异（2026-12-01 文档核对）
+
+> 对照 P3 结束时的源码核对后追加，正文中标有"【实现差异，见文末】"的地方以本节为准。编号见 [推迟事项总表](../deferred-items.md)。
+
+| # | 正文 | 实现（源码） | 去向 |
+|---|---|---|---|
+| 1 | §6.2 默认策略"可配置"；"覆盖（先移入回收站再写入）""替换（……把旧变体移入回收站）"；CLI `--on-exists skip\|redownload\|new-variant\|replace`；`--non-interactive` 绝不询问 | 只有策略枚举与判定函数（`bili23_library::dedup`）。没有 `library.*` 配置键；流水线写死 `DedupPolicy::default()` 与 `interactive = true`，`CreateOptions` 没有策略与非交互开关；选择 `overwrite` / `replace` / `new_variant` / `download_anyway` 时一律继续下载，由产物组预留改名为 `(1)`，从不调用回收站（`crates/app/src/pipeline.rs:580-606`）。`DedupAction` 的代码是 `proceed / skip / ask / download_anyway / new_variant / replace / overwrite`，没有 `redownload` | P4-11；退出码与非交互见 P4-07（W21-a） |
+| 2 | §6.3、§10：解析会话按 SourceKey 批量查库内状态并显示徽标，订阅 `LibraryItemChanged` 更新节点 | 没有接上；节点上也没有 `library_state` 字段（见草案 01 §13 第 3 项） | P5-18 |
+| 3 | §2 MediaGroup 的五种 `group_key` | P3 只登记番剧季 `bili:pgc:season:{id}`，合集、多P稿件、课程的组在 L2 补全（`crates/app/src/pipeline.rs:245-260`）；课堂的 `tvshow.nfo` 目前以无组登记 | P6-07 |
+| 4 | §4 根目录超时或报错即 Unreachable | 实现更细：超时或报错后再看卷，卷还在且是登记时的那个卷，就判定根目录被删、其下文件为 Missing；卷不在或判断不了，才是 Unreachable（`crates/library/src/check.rs:3-5`） | P6 界面文案照此写 |
+| 5 | §7"保留原始文件，放弃合并"后以 `video_only` / `audio_only` 登记 | 没有找到对应的用例入口（待确认） | P6-07 |
+| 6 | §10 用例名 | 以代码为准（`crates/app/src/library_ops.rs`）：`library_check(scope, force)`；两阶段重定位是 `library_relocate_preview` / `library_relocate_commit`；`library_roots` / `library_rename_root`；`library_adopt(dir)` 没有 options，返回 `OperationId`，结果在 `operation.finished` 的载荷中；`library_reveal` 的参数 `RevealTarget` 与返回值 `RevealOutcome` 仍在 `bili23-library` 中（P4-01）；媒体库的行 ID 是裸 `i64`（P4-09） | P4 的 `library` 子命令以代码为准 |

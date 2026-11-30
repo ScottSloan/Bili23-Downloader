@@ -9,11 +9,13 @@
 
 > 本文档只描述领域模型、接口语义和边界情况，不涉及实现代码。字段名都是示意，最终以 P1/P2 的 DTO 定稿为准。
 >
+> **2026-12-01 文档核对**：正文中标有【实现差异，见 §13】的段落与 P3 结束时的实现不一致，以 §13 与源码为准；P4 / P5 开工前请先读 §13。
+>
 > **v0.3 的改动**（P2，2026-11-30）：
 > - W6、W7 的结论写入 §5、§9、§12（【已定·P2】）；
 > - SourceKey 增加 `bili:ugc:bv:{bvid}` 兜底形式，会员购课程不加入 `lesson_id`（§3.3）；
 > - 目标的类型定稿为 `TargetKey`（`Cid` / `EpId` / `Bvid` / `SectionId`），状态为 `TargetState`（`None` / `Pending` / `Located{node_ids}` / `Unresolvable`），挂在来源的摘要上（§5）；
-> - §10 的 API 标注了 P2 的实现状态与定稿的 DTO 名称；`parse.replace_source`、`parse.explore_interactive` 推迟。
+> - §10 的 API 标注了 P2 的实现状态与定稿的 DTO 名称；`parse.replace_source`、`parse.explore_interactive` 推迟（`parse.explore_interactive` 已在 P3 实现，PR #542；`parse.replace_source` 随筛选 backlog 推迟到 3.1 及以后）。
 
 ---
 
@@ -83,8 +85,8 @@ ParseSession（一个标签页）
 | 标记 | `flags`：Preview（预告）、Trial（试看）、Cooperation（合作）等 | 预告不参与集号编排（2.x `bangumi.py:103-111`） |
 | 展开状态 | `resolution`：Resolved / Unresolved（缺 cid，需要二次解析） | 见 3.4 |
 | 元数据引用 | `meta_ref` → MetadataSnapshot | 多个分P共用一份稿件元数据，但该快照**只属于这个 Source** |
-| 库内状态 | `library_state`：NotInLibrary / Complete / Partial / Missing / Unreachable，以及变体摘要（例如"1080P"）。这是媒体库 L1 的汇总状态（见草案 03 第 3 节） | 替代 2.x 的 `in_download_history` 与 `downloaded` |
-| 任务状态 | `task_state`：None / Queued / Downloading / Failed / Done-this-session（来自任务域的事件） | 【R1】2.x 的 `downloaded` 字段表示"本会话已提交、已在队列中"，这不是媒体库状态，所以单独列出，和 `library_state` 一起显示 |
+| 库内状态 | 【实现差异，见 §13】`library_state`：NotInLibrary / Complete / Partial / Missing / Unreachable，以及变体摘要（例如"1080P"）。这是媒体库 L1 的汇总状态（见草案 03 第 3 节） | 替代 2.x 的 `in_download_history` 与 `downloaded` |
+| 任务状态 | 【实现差异，见 §13】`task_state`：None / Queued / Downloading / Failed / Done-this-session（来自任务域的事件） | 【R1】2.x 的 `downloaded` 字段表示"本会话已提交、已在队列中"，这不是媒体库状态，所以单独列出，和 `library_state` 一起显示 |
 
 ### 3.3 SourceKey 与 NodeId
 
@@ -104,15 +106,15 @@ ParseSession（一个标签页）
   - 条目节点：`hash(session_id, source_id, source_key)`；
   - 分组节点：`hash(source_id, 分组种类, 业务 ID 或标题路径)`。
   - 因此**同一条目在刷新后、在"未展开 → 已展开"之后，ID 都保持不变**（展开时原稿件节点转为分组节点，其 ID 不变）。前端保存的选中状态不会丢。
-  - 同一会话里，同一个 SourceKey 可以出现在不同的 Source 中（例如批量输入了重复链接）。它们的 NodeId 不同，但 core 会额外发出"会话内重复"标记，建任务时去重。
+  - 同一会话里，同一个 SourceKey 可以出现在不同的 Source 中（例如批量输入了重复链接）。它们的 NodeId 不同，但 core 会额外发出"会话内重复"标记，建任务时去重。【实现差异，见 §13】
 
 ### 3.4 二次解析（Unresolved → Resolved）
 
 列表类来源（空间、收藏夹、合集列表、稍后再看、历史）返回的条目，有的缺少 cid 或分P信息，标为 `Unresolved`。展开有三种触发方式：
 
 1. **用户展开或勾选时**：按需展开，可以合并成批量请求，有速率上限；
-2. **建任务时**：`task.create` 会把选中但尚未展开的条目全部展开，2.x 也是这个时机；
-3. **后台空闲时**：可选，有速率上限，默认关闭，避免触发风控。
+2. **建任务时**：`task.create` 会把选中但尚未展开的条目全部展开，2.x 也是这个时机；【实现差异，见 §13】
+3. **后台空闲时**：可选，有速率上限，默认关闭，避免触发风控。【实现差异，见 §13】
 
 展开结果：
 - 单P稿件就地变成 Resolved 条目；
@@ -198,12 +200,12 @@ ParseSession（一个标签页）
 
 按 ADR-008，**选中状态由前端持有**。core 负责三件事：
 
-1. **建议选择 `suggested_selection`**：来源加载完成时一并给出，由目标定位结果加上默认勾选策略（沿用 2.x 的 `auto_select_mode` / `auto_select_conditions`）计算得出。例如：番剧默认选中"正片"章节；投稿默认全选，或者只选目标。
+1. **建议选择 `suggested_selection`**：来源加载完成时一并给出，由目标定位结果加上默认勾选策略（沿用 2.x 的 `auto_select_mode` / `auto_select_conditions`）计算得出。【实现差异，见 §13】例如：番剧默认选中"正片"章节；投稿默认全选，或者只选目标。
 2. **选择表达式 `selection.resolve(session, expr)`**：CLI 的 `--select` 和 GUI 的"批量选择"共用一套语法，表达式在 core 中展开为 NodeId 列表。语法草案如下：
 
    | 表达式 | 含义 |
    |---|---|
-   | `all` | 来源内全部条目，包括尚未加载的页。建任务时 core 会先加载完剩余页，对应 #489"一键下载全部" |
+   | `all` | 来源内全部条目，包括尚未加载的页。【实现差异，见 §13】建任务时 core 会先加载完剩余页，对应 #489"一键下载全部" |
    | `loaded` | 已加载的全部条目 |
    | `target` | 目标条目 |
    | `1,3-5,8-` | 按来源内全局序号选择 |
@@ -212,12 +214,12 @@ ParseSession（一个标签页）
    | `page:1-3` | 按页码选择 |
    | `!3`、`!section:PV` | 排除 |
    | `available` | 去掉不可用的条目（失效、无权限等） |
-   | `not-in-library` | 去掉媒体库中已经"存在"的条目（见草案 03） |
+   | `not-in-library` | 去掉媒体库中已经"存在"的条目（见草案 03）【实现差异，见 §13】 |
 
    多个子句用空格分隔，表示取交集，例如 `main available not-in-library`。批量模式下可以用 `source:2` 限定到某一个来源。
 3. **三态计算**（全选、部分选中、未选中）由前端根据树结构完成。core 在快照中提供每个分组下的条目数，方便前端计算，但不持有选中状态。
 
-建任务的接口是 `task.create(session, selection, options)`。其中 `selection` 可以是 NodeId 列表，也可以是表达式。当表达式中包含 `all` 这种"尚未加载"的部分时，core 会作为一个可取消的长操作，先把剩余页加载完，再展开、创建任务。
+建任务的接口是 `task.create(session, selection, options)`。【实现差异，见 §13】其中 `selection` 可以是 NodeId 列表，也可以是表达式。当表达式中包含 `all` 这种"尚未加载"的部分时，core 会作为一个可取消的长操作，先把剩余页加载完，再展开、创建任务。
 
 ---
 
@@ -228,7 +230,7 @@ ParseSession（一个标签页）
 | 投影 | 内容 | 用途 |
 |---|---|---|
 | 树投影 | 节点的父子结构，以及每个分组的条目数 | 经典树状视图（保留 2.x 的使用习惯） |
-| 平铺投影 | 按 `order` 排列的条目序列，中间插入**分组标题项**（合集 / 章节 / 分P / 页） | 封面卡片网格。分组标题可以吸顶，对应 #489"合集标题始终可见" |
+| 平铺投影 | 按 `order` 排列的条目序列，中间插入**分组标题项**（合集 / 章节 / 分P / 页）【实现差异，见 §13】 | 封面卡片网格。分组标题可以吸顶，对应 #489"合集标题始终可见" |
 
 - **封面**：
   - 条目自带 `cover_url`（会员购课程没有封面，用占位图）。
@@ -261,7 +263,7 @@ ParseSession（一个标签页）
 | 休眠 | 长时间没有访问时，释放节点明细，只保留 SourceQuery、游标和摘要；下次访问时重新加载。如果数据还在短期缓存内，则不必重新请求 |
 | 关闭 | 释放全部数据；如果该会话有正在进行的长操作，先取消 |
 
-- 不设硬性的标签数量上限。【已定·P2，W6】P2 按空闲时间触发休眠（默认 30 分钟无访问，配置 `parse.dormant_after_minutes`）；按**总内存预算**触发留到 P5 实测后确定。
+- 不设硬性的标签数量上限。【已定·P2，W6】P2 按空闲时间触发休眠（默认 30 分钟无访问，配置 `parse.dormant_after_minutes`）【实现差异，见 §13】；按**总内存预算**触发留到 P5 实测后确定。
 - 重启后恢复会话【已定·P2，W6】：**默认不恢复**，配置 `parse.restore_sessions = true` 时开启。开启后退出时只保存各会话的 SourceQuery、已加载页码和标签顺序（数据目录下的 `state/sessions.json`），不保存节点数据，启动后重新解析。
 
 ---
@@ -270,18 +272,18 @@ ParseSession（一个标签页）
 
 | 接口 | 类型 | 说明 |
 |---|---|---|
-| `parse.open_session(title?)` | Command | 返回 `session_id` |
+| `parse.open_session(title?)` | Command | 返回 `session_id`【实现差异，见 §13】 |
 | `parse.add_sources(session, inputs[], policy)` | Command，长操作 | 一次可以添加一个或多个来源（批量）。返回 `source_id` 列表和 `operation_id` |
 | `parse.replace_source(session, source, query)` | Command | 修改关键词或筛选条件后替换来源。**P2 未实现**，随列表筛选与排序的 backlog 推迟 |
 | `parse.load_page` / `load_more` / `load_range` / `load_all` | Command，长操作 | 见 4.2 |
 | `parse.resolve_nodes(session, node_ids)` | Command | 按需二次解析 |
-| `parse.explore_interactive(session, node, budget)` | Command，长操作 | 互动视频增量探查。**P2 未实现**，推迟到 P3；P2 解析到互动视频时只把来源标为"可以探查" |
+| `parse.explore_interactive(session, node, budget)` | Command，长操作 | 互动视频增量探查。**P3 已实现**（PR #542，至多 500 个节点，见 ADR-006"P3 落地的细节"）；P2 时解析到互动视频只把来源标为"可以探查" |
 | `parse.refresh(session, source?)` | Command | 重新拉取数据，按稳定 ID 合并 |
 | `parse.close_session(session)` | Command | — |
 | `parse.list_sessions()` | Query | 返回各会话的摘要（标题、来源数、条目数、状态） |
 | `parse.session_snapshot(session, projection, range?)` | Query | 树投影或平铺投影（`Projection::Tree` / `Items`），支持按区间读取；附带 `seq`（ADR-006"先取快照、再接增量"）。返回 `SessionSnapshot{seq, dormant, sources: [SourceSummary], nodes: [NodeView], total_nodes, range_start}` |
 | `parse.node_detail(session, node)` | Query | 节点详情，以及它引用的元数据快照 |
-| `selection.resolve(session, expr \| node_ids)` | Query | 返回展开后的 NodeId 列表，以及仍待加载或待展开的部分 |
+| `selection.resolve(session, expr \| node_ids)` | Query | 【实现差异，见 §13】 返回展开后的 NodeId 列表，以及仍待加载或待展开的部分 |
 | `cover.thumbnail(url, size_class)` | Query | 返回本地缓存路径。【P2 落地】尺寸档位用 BFS 图床的服务端缩放后缀，缓存在 `cache/covers/`，总量上限 256 MB，按最近访问回收 |
 | `cover.favorite(media_id)` | Query | 【P2 新增】收藏夹封面：先查真实 URL，未设置封面时取第一个视频的封面，空收藏夹也会查询（2.22 `d98f76a5`） |
 
@@ -289,9 +291,9 @@ ParseSession（一个标签页）
 
 | 事件 | 触发时机 |
 |---|---|
-| `SourceAdded` / `SourceStateChanged` | 来源添加，或来源 / 页面的加载状态变化。【R2】`SourceStateChanged` 的子状态包括：链接发生重定向（附带最终链接）、等待 wbi 密钥、互动视频需要用户确认是否探查、建议自动加载全部分页（附带总页数） |
+| `SourceAdded` / `SourceStateChanged` | 【实现差异，见 §13】来源添加，或来源 / 页面的加载状态变化。【R2】`SourceStateChanged` 的子状态包括：链接发生重定向（附带最终链接）、等待 wbi 密钥、互动视频需要用户确认是否探查、建议自动加载全部分页（附带总页数） |
 | `NodesAppended{ source, page?, nodes[] }` | 追加节点（翻页、展开、互动视频探查） |
-| `NodesUpdated{ node_ids, fields }` | 节点展开、可用性变化、媒体库状态变化 |
+| `NodesUpdated{ node_ids, fields }` | 节点展开、可用性变化、媒体库状态变化【实现差异，见 §13】 |
 | `TargetLocated` / `TargetPending` / `TargetUnresolvable` | 目标定位的结果 |
 | `PaginationChanged` | 游标变化 |
 | `OperationProgress` / `OperationFinished` | 长操作的进度与结束（ADR-006）。payload 只包含结构化字段 `done` / `total` / `unit` / `current` / `stage`，**不带文案** |
@@ -323,3 +325,22 @@ ParseSession（一个标签页）
 | 4 | ~~`order` 在番剧、合集多章节中，是全局连续，还是按章节各自编号~~ | 【已定·P2，W7-4】来源内全局连续，跨页、跨章节都不重置；`section:` 子句提供章节内的作用域，界面可以按章节内编号显示 |
 | 5 | ~~会员购课程的 SourceKey 由哪些 ID 组成~~ | 【已定·P2，W7-5】`course_id` + `section_id`，不加入 `lesson_id`（§3.3） |
 | 6 | ~~后台空闲时是否默认自动展开未展开的条目~~ | 【已定·P2，W7-6】默认关闭（配置 `parse.background_resolve = false`）；打开后受全局请求节流约束 |
+
+---
+
+## 13. 与 P3 实现的差异（2026-12-01 文档核对）
+
+> 对照 P3 结束时的源码核对后追加，正文中标有"【实现差异，见 §13】"的地方以本节为准。编号见 [推迟事项总表](../deferred-items.md)。
+
+| # | 正文 | 实现（源码） | 去向 |
+|---|---|---|---|
+| 1 | §4.1、§6：`task.create` 会展开未展开的条目；`selection` 可以是表达式，含 `all` 时 core 先加载剩余页 | `App::task_create(session, node_ids, opts)` 只接受**已展开**的 NodeId，未展开的报 `ARG_INVALID`（`crates/app/src/pipeline.rs:1201-1235`）；`resolve_selection` 只返回 `needs_loading` / `unresolved`，不替调用方加载或展开（`crates/app/src/selection.rs`）。目前由调用方编排"表达式 → 加载剩余页 → `resolve_nodes` → 建任务" | P4-10（W21-c） |
+| 2 | §3.3：会话内重复的条目建任务时去重 | 节点上有 `duplicate_in_session` 标记，但 `task_create` 按 NodeId 逐个建任务，不去重；第二个任务会被预留为 `(1)` | P4-10（W21-c） |
+| 3 | §3.1 节点字段 `library_state`、`task_state`；§11 `NodesUpdated` 带媒体库状态变化 | `ItemView` 没有这两个字段；没有订阅 `library.item_changed`，`NodesUpdated` 只在展开节点时发出。目前只有选择表达式 `not-in-library` 会查库 | P5-18 |
+| 4 | §4.1 第 3 条：后台空闲时可选自动展开（`parse.background_resolve`） | 只有配置键，没有读取它的代码 | P5-20 |
+| 5 | §6 第 1 条：建议选择沿用 2.x 的 `auto_select_mode` | 有目标时取目标，没有目标时全选，目标待定或不可定位时为空（`crates/app/src/session.rs:407-411`） | P5-20 |
+| 6 | §6 选择表达式的语义 | 以 `crates/app/src/selection.rs` 文件头的表为准：非番剧条目一律算作 `main`；`not-in-library` 只排除 Complete，查不了库时不过滤并在结果中标记 `library_unavailable`；只有排除子句时从 `loaded` 开始排除；`!not-in-library` 表示只保留已入库的 | P4 的 `--select` 帮助文本照此写 |
+| 7 | §7 平铺投影中插入分组标题项 | `Projection::Items` 只有条目（`crates/domain/src/session.rs:43-48`），前端要按 `parent_id` 自行插入标题 | P5-20 |
+| 8 | §9 按空闲时间休眠、重启后恢复 | `App::sweep_dormant()` 与 `App::restore_sessions()` 要由宿主主动调用（定时清扫、启动时恢复），core 内部没有定时器；只有保存会在 `shutdown` 时自动进行 | P5-20；P4 的 CLI 是短进程，不需要 |
+| 9 | §10 API 签名 | 以代码为准：`open_session(title, policy)`；`add_sources(session, inputs)`；`load_range(session, source, from, to)`、`load_all(session, source, cap)`，请求间隔取自配置；`resolve_selection(session, expr)` 只收表达式 | P4 的 JSON 契约以代码为准 |
+| 10 | §11 `SourceStateChanged` 的子状态（重定向、等待 wbi 密钥）；§5 风控"暂停整个会话的后续加载" | 实际只发 `interactive_explorable` 与 `pagination_suggested`，重定向只放在 `SourceSummary.redirects`；风控暂停是全局的 `risk_paused`，只拦自动加载，手动加载照常（ADR-006"P2 落地的细节"） | P5-20 |

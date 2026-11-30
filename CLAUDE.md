@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-本文件是 Bili23 Downloader 3.x（代号 Next）的工作约定。这个项目用 Rust + Tauri 2 + React 重写 2.x，目前**不包含实现代码**，只有规划文档。在每个会话中处理本项目之前，都要先读完本文件。
+本文件是 Bili23 Downloader 3.x（代号 Next）的工作约定。这个项目用 Rust + Tauri 2 + React 重写 2.x。规划与 P0～P3 已完成：core 的各个 crate 与开发用的 `bili23 dev` 已有实现，正式的 CLI（P4）与界面（P5）还没有。在每个会话中处理本项目之前，都要先读完本文件。
 
 ## 先读这两份
 
@@ -12,23 +12,26 @@
 - **每个 P 阶段（P0、P1……）都在一个新会话中进行**，U 阶段也一样。不要在同一个会话里跨阶段推进。
 - **会话开始时**：先读 STATUS.md 和相关的 ADR、设计草案，然后给出本阶段的**执行清单**，等用户确认后再动手。动手后，把 STATUS.md 中该阶段的状态改为"进行中"，并填上会话链接。
 - **会话结束前**：写阶段报告 `docs/phases/Pn-report.md`，更新 STATUS.md（当前状态、阶段表、待决定事项、推迟事项、下一步、变更记录）。
-- 过程中出现的新待定事项、推迟事项、2.x 的新修复，分别记到 STATUS.md 第 3、4 节和 `docs/porting-ledger.md`。
+- 过程中出现的新待定事项、推迟事项、2.x 的新修复，分别记到 STATUS.md 第 3 节、[docs/deferred-items.md](docs/deferred-items.md)（同步 STATUS 第 4 节的摘要）和 `docs/porting-ledger.md`。
 - **测试、PR 与 CI 的频率（2026-11-30 起）**：
   - 阶段中途只做编译检查（`cargo check`、`cargo clippy`），必要时只跑与改动直接相关的单元测试；冒烟测试和端到端测试只在阶段收尾时运行。
   - **每个阶段只提交一个 PR**：中途的改动只在本地分支提交，不单独推送、不单独建 PR；阶段收尾验收时整体推送，PR 上的 CI 跑完再合并。
   - 长任务可以分几轮进行；每轮结束时把进度记进 STATUS.md。
   - **CI 只做静态检查，不运行测试**（ADR-009）：`ci.yml` 是 lint 加三平台的 clippy、文档、musl 编译检查（三平台作业名仍叫 `test (…)`，是分支保护的必需检查）；`release.yml` 构建之前不再跑测试。
-  - 全部测试都在本机运行，频率照上面的规定：阶段收尾时跑全量测试；**发布前**，打 `v3.*` tag、推送之前在本机运行 `cargo xtask pre-release`（覆盖率门槛、FFmpeg 产物比对、任务流水线端到端、媒体库真实文件系统），全部通过才推送 tag。它只覆盖本机平台。
-- **只留在本地的测试数据（2026-11-30 起）**：`fixtures/api/`、`fixtures/golden/`（`ffmpeg/` 除外）、`tools/golden-export/`、`tools/perf-baseline/` 不入库，见 [fixtures/README.md](fixtures/README.md)。读这些数据的测试开头要写 `bili23_testkit::require_fixtures!(…)`，没有数据时跳过。CI 和在 worktree 中运行的会话都没有这些数据，黄金比对只能在主检出目录中运行；阶段收尾验收时设置 `BILI23_REQUIRE_FIXTURES=1`，确保一个都不跳过（`cargo xtask pre-release` 会自动设置）。
+  - 全部测试都在本机运行，频率照上面的规定：阶段收尾时跑全量测试，做法是在主检出目录运行 `cargo xtask pre-release --skip-realfs`（它下载并核对随包 FFmpeg，设置 `BILI23_FFMPEG_DIR`、`BILI23_REQUIRE_FFMPEG=1`、`BILI23_REQUIRE_FIXTURES=1` 后跑全量测试与覆盖率门槛；只设 `BILI23_REQUIRE_FIXTURES=1` 不够，FFmpeg 产物比对与任务流水线端到端缺 FFmpeg 时仍会跳过）；**发布前**，打 `v3.*` tag、推送之前在本机运行 `cargo xtask pre-release`（覆盖率门槛、FFmpeg 产物比对、任务流水线端到端、媒体库真实文件系统），全部通过才推送 tag。它只覆盖本机平台。
+- **只留在本地的测试数据（2026-11-30 起）**：`fixtures/api/`、`fixtures/golden/`（`ffmpeg/` 除外）、`tools/golden-export/`、`tools/perf-baseline/` 不入库，见 [fixtures/README.md](fixtures/README.md)。读这些数据的测试开头要写 `bili23_testkit::require_fixtures!(…)`，没有数据时跳过。CI 和在 worktree 中运行的会话都没有这些数据，黄金比对只能在主检出目录中运行；阶段收尾验收按上一条运行 `cargo xtask pre-release`，确保一个都不跳过。注意：它运行 `bili23-cli` 的测试时目前不开 `dev` feature、不设严格变量（推迟事项 P4-15）。
 
 ## 文档地图
 
 | 位置 | 内容 |
 |---|---|
-| `docs/adr/` | 架构决策 ADR-000～008。"已接受"的 ADR 不在原文上改结论；要改结论，就新开一份 ADR 来取代它 |
-| `docs/design/` | 设计草案：01 多解析会话、02 命名模板、03 媒体库 L1 |
-| `docs/research/` | 2.x 调研产出物 R1～R6（只读调研得到的事实材料） |
+| `docs/adr/` | 架构决策 ADR-000～009。"已接受"的 ADR 不在原文上改结论；要改结论，就新开一份 ADR 来取代它；与实现的出入记在各 ADR 文末的"落地的细节"或"文档核对注记" |
+| `docs/design/` | 设计草案：01 多解析会话、02 命名模板、03 媒体库 L1。01、03 文末有"与 P3 实现的差异"一节，正文中标注的段落以它为准 |
+| `docs/research/` | 2.x 调研产出物 R1～R7（只读调研得到的事实材料；R7 为 2.22 性能基线及 3.x 对照） |
+| `docs/audits/` | 仓库审计报告（2026-11-30 半期审计） |
+| `docs/ffmpeg-components.md` | 随包 FFmpeg 的组件需求清单，被 `bili23-media` 用 `include_str!` 编译进程序，必须入库 |
 | `docs/porting-ledger.md` | 2.x 修复与 3.x 待办的对照表，以及有意差异 |
+| `docs/deferred-items.md` | 推迟事项总表：按去向分组，逐条注明状态与出处；STATUS 第 4 节是它的摘要 |
 | `docs/phases/` | 各阶段的阶段报告（从 P0 开始） |
 
 ## 硬约束

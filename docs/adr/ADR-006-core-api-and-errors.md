@@ -171,6 +171,8 @@ CoreError {
 | `parse.explore_interactive` | — | Command，长操作 | **推迟到 P3**（STATUS 第 4 节） |
 | `media.stream_options` | — | Query | **推迟到 P3**，与下载器的选流一起设计（STATUS 第 4 节） |
 
+> 注记（2026-12-01）：`parse.explore_interactive` 与 `media.stream_options` 已在 P3 实现（PR #542），见下文"P3 落地的细节"；上表保留 P2 结束时的状态。
+
 ### `NET_*` 的细分（第 6 节、待定事项）
 
 | 码 | 含义 | 对应 2.x（`util/network/error.py:12-15`） |
@@ -241,3 +243,27 @@ CoreError {
 ### 新增错误码（第 6 节）
 
 `IO_DATABASE`、`IO_DB_VERSION_TOO_NEW`、`IO_TRASH_UNSUPPORTED`、`MEDIA_COMPONENT_MISSING`、`LIB_RELOCATE_MISMATCH`、`LIB_NOT_FOUND`。`DL_ALL_CDN_FAILED` 的 `context.nodes` 列出全部节点（不截断），回退链失败时为 `context.stages`（每一步的节点诊断，R6 §2.5）。
+
+## 文档核对注记（2026-12-01）
+
+> 对照 P3 结束时的源码逐条核对后追加。本节不改动上文已接受的结论，只记录实现与原文的出入、已被后来的决定取代的说法；以本节与对应源码为准。条目编号见 [推迟事项总表](../deferred-items.md)。
+
+1. **退出码**：`crates/domain/src/error.rs` 把 `ErrorCategory::Lib` 整类映射为 9，`LIB_NOT_FOUND`、`LIB_ROOT_UNREACHABLE`、`LIB_RELOCATE_MISMATCH` 也会返回"已存在"；第 6 节表中媒体库一行本身也把 `LIB_ROOT_UNREACHABLE` 与"9（去重命中）"放在一起。代码中没有任何地方产生 `LIB_DUPLICATE` 与 `DL_PARTIAL_FAILURE`，130 也没有错误码来源。已定，见文末"W21 的结论" a（P4-07）。
+2. **DTO**："参数和返回值都是 domain 中的 DTO、都带 `schema_version`"与实现不符。`schema_version` 目前只在事件封套上；App 的公开签名中仍有 app 自己或其他 crate 的类型（例外清单见 P4-01）；用 `schemars` 导出 DTO 的 JSON Schema 需要先把它加入 domain 的 D1 白名单（P4-09）。
+3. **对外 ID**：媒体库的 `file_id`、`root_id`、`variant_id` 是裸 `i64`，不是带前缀的字符串（P4-09）。
+4. **用例**：第 2 节的 `config.*`、`system.*`、`naming.variables/preview/validate`、`notice.pending/dismiss` 在 App 上都还没有实现，也没有通知收件箱（P4-08）。媒体库用例与第 2 节草案的对应：`library.scan` / `library.status` 由 `library.check`、`library.lookup` / `library.item` 承担，`library.refresh_metadata` 属于 P6；实际名称见"P3 落地的细节"。
+5. **同步方法**："方法都是 async"不准确，`App::start`、`config`、`paths`、`subscribe`、`risk_paused` 是同步的。
+6. **事件**：`task.queue_drained` 在代码中属于状态类（`EventClass::State`），与第 4 节"通知"不一致（P5-19）；`seq` 按流维护（见"P2 落地的细节"），第 4 节"每个订阅中单调递增"以后者为准。
+7. **风控**：412 的全局暂停目前只作用于解析的自动加载，取流与下载队列不看它，`-509` 的降速也没有接上（P4-14）。
+8. **任务**：`task.create` 只接受已展开的 NodeId，不接受选择表达式（P4-10）；查重的配置键、非交互开关与"覆盖 / 替换"语义还没有落地（P4-11）。
+
+## W21 的结论（已定·2026-12-01）
+
+> 维护者按建议拍板（STATUS 第 3 节 W21，2026-12-01）。本节补充 P4 CLI 契约的细节，在 P4 实现；上文"文档核对注记"第 1～3、8 条中对应的出入以本节为准。
+
+| # | 事项 | 结论 |
+|---|---|---|
+| a | 退出码与非交互 | 只有 `LIB_DUPLICATE` 映射为 9，其余 `LIB_*` 映射为 1（改 `ErrorCode::exit_code` 并更新契约快照）。6 与 9 由 CLI 按本次任务的汇总状态得出：有失败的任务为 6；没有失败、但有任务因查重被跳过且没有指定 `--on-exists` 时为 9。130 由 CLI 捕获中断后返回，不对应错误码。`--non-interactive` 时查重的"询问"按跳过处理（草案 03 §6.2）；退出码 4 只用于需要登录或需要用户完成验证的交互 |
+| b | 契约格式 | `schema_version` 只放在事件封套与 CLI 的顶层输出上，单个 DTO 不带；把 `schemars` 加入 domain 的 D1 白名单（`xtask/deps-rules.toml` 的 `pure_data`，只用 derive，在 PR 中写明理由），DTO 的 JSON Schema 由它导出并用 `insta` 快照守护；媒体库的行 ID（`file_id`、`root_id`、`variant_id`）保持 `i64`，作为"对外 ID 都是带前缀的字符串"的例外；`CoreError` 的 JSON 以代码为准（`code, category, retryable, context, dev_message`），人类可读的文案由 CLI 按错误码生成 |
+| c | `task.create` | 保持只接受**已展开**的 NodeId；"选择表达式 → 加载剩余页 → 展开 → 建任务"由调用方（CLI / GUI）编排；会话内重复的条目在 `task_create` 中按 SourceKey 去重（同一批中只建第一个） |
+
