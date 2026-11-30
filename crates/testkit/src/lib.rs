@@ -16,6 +16,8 @@
 //! [`run_category`] 会遍历类别目录下的**全部**样例，新导出的样例自动纳入测试；
 //! 失败是否允许，由 `crates/testkit/golden-diffs.toml` 决定（见该文件开头的说明）。
 
+#[cfg(feature = "fake-cdn")]
+pub mod fake_cdn;
 pub mod norm;
 
 use std::collections::BTreeMap;
