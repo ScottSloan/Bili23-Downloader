@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-11-30（P2 完成；E5 完成、W13 已定）
+> 最后更新：2026-11-30（P3 开始）
 
 ---
 
@@ -11,10 +11,10 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P2 网络与多会话解析**：✅ 已完成（报告见 [P2-report](docs/phases/P2-report.md)）；**P3 下载、后处理与媒体库 L1**：⏳ 下一步 |
-| 最近一个阶段的会话 | [P2：网络与多会话解析（Bili23 3.x）](claude://claude.ai/epitaxy/local_3a33c0d3-cd50-483e-be84-fda593576de0)（P2） |
-| 下一步 | 在新会话中开始 P3，先给出 P3 执行清单（见第 6 节） |
-| 是否有阻塞 | 没有。E5（ffmpeg-build 发布 Release）和 W13（FFmpeg 许可证）已于 2026-11-30 完成。P3 开始前还剩一项：由你手动测 2.22 的性能基线（第 4 节）。另外最好先拿到 E4 的日志 |
+| 当前阶段 | **P3 下载、后处理与媒体库 L1**：🔄 进行中（清单见 [P3-checklist](docs/phases/P3-checklist.md)，2026-11-30 确认，全部按建议） |
+| 最近一个阶段的会话 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672)（P3） |
+| 下一步 | 按 P3 清单第 4 节的批次推进（B0 → {B1, B2, B4} → …） |
+| 是否有阻塞 | 没有。E4（#486 的日志）仍未拿到，按 R6 §2.5 用假 CDN 设计与验收，不阻塞 |
 | 代码状态 | `next` 受保护（必须 PR，lint、三平台 test、coverage 五项检查通过才能合并）。P1 完成了 core 的纯逻辑与基础设施。P2 加入了：`bili23-api` 的网络层（reqwest + rustls，三个客户端连接池隔离、按错误码重试、代理、CookieStore）、接口目录（47 条端点，`check-endpoints` 进 CI）、风控与 wbi 密钥、登录状态机、13 类链接的 parser 与 5 种取流；新 crate `bili23-app`（多解析会话、事件 seq 与快照、目标定位、选择表达式、封面缓存、登录接入凭据库）；`bili23 dev`（feature `dev`，发布产物不含）与 `cargo xtask diff` / `smoke --live`。黄金样例比 P1 多 6 个（`parse` 5 个、新类别 `parse_batch` 1 个），接口录制 122 个文件。还没有下载、任务库、媒体库与界面 |
 
 ---
@@ -31,7 +31,7 @@
 | P0 | 基线与准备：建 `next` 分支、搭 workspace 与 CI 骨架、写黄金样例导出工具、做性能基线 | ✅ 已完成 | [P0：基线与准备（Bili23 3.x）](claude://claude.ai/epitaxy/local_b5fee55f-cb55-4cc8-9866-9fbf63220d43) | 2026-11-28 | 2026-11-29 | [P0-report](docs/phases/P0-report.md)（清单：[P0-checklist](docs/phases/P0-checklist.md)） |
 | P1 | core 基础：domain、naming、store、platform 和 media 中的纯函数部分 | ✅ 已完成 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36) | 2026-11-29 | 2026-11-29 | [P1-report](docs/phases/P1-report.md)（清单：[P1-checklist](docs/phases/P1-checklist.md)） |
 | P2 | 网络与多会话解析 | ✅ 已完成 | [P2：网络与多会话解析（Bili23 3.x）](claude://claude.ai/epitaxy/local_3a33c0d3-cd50-483e-be84-fda593576de0) | 2026-11-29 | 2026-11-30 | [P2-report](docs/phases/P2-report.md)（清单：[P2-checklist](docs/phases/P2-checklist.md)） |
-| P3 | 下载、后处理与媒体库 L1 | ⏳ 下一步 | — | — | — | — |
+| P3 | 下载、后处理与媒体库 L1 | 🔄 进行中 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672) | 2026-11-30 | — | 清单：[P3-checklist](docs/phases/P3-checklist.md) |
 | P4 | CLI alpha | 未开始 | — | — | — | — |
 | P5 | Tauri GUI，产出 3.0 beta | 未开始 | — | — | — | — |
 | P6 | 媒体库 L2，产出 **3.0 正式版** | 未开始 | — | — | — | — |
@@ -176,3 +176,4 @@
 | 2026-11-30 | P2 | 补测 R7 §4 中验收阶段为 P2 的"core 解析 1282 集"（收尾时漏掉）：同一份录制、同样方法，3.x app 会话路径之后 5 次的中位数 0.039 s（2.22 为 0.049 s），进程峰值工作集 37.8 MB（2.22 为 98.4 MB），达成。结果写入 R7 第 5.1 节与 P2 报告第 2.5 节；新增本机手动运行的 `crates/app/tests/perf.rs`，`bili23 dev parse` 的输出增加 `elapsed_ms` |
 | 2026-11-30 | P2 | 2.22 的 1600 任务长测部分完成（R7 第 2.5 节）：维护者经代理下载 1640 个任务，并发 3，约 78 分钟全部完成，2 个任务读超时，没有停摆，界面与操作响应正常；进程峰值工作集 457.6 MB。不满 2 小时，运行期间的资源曲线因 `monitor` 跟踪了 venv 启动器而没有采到（#535 已修复）。第 4 节的性能基线推迟项改为只剩下载吞吐 |
 | 2026-11-30 | P2 | 2.22 的下载吞吐已测（R7 第 2.6 节）：`BV1R1e4zKEh1`（4K HDR 60fps，3.07 GB），有线直连，单任务，下载 3 次，吞吐 8.00 / 8.92 / 13.49 MB/s，中位数 8.92 MB/s；2.22 进程 CPU 平均 11%～19%，吞吐主要受网络影响。2.22 的性能基线中需要你手动测的两项都已做过（1600 任务长测不满 2 小时，你决定不重跑，P3 以 R7 第 2.5 节的数据为对照），第 4 节的推迟项移除；R7 第 4 节补上 P3 的两项对照目标 |
+| 2026-11-30 | P3 | P3 开始，执行清单 [P3-checklist](docs/phases/P3-checklist.md) 经确认（Q1～Q19、W8、2.x 缺陷 10 条全部按建议；本阶段代码与文档 PR 的推送、建 PR、CI 绿后合并已授权，联网与测试 tag 逐项询问）。W8 按清单 3.1 节定（`BILI23_SOURCE_KEY`、`trash` crate、迁移前备份 + 每周滚动 4 份），待 P3 实现后写入草案 03 并移出第 3 节 |
