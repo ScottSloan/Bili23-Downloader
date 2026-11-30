@@ -218,6 +218,7 @@ mod tests {
 
     #[test]
     fn kind_codes_match_parse_fixtures() {
+        bili23_testkit::require_fixtures!("golden/parse");
         assert_eq!(LinkKind::ALL.len(), 13);
         let mut seen = std::collections::BTreeSet::new();
         for case in bili23_testkit::load("parse") {

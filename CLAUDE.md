@@ -17,7 +17,9 @@
   - 阶段中途只做编译检查（`cargo check`、`cargo clippy`），必要时只跑与改动直接相关的单元测试；冒烟测试和端到端测试只在阶段收尾时运行。
   - **每个阶段只提交一个 PR**：中途的改动只在本地分支提交，不单独推送、不单独建 PR；阶段收尾验收时整体推送，PR 上的 CI 跑完再合并。
   - 长任务可以分几轮进行；每轮结束时把进度记进 STATUS.md。
-  - PR 的 CI（`ci.yml`）只有 lint 和三平台 test；覆盖率、随包 FFmpeg 产物比对（`ffmpeg-products`）、媒体库真实文件系统（`library-realfs`）在发布流程 `release.yml` 构建之前的端到端测试阶段运行，失败就不发布。
+  - **CI 只做静态检查，不运行测试**（ADR-009）：`ci.yml` 是 lint 加三平台的 clippy、文档、musl 编译检查（三平台作业名仍叫 `test (…)`，是分支保护的必需检查）；`release.yml` 构建之前不再跑测试。
+  - 全部测试都在本机运行，频率照上面的规定：阶段收尾时跑全量测试；**发布前**，打 `v3.*` tag、推送之前在本机运行 `cargo xtask pre-release`（覆盖率门槛、FFmpeg 产物比对、任务流水线端到端、媒体库真实文件系统），全部通过才推送 tag。它只覆盖本机平台。
+- **只留在本地的测试数据（2026-11-30 起）**：`fixtures/api/`、`fixtures/golden/`（`ffmpeg/` 除外）、`tools/golden-export/`、`tools/perf-baseline/` 不入库，见 [fixtures/README.md](fixtures/README.md)。读这些数据的测试开头要写 `bili23_testkit::require_fixtures!(…)`，没有数据时跳过。CI 和在 worktree 中运行的会话都没有这些数据，黄金比对只能在主检出目录中运行；阶段收尾验收时设置 `BILI23_REQUIRE_FIXTURES=1`，确保一个都不跳过（`cargo xtask pre-release` 会自动设置）。
 
 ## 文档地图
 

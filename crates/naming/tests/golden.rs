@@ -120,6 +120,7 @@ fn check(case: &Case, catalog: &Catalog, tz: &TimeZone) -> Result<(), String> {
 
 #[test]
 fn sanitize_golden() {
+    bili23_testkit::require_fixtures!("golden/sanitize");
     run_category("sanitize", |case| {
         let data = case.input_field("data").as_object().expect("对象");
         check(case, &adhoc_catalog(data), &TimeZone::UTC)
@@ -128,6 +129,7 @@ fn sanitize_golden() {
 
 #[test]
 fn naming_golden() {
+    bili23_testkit::require_fixtures!("golden/naming");
     let builtin = Catalog::builtin();
     let report = run_category("naming", |case| {
         let tz = case
@@ -164,6 +166,7 @@ fn naming_golden() {
 
 #[test]
 fn v3_defaults_render_on_v2_samples() {
+    bili23_testkit::require_fixtures!("golden/naming");
     // 3.x 默认规则在 2.x 预览样本上都能渲染出非空结果
     let builtin = Catalog::builtin();
     for case in bili23_testkit::load("naming")

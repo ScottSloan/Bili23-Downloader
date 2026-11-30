@@ -8,6 +8,7 @@ use serde_json::Value;
 
 #[test]
 fn wbi_golden() {
+    bili23_testkit::require_fixtures!("golden/wbi");
     run_category("wbi", |case| {
         let img = case.input_field("img_key").as_str().unwrap_or_default();
         let sub = case.input_field("sub_key").as_str().unwrap_or_default();
@@ -104,6 +105,7 @@ fn check_ids(target: &LinkTarget, ids: &Value) -> Result<(), String> {
 
 #[test]
 fn url_golden() {
+    bili23_testkit::require_fixtures!("golden/url");
     run_category("url", |case| {
         let url = case.input_field("url").as_str().unwrap_or_default();
         let expected = case.output["type"]
@@ -123,6 +125,7 @@ fn url_golden() {
 
 #[test]
 fn parse_fixture_urls_are_classified() {
+    bili23_testkit::require_fixtures!("golden/parse");
     for case in bili23_testkit::load("parse") {
         let url = case.input_field("url").as_str().unwrap();
         let ty = case.input_field("type").as_str().unwrap();

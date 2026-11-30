@@ -30,7 +30,7 @@
 
 ## 2. 分支与 PR
 
-- `next` 受保护：只能通过 PR 合入，CI（`lint` 与三平台 `test`）全部通过才能合并。
+- `next` 受保护：只能通过 PR 合入，CI（`lint` 与三平台 `test`，都是静态检查）全部通过才能合并。
 - 功能分支命名：`feat/next-*`、`fix/next-*` 等，PR 的目标分支是 `next`（[ADR-007](docs/adr/ADR-007-repository-and-branching.md)）。
 - 3.x 的 tag 使用 `v3.*`，只有维护者打 tag。
 
@@ -51,18 +51,25 @@
 
 ## 4. 本地检查
 
-提交前请在本地跑一遍（与 CI 相同）：
+提交前请在本地跑一遍与 CI 相同的静态检查（CI 只做这些，不运行测试，见 [ADR-009](docs/adr/ADR-009-local-tests-and-fixtures.md)）：
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo nextest run --workspace
 cargo xtask check-deps
 cargo xtask check-compliance
+cargo xtask check-endpoints
 cargo deny check
 ```
 
-需要先安装 `cargo-nextest` 与 `cargo-deny`：`cargo install --locked cargo-nextest cargo-deny`。工具链版本由 `rust-toolchain.toml` 固定。
+测试只在本地运行：
+
+```sh
+cargo nextest run --workspace     # 缺少只留在本地的测试数据时，相应测试会跳过（见 fixtures/README.md）
+cargo xtask pre-release           # 发布前由维护者运行：全量测试、覆盖率门槛、FFmpeg 产物比对、媒体库真实文件系统
+```
+
+需要先安装 `cargo-nextest`、`cargo-llvm-cov` 与 `cargo-deny`：`cargo install --locked cargo-nextest cargo-llvm-cov cargo-deny`。工具链版本由 `rust-toolchain.toml` 固定。
 
 ## 5. 依赖规则
 
@@ -87,10 +94,10 @@ crate 的职责与依赖方向见 [ADR-004](docs/adr/ADR-004-workspace-and-depen
 ## 7. 数据与凭据
 
 - **不得**在代码、测试、fixtures、日志、文档、issue、PR 中提交任何真实的 Cookie、令牌、账号信息或用户数据。
-- 录制的接口响应（`fixtures/`）必须先脱敏，去掉 Cookie、mid、签名参数等，并通过 `tools/golden-export` 的 `verify` 检查。
+- 接口录制（`fixtures/api/`）与大部分黄金样例只留在本地、不入库（见 [fixtures/README.md](fixtures/README.md)）；本地录制同样必须先脱敏，去掉 Cookie、mid、签名参数等，并通过 `tools/golden-export` 的 `verify` 检查。
 - 3.x 不读取、不迁移 2.x 的数据（[ADR-002](docs/adr/ADR-002-identity-and-data.md)）。
 
 ## 8. 与 2.x 的关系
 
-- 2.22 是 3.x 的行为对照（[ADR-001](docs/adr/ADR-001-coexistence-and-oracle.md)）。黄金样例导出工具 `tools/golden-export/` 只以只读方式取得 2.x 代码，不修改 2.x 仓库的任何文件。
+- 2.22 是 3.x 的行为对照（[ADR-001](docs/adr/ADR-001-coexistence-and-oracle.md)）。黄金样例导出工具 `tools/golden-export/`（只留在本地）只以只读方式取得 2.x 代码，不修改 2.x 仓库的任何文件。
 - 2.x 的新修复会登记到 [docs/porting-ledger.md](docs/porting-ledger.md)，并对应一条 3.x 的待办或测试。

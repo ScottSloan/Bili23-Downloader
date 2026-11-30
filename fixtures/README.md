@@ -1,0 +1,24 @@
+# fixtures：测试数据
+
+自 2026-11-30（开发半期审计）起，这里的数据分两类：
+
+| 路径 | 是否入库 | 用途 |
+|---|---|---|
+| `ffmpeg-inputs/` | 入库 | FFmpeg 产物比对的输入媒体（P3 清单 Q9） |
+| `golden/ffmpeg/`、`golden/ffmpeg-diffs.toml` | 入库 | FFmpeg argv 与产物的 2.x 对照；发布前的 `cargo xtask pre-release` 要用 |
+| `products/`、`v3/` | 入库 | 3.x 新增场景的期望值 |
+| `golden/` 的其余类别 | **只留在本地** | 2.x 黄金样例（由 `tools/golden-export` 导出） |
+| `api/` | **只留在本地** | 接口录制，供 `ReplayTransport` 回放 |
+| `MANIFEST.json`、`COVERAGE.md` | **只留在本地** | golden-export 生成的清单与覆盖率 |
+
+只留在本地的部分已写进 `.gitignore`，`tools/golden-export/` 与 `tools/perf-baseline/` 同样只留在本地。
+
+依赖本地数据的测试在开头写 `bili23_testkit::require_fixtures!(…)`：
+
+- CI 和新克隆中没有这些数据，相应测试**跳过**（输出"跳过：缺少只留在本地的测试数据"）；
+- 本地数据齐全时照常运行；
+- 想确保一个都不跳过，运行前设置 `BILI23_REQUIRE_FIXTURES=1`，缺数据时测试会失败；发布前运行的 `cargo xtask pre-release` 会自动设置它。
+
+CI 不运行测试（[ADR-009](../docs/adr/ADR-009-local-tests-and-fixtures.md)），全部测试都在本机运行。
+
+新增的测试如果读 `golden/`（`ffmpeg/` 除外）或 `api/`，也要加上 `require_fixtures!`。

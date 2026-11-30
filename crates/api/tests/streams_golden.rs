@@ -167,6 +167,7 @@ fn diff(path: &str, want: &Value, got: &Value, out: &mut Vec<String>) {
 
 #[test]
 fn streams_golden() {
+    bili23_testkit::require_fixtures!("api", "golden/streams");
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

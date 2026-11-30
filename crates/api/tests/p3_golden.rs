@@ -122,6 +122,7 @@ fn done(errs: &[String]) -> Result<(), String> {
 
 #[test]
 fn cdn_golden() {
+    bili23_testkit::require_fixtures!("api", "golden/cdn");
     run_category("cdn", |case| {
         let mut errs = Vec::new();
         if case.case.starts_with("synthetic_") {
@@ -218,6 +219,7 @@ fn pref_of(p: &Value) -> StreamPreference {
 
 #[test]
 fn stream_select_golden() {
+    bili23_testkit::require_fixtures!("api", "golden/stream_select");
     run_category("stream_select", |case| {
         let (target, v) = response(&case.input)?;
         let info = organize(&target, &v).map_err(|e| format!("取流失败：{e}"))?;
@@ -272,6 +274,7 @@ fn parse_interactive_golden() {
     use bili23_api::interactive::Explorer;
     use bili23_api::parse::{Outcome, ParseOptions, parse};
     use bili23_testkit::norm::{diff, from_v2, from_v3};
+    bili23_testkit::require_fixtures!("api", "golden/parse_interactive");
 
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()

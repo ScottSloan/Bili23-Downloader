@@ -99,6 +99,7 @@ fn apply_intended(tree: &NormTree) -> (NormTree, Vec<&'static str>) {
 
 #[test]
 fn parse_golden() {
+    bili23_testkit::require_fixtures!("api", "golden/parse");
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -161,6 +162,7 @@ fn parse_golden() {
 /// 与 2.x 的条目逐个比对（分组结构不同：2.x 是一棵追加的树，3.x 是多个来源，不比对）。
 #[test]
 fn parse_batch_golden() {
+    bili23_testkit::require_fixtures!("api", "golden/parse_batch");
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

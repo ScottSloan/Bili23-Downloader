@@ -364,7 +364,14 @@ fn load_allowlist(root: &Path) -> Result<Vec<AllowEntry>> {
 pub fn run(root: &Path) -> Result<bool> {
     let engine = Engine::load(root)?;
     let hits = engine.scan_repo(root)?;
-    let verdict = evaluate(&hits, &load_allowlist(root)?);
+    // 只留在本地的文件（例如 tools/golden-export/）在 CI 与新克隆中不存在：它们的登记既无从命中，也不算陈旧
+    let (allowlist, absent): (Vec<_>, Vec<_>) = load_allowlist(root)?
+        .into_iter()
+        .partition(|a| root.join(&a.path).exists());
+    for a in &absent {
+        println!("说明 本地没有 {}，跳过它的集中登记 [{}]", a.path, a.rule);
+    }
+    let verdict = evaluate(&hits, &allowlist);
     for w in &verdict.warnings {
         println!("警告 {w}");
     }
