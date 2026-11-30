@@ -205,6 +205,7 @@ impl Default for Postprocess {
 }
 
 /// 附加内容（P3 清单第 8 项；Q10）。任何一项失败都只降级为"完成（有警告）"，不影响主产物（#488）。
+#[allow(clippy::struct_excessive_bools)] // 一组互相独立的开关，与设置页一一对应
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Extras {
@@ -220,7 +221,7 @@ pub struct Extras {
     pub chapters: bool,
     /// 封面：另存为 `stem.jpg`
     pub cover: bool,
-    /// 封面：嵌入主文件（MKV 为附件，MP4 为 attached_pic）
+    /// 封面：嵌入主文件（MKV 为附件，MP4 为 `attached_pic`）
     pub embed_cover: bool,
     /// NFO（Kodi / Jellyfin）
     pub nfo: bool,
@@ -459,6 +460,7 @@ impl Config {
     /// # Errors
     ///
     /// 取值超出范围或格式不对时返回 [`Invalid`]，带键路径。
+    #[allow(clippy::too_many_lines)] // 逐个键校验，按配置的顺序排列
     pub fn validate(&self) -> Result<(), Invalid> {
         let range = |key, v: u8, lo: u8, hi: u8| {
             if (lo..=hi).contains(&v) {

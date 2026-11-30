@@ -137,7 +137,7 @@ expression: config_schema()
         },
         "embed_cover": {
           "default": false,
-          "description": "封面：嵌入主文件（MKV 为附件，MP4 为 attached_pic）",
+          "description": "封面：嵌入主文件（MKV 为附件，MP4 为 `attached_pic`）",
           "type": "boolean"
         },
         "embed_subtitles": {
