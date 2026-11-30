@@ -106,7 +106,11 @@ pub fn locate(source: &Source, env: &Env) -> Result<Located, CoreError> {
         Source::Bundled => env
             .exe_dir
             .as_deref()
-            .and_then(|d| in_dir(d, Resolved::Bundled))
+            .and_then(|d| {
+                bundled_dirs(d)
+                    .iter()
+                    .find_map(|dir| in_dir(dir, Resolved::Bundled))
+            })
             .ok_or_else(|| missing("bundled")),
         Source::Custom(dir) => in_dir(dir, Resolved::Custom).ok_or_else(|| missing("custom")),
         Source::System => env
@@ -115,6 +119,17 @@ pub fn locate(source: &Source, env: &Env) -> Result<Located, CoreError> {
             .and_then(|p| std::env::split_paths(p).find_map(|d| in_dir(&d, Resolved::System)))
             .ok_or_else(|| missing("system")),
     }
+}
+
+/// 随包 FFmpeg 的候选目录，按顺序查找：
+/// 1. 可执行文件同目录：Windows 安装版与便携版、macOS `.app/Contents/MacOS`、各平台 CLI 压缩包；
+/// 2. `<可执行文件目录>/../lib/bili23/`：Linux 的 deb / rpm（程序在 `/usr/bin`）与 `AppImage`（`usr/bin`）。
+///    Linux 包不把 ffmpeg 装进 `/usr/bin`，以免与发行版的 ffmpeg 包冲突、顶替用户的系统 ffmpeg（P3 第 B3 批）。
+pub fn bundled_dirs(exe_dir: &Path) -> [PathBuf; 2] {
+    [
+        exe_dir.to_path_buf(),
+        exe_dir.join("..").join("lib").join("bili23"),
+    ]
 }
 
 fn missing(source: &str) -> CoreError {
@@ -183,6 +198,33 @@ mod tests {
         assert!(locate(&Source::Bundled, &Env::default()).is_err());
         assert!(locate(&Source::System, &Env::default()).is_err());
         let _ = Env::current();
+
+        // Linux 包的布局：程序在 <root>/usr/bin，FFmpeg 在 <root>/usr/lib/bili23
+        let bin = base.join("usr").join("bin");
+        let lib = base.join("usr").join("lib").join("bili23");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&lib).unwrap();
+        let linux = Env {
+            override_dir: None,
+            exe_dir: Some(bin.clone()),
+            path: None,
+        };
+        assert_eq!(
+            locate(&Source::Bundled, &linux).unwrap_err().context["source"],
+            "bundled"
+        );
+        touch(&lib, "ffmpeg");
+        touch(&lib, "ffprobe");
+        let l = locate(&Source::Bundled, &linux).unwrap();
+        assert_eq!(l.resolved, Resolved::Bundled);
+        assert_eq!(l.ffmpeg, bundled_dirs(&bin)[1].join(exe_name("ffmpeg")));
+        assert!(l.ffprobe.is_some());
+        // 同目录优先
+        touch(&bin, "ffmpeg");
+        assert_eq!(
+            locate(&Source::Bundled, &linux).unwrap().ffmpeg,
+            bin.join(exe_name("ffmpeg"))
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 }

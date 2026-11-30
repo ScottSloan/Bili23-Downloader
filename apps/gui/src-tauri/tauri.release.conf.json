@@ -1,6 +1,10 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "externalBin": ["binaries/bili23"]
+    "externalBin": ["binaries/bili23", "binaries/ffmpeg", "binaries/ffprobe"],
+    "resources": {
+      "legal/COPYING.GPLv2": "COPYING.GPLv2",
+      "legal/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    }
   }
 }
