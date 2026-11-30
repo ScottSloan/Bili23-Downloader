@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-11-30（P3 开始）
+> 最后更新：2026-11-30（P3 完成）
 
 ---
 
@@ -11,11 +11,11 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P3 下载、后处理与媒体库 L1**：🔄 进行中（清单见 [P3-checklist](docs/phases/P3-checklist.md)，2026-11-30 确认，全部按建议） |
+| 当前阶段 | **P3 下载、后处理与媒体库 L1**：✅ 已完成（报告见 [P3-report](docs/phases/P3-report.md)）；**P4 CLI alpha**：⏳ 下一步 |
 | 最近一个阶段的会话 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672)（P3） |
-| 下一步 | 按 P3 清单第 4 节的批次推进（B0 → {B1, B2, B4} → …） |
-| 是否有阻塞 | 没有。E4（#486 的日志）仍未拿到，按 R6 §2.5 用假 CDN 设计与验收，不阻塞 |
-| 代码状态 | `next` 受保护（必须 PR，lint、三平台 test、coverage 五项检查通过才能合并）。P1 完成了 core 的纯逻辑与基础设施。P2 加入了：`bili23-api` 的网络层（reqwest + rustls，三个客户端连接池隔离、按错误码重试、代理、CookieStore）、接口目录（47 条端点，`check-endpoints` 进 CI）、风控与 wbi 密钥、登录状态机、13 类链接的 parser 与 5 种取流；新 crate `bili23-app`（多解析会话、事件 seq 与快照、目标定位、选择表达式、封面缓存、登录接入凭据库）；`bili23 dev`（feature `dev`，发布产物不含）与 `cargo xtask diff` / `smoke --live`。黄金样例比 P1 多 6 个（`parse` 5 个、新类别 `parse_batch` 1 个），接口录制 122 个文件。还没有下载、任务库、媒体库与界面 |
+| 下一步 | 在新会话中开始 P4，先给出 P4 执行清单（见第 6 节） |
+| 是否有阻塞 | 没有。P3 有两项验收没有在 3.x 上实测（1600+ 任务经代理 2 小时长测、对应场景的峰值内存），你决定不跑，记在第 4 节 |
+| 代码状态 | `next` 受保护（必须 PR，lint、三平台 test、coverage 五项检查通过才能合并；另有不设为必需的 `ffmpeg-products`、`library-realfs` 三平台 job）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。还没有正式的 CLI 命令（P4）与界面（P5） |
 
 ---
 
@@ -31,8 +31,8 @@
 | P0 | 基线与准备：建 `next` 分支、搭 workspace 与 CI 骨架、写黄金样例导出工具、做性能基线 | ✅ 已完成 | [P0：基线与准备（Bili23 3.x）](claude://claude.ai/epitaxy/local_b5fee55f-cb55-4cc8-9866-9fbf63220d43) | 2026-11-28 | 2026-11-29 | [P0-report](docs/phases/P0-report.md)（清单：[P0-checklist](docs/phases/P0-checklist.md)） |
 | P1 | core 基础：domain、naming、store、platform 和 media 中的纯函数部分 | ✅ 已完成 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36) | 2026-11-29 | 2026-11-29 | [P1-report](docs/phases/P1-report.md)（清单：[P1-checklist](docs/phases/P1-checklist.md)） |
 | P2 | 网络与多会话解析 | ✅ 已完成 | [P2：网络与多会话解析（Bili23 3.x）](claude://claude.ai/epitaxy/local_3a33c0d3-cd50-483e-be84-fda593576de0) | 2026-11-29 | 2026-11-30 | [P2-report](docs/phases/P2-report.md)（清单：[P2-checklist](docs/phases/P2-checklist.md)） |
-| P3 | 下载、后处理与媒体库 L1 | 🔄 进行中 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672) | 2026-11-30 | — | 清单：[P3-checklist](docs/phases/P3-checklist.md) |
-| P4 | CLI alpha | 未开始 | — | — | — | — |
+| P3 | 下载、后处理与媒体库 L1 | ✅ 已完成 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672) | 2026-11-30 | 2026-11-30 | [P3-report](docs/phases/P3-report.md)（清单：[P3-checklist](docs/phases/P3-checklist.md)） |
+| P4 | CLI alpha | ⏳ 下一步 | — | — | — | — |
 | P5 | Tauri GUI，产出 3.0 beta | 未开始 | — | — | — | — |
 | P6 | 媒体库 L2，产出 **3.0 正式版** | 未开始 | — | — | — | — |
 | 3.1 | TMDB 刮削（L3）和第一批 backlog | 3.0 之后 | — | — | — | — |
@@ -58,7 +58,6 @@
 
 | # | 事项 | 出处 | 建议 | 截止 |
 |---|---|---|---|---|
-| W8 | 媒体容器中写入 SourceKey 的标签名；Linux 回收站的实现；媒体库的备份策略 | 草案 03 待定第 2、4、5 项 | 见草案 03 | P3 |
 | W10 | 进度事件的默认推送频率（暂定每个任务 4 Hz）；`config.schema` 驱动设置页生成的程度 | ADR-006 | P5 实测后定 | P5 |
 | W11 | 前端代码规范工具（ESLint + Prettier，或 Biome）；i18n 方案（i18next 或 FormatJS） | ADR-008、Plan P2-13 | P5 前定 | P5 |
 | W12 | 对社区的回复：#462 以合规理由关闭；#471 在 2.x 中不合并；PR #492 关闭，需求转入 3.x 媒体库；#266 的承诺已逾期，需要重新说明 | Plan P2-14、6.2 | 按建议处理 | 由你安排 |
@@ -83,25 +82,24 @@
 | 迁移 2.x 的配置、任务库、下载记录 | 不做。改为提供"接管已有文件"（3.0） | ADR-002、草案 03 |
 | 黄金样例：课堂取流的成功样例 | P2 继续推迟（你在 P2 中确认暂时没有可用课程）。测试账号已购的课程是 DRM 内容，2.x 按 R3 拒绝；有不带 DRM 的课堂时补录 | P0 报告第 4 节；P2 报告第 4 节 |
 | 黄金样例：会员购课程的解析与取流 | P2 继续推迟（同上）。未购买时 2.x 返回"通用错误"；有已购或免费的课程时补录；P06 / S05 是否属于 Web 端也随这份录制核实 | P0 报告第 4 节；P2 报告第 4 节 |
-| 黄金样例：Dolby Vision 产物 | 推迟到 P3。用大会员账号取得 DV 流后在本地合成，原始媒体不入库 | P0 报告第 4 节 |
 | 性能基线：解析列表的 GUI 渲染；macOS / Linux 基线 | 推迟到 P5 | R7 第 3 节 |
 | NSIS 卸载程序签名 | 推迟到 P5，需要 `bundle.windows.signCommand` 钩子 | ADR-005"P0 实测与回填" |
-| 安装包与便携版随附 FFmpeg | 在 P3 中接入。E5 已完成，锁定文件为 `tools/ffmpeg.lock.toml`（ffmpeg-build `v9.0.1-1`） | ADR-005"P0 实测与回填" |
-| 弹幕 ASS | 推迟到 P3，与附加内容一起实现（ADR-001 中属于"仅参考"） | P1 清单 Q9 |
 | "数据根目录与 Tauri path API 一致"的断言 | 推迟到 P5（需要 Tauri） | P1 清单第 8 项 |
 | Linux 上 Secret Service 的真实往返测试 | CI runner 没有 Secret Service，测试标为 `#[ignore]`；由你在 Linux 本机运行一次 `cargo nextest run -p bili23-platform --run-ignored all` | P1 报告第 4 节 |
-| FFmpeg 产物比对进入 CI | 在 P3 中接入（随包 FFmpeg 已就绪）；在此之前在本机手动运行 `tests/ffmpeg_products.rs` | P1 报告第 2.1 节 |
 | `must_use_candidate` 是否收紧 | P1 复审后继续放行，3.0 发布前再复审 | P1 报告第 3.1 节 |
-| 互动视频的增量探查（api 的 P02 + D02 graph_version、`parse.explore_interactive`） | 推迟到 P3（你在 P2 收尾时同意）。P2 解析到互动视频时只把来源标为"可以探查"；需要联网补录一个互动视频样例 | P2 报告第 3 节 |
-| app 层的 `media.stream_options`（代表条目的候选与回退） | 推迟到 P3（同上），与下载器的选流一起设计；api 层的取流与"可选流"DTO 已完成 | P2 报告第 3 节 |
 | `parse.replace_source`（修改关键词或筛选条件后替换来源） | 随"列表筛选与排序参数"的 backlog 推迟到 3.1 及以后（同上） | P2 报告第 3 节 |
 | 补录：超过 30 条的系列（第 2 页）、收藏夹第 2 页、超过 100 首的公开歌单 | P2 没找到合适的链接（测试账号收藏夹只有 7 条；扫过的热门歌单最多 47 首）。有合适链接时补录；对应逻辑已有模拟传输层的测试 | P2 报告第 4 节 |
 | macOS / Linux 的系统代理实测（ADR-003） | 推迟。由你在 macOS / Linux 本机运行一次 `bili23 dev net-probe`，与 Python `urllib.request.getproxies()` 对比（P2 清单第 1 项、U2） | P2 报告第 2.5 节 |
 | 短信登录的真实流程 | 推迟到 P5：需要在 WebView 中完成极验；core 接口已用模拟服务器测试 | P2 清单 Q12 |
-| parser 中发现的 2.x 缺陷 10 条（课堂地址少 `ep`、空间条目 `ep_id` 放 season_id 等） | P2 一律复刻（必须等价）；P3 生成文件名与元数据时统一决定，改动的登记为有意差异 | P2 报告第 5 节 |
 | 多账号切换 | 3.0 之后的 backlog。3.0 只有一个活跃账号，存储按 uid 区分 | P2 清单 Q2 |
 | Web 端 Cookie 自动刷新 | backlog（2.x 也没有实现） | P2 清单 Q12 |
 
+| P3 验收：3.x 的 1600+ 任务经代理连续 2 小时、该场景的峰值内存不高于 2.22（457.6 MB） | **没有实测**：你在 2026-11-30 决定不跑。已有的是 2.22 基线（R7 §2.5）、3.x 调度器的 1600 任务测试（假 CDN）与单任务下载的峰值（约 36 MB）。要测时按 `tools/perf-baseline/README.md`"3.x 一侧"运行，先 `--dry-run` 确认条目；ledger 第 19 行保持部分覆盖 | P3 报告第 2.4、4 节 |
+| 发布流程：#555（改写过的 FFmpeg 文件改为比较 `-version` 完整输出）的修复没有再跑测试 tag | 你决定不测。下一次推 `v3.*` tag（P5 或第一个 alpha）时验证 macOS 两种架构与 Linux AppImage 的 FFmpeg 核对 | P3 报告第 2.5 节；ADR-005"P3 落地的细节" |
+| 附加内容的标签接口 D05 的录制 | 只有脚本化测试；联网补录需要你同意 | P3 报告第 4 节 |
+| 媒体库：文件监听、后台定期检查、盘符变化时提示更新根目录、接管文件的变体由 ffprobe 补全 | 推迟到 P6（L2 界面需要时再做） | 草案 03 v0.3；P3 清单 Q13 |
+| `library_remove_records` / `library_reveal` / `library_adopt` 的返回类型移到 domain | P4 纳入 CLI 契约前完成 | P3 报告第 7 节 |
+| 自定义命名规则的存储（`naming.bindings` 指向的规则库） | P5；P3 一律使用内置默认规则 | P3 报告第 3 节 |
 ---
 
 ## 5. 外部待办（不属于 3.x 本身的工作，但会影响 3.x）
@@ -115,30 +113,17 @@
 
 ---
 
-## 6. 下一步：P3 下载、后处理与媒体库 L1
+## 6. 下一步：P4 CLI alpha
 
-**在新会话中进行。** P2 已完成（报告见 [P2-report](docs/phases/P2-report.md)）。P3 会话开始时，先给出 **P3 执行清单**，你确认后再动手。范围与验收标准以 Plan 8.1 的 P3 行为准，草案如下：
+**在新会话中进行。** P3 已完成（报告见 [P3-report](docs/phases/P3-report.md)）。P4 会话开始时，先给出 **P4 执行清单**，你确认后再动手。范围与验收标准以 Plan 8.1 的 P4 行为准，草案如下：
 
-0. **开始前**：
-   - ~~E5（ffmpeg-build 发布 Release）~~ 已完成（2026-11-30），锁定文件为 `tools/ffmpeg.lock.toml`；~~W13~~ 已定为 GPL-2.0-or-later；
-   - 第 3 节 W8（媒体容器标签名、Linux 回收站、媒体库备份）在 P3 中定；
-   - ~~2.22 的性能基线~~ 已测（2026-11-30）：1600 任务长测见 R7 第 2.5 节（峰值工作集 457.6 MB，不满 2 小时），下载吞吐见第 2.6 节（中位数 8.92 MB/s）；
-   - 通读 P2 报告第 7 节"给 P3 的提示"。
-1. **P2 推迟过来的两项**：app 层的 `media.stream_options`（与下载器的选流、回退一起设计）；互动视频的增量探查（P02 + D02，需要联网补录一个互动视频样例）。
-2. **download**：任务状态机（Source 抽象为直播预留能力）、分段下载与断点续传、完整性校验（流式哈希，ledger 第 7 行）、CDN 回退（E4）、代理下的连接池（ledger 第 19 行的另一半：1600 任务经代理连续 2 小时）。下载客户端已在 `bili23-api` 中按用途分开（固定 HTTP/1.1、`Accept-Encoding: identity`）。
-3. **任务库**：SQLite（`task.list` 的排序、筛选与键集分页在库中完成，ledger 第 4、5 行）；`cache.db` 一并考虑。
-4. **后处理**：FFmpeg 运行与合并名额（ledger 第 12 行）、MKV 封面附件与 DV（第 8、9 行）、附加内容（弹幕 ASS、字幕、章节、NFO 与 JSON 元数据，ledger 第 6、11、14、20 行）；附加内容失败只降级（#488）。
-5. **media library L1**（草案 03）：MediaItem / Variant / FileEntry 登记，文件状态，按"来源键 + 变体"查重，"打开文件位置"按文件定位（ledger 第 18 行）。
-6. **期间要定**：parser 中发现的 2.x 缺陷 10 条（P2 报告第 5 节）在生成文件名与元数据时统一决定；W8。
-7. **性能对照**：按 R7 第 4 节，在 P3 中对 3.x 测 1600 任务经代理下载与单任务下载吞吐（与 2.22 在同一时间段交替测量），对照 R7 第 2.5、2.6 节。
-8. **结束时**：写阶段报告 `docs/phases/P3-report.md`，更新本看板。
-
-验收（Plan 8.1）：
-- Plan 6.1 节所有回归项通过；
-- 产物的流信息与 2.22 一致；
-- 去重和"存在 / 缺失 / 无法访问"在三平台都正确；
-- 1600 个任务连续运行 2 小时以上不卡；
-- 峰值内存不高于 2.22。
+0. **开始前**：通读 P3 报告第 7 节"给 P4 的提示"；第 4 节中与 P4 有关的推迟项（媒体库返回类型移到 domain）。
+1. **命令**：`parse / download / task / login / config / library / doctor`（Plan 9.3）。`download` 复用 `bili23 dev download` 的流程（会话 → 选择 → `task_create` → 订阅事件），去掉测试身份与临时数据目录；`--non-interactive` 时查重的"询问"按跳过处理（草案 03 §6.2）；`library` 覆盖 `lookup / check / relocate / find-moved / reveal / adopt`。
+2. **JSON 契约**：`--json` 输出结果 DTO 或 `CoreError`，`--jsonl` 输出事件封套（ADR-006 §7）；用 `schemars` 导出 schema、`insta` 快照守护；`library.*` 的返回类型先移到 domain。
+3. **退出码**（Plan 9.3、ADR-006 §6）：批量部分失败 6、去重命中且未指定处理方式 9 等，逐项测试。
+4. **`doctor`**：FFmpeg 来源与组件核对（`bili23_media::components`）、数据目录、凭据库、代理探测、检查更新（ADR-005 §4）。
+5. **验收**（Plan 8.1）：端到端全绿；三平台干净环境完成"登录 → 解析 → 下载 → 合并 → 入库"全流程（CI runner 上用假 CDN 与录制回放；真实联网在本机手动运行）。
+6. **结束时**：写阶段报告 `docs/phases/P4-report.md`，更新本看板。
 
 ## 7. 阶段会话约定
 
@@ -177,3 +162,4 @@
 | 2026-11-30 | P2 | 2.22 的 1600 任务长测部分完成（R7 第 2.5 节）：维护者经代理下载 1640 个任务，并发 3，约 78 分钟全部完成，2 个任务读超时，没有停摆，界面与操作响应正常；进程峰值工作集 457.6 MB。不满 2 小时，运行期间的资源曲线因 `monitor` 跟踪了 venv 启动器而没有采到（#535 已修复）。第 4 节的性能基线推迟项改为只剩下载吞吐 |
 | 2026-11-30 | P2 | 2.22 的下载吞吐已测（R7 第 2.6 节）：`BV1R1e4zKEh1`（4K HDR 60fps，3.07 GB），有线直连，单任务，下载 3 次，吞吐 8.00 / 8.92 / 13.49 MB/s，中位数 8.92 MB/s；2.22 进程 CPU 平均 11%～19%，吞吐主要受网络影响。2.22 的性能基线中需要你手动测的两项都已做过（1600 任务长测不满 2 小时，你决定不重跑，P3 以 R7 第 2.5 节的数据为对照），第 4 节的推迟项移除；R7 第 4 节补上 P3 的两项对照目标 |
 | 2026-11-30 | P3 | P3 开始，执行清单 [P3-checklist](docs/phases/P3-checklist.md) 经确认（Q1～Q19、W8、2.x 缺陷 10 条全部按建议；本阶段代码与文档 PR 的推送、建 PR、CI 绿后合并已授权，联网与测试 tag 逐项询问）。W8 按清单 3.1 节定（`BILI23_SOURCE_KEY`、`trash` crate、迁移前备份 + 每周滚动 4 份），待 P3 实现后写入草案 03 并移出第 3 节 |
+| 2026-11-30 | P3 | P3 完成，报告见 [P3-report](docs/phases/P3-report.md)。PR #539～#543、#545～#557：SQLite 基础设施与任务库、随包 FFmpeg 的运行与产物比对进 CI、下载地址 / CDN 表 / 选流 / `media.stream_options` / 互动视频探查、下载引擎（续传、完整性、CDN 回退）、调度器与 `task.*`、后处理与附加内容（SourceKey 标签、弹幕 ASS、NFO、JSON）、媒体库 L1（三平台真实文件系统 CI）、正式的任务流水线与 `bili23 dev download`、发布流程随包 FFmpeg（两次测试 tag，修了两类核对问题）。验收：产物流信息（19/19，随包 9.0.1）、去重与文件状态（三平台）、6.1 回归项（#509 长测除外）通过；3.x 的 1600+ 任务 2 小时长测与该场景的峰值内存、#555 的测试 tag 你决定不做，记入第 4 节。W8 已定（`BILI23_SOURCE_KEY`、`trash` crate、迁移前备份 + 每周滚动 4 份），写入草案 03 v0.3，移出第 3 节。有意差异新增 D14～D22。ADR-005、ADR-006 追加"P3 落地的细节"。吞吐（R7 §5.2）：3.x 中位数 19.06 MB/s、CPU 平均 11～16%、峰值工作集约 36 MB（2.22 为 8.92 MB/s、11～19%、268.6 MB；没有交替测量） |

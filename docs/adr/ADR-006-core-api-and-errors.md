@@ -201,3 +201,43 @@ CoreError {
 
 - 任一请求遇到 HTTP 412 或 `-412` 时，app 进入全局的"风控暂停"状态：**所有会话**的自动翻页、自动展开都暂停，并发出一条 sticky 的 `notice`（`{"code": "RISK_412", "sticky": true}`）。
 - 用户手动发起的操作（重试、新解析）照常放行，不做自动重试；手动操作成功后状态清除。没有冷却计时器。
+
+## P3 落地的细节【已定·P3，2026-11-30】
+
+本节记录 P3 实现时定下的细节，不改动上文的结论（先例：本 ADR 的"P2 落地的细节"一节）。依据：P3 执行清单 Q2、Q4、Q12、Q13、Q15。
+
+### 用例（第 2 节）
+
+| 用例 | `App` 方法 | 类型 | 说明 |
+|---|---|---|---|
+| `task.create(session, nodes, options)` | `task_create` | Command | 每个节点一个任务；固化偏好（不固化 qn）、命名规则快照、附加内容选项、条目与元数据快照；查重第 1 检查点（只有"跳过"策略在这里生效） |
+| `task.pause / resume / cancel / retry / remove` | `task_pause` / `task_resume` / `task_cancel` / `task_retry` / `task_remove` | Command | 批量；返回被拒绝的任务及原因（`ARG_INVALID`，`context.state`）；`remove` 只删记录，不删文件（D2） |
+| `task.resolve_conflicts(decisions[])` | `task_resolve_conflicts` | Command | 回答 `awaiting_decision` 的查重问题，`answer.choice` 取 `DedupAction` 的代码 |
+| `task.list(filter, sort, page)` / `task.get` / `task.counts` | `task_list` / `task_get` / `task_counts` | Query | 排序、筛选、键集分页都在 SQL 中完成；游标对调用方不透明 |
+| `task.redownload` | — | — | **未单独实现**：对同一节点再次 `task.create`，由查重决定跳过 / 另存 / 新变体（草案 03 §6），从不删除已有文件 |
+| `media.stream_options(session, nodes)` | `stream_options` | Query | 至多 4 个代表节点，会话内缓存 10 分钟（P2 推迟项） |
+| `parse.explore_interactive(session, node)` | `explore_interactive` | Command，长操作 | 至多 500 个节点（P2 推迟项） |
+| `library.lookup / item / list / roots` | `library_lookup` / `library_item` / `library_list` / `library_roots` | Query | `lookup` 1000 个键 11.5 ms（1 万条目 / 5 万文件，本机 release） |
+| `library.check / verify_full / find_moved / adopt` | `library_check` / `library_verify_full` / `library_find_moved` / `library_adopt` | Command，长操作 | 进度与结束经 `operation.*` 事件 |
+| `library.relocate_root`（两阶段）/ `undo_relocate` / `roots.rename` / `accept_changed` / `remove_records` / `reveal` | `library_relocate_preview` + `library_relocate_commit` / `library_undo_relocate` / `library_rename_root` / `library_accept_changed` / `library_remove_records` / `library_reveal` | Command | `remove_records` 默认只删记录；删文件默认进回收站，失败不降级（W8-2） |
+
+- 任务服务在第一次使用时启动（`App::start` 是同步的，调度器需要运行时），之后常驻到 `App::shutdown`；`shutdown` 的退出协议依次处理任务服务与解析会话，共用时间预算。
+- `library_remove_records` / `library_reveal` / `library_adopt` 目前返回 `bili23-library` 中的类型（`RemoveReport`、`RevealOutcome`、`AdoptReport`），P4 把它们纳入 CLI 契约前移到 domain（STATUS 第 4 节）。
+
+### 事件（第 4 节）
+
+| 事件 | 类别 | 载荷 |
+|---|---|---|
+| `task.created` | 状态迁移 | `{"items": [TaskTransition…]}`（`from` 为空） |
+| `task.state_changed` | 状态迁移 | `{"items": [TaskTransition…]}`；`detail`：失败时 `{"error", "auto_retry_in_secs"?, "attempt"?}`，`completed_with_warnings` 时 `{"warnings": [...]}`，`awaiting_decision` 时为查重问题，`skipped` 时为原因 |
+| `task.progress` | 进度 | `{"items": [TaskProgress…]}`（每任务至多 4 Hz，最后一个值必定送达） |
+| `task.counts_changed` | 聚合值 | `{"counts": {...}}`（只含非 0 的状态） |
+| `task.removed` / `task.queue_drained` | 状态迁移 / 通知 | `{"ids": [...]}` / `{}` |
+| `library.item_changed` / `library.file_state_changed` / `library.root_reachability_changed` | 状态迁移 | 草案 03 §10 |
+| `notice`（附加内容警告） | 通知 | `{"code", "context", "sticky": false}`，同类 60 秒内只发一次（#488） |
+
+- 调度器按 tick（默认 250 ms）合并：状态迁移在一个事务中落盘、合并成一条事件；1600 个任务同时运行时每个 tick 至多 3 条（迁移、进度、计数），实测见 P3 报告。
+
+### 新增错误码（第 6 节）
+
+`IO_DATABASE`、`IO_DB_VERSION_TOO_NEW`、`IO_TRASH_UNSUPPORTED`、`MEDIA_COMPONENT_MISSING`、`LIB_RELOCATE_MISMATCH`、`LIB_NOT_FOUND`。`DL_ALL_CDN_FAILED` 的 `context.nodes` 列出全部节点（不截断），回退链失败时为 `context.stages`（每一步的节点诊断，R6 §2.5）。
