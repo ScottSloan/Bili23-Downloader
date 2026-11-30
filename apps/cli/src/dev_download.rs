@@ -45,6 +45,9 @@ pub struct DownloadArgs {
     /// 同时下载的任务数
     #[arg(long, default_value_t = 3)]
     pub max_tasks: u8,
+    /// 合并容器：`mp4` / `mkv`
+    #[arg(long)]
+    pub container: Option<String>,
     /// 手动 HTTP 代理，例如 `http://127.0.0.1:7890`
     #[arg(long)]
     pub proxy: Option<String>,
@@ -71,6 +74,9 @@ fn config_text(a: &DownloadArgs) -> String {
     );
     if let Some(s) = &a.streams {
         let _ = writeln!(cfg, "streams = \"{s}\"");
+    }
+    if let Some(c) = &a.container {
+        let _ = write!(cfg, "[postprocess]\ncontainer = \"{c}\"\n");
     }
     if let Some(p) = &a.proxy {
         let _ = write!(cfg, "[network.proxy]\nmode = \"manual\"\nurl = \"{p}\"\n");

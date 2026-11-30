@@ -26,6 +26,8 @@ pub struct Config {
     pub stream: Stream,
     /// 后处理
     pub postprocess: Postprocess,
+    /// 附加内容（弹幕、字幕、章节、封面、NFO、JSON 元数据）
+    pub extras: Extras,
     /// 命名
     pub naming: Naming,
     /// 网络
@@ -43,6 +45,7 @@ impl Default for Config {
             download: Download::default(),
             stream: Stream::default(),
             postprocess: Postprocess::default(),
+            extras: Extras::default(),
             naming: Naming::default(),
             network: Network::default(),
             parse: Parse::default(),
@@ -198,6 +201,60 @@ impl Default for Postprocess {
             ffmpeg_source: FfmpegSource::Bundled,
             ffmpeg_dir: None,
         }
+    }
+}
+
+/// 附加内容（P3 清单第 8 项；Q10）。任何一项失败都只降级为"完成（有警告）"，不影响主产物（#488）。
+#[allow(clippy::struct_excessive_bools)] // 一组互相独立的开关，与设置页一一对应
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Extras {
+    /// 弹幕格式：`xml` / `json` / `ass`，可以多选；空表示不下载
+    pub danmaku_formats: Vec<String>,
+    /// 字幕
+    pub subtitles: bool,
+    /// 字幕文件格式：`srt` / `ass` / `lrc` / `txt` / `json`
+    pub subtitle_format: String,
+    /// 输出 MKV 时把字幕嵌入为字幕轨（另存的字幕文件照常生成）
+    pub embed_subtitles: bool,
+    /// 章节：嵌入主文件（视频有章节时）
+    pub chapters: bool,
+    /// 封面：另存为 `stem.jpg`
+    pub cover: bool,
+    /// 封面：嵌入主文件（MKV 为附件，MP4 为 `attached_pic`）
+    pub embed_cover: bool,
+    /// NFO（Kodi / Jellyfin）
+    pub nfo: bool,
+    /// JSON 元数据
+    pub json_metadata: bool,
+}
+
+impl Default for Extras {
+    fn default() -> Self {
+        Self {
+            danmaku_formats: Vec::new(),
+            subtitles: false,
+            subtitle_format: "srt".into(),
+            embed_subtitles: false,
+            chapters: false,
+            cover: false,
+            embed_cover: false,
+            nfo: false,
+            json_metadata: false,
+        }
+    }
+}
+
+impl Extras {
+    /// 是否要下载任何附加内容。
+    pub fn any(&self) -> bool {
+        !self.danmaku_formats.is_empty()
+            || self.subtitles
+            || self.chapters
+            || self.cover
+            || self.embed_cover
+            || self.nfo
+            || self.json_metadata
     }
 }
 
@@ -403,6 +460,7 @@ impl Config {
     /// # Errors
     ///
     /// 取值超出范围或格式不对时返回 [`Invalid`]，带键路径。
+    #[allow(clippy::too_many_lines)] // 逐个键校验，按配置的顺序排列
     pub fn validate(&self) -> Result<(), Invalid> {
         let range = |key, v: u8, lo: u8, hi: u8| {
             if (lo..=hi).contains(&v) {
@@ -449,6 +507,26 @@ impl Config {
             return Err(Invalid {
                 key: "network.user_agent",
                 reason: "must be non-empty ascii",
+            });
+        }
+        if self
+            .extras
+            .danmaku_formats
+            .iter()
+            .any(|f| !matches!(f.as_str(), "xml" | "json" | "ass"))
+        {
+            return Err(Invalid {
+                key: "extras.danmaku_formats",
+                reason: "must be xml, json or ass",
+            });
+        }
+        if !matches!(
+            self.extras.subtitle_format.as_str(),
+            "srt" | "ass" | "lrc" | "txt" | "json"
+        ) {
+            return Err(Invalid {
+                key: "extras.subtitle_format",
+                reason: "must be srt, ass, lrc, txt or json",
             });
         }
         if self.postprocess.ffmpeg_source == FfmpegSource::Custom
