@@ -26,8 +26,8 @@ use bili23_domain::select::{
 };
 use bili23_domain::{
     AudioCodec, AudioQuality, CoreError, DedupAction, DedupPolicy, ErrorCode, FileRole, MediaForm,
-    NamingContext, NodeId, SessionId, StreamInfo, StreamTarget, TaskId, TaskState, VariantKind,
-    VariantProfile, VideoCodec, VideoQuality,
+    NamingContext, NodeId, ParsedItem, SessionId, StreamInfo, StreamTarget, TaskId, TaskState,
+    VariantKind, VariantProfile, VideoCodec, VideoQuality,
 };
 use bili23_download::fallback::{FallbackOutcome, ResolveStep, StreamResolver};
 use bili23_download::{
@@ -40,6 +40,7 @@ use bili23_naming::{
 use bili23_store::config::{CdnArea, Container, KeepOriginal, Postprocess, StreamSelection};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
+use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
 use crate::{App, Inner};
@@ -91,6 +92,12 @@ pub struct TaskSpec {
     /// 封面地址
     #[serde(default)]
     pub cover: String,
+    /// 附加内容选项（建任务时固化）
+    #[serde(default)]
+    pub extras: bili23_store::config::Extras,
+    /// 条目快照（附加内容的获取对象、NFO 与 JSON 元数据使用）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<ParsedItem>,
 }
 
 /// `task.create` 的选项（下载选项对话框 / CLI 参数）。
@@ -125,12 +132,18 @@ struct Plan {
     profile: VariantProfile,
     /// 成品主文件（后处理完成后填入）
     main: Option<PathBuf>,
+    /// 另存的附加文件（后处理完成后填入）
+    extra_files: Vec<(PathBuf, FileRole, Option<String>)>,
+    /// 已嵌入主文件的内容（`cover` / `chapters` / `subtitles`），不登记为独立文件（草案 03 §2）
+    embedded: Vec<String>,
 }
 
 /// 正式的任务流水线。持有 `App` 的弱引用（避免 App → 任务服务 → 流水线 → App 的引用环）。
 pub(crate) struct AppPipeline {
     inner: Weak<Inner>,
     plans: Mutex<HashMap<TaskId, Plan>>,
+    /// 附加内容失败的提示节流：同类提示 60 秒内只发一次（#488）
+    throttle: bili23_api::extras::WarningThrottle,
 }
 
 impl AppPipeline {
@@ -138,6 +151,7 @@ impl AppPipeline {
         Self {
             inner: Arc::downgrade(&app.inner),
             plans: Mutex::new(HashMap::new()),
+            throttle: bili23_api::extras::WarningThrottle::new(Duration::from_secs(60)),
         }
     }
 
@@ -624,6 +638,8 @@ impl TaskPipeline for AppPipeline {
                 }),
                 profile,
                 main: None,
+                extra_files: Vec::new(),
+                embedded: Vec::new(),
             };
             self.plans
                 .lock()
@@ -646,6 +662,7 @@ impl TaskPipeline for AppPipeline {
         })
     }
 
+    #[allow(clippy::too_many_lines)] // 附加内容获取、嵌入、合并、改名、另存是一条顺序流程
     fn post_process<'a>(
         &'a self,
         ctx: &'a TaskContext,
@@ -682,7 +699,91 @@ impl TaskPipeline for AppPipeline {
                 plan.audio_ext
             };
             let out_tmp = plan.temp.join(format!("out.{ext}"));
-            let extras = bili23_media::ffmpeg::Extras::default();
+            let mkv = ext == "mkv";
+            let source_key = ctx.record.source_key.clone();
+            // 附加内容：先取回来，要嵌入的写进临时目录（#488：任何一项失败都只降级）
+            let mut warnings: Vec<CoreError> = Vec::new();
+            let fetched = match (&spec.item, spec.extras.any()) {
+                (Some(item), true) => {
+                    let meta = spec.meta.clone().unwrap_or(Json::Null);
+                    let target = bili23_api::extras::ExtrasTarget::from_item(item, &meta);
+                    let want_subs = spec.extras.subtitles || (spec.extras.embed_subtitles && mkv);
+                    let xplan = bili23_api::extras::ExtrasPlan {
+                        danmaku: !spec.extras.danmaku_formats.is_empty(),
+                        subtitles: want_subs,
+                        subtitle_languages: None,
+                        chapters: spec.extras.chapters && plan.has_video,
+                        cover: (spec.extras.cover || spec.extras.embed_cover)
+                            .then(|| "jpg".to_owned()),
+                        metadata: spec.extras.nfo || spec.extras.json_metadata,
+                    };
+                    let ex = bili23_api::extras::fetch(&app.inner.api, &target, &xplan).await?;
+                    warnings.extend(ex.warnings.iter().cloned());
+                    Some(ex)
+                }
+                _ => None,
+            };
+            let mut embedded: Vec<String> = Vec::new();
+            let mut extras = bili23_media::ffmpeg::Extras {
+                source_key: (!source_key.is_empty()).then(|| source_key.clone()),
+                ..bili23_media::ffmpeg::Extras::default()
+            };
+            if let (Some(ex), true) = (&fetched, plan.has_video) {
+                if spec.extras.embed_cover
+                    && let Some(bytes) = &ex.cover
+                {
+                    let f = plan.temp.join("cover.jpg");
+                    match tokio::fs::write(&f, bytes).await {
+                        Ok(()) => {
+                            extras.cover = Some(f);
+                            embedded.push("cover".into());
+                        }
+                        Err(e) => warnings
+                            .push(bili23_download::fetch::io_error(&e, &f).with("extra", "cover")),
+                    }
+                }
+                if spec.extras.chapters
+                    && let Some(vp) = ex.view_points.as_ref().filter(|v| !v.is_empty())
+                {
+                    let duration = spec
+                        .item
+                        .as_ref()
+                        .map_or(0, |i| i64::try_from(i.duration).unwrap_or(0));
+                    let f = plan.temp.join("chapters.txt");
+                    match tokio::fs::write(&f, bili23_media::chapter::to_ffmetadata(vp, duration))
+                        .await
+                    {
+                        Ok(()) => {
+                            extras.chapter = Some(f);
+                            embedded.push("chapters".into());
+                        }
+                        Err(e) => warnings.push(
+                            bili23_download::fetch::io_error(&e, &f).with("extra", "chapters"),
+                        ),
+                    }
+                }
+                if spec.extras.embed_subtitles && mkv {
+                    for (i, sub) in ex.subtitles.iter().enumerate() {
+                        let f = plan.temp.join(format!("sub.{i}.ass"));
+                        let ass = bili23_media::subtitle::to_ass(
+                            &sub.data,
+                            &sub.lan_doc,
+                            &bili23_media::subtitle::AssStyle::default(),
+                        );
+                        if tokio::fs::write(&f, ass).await.is_ok() {
+                            extras.subtitles.push(bili23_media::ffmpeg::SubtitleTrack {
+                                file: f,
+                                title: Some(sub.lan_doc.clone()),
+                                language: Some(bili23_media::subtitle::iso639_2(&sub.lan)),
+                                default: i == 0,
+                            });
+                        }
+                    }
+                    if !extras.subtitles.is_empty() {
+                        embedded.push("subtitles".into());
+                    }
+                }
+            }
             let argv = match plan.form {
                 MediaForm::Flv | MediaForm::Mp4 => {
                     let parts: Vec<PathBuf> = files
@@ -711,9 +812,17 @@ impl TaskPipeline for AppPipeline {
                         bili23_media::ffmpeg::merge_video_parts(&list, &out_tmp, &extras)
                     }
                     (None, Some(a)) if spec.postprocess.m4a_to_mp3 => {
-                        bili23_media::ffmpeg::convert_m4a_to_mp3(&a, &out_tmp)
+                        bili23_media::ffmpeg::convert_m4a_to_mp3_tagged(
+                            &a,
+                            &out_tmp,
+                            extras.source_key.as_deref(),
+                        )
                     }
-                    (None, Some(a)) => bili23_media::ffmpeg::remux_audio(&a, &out_tmp),
+                    (None, Some(a)) => bili23_media::ffmpeg::remux_audio_tagged(
+                        &a,
+                        &out_tmp,
+                        extras.source_key.as_deref(),
+                    ),
                     (None, None) => return Ok(Vec::new()),
                 },
             };
@@ -741,6 +850,10 @@ impl TaskPipeline for AppPipeline {
             tokio::fs::rename(&out_tmp, &dest)
                 .await
                 .map_err(|e| bili23_download::fetch::io_error(&e, &dest))?;
+            let extra_files = match &fetched {
+                Some(ex) => write_extras(&app, &spec, ctx, &dest, ex, &mut warnings).await,
+                None => Vec::new(),
+            };
             if let Some(p) = self
                 .plans
                 .lock()
@@ -748,10 +861,26 @@ impl TaskPipeline for AppPipeline {
                 .get_mut(&ctx.record.id)
             {
                 p.main = Some(dest.clone());
+                p.extra_files = extra_files;
+                p.embedded = embedded;
             }
-            // 合并成功后删掉临时目录（保留原始流的选项在第 B7 批接入）
+            // 提示节流：同类警告 60 秒内只发一次通知；警告本身都随任务状态送达（`completed_with_warnings`）
+            for w in &warnings {
+                let key = bili23_api::extras::WarningThrottle::key(w);
+                if self.throttle.allow(&key, Instant::now()) {
+                    app.inner.events.publish(
+                        bili23_domain::Scope {
+                            task_id: Some(ctx.record.id),
+                            ..bili23_domain::Scope::default()
+                        },
+                        bili23_domain::EventKind::Notice,
+                        json!({"code": w.code.as_str(), "context": w.context, "sticky": false}),
+                    );
+                }
+            }
+            // 合并成功后删掉临时目录
             remove_temp(&plan.temp).await;
-            Ok(Vec::new())
+            Ok(warnings)
         })
     }
 
@@ -772,7 +901,7 @@ impl TaskPipeline for AppPipeline {
             if ctx.record.source_key.is_empty() {
                 return Ok(());
             }
-            let files = plan
+            let mut files: Vec<RegFile> = plan
                 .main
                 .iter()
                 .map(|p| RegFile {
@@ -781,6 +910,15 @@ impl TaskPipeline for AppPipeline {
                     group_key: None,
                 })
                 .collect();
+            files.extend(
+                plan.extra_files
+                    .iter()
+                    .map(|(path, role, group_key)| RegFile {
+                        path: path.clone(),
+                        role: role.clone(),
+                        group_key: group_key.clone(),
+                    }),
+            );
             let reg = Registration {
                 task_id: ctx.record.id,
                 source_key: ctx.record.source_key.clone(),
@@ -788,7 +926,7 @@ impl TaskPipeline for AppPipeline {
                 title: ctx.record.title.clone(),
                 groups: groups_of(&spec),
                 profile: plan.profile.clone(),
-                embedded: Vec::new(),
+                embedded: plan.embedded.clone(),
                 completed_at_ms: jiff::Timestamp::now().as_millisecond(),
                 download_root: spec.output_dir.clone(),
                 files,
@@ -817,6 +955,172 @@ impl TaskPipeline for AppPipeline {
             }
         })
     }
+}
+
+/// 把附加内容另存到成品旁边（草案 02 §6 的产物组：与主文件同一个基名），返回写出的文件与角色。
+/// 写不了的项记为警告（#488）。`tvshow.nfo` 已存在时不覆盖（它被同一季的条目共用）。
+#[allow(clippy::too_many_lines)] // 每种附加内容一段，按产物组的顺序排列
+async fn write_extras(
+    app: &App,
+    spec: &TaskSpec,
+    ctx: &TaskContext,
+    main: &Path,
+    ex: &bili23_api::extras::Extras,
+    warnings: &mut Vec<CoreError>,
+) -> Vec<(PathBuf, FileRole, Option<String>)> {
+    use bili23_naming::group::{Artifact, Qualifiers, file_name};
+    let cfg = app.config();
+    let q = Qualifiers {
+        danmaku: cfg.naming.qualifiers.danmaku.clone(),
+        subtitle: cfg.naming.qualifiers.subtitle.clone(),
+        metadata: cfg.naming.qualifiers.metadata.clone(),
+    };
+    let dir = main.parent().map(Path::to_path_buf).unwrap_or_default();
+    let stem = main
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    let write = |name: String, bytes: Vec<u8>, role: FileRole, group: Option<String>| {
+        let path = dir.join(name);
+        (path, bytes, role, group)
+    };
+    let mut pending: Vec<(PathBuf, Vec<u8>, FileRole, Option<String>)> = Vec::new();
+
+    // 弹幕
+    if let Some(segs) = ex
+        .danmaku_segments
+        .as_ref()
+        .filter(|_| !spec.extras.danmaku_formats.is_empty())
+    {
+        match bili23_media::danmaku::decode_segments(segs) {
+            Ok(elems) => {
+                let cid = spec.item.as_ref().map_or(0, |i| i.cid);
+                for fmt in &spec.extras.danmaku_formats {
+                    let text = match fmt.as_str() {
+                        "xml" => bili23_media::danmaku::to_xml(&elems, cid),
+                        "json" => bili23_media::danmaku::to_json(&elems),
+                        _ => bili23_media::danmaku_ass::to_ass(
+                            &elems,
+                            &ctx.record.title,
+                            &bili23_media::danmaku_ass::DanmakuStyle::default(),
+                        ),
+                    };
+                    let name = file_name(&stem, &Artifact::Danmaku { ext: fmt.clone() }, &q);
+                    pending.push(write(
+                        name,
+                        text.into_bytes(),
+                        FileRole::Danmaku {
+                            format: fmt.clone(),
+                        },
+                        None,
+                    ));
+                }
+            }
+            Err(e) => warnings.push(
+                CoreError::new(ErrorCode::MediaDanmakuDecode, e.to_string())
+                    .with("extra", "danmaku"),
+            ),
+        }
+    }
+    // 字幕
+    if spec.extras.subtitles {
+        let fmt = spec.extras.subtitle_format.as_str();
+        for sub in &ex.subtitles {
+            let text = match fmt {
+                "ass" => bili23_media::subtitle::to_ass(
+                    &sub.data,
+                    &sub.lan_doc,
+                    &bili23_media::subtitle::AssStyle::default(),
+                ),
+                "lrc" => bili23_media::subtitle::to_lrc(&sub.data),
+                "txt" => bili23_media::subtitle::to_txt(&sub.data),
+                "json" => bili23_media::subtitle::to_json(&sub.data),
+                _ => bili23_media::subtitle::to_srt(&sub.data),
+            };
+            let name = file_name(
+                &stem,
+                &Artifact::Subtitle {
+                    lang: sub.lan.clone(),
+                    ext: fmt.to_owned(),
+                },
+                &q,
+            );
+            pending.push(write(
+                name,
+                text.into_bytes(),
+                FileRole::Subtitle {
+                    lang: sub.lan.clone(),
+                    format: fmt.to_owned(),
+                },
+                None,
+            ));
+        }
+    }
+    // 封面
+    if spec.extras.cover
+        && let Some(bytes) = &ex.cover
+    {
+        let name = file_name(&stem, &Artifact::Cover { ext: "jpg".into() }, &q);
+        pending.push(write(name, bytes.clone(), FileRole::Cover, None));
+    }
+    // NFO 与 JSON 元数据
+    if let Some(item) = spec
+        .item
+        .as_ref()
+        .filter(|_| spec.extras.nfo || spec.extras.json_metadata)
+    {
+        let meta = spec.meta.clone().unwrap_or(Json::Null);
+        let tags = ex.tags.clone().unwrap_or(bili23_domain::Tags {
+            status: bili23_domain::TagsStatus::Empty,
+            details: Vec::new(),
+        });
+        let tz = time_zone(&spec.naming.timezone);
+        let input = bili23_media::metadata::MetadataInput {
+            source_key: &ctx.record.source_key,
+            title: &ctx.record.title,
+            item,
+            meta: &meta,
+            tags: &tags,
+            description: ex.description.as_deref(),
+            tz: &tz,
+        };
+        if spec.extras.nfo {
+            let group = groups_of(spec).first().map(|g| g.group_key.clone());
+            for f in bili23_media::metadata::to_nfo(&input) {
+                match f.kind {
+                    bili23_media::metadata::NfoKind::Item => {
+                        let name = file_name(&stem, &Artifact::Nfo, &q);
+                        pending.push(write(name, f.contents.into_bytes(), FileRole::Nfo, None));
+                    }
+                    bili23_media::metadata::NfoKind::TvShow => {
+                        let name = bili23_naming::group::TVSHOW_NFO.to_owned();
+                        if tokio::fs::metadata(dir.join(&name)).await.is_err() {
+                            pending.push(write(
+                                name,
+                                f.contents.into_bytes(),
+                                FileRole::TvshowNfo,
+                                group.clone(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        if spec.extras.json_metadata {
+            let name = file_name(&stem, &Artifact::Metadata, &q);
+            let text = bili23_media::metadata::to_json(&input);
+            pending.push(write(name, text.into_bytes(), FileRole::InfoJson, None));
+        }
+    }
+    for (path, bytes, role, group) in pending {
+        match tokio::fs::write(&path, bytes).await {
+            Ok(()) => out.push((path, role, group)),
+            Err(e) => warnings
+                .push(bili23_download::fetch::io_error(&e, &path).with("extra", role.to_string())),
+        }
+    }
+    out
 }
 
 /// 删除任务的临时目录；`.bili23-tmp` 空了也一并删除（还有其他任务在用时删除会失败，忽略即可）。
@@ -955,6 +1259,8 @@ impl App {
                 naming,
                 meta: input.meta.clone(),
                 cover: item.item.cover.clone(),
+                extras: cfg.extras.clone(),
+                item: Some(item.item.clone()),
             };
             // 查重第 1 检查点（草案 03 §6.1）：按偏好初判。只有策略为"跳过"时在这里生效；
             // "询问"要等选定码流后按实际变体判断（第 2 检查点），避免按偏好误判

@@ -37,7 +37,13 @@ impl Transport for Rewriting {
             if req.url.contains("/x/player/wbi/playurl") {
                 return Ok(WireResponse::ok(Payload::Json(self.playurl.clone())));
             }
-            self.replay.execute(req).await
+            // 没有录制的请求（附加内容的接口、封面图片）按接口的"资源不存在"作答，附加内容据此降级
+            match self.replay.execute(req).await {
+                Ok(r) => Ok(r),
+                Err(_) => Ok(WireResponse::ok(Payload::Json(
+                    serde_json::json!({"code": -404, "message": "啥都木有"}),
+                ))),
+            }
         })
     }
 }
@@ -337,4 +343,171 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
         }
     }
     out
+}
+
+/// 附加内容（P3 清单第 8 项）：弹幕 XML / ASS、NFO、JSON 元数据另存在主文件旁边；主文件写入 SourceKey 标签（W8-1）；
+/// 附加文件一并登记到媒体库。没有录制的附加内容接口降级为警告，主产物照常交付（#488）。
+#[tokio::test(flavor = "multi_thread")]
+#[allow(clippy::too_many_lines)]
+async fn extras_tags_and_registration() {
+    if !ffmpeg_available() {
+        eprintln!("跳过：没有 FFmpeg");
+        return;
+    }
+    let cdn = FakeCdn::start(&["a", "b"]).await;
+    cdn.put(
+        "v.m4s",
+        std::fs::read(inputs().join("v_avc.m4s")).unwrap(),
+        None,
+    );
+    cdn.put(
+        "a.m4s",
+        std::fs::read(inputs().join("a_aac.m4s")).unwrap(),
+        None,
+    );
+    let replay_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/api/anon");
+    let t = Arc::new(Rewriting {
+        replay: ReplayTransport::open(&replay_root).unwrap(),
+        playurl: recorded_playurl(&cdn),
+    });
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    std::fs::create_dir_all(dir.join("config")).unwrap();
+    std::fs::write(
+        dir.join("config").join("config.toml"),
+        "schema_version = 1
+[parse]
+page_interval_ms = 0
+batch_interval_ms = 0
+         [download]
+cdn_mirrors_cn = []
+cdn_mirrors_ov = []
+         [extras]
+danmaku_formats = [\"xml\", \"ass\"]
+nfo = true
+json_metadata = true
+cover = true
+",
+    )
+    .unwrap();
+    let app = App::start(AppOptions {
+        data_dir: Some(dir.to_path_buf()),
+        locale: "zh-CN".into(),
+        secrets: Some(Arc::new(MemoryStore::default())),
+        transport: Some(t),
+    })
+    .unwrap();
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(
+            s,
+            vec!["https://www.bilibili.com/video/BV1GJ411x7h7".into()],
+        )
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(30), app.wait_operation(op))
+        .await
+        .unwrap();
+    let snap = app
+        .session_snapshot(s, Projection::Items, None)
+        .await
+        .unwrap();
+    let node = snap
+        .nodes
+        .iter()
+        .find(|n| n.item.is_some())
+        .unwrap()
+        .node_id;
+    let mut changed = app.subscribe(
+        Filter {
+            kinds: vec![EventKind::TaskStateChanged],
+            ..Filter::default()
+        },
+        None,
+    );
+    let out = dir.join("downloads");
+    let id = app
+        .task_create(
+            s,
+            vec![node],
+            CreateOptions {
+                output_dir: Some(out.clone()),
+                ..CreateOptions::default()
+            },
+        )
+        .await
+        .unwrap()[0];
+    // 封面图片没有录制 → 降级为警告：任务"完成（有警告）"
+    let done = wait_state(&mut changed, id, TaskState::CompletedWithWarnings).await;
+    let warn = done.payload["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == id.to_string() && t["to"] == "completed_with_warnings")
+        .cloned()
+        .unwrap();
+    assert!(
+        !warn["detail"]["warnings"].as_array().unwrap().is_empty(),
+        "{warn}"
+    );
+
+    let names: Vec<String> = walk(&out)
+        .iter()
+        .filter(|p| p.is_file())
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    let stem = "【官方 MV】Never Gonna Give You Up - Rick Astley";
+    for want in [
+        format!("{stem}.mp4"),
+        format!("{stem}.弹幕.xml"),
+        format!("{stem}.弹幕.ass"),
+        format!("{stem}.nfo"),
+        format!("{stem}.info.json"),
+    ] {
+        assert!(names.contains(&want), "缺少 {want}：{names:?}");
+    }
+    let task = app.task_get(id).await.unwrap().unwrap();
+    let nfo = std::fs::read_to_string(out.join(format!("{stem}.nfo"))).unwrap();
+    assert!(
+        nfo.contains(&format!(
+            "<uniqueid type=\"bili23\" default=\"false\">{}</uniqueid>",
+            task.source_key
+        )),
+        "{nfo}"
+    );
+    let info: Value = serde_json::from_str(
+        &std::fs::read_to_string(out.join(format!("{stem}.info.json"))).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(info["source_key"], task.source_key.as_str());
+    let xml = std::fs::read_to_string(out.join(format!("{stem}.弹幕.xml"))).unwrap();
+    assert!(xml.contains("<chatid>"), "{}", &xml[..xml.len().min(200)]);
+
+    // 主文件带 SourceKey 标签（W8-1）
+    let ffprobe = app
+        .ffmpeg()
+        .unwrap()
+        .with_file_name(format!("ffprobe{}", std::env::consts::EXE_SUFFIX));
+    let ffprobe = if ffprobe.exists() {
+        ffprobe
+    } else {
+        PathBuf::from("ffprobe")
+    };
+    let raw = std::process::Command::new(&ffprobe)
+        .args(["-v", "error", "-print_format", "json", "-show_format"])
+        .arg(out.join(format!("{stem}.mp4")))
+        .output()
+        .unwrap();
+    let fmt: Value = serde_json::from_slice(&raw.stdout).unwrap();
+    let tags = fmt["format"]["tags"].as_object().unwrap();
+    let tagged = tags
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("bili23_source_key") && v == task.source_key.as_str());
+    assert!(tagged, "{tags:?}");
+
+    // 媒体库：主文件与附加文件都登记了（已嵌入的内容不算独立文件）
+    let detail = app.library_item(&task.source_key).await.unwrap();
+    let files = &detail.variants[0].files;
+    assert!(files.len() >= 5, "{files:?}");
+    app.shutdown(Duration::from_secs(2)).await;
 }
