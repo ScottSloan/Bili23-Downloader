@@ -205,7 +205,10 @@ async fn parse(a: ParseArgs) -> ExitCode {
         if i > 0 && a.interval_ms > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(a.interval_ms)).await;
         }
+        let started = std::time::Instant::now();
         let mut r = app.dev_parse(url, a.page).await;
+        // 单条链接的解析耗时（不含链接之间的间隔），供性能对照（R7 §2.2）；`cargo xtask diff` 不读这个字段
+        r["elapsed_ms"] = serde_json::json!(started.elapsed().as_secs_f64() * 1000.0);
         if let Some(mid) = &account_mid {
             redact_mid(&mut r, mid);
         }
