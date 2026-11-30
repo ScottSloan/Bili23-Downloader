@@ -27,16 +27,16 @@
 | 7 | `459113be` `d0f09abc` | PR #502 | 下载完成后校验完整性时，峰值内存降低 50% | download（integrity） | 整文件校验采用流式哈希，内存占用是常数；对 4GB 文件做校验时，峰值内存不超过 64MB | P3 | 待实现 |
 | 8 | `6e826d11` | #493 | MKV 嵌入的封面被封装成一条额外的视频轨 | media（FFmpeg 命令） | 输出 MKV 时，ffprobe 中没有多余的视频流，封面以附件（attachment）形式存在 | P3 | 待实现 |
 | 9 | `61102538` | #499 | 杜比视界视频输出 MKV 时合并失败 | media（FFmpeg 命令） | 用 DV 样本分别输出 MKV 和 MP4，都能成功，并保留 DV 配置信息（ffprobe 中可见 DOVI 配置） | P3 | 待实现 |
-| 10 | `21829991` | #497（后半） | 批量解析属于合集的视频时，会把整个合集加入下载列表；批量解析的多条链接共用同一份剧集数据 | app / api（草案 01 第 4.1、5 节） | 批量模式使用 `TargetOnly`，只保留目标稿件（分P稿件保留全部分P）；各来源的元数据快照互相隔离；验收用例 BV1NhWk6xEgR、BV1XrHy6BERF | P2 | 待实现 |
+| 10 | `21829991` | #497（后半） | 批量解析属于合集的视频时，会把整个合集加入下载列表；批量解析的多条链接共用同一份剧集数据 | app / api（草案 01 第 4.1、5 节） | 批量模式使用 `TargetOnly`，只保留目标稿件（分P稿件保留全部分P）；各来源的元数据快照互相隔离；验收用例 BV1NhWk6xEgR、BV1XrHy6BERF | P2 | 已覆盖：`crates/app/tests/sessions.rs` 的 `batch_target_only_and_metadata_isolation`（模拟数据）与 `issue_497_with_recordings`（真实录制）；`crates/api/tests/parse_golden.rs` 的 `parse_batch_golden`（与 2.22 批量解析的黄金样例 `parse_batch/batch_497.anon` 逐条一致） |
 | 11 | `28381ba5` | #488 | 字幕接口被风控拦截（412）时，已下载完成的任务被判为失败 | media / app（附加内容）；ADR-003（风控不重试） | 附加内容失败时只降级：主产物正常交付，任务状态为"完成（有警告）"；`RISK_*` 不重试；提示做节流（60 秒内同类提示只出现一次）；代码自身的异常不能被吞掉 | P3 | 待实现 |
 | 12 | `13aefc89` `97270e45` | #490 | 设置中可以调整 FFmpeg 同时合并的任务数（推荐保持 1）；修复"有关并行合并的说明"点击无反应 | download（调度器的合并名额） | 合并并行数默认为 1，可以配置；设置页附带说明（属于前端） | P3 / P5 | 待实现 |
 | 13 | `e3798dcf` | — | CHANGELOG 补漏 | — | 不适用：纯文档 | — | 不适用 |
 | 14 | `61d244d5` | #498 相关 | 查询合集条目的简介失败时留空，不再让已下载完成的任务失败 | media / api | 获取元数据失败时，对应字段留空，并记录警告，任务不判为失败 | P3 | 待实现 |
-| 15 | `d98f76a5` | （PR #485 的思路） | 收藏夹列表的封面一直显示为占位图；未设置封面的收藏夹改为显示其中第一个视频的封面 | api / app（封面缓存，草案 01 第 7 节） | 收藏夹封面先查出真实 URL，再按 URL 缓存；未设置封面时回退为第一个视频的封面；空收藏夹也会查询封面 | P2 | 待实现 |
+| 15 | `d98f76a5` | （PR #485 的思路） | 收藏夹列表的封面一直显示为占位图；未设置封面的收藏夹改为显示其中第一个视频的封面 | api / app（封面缓存，草案 01 第 7 节） | 收藏夹封面先查出真实 URL，再按 URL 缓存；未设置封面时回退为第一个视频的封面；空收藏夹也会查询封面 | P2 | 已覆盖：`crates/api/src/cover.rs` 的 `favorite_cover_fallbacks`（三种情况）；`crates/app/tests/sessions.rs` 的 `favorite_cover_and_thumbnail_cache` |
 | 16 | `3631f23d` `2ab1de08` | PR #504 | 新增 macOS 应用签名与公证 | 发布流程（ADR-005） | 凭据已在 2026-11-28 实测可用。3.x 改为"先提交公证、再轮询结果"，并把公证超时和公证被拒分开处理 | P0 | 待实现 |
 | 17 | `28df8b72` `1cc146a1` `bb50b776` | — | 登录 Cookie 与 MCP 令牌改为加密存储（DPAPI / Secret Service / Keychain）；导入导出配置时不再带登录态；非 Windows 平台上配置文件权限收紧为 0600 | platform（SecretStore）/ store（配置），ADR-002 | 凭据只存在系统凭据库中（便携版存为 DPAPI 加密文件）；导出的配置中不含任何凭据字段；在非 Windows 平台上，配置文件和数据文件的权限为 0600；系统凭据库不可用时，降级处理并给出提示 | P1 | 待实现 |
 | 18 | `fe86147e` | #507 | 只下载附加文件的任务，点"打开文件位置"时误报文件不存在 | library（草案 03 第 8 节第 5 条） | 定位按角色优先级进行，只把实际存在的文件交给文件管理器；`attachments_only` 变体也能定位 | P3 | 待实现 |
-| 19 | `27bd63cd` | #509 | 经代理下载时，隧道握手失败的连接永久占住连接池 | api / download（ADR-003） | 用假代理测试"CONNECT 成功、TLS 握手失败"的情况，连接池容量不减少；1600 个任务经代理连续运行 2 小时以上，不出现停摆 | P2 / P3 | 待实现 |
+| 19 | `27bd63cd` | #509 | 经代理下载时，隧道握手失败的连接永久占住连接池 | api / download（ADR-003） | 用假代理测试"CONNECT 成功、TLS 握手失败"的情况，连接池容量不减少；1600 个任务经代理连续运行 2 小时以上，不出现停摆 | P2 / P3 | 待实现（P2 部分已覆盖）：`crates/api/tests/net.rs` 的 `proxy_tunnel_failures_do_not_leak`（CI 三平台）与 `proxy_tunnel_failures_long_run`（本机 2 小时，2026-11-30 通过，P2 报告第 2.4 节）。1600 任务经代理 2 小时留在 P3，待下载引擎就绪 |
 | 20 | `43e88cd6` `a0c33641` `492b87eb` | #505 / PR #506 | 弹幕文件后缀可以自定义，也可以不加后缀 | naming（草案 02 第 6 节，产物组） | 弹幕限定词可以配置，也可以为空（为空时文件名是 `stem.ass`）；自定义值按文件名规则清洗；限定词不随界面语言改变 | P3 | 待实现 |
 | 21 | `463d3249` `e02d8bb1` | — | CHANGELOG 补充 | — | 不适用：纯文档 | — | 不适用 |
 
@@ -52,7 +52,7 @@
 
 | # | 2.x 行为 | 3.x 行为 | 依据 | 状态 |
 |---|---|---|---|---|
-| D1 | 取流解析遇到 `-352` / `-412` / `-500` / `-504` / `-509` 时，3 秒后统一重试 1 次（`parse_worker.py:27-32`） | 按错误码分别处理：`-412` / HTTP 412 不重试；`-352` 先刷新风控参数再重试 1 次；`-509` 退避后重试 1 次；`-500` / `-504` 按指数退避重试，最多 2 次 | ADR-003、R5 第 1.3 节 | 已定 |
+| D1 | 取流解析遇到 `-352` / `-412` / `-500` / `-504` / `-509` 时，3 秒后统一重试 1 次（`parse_worker.py:27-32`） | 按错误码分别处理：`-412` / HTTP 412 不重试；`-352` 先刷新风控参数再重试 1 次；`-509` 退避后重试 1 次；`-500` / `-504` 按指数退避重试，最多 2 次 | ADR-003、R5 第 1.3 节；测试：`crates/api/src/net/client.rs` 的 `http_412_is_not_retried`、`code_412_is_not_retried`、`code_352_refreshes_once_then_blocks`、`code_509_backs_off_once`、`server_errors_retry_twice`、`post_is_not_retried`、`connection_errors_retry_for_get` | 已定（P2 实现） |
 | D2 | 已完成任务点"重新下载"时，会把成品当作临时文件删除（`manager.py:614-627`） | 不在用户未明确操作时删除任何文件 | 草案 03 第 8 节 | 已定 |
 | D3 | 命名编号默认为 CONTINUOUS（跨解析全局递增，重启后归零） | 废弃 CONTINUOUS，改用 `batch_index` | 草案 02 第 4.2 节 | 已定 |
 | D4 | 文件名冲突时可以选择 OVERWRITE | 不同条目之间不允许覆盖，一律整组改名 | 草案 02 第 6 节 | 已定 |
@@ -61,3 +61,7 @@
 | D7 | 路径段长度不设限（黄金样例 `sanitize/long_title`：300 个汉字原样输出，900 字节） | 单段不超过 255 字节且不超过 255 个 UTF-16 单元，超出时保留前部并追加 `…`；"兼容 260 路径"默认开启（W5） | 草案 02 §5.3；P1 执行清单 Q4①、W5 | 已定（2026-11-29 维护者确认） |
 | D8 | 可选段可以跨多个目录层嵌套，例如 `<{a}/<{b}/>>{c}`、`<{a}/../>{b}`（黄金样例 `naming/case_opt_nested_*`、`naming/case_opt_dir_dotdot_literal`） | 3.x 的模型只支持单层的可选目录层（`<{x}/>`），`naming.import_v2` 对跨层写法报"不支持"，由用户手动改写；2.x 的内置预设都不受影响 | 草案 02 §2.1、§9.1 | 已定（2026-11-29 维护者确认） |
 | D9 | 裸 ID 规则 `(?:BV\|bv\|AV\|av)(\w+)` 等没有词边界，普通单词也会被识别成链接，例如 `javascript` 被当成投稿（黄金样例 `url/e_word_with_av`） | 裸 ID（`BV…`、`av…`、`ep…`、`ss…`、`md…`、`au…`、`am…`）要求前后是词边界；其余 63 条链接的分类与 2.x 一致 | P1 执行清单第 5 项"风险" | 已定（2026-11-29 维护者确认） |
+| D10 | 启动时无条件调用 ExClimbWuzhi：首次启动时这次调用早于 buvid3 到手，拿到 buvid3 后又调一次（`auth/cookie.py:22-26,57`，R5 第 6 组"启动顺序"） | 启动顺序固定为 spi → GenWebTicket → ExClimbWuzhi，只在拿到 buvid3 之后才调用 ExClimbWuzhi；spi 失败时跳过 | P2 清单第 3 项；测试：`crates/api/src/risk/manager.rs` 的 `bootstrap_fresh_then_cached`、`spi_failure_skips_exclimbwuzhi` | 已定（P2 清单确认） |
+| D11 | 歌单只取第 1 页，最多 100 首（`parser/audio.py:73-74`） | 歌单分页取全 | P2 清单第 6 项；测试：`crates/api/src/parse/audio.rs` 的 `menu_fetches_all_pages`。真实的大歌单录制还没有（STATUS 第 4 节） | 已定（P2 清单确认） |
+| D12 | 只有链接中含 `b23` 时才展开短链（`parse/worker.py:145-151`），`bili2233.cn` 的链接不展开，落到"未知的解析类型" | `b23.tv` 与 `bili2233.cn` 都展开，只跟随站内跳转（接口目录 P23、P23b） | R5 §6.2 第 5 项；`crates/api/src/parse/redirect.rs`；分类见黄金样例 `url/t_bili2233` | 已定（P2） |
+| D13 | 合集按目标过滤（`target_episode_info`）后残留空的章节分组 | 过滤后移除空章节 | 草案 01 §8；测试：`crates/api/src/parse/video.rs` 的 `target_only_drops_empty_sections`，`crates/app/tests/sessions.rs` 的 `batch_target_only_and_metadata_isolation` | 已定（P2） |

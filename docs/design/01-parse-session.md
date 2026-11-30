@@ -2,12 +2,18 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | 草案 v0.2：已按 2026-11-28 的评审结论更新 |
-| 日期 | 2026-11-28 |
+| 状态 | 草案 v0.3：已按 P2 的实现与 W6、W7 的结论更新（2026-11-30）；v0.2 为 2026-11-28 的评审结论 |
+| 日期 | 2026-11-28（v0.3：2026-11-30） |
 | 关联 | Plan 7.4-A、6.2（补充 6、#497 前半、#489、#501、TODO.md 筛选）；ADR-004（`bili23-domain` / `bili23-api` / `bili23-app`）、ADR-006（Command / Query / Event）、ADR-008（前端职责） |
 | 输入 | 2.x 解析链路调研（tree.py、parser/*、episode/*、parse_list/*、auto_parse、batch_parse），证据以"2.x 文件:行号"标注 |
 
 > 本文档只描述领域模型、接口语义和边界情况，不涉及实现代码。字段名都是示意，最终以 P1/P2 的 DTO 定稿为准。
+>
+> **v0.3 的改动**（P2，2026-11-30）：
+> - W6、W7 的结论写入 §5、§9、§12（【已定·P2】）；
+> - SourceKey 增加 `bili:ugc:bv:{bvid}` 兜底形式，会员购课程不加入 `lesson_id`（§3.3）；
+> - 目标的类型定稿为 `TargetKey`（`Cid` / `EpId` / `Bvid` / `SectionId`），状态为 `TargetState`（`None` / `Pending` / `Located{node_ids}` / `Unresolvable`），挂在来源的摘要上（§5）；
+> - §10 的 API 标注了 P2 的实现状态与定稿的 DTO 名称；`parse.replace_source`、`parse.explore_interactive` 推迟。
 
 ---
 
@@ -87,10 +93,10 @@ ParseSession（一个标签页）
   | 内容类型 | SourceKey | 说明 |
   |---|---|---|
   | UGC 单P / 分P | `bili:ugc:{aid}:{cid}` | aid 与 bvid 一一对应，以 aid 为主；同时保存 bvid，供展示和链接使用 |
-  | UGC 未展开 | `bili:ugc:{aid}` | 稿件级。展开后由分P的键取代，原节点转为 `Group::MultiPart`，或者直接变成单P条目。【R1】收藏夹、历史记录等列表的条目可能只有 bvid 而没有 aid，这时按公开算法把 bvid 在本地换算成 aid，键的形式保持统一。P2 要确认这个算法覆盖全部 aid 区间；覆盖不了的话，就允许使用 `bili:ugc:bv:{bvid}` 形式的键 |
+  | UGC 未展开 | `bili:ugc:{aid}` | 稿件级。展开后由分P的键取代，原节点转为 `Group::MultiPart`，或者直接变成单P条目。【R1】收藏夹、历史记录等列表的条目可能只有 bvid 而没有 aid，这时按公开算法把 bvid 在本地换算成 aid，键的形式保持统一。【已定·P2】换算覆盖 aid 的全部取值范围（`< 2^51`，fixtures 中全部 `(aid, bvid)` 对与属性测试验证，`crates/api/src/bvid.rs`）；只有 bvid 本身不合法、换算失败时，才用 `bili:ugc:bv:{bvid}`（domain 的 `SourceKey::UgcBvid`） |
   | 番剧 | `bili:pgc:ep:{ep_id}` | — |
   | 课堂 | `bili:cheese:ep:{ep_id}` | — |
-  | 会员购课程 | `bili:lesson:{course_id}:{section_id}` | 【R1 修订】`course_id` 和 `item_id` 都是课程级 ID，无法区分小节，所以必须带上 `section_id`。是否还要加入 `lesson_id`，在 P2 确认 |
+  | 会员购课程 | `bili:lesson:{course_id}:{section_id}` | 【R1 修订】`course_id` 和 `item_id` 都是课程级 ID，无法区分小节，所以必须带上 `section_id`。【已定·P2，W7-5】不加入 `lesson_id`，`lesson_id` 记在元数据快照中；以后的录制如果显示同一课程下 `section_id` 会重复，再改为加入 |
   | 音频 | `bili:audio:{sid}` | — |
   | 互动视频节点 | `bili:ugc:{aid}:{cid}` | 互动视频按 cid 去重（2.x `dynamic.py:138-160`），所以无需另立一种键 |
 
@@ -176,13 +182,15 @@ ParseSession（一个标签页）
    - **找到**：发出 `TargetLocated{ node_ids }` 事件。分P稿件的情况下，`node_ids` 包含它的全部分P。
    - **还没加载到**（目标在后面的页）：Target 处于 `Pending` 状态，之后每次追加页面时继续查找。这个状态存在 Source 上，**视图重建不会丢**。
    - **确定不存在**（全部页已加载完，或接口返回不在列表中）：发出 `TargetUnresolvable`，前端提示用户。
-3. 能推算出目标所在页时（比如列表接口返回了目标的位置），core 可以直接加载那一页，而不必从第一页翻起。这个能力要按接口逐一确认，P2 调研时落实。
-4. 目标的**勾选**属于"建议选择"（见第 6 节），由前端在定位成功后应用；同时 GUI 把目标条目滚动到可见位置并高亮。
+3. 能推算出目标所在页时（比如列表接口返回了目标的位置），core 可以直接加载那一页，而不必从第一页翻起。【已定·P2，W7-3】逐个接口确认的结论：投稿详情（P01）的 `ugc_season` 一次返回整个合集，目标直接定位，不需要翻页；列表播放页（P18 / P19）、空间、收藏夹没有"按 bvid 查位置"的接口，**顺序加载直到命中**，上限 20 页（配置 `parse.auto_locate_max_pages`），超过则保持 `Pending` 并发出带 `{"pagination_suggested": {"total_pages": …}}` 的 `SourceStateChanged`；番剧、课堂、每周必看不分页。以后发现有定位接口再加。
+4. 目标的**勾选**属于"建议选择"（见第 6 节），由前端在定位成功后应用；同时 GUI 把目标条目滚动到可见位置并高亮。【P2 落地】来源摘要（`SourceSummary`）带 `target: TargetState` 与 `suggested: [NodeId]`，前端取快照时直接读取，不依赖是否收到过 `TargetLocated` 事件。
 
 **3.x 验收用例**：
 - BV1NhWk6xEgR（属于合集，本身是多P稿件）：定位到该稿件，勾选它的全部分P，并滚动到可见位置。
 - BV1XrHy6BERF（属于合集，单P）：定位并勾选这一条。
 - 以上两条链接一起批量解析时，`TargetOnly` 生效，只保留这两个稿件，不展开它们所在的合集（2.22 `21829991` 的回归保护）。
+
+【P2 落地】以上用例都已用真实录制回放验证（`crates/app/tests/sessions.rs` 的 `issue_497_with_recordings`；批量部分另与 2.22 的批量解析黄金样例逐条比对）。BV1NhWk6xEgR 恰好在它所属合集的第 2 页，因此"目标在后续页"也用列表播放页 `list/476537935?sid=8537223&bvid=BV1NhWk6xEgR` 覆盖了。
 
 ---
 
@@ -253,8 +261,8 @@ ParseSession（一个标签页）
 | 休眠 | 长时间没有访问时，释放节点明细，只保留 SourceQuery、游标和摘要；下次访问时重新加载。如果数据还在短期缓存内，则不必重新请求 |
 | 关闭 | 释放全部数据；如果该会话有正在进行的长操作，先取消 |
 
-- 不设硬性的标签数量上限，靠**总内存预算**触发休眠，预算值在 P5 实测后确定。
-- 重启后恢复会话（P2-12，建议默认关闭、可选开启）：只持久化 SourceQuery、游标和标签顺序，不保存节点数据，重启后重新解析。
+- 不设硬性的标签数量上限。【已定·P2，W6】P2 按空闲时间触发休眠（默认 30 分钟无访问，配置 `parse.dormant_after_minutes`）；按**总内存预算**触发留到 P5 实测后确定。
+- 重启后恢复会话【已定·P2，W6】：**默认不恢复**，配置 `parse.restore_sessions = true` 时开启。开启后退出时只保存各会话的 SourceQuery、已加载页码和标签顺序（数据目录下的 `state/sessions.json`），不保存节点数据，启动后重新解析。
 
 ---
 
@@ -264,17 +272,18 @@ ParseSession（一个标签页）
 |---|---|---|
 | `parse.open_session(title?)` | Command | 返回 `session_id` |
 | `parse.add_sources(session, inputs[], policy)` | Command，长操作 | 一次可以添加一个或多个来源（批量）。返回 `source_id` 列表和 `operation_id` |
-| `parse.replace_source(session, source, query)` | Command | 修改关键词或筛选条件后替换来源 |
+| `parse.replace_source(session, source, query)` | Command | 修改关键词或筛选条件后替换来源。**P2 未实现**，随列表筛选与排序的 backlog 推迟 |
 | `parse.load_page` / `load_more` / `load_range` / `load_all` | Command，长操作 | 见 4.2 |
 | `parse.resolve_nodes(session, node_ids)` | Command | 按需二次解析 |
-| `parse.explore_interactive(session, node, budget)` | Command，长操作 | 互动视频增量探查 |
+| `parse.explore_interactive(session, node, budget)` | Command，长操作 | 互动视频增量探查。**P2 未实现**，推迟到 P3；P2 解析到互动视频时只把来源标为"可以探查" |
 | `parse.refresh(session, source?)` | Command | 重新拉取数据，按稳定 ID 合并 |
 | `parse.close_session(session)` | Command | — |
 | `parse.list_sessions()` | Query | 返回各会话的摘要（标题、来源数、条目数、状态） |
-| `parse.session_snapshot(session, projection, range?)` | Query | 树投影或平铺投影，支持按区间读取；附带 `seq`（ADR-006"先取快照、再接增量"） |
+| `parse.session_snapshot(session, projection, range?)` | Query | 树投影或平铺投影（`Projection::Tree` / `Items`），支持按区间读取；附带 `seq`（ADR-006"先取快照、再接增量"）。返回 `SessionSnapshot{seq, dormant, sources: [SourceSummary], nodes: [NodeView], total_nodes, range_start}` |
 | `parse.node_detail(session, node)` | Query | 节点详情，以及它引用的元数据快照 |
 | `selection.resolve(session, expr \| node_ids)` | Query | 返回展开后的 NodeId 列表，以及仍待加载或待展开的部分 |
-| `cover.thumbnail(url, size_class)` | Query | 返回本地缓存路径 |
+| `cover.thumbnail(url, size_class)` | Query | 返回本地缓存路径。【P2 落地】尺寸档位用 BFS 图床的服务端缩放后缀，缓存在 `cache/covers/`，总量上限 256 MB，按最近访问回收 |
+| `cover.favorite(media_id)` | Query | 【P2 新增】收藏夹封面：先查真实 URL，未设置封面时取第一个视频的封面，空收藏夹也会查询（2.22 `d98f76a5`） |
 
 **事件**（scope 中带 `session_id`；前端按标签页订阅）：
 
@@ -287,6 +296,7 @@ ParseSession（一个标签页）
 | `PaginationChanged` | 游标变化 |
 | `OperationProgress` / `OperationFinished` | 长操作的进度与结束（ADR-006）。payload 只包含结构化字段 `done` / `total` / `unit` / `current` / `stage`，**不带文案** |
 | `SessionDormant` / `SessionClosed` | 会话休眠或关闭 |
+| `Resync` | 【P2 新增】订阅的 `from_seq` 已掉出缓冲区（每个会话 1024 条），应重新取快照（ADR-006"P2 落地的细节"） |
 
 ---
 
@@ -308,8 +318,8 @@ ParseSession（一个标签页）
 | # | 问题 | 建议 |
 |---|---|---|
 | 1 | ~~批量解析时每条链接单独一个标签，还是合并到一个标签~~ | 【已定】合并到一个标签，按来源分组；提供"拆分到新标签"的操作 |
-| 2 | 重启后是否恢复会话（P2-12） | 默认不恢复，可选开启；只恢复查询，不恢复数据 |
-| 3 | 能否直接加载目标所在页 | 按接口逐一调研（P2） |
-| 4 | `order` 在番剧、合集多章节中，是全局连续，还是按章节各自编号 | 全局连续，另提供 `section:` 作用域。界面显示时可以按章节内的编号显示 |
-| 5 | 会员购课程的 SourceKey 由哪些 ID 组成 | 已确定包含 `course_id` 与 `section_id`（R1）；是否加入 `lesson_id`，在 P2 确认 |
-| 6 | 后台空闲时是否默认自动展开未展开的条目 | 默认关闭，避免触发风控 |
+| 2 | ~~重启后是否恢复会话（P2-12）~~ | 【已定·P2，W6】默认不恢复，可选开启；只恢复查询、已加载页码和标签顺序，不恢复数据；不设标签上限（§9） |
+| 3 | ~~能否直接加载目标所在页~~ | 【已定·P2，W7-3】只有投稿详情能直接定位；列表类顺序加载直到命中，上限 20 页（§5 第 3 条） |
+| 4 | ~~`order` 在番剧、合集多章节中，是全局连续，还是按章节各自编号~~ | 【已定·P2，W7-4】来源内全局连续，跨页、跨章节都不重置；`section:` 子句提供章节内的作用域，界面可以按章节内编号显示 |
+| 5 | ~~会员购课程的 SourceKey 由哪些 ID 组成~~ | 【已定·P2，W7-5】`course_id` + `section_id`，不加入 `lesson_id`（§3.3） |
+| 6 | ~~后台空闲时是否默认自动展开未展开的条目~~ | 【已定·P2，W7-6】默认关闭（配置 `parse.background_resolve = false`）；打开后受全局请求节流约束 |
