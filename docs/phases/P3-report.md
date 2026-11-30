@@ -23,7 +23,7 @@
 | B8 | 第 9 项 | [#549](https://github.com/ScottSloan/Bili23-Downloader/pull/549) | 媒体库 L1：`library.db`、文件状态、根目录与卷、查重判定、产物组预留、幂等登记、重定位与撤销、`find_moved`、`adopt`、回收站（W8-2）、滚动备份（W8-3）；`library-realfs` 三平台 CI |
 | B9 | 第 10、11 项 | [#550](https://github.com/ScottSloan/Bili23-Downloader/pull/550)、[#552](https://github.com/ScottSloan/Bili23-Downloader/pull/552)、[#554](https://github.com/ScottSloan/Bili23-Downloader/pull/554)、[#556](https://github.com/ScottSloan/Bili23-Downloader/pull/556) | 命名变量的取值与分派；正式的任务流水线（`task.create`、取流 / 选流 / 最终路径、回退链解析器、合并、查重两个检查点、预留、登记、附加内容、SourceKey 标签）；`bili23 dev download / tasks`；端到端测试进 CI |
 | B10 | 第 12 项 | [#547](https://github.com/ScottSloan/Bili23-Downloader/pull/547)、[#557](https://github.com/ScottSloan/Bili23-Downloader/pull/557) | `cargo xtask probe-diff`、`perf.py monitor-name`、驱动的 `--select auto` / `--dry-run` / `--codec` / `--container`；DV 真实产物快照；吞吐对照的 3.x 一侧（第 2.5 节、R7 §5.2） |
-| B11 | 第 13 项 | 本 PR | 本报告、STATUS、porting-ledger、ADR-005 / ADR-006 的"P3 落地的细节"、草案 03 v0.3、R7 §5.2 |
+| B11 | 第 13 项 | 本 PR | 本报告、STATUS、porting-ledger、ADR-005 / ADR-006 的"P3 落地的细节"、草案 03 v0.3、R7 §5.2；按 2026-11-30 的新规则调整 CI（见第 3 节）并写入 CLAUDE.md 与 STATUS 第 7 节 |
 
 ## 2. 验收结果（Plan 8.1 P3 行）
 
@@ -67,9 +67,9 @@
 | 项 | 结果 |
 |---|---|
 | 随包 FFmpeg 按锁定文件接入发布流程 | 完成（#545）。两次测试 tag：Windows 全部通过；macOS x86_64 第一次签名与公证通过；暴露的两类核对问题已修（#551、#555）。**#555 的修复没有再跑测试 tag**（你决定不测），见第 4 节 |
-| FFmpeg 产物比对进入 CI | 完成（#541，`ffmpeg-products` 三平台；不是必需检查） |
+| FFmpeg 产物比对进入 CI | 完成（#541，`ffmpeg-products` 三平台）；本 PR 起移到 `release.yml` 构建之前运行（第 3 节） |
 | R7 §4 的 P3 项 | 已完成列表首批 0.32 ms（2.22 为 2.38 ms）；吞吐中位数 19.06 MB/s（2.22 为 8.92 MB/s，没有交替测量）、CPU 平均 11～16%（2.22 为 11～19%）；见 R7 §5.2 |
-| CI | B0～B10 的全部 PR 的 lint、三平台 test、coverage、`ffmpeg-products`、`library-realfs` 通过 |
+| CI | B0～B10 的全部 PR 的 lint、三平台 test、coverage、`ffmpeg-products`、`library-realfs` 通过；本 PR 只有文档、CI 配置与注释改动，按新规则只跑 lint 与三平台 test |
 | 测试数量 | 默认 feature 下 435 个（P2 结束时 296 个），另有 7 个 `#[ignore]`（本机手动的性能与长跑） |
 | 覆盖率 | download 约 90%、library 89.2%、api 98%（本机）；门槛 80% 的 crate 全部达标 |
 | 合规门禁 | `check-compliance` 错误 0（G2 警告都是 DRM 与地区判断，属于"拒绝"一侧）；`check-endpoints` 0 处违规 |
@@ -85,6 +85,7 @@
 | `task.redownload` 没有单独的用例 | 对同一节点再次 `task.create`，由查重决定跳过 / 另存 / 新变体，从不删除已有文件（D2），语义更清楚 | ADR-006"P3 落地的细节" |
 | 自定义命名规则在 P3 一律使用内置默认规则 | 规则库的存储与编辑器在 P5；`naming.bindings` 已在配置中 | P5 |
 | `dev download` 的第一次吞吐实跑下载了整个合集（约 15 GB） | 默认 `--select all`；`BV1R1e4zKEh1` 属于一个合集，"自动"画质选到 8K。已立即停止并删除，未计入任何结果 | #557：默认改为 `auto`（只下链接指向的条目），新增 `--dry-run`；README 写明 `--qn 125` |
+| `coverage`、`ffmpeg-products`、`library-realfs` 从 PR 的 CI 移到 `release.yml` 构建之前；`ci.yml` 不再响应 push 到 `next`；`next` 的必需检查去掉 `coverage` | 你在 2026-11-30 要求减少测试、PR 与 CI 的频率（这三项在 PR 上负担太重）；`next` 只能经 PR 合入，合并后再跑一次是重复 | 本 PR；CLAUDE.md、STATUS 第 7 节。覆盖率门槛与产物比对此后在推 `v3.*` tag 时才执行，中途的退化要到发布前才会发现 |
 | 状态迁移按 tick（250 ms）合并后落盘，而不是每次迁移立即写库 | 1600 个任务同时运行时写库次数可控；崩溃最多丢失一个 tick 的状态，启动恢复会把进行中的任务改回排队 | ADR-006"P3 落地的细节" |
 
 ## 4. 遗留问题

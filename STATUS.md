@@ -15,7 +15,7 @@
 | 最近一个阶段的会话 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672)（P3） |
 | 下一步 | 在新会话中开始 P4，先给出 P4 执行清单（见第 6 节） |
 | 是否有阻塞 | 没有。P3 有两项验收没有在 3.x 上实测（1600+ 任务经代理 2 小时长测、对应场景的峰值内存），你决定不跑，记在第 4 节 |
-| 代码状态 | `next` 受保护（必须 PR，lint、三平台 test、coverage 五项检查通过才能合并；另有不设为必需的 `ffmpeg-products`、`library-realfs` 三平台 job）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。还没有正式的 CLI 命令（P4）与界面（P5） |
+| 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；`coverage`、`ffmpeg-products`、`library-realfs` 在 2026-11-30 移到 `release.yml` 构建之前）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。还没有正式的 CLI 命令（P4）与界面（P5） |
 
 ---
 
@@ -140,7 +140,12 @@
    - 写阶段报告 `docs/phases/Pn-report.md`，内容包括：完成了什么、验收结果、偏离计划的地方、遗留问题；
    - 更新第 1、2、3、4、6 节；
    - 在第 8 节追加一条变更记录。
-5. **阶段验收**以 Plan 第 8 节中该阶段的"验收标准"为准。没有通过的项目，要么在本阶段内补上，要么经你同意后写进第 4 节，作为推迟事项。
+5. **测试、PR 与 CI 的频率**（2026-11-30 起）：
+   - 阶段中途只做编译检查（`cargo check`、`cargo clippy`），必要时只跑与改动直接相关的单元测试；冒烟测试和端到端测试只在阶段收尾时运行；
+   - 每个阶段只提交一个 PR：中途的改动只在本地分支提交，收尾验收时整体推送，CI 跑完再合并；
+   - 长任务可以分几轮进行，每轮结束时把进度记进本看板；
+   - PR 的 CI 只有 lint 与三平台 test（`next` 的必需检查就是这四项）；`coverage`、`ffmpeg-products`、`library-realfs` 在 `release.yml` 构建之前运行，失败就不发布。`ci.yml` 不再响应 push 到 `next`（合并前已在 PR 上跑过）。
+6. **阶段验收**以 Plan 第 8 节中该阶段的"验收标准"为准。没有通过的项目，要么在本阶段内补上，要么经你同意后写进第 4 节，作为推迟事项。
 
 ---
 
@@ -163,3 +168,4 @@
 | 2026-11-30 | P2 | 2.22 的下载吞吐已测（R7 第 2.6 节）：`BV1R1e4zKEh1`（4K HDR 60fps，3.07 GB），有线直连，单任务，下载 3 次，吞吐 8.00 / 8.92 / 13.49 MB/s，中位数 8.92 MB/s；2.22 进程 CPU 平均 11%～19%，吞吐主要受网络影响。2.22 的性能基线中需要你手动测的两项都已做过（1600 任务长测不满 2 小时，你决定不重跑，P3 以 R7 第 2.5 节的数据为对照），第 4 节的推迟项移除；R7 第 4 节补上 P3 的两项对照目标 |
 | 2026-11-30 | P3 | P3 开始，执行清单 [P3-checklist](docs/phases/P3-checklist.md) 经确认（Q1～Q19、W8、2.x 缺陷 10 条全部按建议；本阶段代码与文档 PR 的推送、建 PR、CI 绿后合并已授权，联网与测试 tag 逐项询问）。W8 按清单 3.1 节定（`BILI23_SOURCE_KEY`、`trash` crate、迁移前备份 + 每周滚动 4 份），待 P3 实现后写入草案 03 并移出第 3 节 |
 | 2026-11-30 | P3 | P3 完成，报告见 [P3-report](docs/phases/P3-report.md)。PR #539～#543、#545～#557：SQLite 基础设施与任务库、随包 FFmpeg 的运行与产物比对进 CI、下载地址 / CDN 表 / 选流 / `media.stream_options` / 互动视频探查、下载引擎（续传、完整性、CDN 回退）、调度器与 `task.*`、后处理与附加内容（SourceKey 标签、弹幕 ASS、NFO、JSON）、媒体库 L1（三平台真实文件系统 CI）、正式的任务流水线与 `bili23 dev download`、发布流程随包 FFmpeg（两次测试 tag，修了两类核对问题）。验收：产物流信息（19/19，随包 9.0.1）、去重与文件状态（三平台）、6.1 回归项（#509 长测除外）通过；3.x 的 1600+ 任务 2 小时长测与该场景的峰值内存、#555 的测试 tag 你决定不做，记入第 4 节。W8 已定（`BILI23_SOURCE_KEY`、`trash` crate、迁移前备份 + 每周滚动 4 份），写入草案 03 v0.3，移出第 3 节。有意差异新增 D14～D22。ADR-005、ADR-006 追加"P3 落地的细节"。吞吐（R7 §5.2）：3.x 中位数 19.06 MB/s、CPU 平均 11～16%、峰值工作集约 36 MB（2.22 为 8.92 MB/s、11～19%、268.6 MB；没有交替测量） |
+| 2026-11-30 | P3 | 按你的要求调整工作方式（写入 CLAUDE.md 与第 7 节）：阶段中途只做 check / clippy，测试只在收尾时跑；每个阶段只提交一个 PR；长任务可以分轮。CI：`coverage`、`ffmpeg-products`、`library-realfs` 移到 `release.yml` 构建之前（失败不发布），`ci.yml` 只在 PR 上触发，`next` 的必需检查改为 lint 与三平台 test 四项 |

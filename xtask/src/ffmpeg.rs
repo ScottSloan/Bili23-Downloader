@@ -599,7 +599,7 @@ mod tests {
         assert_eq!(positional(&args[..2], &["--target"]), None);
     }
 
-    /// 需要本机已有随包 FFmpeg 的缓存（`cargo xtask ffmpeg fetch`；CI 的 ffmpeg-products job 会缓存），没有时跳过。
+    /// 需要本机已有随包 FFmpeg 的缓存（`cargo xtask ffmpeg fetch`；release.yml 的 ffmpeg-products job 会缓存），没有时跳过。
     #[test]
     fn stage_and_verify() {
         let root = crate::workspace_root();

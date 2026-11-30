@@ -290,7 +290,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | 1 | ~~是否提供"接管已有文件"~~ | 【已定】纳入 3.0：识别规则和登记逻辑在 L1 实现，界面放在 L2 |
 | 2 | ~~媒体容器中写入 SourceKey 的具体标签名与写法~~ | 【已定·W8-1，P3】统一键名 `BILI23_SOURCE_KEY`：MKV 全局 tag；MP4 / M4A 用 `-movflags +use_metadata_tags` 写 `mdta` 自由键，不占用 `comment`；MP3 写 ID3 `TXXX`；FLAC 写 Vorbis comment；裸 E-AC-3 没有元数据，不写。随包 ffprobe 9.0.1 能读回（`crates/media/tests/ffmpeg_products.rs` 的 SourceKey 场景） |
 | 3 | ~~各命中情形的默认策略~~ | 【已定】采用第 11 节表中的默认值：相同变体询问、其他变体询问、文件缺失时重新下载、根目录不可达时询问 |
-| 4 | ~~回收站在 Linux 上的实现与网络盘上的行为~~ | 【已定·W8-2，P3】`trash` crate（Windows 回收站、macOS 废纸篓、Linux freedesktop Trash，含挂载点上的 `.Trash-$uid`），封装在 `bili23-platform::trash`；不支持回收站的位置返回 `IO_TRASH_UNSUPPORTED`，由调用方提示"改为永久删除 / 取消"，**不自动降级**。三平台真实回收站在 CI 的 `library-realfs` job 中验证 |
+| 4 | ~~回收站在 Linux 上的实现与网络盘上的行为~~ | 【已定·W8-2，P3】`trash` crate（Windows 回收站、macOS 废纸篓、Linux freedesktop Trash，含挂载点上的 `.Trash-$uid`），封装在 `bili23-platform::trash`；不支持回收站的位置返回 `IO_TRASH_UNSUPPORTED`，由调用方提示"改为永久删除 / 取消"，**不自动降级**。三平台真实回收站在 `library-realfs` job 中验证（2026-11-30 起在发布流程 release.yml 的构建之前运行） |
 | 5 | ~~媒体库数据库的备份策略~~ | 【已定·W8-3，P3】每次 schema 迁移前用 SQLite 在线备份 API 备份 `library.db.v{旧版本}.{时间}.bak`；每周首次启动时滚动备份一份到数据目录 `backups/`，保留最近 4 份；备份失败不阻止启动，只发 sticky 通知。`tasks.db` 只做迁移前备份 |
 
 ---

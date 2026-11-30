@@ -1,10 +1,10 @@
 # 3.x 日常 CI（ADR-005、ADR-007）。
-# 只用 push / pull_request 触发；不设 schedule 定时任务，也不设 workflow_dispatch（ADR-007）。
+# 只在 PR 上触发；不设 schedule 定时任务，也不设 workflow_dispatch（ADR-007）。
+# next 受保护、只能经 PR 合入，合并前已在 PR 上跑过同样的检查，所以不再响应 push 到 next（2026-11-30）。
+# 覆盖率、随包 FFmpeg 的产物比对、媒体库真实文件系统三项较重，移到 release.yml 构建之前的端到端测试阶段（2026-11-30）。
 name: CI
 
 on:
-  push:
-    branches: [next]
   pull_request:
     branches: [next]
 
@@ -99,116 +99,3 @@ jobs:
           sudo apt-get install -y --no-install-recommends musl-tools
           rustup target add x86_64-unknown-linux-musl
           cargo check -p bili23-platform -p bili23-api --target x86_64-unknown-linux-musl --locked
-
-  # 覆盖率（P1 执行清单 Q5）：只在 Linux 上统计；不上传到任何外部服务，结果写进 job summary。
-  # GUI 与 CLI 空壳不参与（GUI 需要 WebKitGTK，二者也不在门槛范围内）。
-  coverage:
-    name: coverage
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: 安装工具链（按 rust-toolchain.toml）与 llvm-tools
-        run: |
-          rustup toolchain install
-          rustup component add llvm-tools-preview
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: cargo-nextest,cargo-llvm-cov
-
-      # media 的 runner / probe 测试需要真实 FFmpeg：取随包版本（按锁定文件校验 SHA-256），保持 media 的覆盖率门槛
-      - name: 缓存随包 FFmpeg
-        uses: actions/cache@v6
-        with:
-          path: .cache/ffmpeg
-          key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ffmpeg.lock.toml') }}
-
-      - name: 获取随包 FFmpeg
-        run: echo "BILI23_FFMPEG_DIR=$(cargo xtask ffmpeg fetch)" >> "$GITHUB_ENV"
-
-      - name: 统计覆盖率
-        run: cargo llvm-cov nextest --workspace --exclude bili23-gui --exclude bili23-cli --locked --json --output-path target/llvm-cov.json
-
-      - name: 按 crate 执行门槛（xtask/coverage-rules.toml）
-        run: cargo xtask coverage-gate target/llvm-cov.json
-
-  # 随包 FFmpeg 的产物比对（P3 清单 Q9）：三平台用锁定文件中的 FFmpeg 执行 3.x 的 argv，
-  # 读入库输入 fixtures/ffmpeg-inputs/，与黄金样例比对；同时跑组件需求清单核对与 media runner 的测试。
-  # 暂不设为 next 的必需检查（跑稳后再提议）。
-  ffmpeg-products:
-    name: ffmpeg-products (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
-    runs-on: ${{ matrix.os }}
-    env:
-      BILI23_REQUIRE_FFMPEG: "1"
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: 安装工具链（按 rust-toolchain.toml）
-        run: rustup toolchain install
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: cargo-nextest
-
-      - name: 缓存随包 FFmpeg
-        uses: actions/cache@v6
-        with:
-          path: .cache/ffmpeg
-          key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ffmpeg.lock.toml') }}
-
-      - name: 获取随包 FFmpeg（校验 SHA-256）
-        shell: bash
-        run: echo "BILI23_FFMPEG_DIR=$(cargo xtask ffmpeg fetch)" >> "$GITHUB_ENV"
-
-      - name: 组件需求清单核对（docs/ffmpeg-components.md）
-        run: cargo xtask ffmpeg check
-
-      - name: 产物比对与 runner 测试
-        run: cargo nextest run -p bili23-media --locked
-
-      - name: 任务流水线端到端（解析 → 建任务 → 下载 → 合并，假 CDN）
-        run: cargo nextest run -p bili23-app --locked -E 'binary(pipeline)'
-
-  # 媒体库在真实文件系统上的"存在 / 缺失 / 已变更 / 无法访问"（P3 清单第 9 项：三平台都正确）。
-  # Windows 用 subst 盘符、macOS 用 hdiutil 挂载 dmg、Linux 用 sudo mount tmpfs 模拟移动盘的接入与拔出；
-  # 同时让回收站（W8-2）真实走一遍。不设为必需检查。
-  library-realfs:
-    name: library-realfs (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
-    runs-on: ${{ matrix.os }}
-    env:
-      BILI23_REAL_FS: "1"
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: 安装工具链（按 rust-toolchain.toml）
-        run: rustup toolchain install
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: cargo-nextest
-
-      # Linux 的回收站在 $XDG_DATA_HOME/Trash，要求与被删文件在同一个文件系统上
-      - name: 回收站的位置（Linux）
-        if: runner.os == 'Linux'
-        run: |
-          echo "XDG_DATA_HOME=$RUNNER_TEMP/xdg-data" >> "$GITHUB_ENV"
-          echo "BILI23_REAL_FS_DIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/xdg-data"
-
-      - name: 真实文件系统测试
-        run: cargo nextest run -p bili23-app -p bili23-platform --locked -E 'test(realfs) | test(real_trash)'
