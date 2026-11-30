@@ -179,12 +179,14 @@ async fn parse(a: ParseArgs) -> ExitCode {
         Ok(x) => x,
         Err(e) => return fail(&e),
     };
+    let mut account_mid = None;
     if live {
         match bili23_app::dev::identity_cookie(&a.identity) {
             Ok(Some(c)) => {
                 if let Err(e) = app.dev_set_cookies(&c) {
                     return fail(&e.to_string());
                 }
+                account_mid = cookie_mid(&c);
             }
             Ok(None) if a.identity != "anon" => {
                 return fail(&format!("凭据库中没有 {} 的测试账号 Cookie", a.identity));
@@ -203,7 +205,10 @@ async fn parse(a: ParseArgs) -> ExitCode {
         if i > 0 && a.interval_ms > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(a.interval_ms)).await;
         }
-        let r = app.dev_parse(url, a.page).await;
+        let mut r = app.dev_parse(url, a.page).await;
+        if let Some(mid) = &account_mid {
+            redact_mid(&mut r, mid);
+        }
         if let Some(dir) = &a.out_dir {
             let path = dir.join(format!("{}.json", a.names[i]));
             if let Err(e) = std::fs::create_dir_all(dir).and_then(|()| {
@@ -286,6 +291,29 @@ async fn login_qr() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// golden-export 脱敏时用的测试账号 mid 占位符（`tools/golden-export/golden_export/redact.py` 的 `PLACEHOLDER_MID`）。
+const PLACEHOLDER_MID: u64 = 10_000_001;
+
+/// Cookie 文本中的 `DedeUserID`（测试账号的 mid）。
+fn cookie_mid(cookie: &str) -> Option<String> {
+    cookie.split(';').find_map(|kv| {
+        let (k, v) = kv.split_once('=')?;
+        (k.trim() == "DedeUserID" && !v.trim().is_empty()).then(|| v.trim().to_owned())
+    })
+}
+
+/// 输出前把测试账号的 mid 换成占位符：与 2.22 一侧的录制脱敏一致，也避免真实 mid 写进 `.cache/`（R5 §8.2）。
+fn redact_mid(v: &mut serde_json::Value, mid: &str) {
+    use serde_json::Value;
+    match v {
+        Value::Number(n) if n.to_string() == mid => *v = Value::from(PLACEHOLDER_MID),
+        Value::String(s) if s.contains(mid) => *s = s.replace(mid, &PLACEHOLDER_MID.to_string()),
+        Value::Array(a) => a.iter_mut().for_each(|x| redact_mid(x, mid)),
+        Value::Object(o) => o.values_mut().for_each(|x| redact_mid(x, mid)),
+        _ => {}
+    }
+}
+
 async fn login_cookie(identity: &str) -> ExitCode {
     let cookie = match bili23_app::dev::identity_cookie(identity) {
         Ok(Some(c)) => c,
@@ -305,5 +333,27 @@ async fn login_cookie(identity: &str) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => fail(&e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn account_mid_is_redacted() {
+        assert_eq!(
+            cookie_mid("SESSDATA=x; DedeUserID=4242; bili_jct=y").as_deref(),
+            Some("4242")
+        );
+        assert_eq!(cookie_mid("SESSDATA=x"), None);
+        let mut v = serde_json::json!({"ok": {"meta": {"owner": 4242, "url": "https://space.bilibili.com/4242/favlist", "other": 42420}}});
+        redact_mid(&mut v, "4242");
+        assert_eq!(v["ok"]["meta"]["owner"], 10_000_001);
+        assert_eq!(
+            v["ok"]["meta"]["url"],
+            "https://space.bilibili.com/10000001/favlist"
+        );
+        assert_eq!(v["ok"]["meta"]["other"], 42420);
     }
 }
