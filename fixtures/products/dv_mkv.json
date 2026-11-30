@@ -1,0 +1,50 @@
+{
+  "description": "3.x 真实产物的 ffprobe 规范化结果（P3 B10，#499）：BV1toByBiEaM 杜比视界 Profile 5 + 杜比全景声，大会员测试账号取流，随包 FFmpeg 9.0.1 合并。字段与 bili23_media::probe::normalize 相同。原始媒体不入库。",
+  "url": "https://www.bilibili.com/video/BV1toByBiEaM",
+  "qn": 126,
+  "container": "mkv",
+  "probe": {
+    "format_name": "matroska,webm",
+    "nb_streams": 2,
+    "duration_s": 93.4,
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "codec_name": "hevc",
+        "codec_tag_string": "[0][0][0][0]",
+        "profile": "Main 10",
+        "width": 3840,
+        "height": 2160,
+        "pix_fmt": "yuv420p10le",
+        "disposition": [
+          "default"
+        ],
+        "tags": {},
+        "dovi": {
+          "dv_profile": 5,
+          "dv_level": 6,
+          "rpu_present_flag": 1,
+          "el_present_flag": 0,
+          "bl_present_flag": 1,
+          "dv_bl_signal_compatibility_id": 0
+        }
+      },
+      {
+        "index": 1,
+        "codec_type": "audio",
+        "codec_name": "eac3",
+        "codec_tag_string": "[0][0][0][0]",
+        "profile": "Dolby Digital Plus + Dolby Atmos",
+        "sample_rate": "48000",
+        "channels": 6,
+        "channel_layout": "5.1(side)",
+        "disposition": [
+          "default"
+        ],
+        "tags": {}
+      }
+    ],
+    "chapters": []
+  }
+}
