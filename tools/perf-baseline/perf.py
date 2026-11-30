@@ -347,21 +347,41 @@ def gui(profile: str = "perf-manual"):
     p.wait()
 
 
+def _resolve_target(p):
+    """Windows 上 venv 的 python.exe 只是启动器，真正运行 2.22 的是它启动的子进程（基础解释器）。
+    传入的 PID 是启动器时，改为跟踪那个子进程；否则采到的只是启动器本身（约 10 MB、2 个线程）。"""
+    import psutil
+    try:
+        is_shim = Path(p.exe()).resolve().is_relative_to((paths.VENV / "Scripts").resolve())
+    except (psutil.Error, OSError, ValueError):
+        return p
+    if not is_shim:
+        return p
+    for _ in range(50):
+        kids = [c for c in p.children() if c.name().lower().startswith("python")]
+        if kids:
+            print(f"PID {p.pid} 是 venv 的启动器，改为跟踪它启动的 2.22 进程 PID {kids[0].pid}")
+            return kids[0]
+        time.sleep(0.2)
+    return p
+
+
 def monitor(pid: str, interval: str = "10"):
-    """每隔 interval 秒记录一次 RSS、句柄数、线程数、CPU，写到 .cache/perf/monitor-<pid>.csv。"""
+    """每隔 interval 秒记录一次 RSS、峰值工作集（Windows）、句柄数、线程数、CPU，写到 .cache/perf/monitor-<pid>.csv。"""
     import csv
     import psutil
-    p = psutil.Process(int(pid))
-    path = OUT / f"monitor-{pid}.csv"
+    p = _resolve_target(psutil.Process(int(pid)))
+    path = OUT / f"monitor-{p.pid}.csv"
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["elapsed_s", "rss_mb", "handles", "threads", "cpu_percent", "children"])
+        w.writerow(["elapsed_s", "rss_mb", "peak_wset_mb", "handles", "threads", "cpu_percent", "children"])
         t0 = time.time()
         p.cpu_percent()
         while p.is_running():
             try:
                 mem = p.memory_info()
                 w.writerow([round(time.time() - t0), round(mem.rss / 2**20, 1),
+                            round(getattr(mem, "peak_wset", 0) / 2**20, 1),
                             getattr(p, "num_handles", lambda: -1)(), p.num_threads(),
                             p.cpu_percent(), len(p.children(recursive=True))])
                 f.flush()
