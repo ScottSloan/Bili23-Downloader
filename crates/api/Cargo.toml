@@ -18,6 +18,7 @@ bili23-domain.workspace = true
 hmac.workspace = true
 http.workspace = true
 hyper-util.workspace = true
+bytes.workspace = true
 md-5.workspace = true
 rand.workspace = true
 regex.workspace = true

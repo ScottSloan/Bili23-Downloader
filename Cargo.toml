@@ -61,6 +61,8 @@ rustls = { version = "0.23", default-features = false }
 hyper-util = { version = "0.1", default-features = false, features = ["client-proxy", "client-proxy-system"] }
 tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
 tokio-util = { version = "0.7", features = ["rt"] }
+# 流式下载的数据块（与 reqwest 使用的是同一个版本）
+bytes = "1"
 http = "1"
 url = "2"
 # 风控：bili_ticket 的 HMAC 签名、_uuid / b_lsid 的随机部分（P2 清单第 3 项）

@@ -340,6 +340,7 @@ dependencies = [
  "bili23-api",
  "bili23-domain",
  "bili23-testkit",
+ "bytes",
  "hmac",
  "http",
  "hyper-util",
@@ -409,12 +410,16 @@ dependencies = [
 name = "bili23-download"
 version = "3.0.0-alpha.0"
 dependencies = [
+ "bili23-api",
  "bili23-domain",
  "bili23-store",
+ "bili23-testkit",
+ "md-5",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-util",
 ]
 
 [[package]]
@@ -504,6 +509,7 @@ dependencies = [
  "bili23-domain",
  "serde",
  "serde_json",
+ "tokio",
  "toml",
 ]
 

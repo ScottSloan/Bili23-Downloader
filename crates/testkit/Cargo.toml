@@ -14,6 +14,11 @@ serde.workspace = true
 # float_roundtrip：JSON 语义比对时按正确舍入解析浮点，避免差 1 ulp 的值被误判为相等
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 toml.workspace = true
+tokio = { workspace = true, features = ["net", "io-util"], optional = true }
+
+[features]
+# 假 CDN（下载器的故障注入测试）；需要 tokio，只有用到它的 crate 打开
+fake-cdn = ["dep:tokio"]
 
 [lints]
 workspace = true

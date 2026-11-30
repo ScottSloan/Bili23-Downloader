@@ -99,64 +99,7 @@ impl HttpTransport {
     ///
     /// 代理地址不合法（`ARG_INVALID`），或者 TLS 后端初始化失败（`INTERNAL`）。
     pub fn new(cfg: &HttpConfig) -> Result<Self, CoreError> {
-        cfg.proxy.validate()?;
-        let mut b = reqwest::Client::builder()
-            .user_agent(cfg.user_agent.clone())
-            .connect_timeout(cfg.connect_timeout)
-            .read_timeout(cfg.read_timeout)
-            .pool_max_idle_per_host(cfg.max_idle_per_host)
-            .pool_idle_timeout(Duration::from_secs(60))
-            .retry(reqwest::retry::never());
-        if let Some(t) = cfg.total_timeout {
-            b = b.timeout(t);
-        }
-        if !cfg.http2 || cfg.purpose == Purpose::Download {
-            b = b.http1_only();
-        }
-        b = match cfg.purpose {
-            Purpose::Api => b.redirect(reqwest::redirect::Policy::custom(|attempt| {
-                if attempt.previous().len() >= 10 {
-                    return attempt.error("too many redirects");
-                }
-                let host = attempt.url().host_str().unwrap_or_default().to_owned();
-                if crate::endpoints::redirect_allowed(&host) {
-                    attempt.follow()
-                } else {
-                    attempt.error(RedirectBlocked(host))
-                }
-            })),
-            Purpose::Download | Purpose::Probe => b.redirect(reqwest::redirect::Policy::limited(5)),
-        };
-        let mut system = None;
-        b = match &cfg.proxy {
-            ProxyConfig::Disabled => b.no_proxy(),
-            ProxyConfig::System => {
-                system = Some(SystemProxy::detect());
-                b
-            }
-            ProxyConfig::Manual {
-                url,
-                username,
-                password,
-            } => {
-                let mut p = reqwest::Proxy::all(url.as_str()).map_err(|e| {
-                    CoreError::new(
-                        bili23_domain::ErrorCode::ArgInvalid,
-                        format!("invalid proxy: {e}"),
-                    )
-                })?;
-                if let Some(u) = username {
-                    p = p.basic_auth(u, password.as_deref().unwrap_or_default());
-                }
-                b.proxy(p)
-            }
-        };
-        let client = b.build().map_err(|e| {
-            CoreError::new(
-                bili23_domain::ErrorCode::Internal,
-                format!("http client init failed: {e}"),
-            )
-        })?;
+        let (client, system) = build_client(cfg)?;
         Ok(Self {
             client,
             proxy: cfg.proxy.clone(),
@@ -240,6 +183,71 @@ impl Transport for HttpTransport {
     }
 }
 
+/// 按配置建立 reqwest 客户端；"跟随系统"时一并返回探测到的系统代理（错误归类时判断是否经过代理）。
+pub(crate) fn build_client(
+    cfg: &HttpConfig,
+) -> Result<(reqwest::Client, Option<SystemProxy>), CoreError> {
+    cfg.proxy.validate()?;
+    let mut b = reqwest::Client::builder()
+        .user_agent(cfg.user_agent.clone())
+        .connect_timeout(cfg.connect_timeout)
+        .read_timeout(cfg.read_timeout)
+        .pool_max_idle_per_host(cfg.max_idle_per_host)
+        .pool_idle_timeout(Duration::from_secs(60))
+        .retry(reqwest::retry::never());
+    if let Some(t) = cfg.total_timeout {
+        b = b.timeout(t);
+    }
+    if !cfg.http2 || cfg.purpose == Purpose::Download {
+        b = b.http1_only();
+    }
+    b = match cfg.purpose {
+        Purpose::Api => b.redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 10 {
+                return attempt.error("too many redirects");
+            }
+            let host = attempt.url().host_str().unwrap_or_default().to_owned();
+            if crate::endpoints::redirect_allowed(&host) {
+                attempt.follow()
+            } else {
+                attempt.error(RedirectBlocked(host))
+            }
+        })),
+        Purpose::Download | Purpose::Probe => b.redirect(reqwest::redirect::Policy::limited(5)),
+    };
+    let mut system = None;
+    b = match &cfg.proxy {
+        ProxyConfig::Disabled => b.no_proxy(),
+        ProxyConfig::System => {
+            system = Some(SystemProxy::detect());
+            b
+        }
+        ProxyConfig::Manual {
+            url,
+            username,
+            password,
+        } => {
+            let mut p = reqwest::Proxy::all(url.as_str()).map_err(|e| {
+                CoreError::new(
+                    bili23_domain::ErrorCode::ArgInvalid,
+                    format!("invalid proxy: {e}"),
+                )
+            })?;
+            if let Some(u) = username {
+                p = p.basic_auth(u, password.as_deref().unwrap_or_default());
+            }
+            b.proxy(p)
+        }
+    };
+    let client = b.build().map_err(|e| {
+        CoreError::new(
+            bili23_domain::ErrorCode::Internal,
+            format!("http client init failed: {e}"),
+        )
+    })?;
+    Ok((client, system))
+}
+
 /// 依次访问错误链（包括 `io::Error` 内部包装的错误）。
 fn chain<'a>(
     e: &'a (dyn std::error::Error + 'static),
@@ -261,7 +269,7 @@ fn chain<'a>(
 }
 
 /// 错误链的文字（不含 URL：reqwest 顶层错误的 Display 带 URL，可能含签名参数，所以从它的 source 开始）。
-fn describe(e: &reqwest::Error) -> String {
+pub(crate) fn describe(e: &reqwest::Error) -> String {
     use std::error::Error as _;
     match e.source() {
         Some(src) => chain(src)
@@ -274,7 +282,7 @@ fn describe(e: &reqwest::Error) -> String {
 }
 
 /// 把 reqwest 的错误归类（P2 清单第 3 节的表）。
-fn classify(e: &reqwest::Error, via_proxy: bool) -> TransportErrorKind {
+pub(crate) fn classify(e: &reqwest::Error, via_proxy: bool) -> TransportErrorKind {
     let links = chain(e);
     if links
         .iter()
