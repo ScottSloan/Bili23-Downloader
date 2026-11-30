@@ -175,6 +175,9 @@ jobs:
       - name: 产物比对与 runner 测试
         run: cargo nextest run -p bili23-media --locked
 
+      - name: 任务流水线端到端（解析 → 建任务 → 下载 → 合并，假 CDN）
+        run: cargo nextest run -p bili23-app --locked -E 'binary(pipeline)'
+
   # 媒体库在真实文件系统上的"存在 / 缺失 / 已变更 / 无法访问"（P3 清单第 9 项：三平台都正确）。
   # Windows 用 subst 盘符、macOS 用 hdiutil 挂载 dmg、Linux 用 sudo mount tmpfs 模拟移动盘的接入与拔出；
   # 同时让回收站（W8-2）真实走一遍。不设为必需检查。

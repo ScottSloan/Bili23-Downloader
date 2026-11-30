@@ -52,6 +52,17 @@ pub enum DevCmd {
     /// 登录（联网；凭据只放在内存中）
     #[command(subcommand)]
     Login(LoginCmd),
+    /// 解析并下载（P3 验收用的驱动：长测、吞吐对照、真实产物比对；联网）
+    Download(crate::dev_download::DownloadArgs),
+    /// 列出数据目录中的任务（JSON Lines），最后在标准错误输出各状态的任务数
+    Tasks {
+        /// 数据目录（`dev download --data-dir` 用过的目录）
+        #[arg(long)]
+        data_dir: PathBuf,
+        /// 只列出这个状态（例如 failed）
+        #[arg(long)]
+        state: Option<String>,
+    },
 }
 
 /// 登录子命令。
@@ -162,6 +173,8 @@ pub fn run(cmd: DevCmd) -> ExitCode {
             },
             DevCmd::Login(LoginCmd::Qr) => login_qr().await,
             DevCmd::Login(LoginCmd::Cookie { identity }) => login_cookie(&identity).await,
+            DevCmd::Download(a) => crate::dev_download::download(a).await,
+            DevCmd::Tasks { data_dir, state } => crate::dev_download::tasks(data_dir, state).await,
         }
     })
 }

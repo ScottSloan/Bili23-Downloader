@@ -69,6 +69,26 @@ pub struct Download {
     pub auto_retry_max_attempts: u8,
     /// 下载哪几路流
     pub streams: StreamSelection,
+    /// CDN 的首选地区：只决定候选地址的顺序，另一地区的镜像排在最后（#486，有意差异 D22）
+    pub cdn_area: CdnArea,
+    /// 回退链在同画质的其他编码上重试（#486，R6 §2.5 第 2 条；P3 清单 Q5）
+    pub fallback_other_codec: bool,
+    /// 国内镜像主机名；不设置时用内置列表（2.x `config.py:255-288`）。设为空列表表示不改写
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cdn_mirrors_cn: Option<Vec<String>>,
+    /// 海外镜像主机名；不设置时用内置列表（2.x `config.py:300-309`）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cdn_mirrors_ov: Option<Vec<String>>,
+}
+
+/// CDN 的首选地区（2.x `Area`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CdnArea {
+    /// 中国大陆与港澳台
+    Cn,
+    /// 其他地区
+    Ov,
 }
 
 impl Default for Download {
@@ -80,6 +100,10 @@ impl Default for Download {
             speed_limit_mib_s: None,
             auto_retry_max_attempts: 5,
             streams: StreamSelection::Av,
+            cdn_area: CdnArea::Cn,
+            fallback_other_codec: true,
+            cdn_mirrors_cn: None,
+            cdn_mirrors_ov: None,
         }
     }
 }
@@ -144,6 +168,23 @@ pub struct Postprocess {
     pub m4a_to_mp3: bool,
     /// 同时运行的 FFmpeg 任务数（1～4，#490）
     pub max_concurrent_ffmpeg: u8,
+    /// FFmpeg 的来源（ADR-005 §3）：随包 / 系统 PATH / 用户指定目录
+    pub ffmpeg_source: FfmpegSource,
+    /// `ffmpeg_source = "custom"` 时的目录（ffprobe 在同一目录下查找）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ffmpeg_dir: Option<PathBuf>,
+}
+
+/// FFmpeg 的来源（ADR-005 §3）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FfmpegSource {
+    /// 随包
+    Bundled,
+    /// 系统 PATH
+    System,
+    /// 用户指定的目录
+    Custom,
 }
 
 impl Default for Postprocess {
@@ -154,6 +195,8 @@ impl Default for Postprocess {
             keep_original_streams: KeepOriginal::None,
             m4a_to_mp3: false,
             max_concurrent_ffmpeg: 1,
+            ffmpeg_source: FfmpegSource::Bundled,
+            ffmpeg_dir: None,
         }
     }
 }
@@ -406,6 +449,14 @@ impl Config {
             return Err(Invalid {
                 key: "network.user_agent",
                 reason: "must be non-empty ascii",
+            });
+        }
+        if self.postprocess.ffmpeg_source == FfmpegSource::Custom
+            && self.postprocess.ffmpeg_dir.is_none()
+        {
+            return Err(Invalid {
+                key: "postprocess.ffmpeg_dir",
+                reason: "required when ffmpeg_source is custom",
             });
         }
         if self

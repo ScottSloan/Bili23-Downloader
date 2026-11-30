@@ -17,6 +17,7 @@ bili23-api.workspace = true
 bili23-domain.workspace = true
 bili23-download.workspace = true
 bili23-library.workspace = true
+bili23-media.workspace = true
 bili23-naming.workspace = true
 bili23-platform.workspace = true
 bili23-store.workspace = true

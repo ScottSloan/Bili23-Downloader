@@ -88,3 +88,53 @@ python tools/perf-baseline/perf.py all
 
    两次之间隔几十秒，CSV 中就能看出三段明显的下载区间。
 4. 关闭实例，监控随之停止。把 CSV、每次的时间与文件大小、视频的 BV 号与画质、测速带宽、分段线程数交给 P3 会话，汇总进 R7：每次的吞吐取下载区间内 `net_recv_mb_s` 的平均值（也可以用文件大小 ÷ 下载时间核对），3 次取中位数，同时给出下载期间的 CPU 占用。
+
+## 3.x 一侧（P3 验收，第 B10 批）
+
+3.x 在 P3 没有 GUI，用开发版 CLI 的 `bili23 dev download` 驱动（P3 清单 Q15）。先构建一次 release 版（含 `dev`），并取得随包 FFmpeg：
+
+```powershell
+cargo build --release -p bili23-cli --features dev
+$env:BILI23_FFMPEG_DIR = (cargo xtask ffmpeg fetch)
+```
+
+### 1600+ 任务经代理连续 2 小时以上（与第 "1600 任务连续运行 2 小时" 节对照）
+
+先开采样（等待 `bili23` 进程出现后每 2 秒采样一次），再在另一个终端启动下载。`--data-dir` 用一个持久目录，中断后用同一目录重新运行即可续传：
+
+```powershell
+python tools/perf-baseline/perf.py monitor-name bili23 2
+```
+
+```powershell
+target/release/bili23 dev download "https://space.bilibili.com/<UP 主 mid>" --load-all 200 --qn 16 --max-tasks 3 --proxy http://127.0.0.1:<端口> --dir .cache/p3-long/out --data-dir .cache/p3-long/data --jsonl > .cache/p3-long/events.jsonl
+```
+
+- 判定（P3 清单 Q16 ①）：连续运行 2 小时以上（不满 2 小时就再加一个空间继续跑）；任意 5 分钟窗口内都有任务完成或有字节进账（不停摆）；`monitor` 记录的峰值工作集不高于 457.6 MB（R7 §2.5）；`events.jsonl` 中每个任务的最终状态都出现过；
+- 风控（412）会让整个队列按 ADR-003 暂停，长测计时扣除暂停时间并如实记录；
+- 结束后删除 `.cache/p3-long/out`（预计 30～60 GB），保留 `events.jsonl` 与 `monitor-*.csv` 做统计。
+
+### 下载吞吐（与第 "下载吞吐" 节交替测量）
+
+与 2.22 在同一时间段交替各测 3 次（2.22 → 3.x → 2.22 → …），同一个视频、大会员测试账号、直连：
+
+```powershell
+python tools/perf-baseline/perf.py monitor-name bili23 2
+```
+
+```powershell
+target/release/bili23 dev download "https://www.bilibili.com/video/BV1R1e4zKEh1" --identity vip --max-tasks 1 --dir .cache/p3-tput/out-1
+```
+
+- 判定（Q16 ②）：吞吐中位数不低于 2.22（8.92 MB/s），进程 CPU 不高于 2.22，峰值工作集与 2.22 的 268.6 MB 比较；
+- 每次结束后删除输出目录。
+
+### 真实产物比对（P3 清单 Q17）
+
+两边各按同一份清单下载（2.22 用隔离实例手动操作，3.x 用 `dev download`），然后：
+
+```powershell
+cargo xtask probe-diff .cache/probe-<日期>/v2 .cache/probe-<日期>/v3 --pairs .cache/probe-<日期>/pairs.toml --report .cache/probe-<日期>/report.md
+```
+
+产物与报告都只放在 `.cache/` 下，报告中的差异逐条归类后写进 P3 报告（只写统计与类别）。

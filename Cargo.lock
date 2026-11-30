@@ -374,6 +374,7 @@ dependencies = [
  "bili23-domain",
  "bili23-download",
  "bili23-library",
+ "bili23-media",
  "bili23-naming",
  "bili23-platform",
  "bili23-store",
