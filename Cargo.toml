@@ -21,6 +21,8 @@ bili23-platform = { path = "crates/platform" }
 bili23-media = { path = "crates/media" }
 bili23-api = { path = "crates/api" }
 bili23-app = { path = "crates/app" }
+bili23-download = { path = "crates/download" }
+bili23-library = { path = "crates/library" }
 # 测试辅助，只作 dev-dependency（规则 T1）
 bili23-testkit = { path = "crates/testkit" }
 
@@ -35,6 +37,9 @@ jiff = { version = "1", default-features = false, features = ["std", "serde"] }
 toml_edit = "0.25"
 schemars = "1"
 serde_ignored = "0.1"
+# SQLite（ADR-003 §3；P3 清单第 1 项）。`rusqlite_migration` 2.9 依赖 rusqlite 0.43，两者版本一起升级
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+rusqlite_migration = "2.9"
 
 # bili23-platform
 dirs = "7"
@@ -69,6 +74,7 @@ prost = { version = "0.14", default-features = false, features = ["derive", "std
 insta = { version = "1", features = ["json"] }
 proptest = "1"
 base64 = "0.23"
+tempfile = "3"
 
 # bili23-cli
 clap = { version = "4", features = ["derive"] }

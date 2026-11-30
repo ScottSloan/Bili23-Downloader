@@ -44,12 +44,21 @@ crates = [
   "bili23-api", "bili23-download", "bili23-media",
   "bili23-library", "bili23-store", "bili23-platform",
 ]
-allowed_edges = []
-# 示例：
-# [[adapters.allowed_edges]]
-# from = "bili23-store"
-# to = "bili23-platform"
-# reason = "……"
+# P3 清单 Q1（2026-11-30 确认）。platform 不开例外：library 通过自己定义的端口 trait 由 app 注入平台能力。
+[[adapters.allowed_edges]]
+from = "bili23-download"
+to = "bili23-api"
+reason = "复用 ADR-003 按用途隔离的下载 / 探测连接池与取流，不另起一套网络栈"
+
+[[adapters.allowed_edges]]
+from = "bili23-download"
+to = "bili23-store"
+reason = "tasks.db 使用 store 的通用 SQLite 基础设施（单写者、迁移、备份）"
+
+[[adapters.allowed_edges]]
+from = "bili23-library"
+to = "bili23-store"
+reason = "library.db 使用 store 的通用 SQLite 基础设施（单写者、迁移、备份）"
 
 # D6：平台相关的条件编译（cfg(target_os / target_family / windows / unix)）
 # 只允许出现在以下 crate 中；其他位置需要逐文件登记豁免

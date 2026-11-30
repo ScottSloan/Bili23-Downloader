@@ -22,6 +22,17 @@ name = "bili23-media"
 dir = "crates/media"
 min_lines = 80.0
 
+# P3 清单 Q18：逻辑密集，可以用假 CDN、假卷测试
+[[crates]]
+name = "bili23-download"
+dir = "crates/download"
+min_lines = 80.0
+
+[[crates]]
+name = "bili23-library"
+dir = "crates/library"
+min_lines = 80.0
+
 # 含 IO，只统计（Q5）
 [[crates]]
 name = "bili23-store"

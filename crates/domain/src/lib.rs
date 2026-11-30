@@ -13,6 +13,7 @@ pub mod quality;
 pub mod session;
 pub mod source_key;
 pub mod stream;
+pub mod task;
 
 pub use content::{
     Availability, ContentKind, ItemFlags, NamingContext, NodeKind, Resolution, Shape, SourceKind,
@@ -38,3 +39,4 @@ pub use stream::{
     AudioQualityOption, AudioStream, DeclaredQuality, MediaForm, StreamInfo, StreamTarget,
     VideoQualityOption, VideoStream,
 };
+pub use task::{TaskListQuery, TaskPage, TaskSort, TaskState, TaskSummary};

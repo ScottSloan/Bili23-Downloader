@@ -1,0 +1,6 @@
+---
+source: crates/domain/tests/contract_snapshots.rs
+expression: "[line(\"TaskState\", &states), line(\"TaskSort\", &sorts)].join(\"\n\")"
+---
+TaskState: queued resolving awaiting_decision downloading paused post_processing registering completed completed_with_warnings failed cancelled skipped
+TaskSort: created completed title

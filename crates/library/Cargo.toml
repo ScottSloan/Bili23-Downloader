@@ -1,0 +1,16 @@
+[package]
+name = "bili23-library"
+description = "媒体库：媒体清单、文件状态、根目录与重定位、去重查询、接管已有文件（L1）；MetadataProvider（L2/L3）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bili23-domain.workspace = true
+bili23-store.workspace = true
+
+[lints]
+workspace = true

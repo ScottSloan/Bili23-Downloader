@@ -1,0 +1,165 @@
+//! 下载任务的对外类型（ADR-006 §2 `task.*`；P3 执行清单 Q2）。
+//!
+//! 这里只放 DTO：状态、列表查询与分页。状态机本身（迁移规则、代际计数）在 `bili23-download` 中。
+
+use serde::{Deserialize, Serialize};
+
+use crate::content::{ContentKind, code_enum};
+use crate::ids::TaskId;
+
+code_enum! {
+    /// 任务状态（P3 清单 Q2）。
+    ///
+    /// 主路径：`queued` → `resolving` →（`awaiting_decision`）→ `downloading` → `post_processing`
+    /// → `registering` → `completed` / `completed_with_warnings`；旁路：`paused`、`failed`、`cancelled`、`skipped`。
+    TaskState {
+        /// 排队中
+        Queued => "queued",
+        /// 取流、选流、渲染最终路径、查重（第 2 检查点）
+        Resolving => "resolving",
+        /// 等待用户回答查重或冲突问题（草案 03 §6.1）
+        AwaitingDecision => "awaiting_decision",
+        /// 下载中
+        Downloading => "downloading",
+        /// 已暂停
+        Paused => "paused",
+        /// 合并、附加内容、写元数据标签
+        PostProcessing => "post_processing",
+        /// 登记到媒体库
+        Registering => "registering",
+        /// 已完成
+        Completed => "completed",
+        /// 已完成，但有附加内容失败（#488：只降级）
+        CompletedWithWarnings => "completed_with_warnings",
+        /// 失败
+        Failed => "failed",
+        /// 已取消
+        Cancelled => "cancelled",
+        /// 查重命中后按策略跳过
+        Skipped => "skipped",
+    }
+}
+
+impl TaskState {
+    /// 是否是终态（不会再自动迁移）。
+    pub const fn is_terminal(self) -> bool {
+        matches!(
+            self,
+            Self::Completed
+                | Self::CompletedWithWarnings
+                | Self::Failed
+                | Self::Cancelled
+                | Self::Skipped
+        )
+    }
+
+    /// 是否属于"已完成"列表（下载列表中的"已完成"页签）。
+    pub const fn is_finished_ok(self) -> bool {
+        matches!(self, Self::Completed | Self::CompletedWithWarnings)
+    }
+}
+
+code_enum! {
+    /// 任务列表的排序键。
+    TaskSort {
+        /// 创建顺序
+        Created => "created",
+        /// 完成时间（未完成的任务不出现在按完成时间排序的结果中）
+        Completed => "completed",
+        /// 标题
+        Title => "title",
+    }
+}
+
+/// `task.list` 的查询（ADR-006 §2；ledger 第 4、5 行：排序、筛选与分页都在库中完成）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TaskListQuery {
+    /// 只列出这些状态；为空表示不限
+    pub states: Vec<TaskState>,
+    /// 标题包含的文字（不区分大小写，按字面匹配）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// 排序键
+    pub sort: TaskSort,
+    /// 是否降序
+    pub descending: bool,
+    /// 上一页返回的游标；为空表示第一页
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    /// 每页条数（1～1000）
+    pub limit: u32,
+}
+
+impl Default for TaskListQuery {
+    fn default() -> Self {
+        Self {
+            states: Vec::new(),
+            text: None,
+            sort: TaskSort::Created,
+            descending: true,
+            after: None,
+            limit: 100,
+        }
+    }
+}
+
+/// 列表中的一个任务。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskSummary {
+    /// 任务 ID
+    pub id: TaskId,
+    /// 状态
+    pub state: TaskState,
+    /// 标题快照
+    pub title: String,
+    /// 内容类型
+    pub content_kind: ContentKind,
+    /// 来源键的规范字符串
+    pub source_key: String,
+    /// 创建时间（Unix 毫秒）
+    pub created_at_ms: i64,
+    /// 完成时间（Unix 毫秒）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub completed_at_ms: Option<i64>,
+    /// 总字节数（取流后才知道）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_bytes: Option<u64>,
+    /// 已下载字节数
+    pub done_bytes: u64,
+}
+
+/// `task.list` 的一页结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskPage {
+    /// 本页条目
+    pub items: Vec<TaskSummary>,
+    /// 下一页的游标；为空表示没有更多
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn states_and_query_defaults() {
+        assert!(TaskState::Completed.is_terminal());
+        assert!(TaskState::Skipped.is_terminal());
+        assert!(!TaskState::Paused.is_terminal());
+        assert!(TaskState::CompletedWithWarnings.is_finished_ok());
+        assert!(!TaskState::Failed.is_finished_ok());
+        let q: TaskListQuery = serde_json::from_str("{}").unwrap();
+        assert_eq!(q, TaskListQuery::default());
+        assert_eq!(q.limit, 100);
+        let v = serde_json::to_value(TaskListQuery {
+            states: vec![TaskState::AwaitingDecision],
+            ..TaskListQuery::default()
+        })
+        .unwrap();
+        assert_eq!(v["states"][0], "awaiting_decision");
+        assert_eq!(v["sort"], "created");
+        assert!(v.get("after").is_none());
+    }
+}
