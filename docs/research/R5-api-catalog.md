@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | 初稿 v0.1，待评审 |
+| 状态 | 初稿 v0.1，待评审；P2 回填了【待核实】项的结论（2026-11-30，见第 10 节） |
 | 日期 | 2026-11-28 |
 | 输入 | 2.x 仓库 `D:\Projects\Python\Bili23_Downloader_V2.2`，分支 `refactor/quality-baseline`，HEAD `492b87eb`（即 ADR-001 的冻结点）。只读静态阅读，**没有调用任何 B 站接口** |
 | 关联 | ADR-000（R1–R6、接口登记、CI 关键字门禁）、ADR-001（必须等价范围）、ADR-003（重试与风控不重试）、ADR-004（crate 划分）、ADR-006（用例与错误码）、设计草案 01（ParseSession）、Plan 第 4 节"B 站接口与风控" |
@@ -144,7 +144,7 @@ CDN 相关的写死常量【事实】：国内与海外镜像主机列表在 `ut
 | ID | 域名 | 路径 | 方法 | 用途 | 调用位置 | 关键参数 | 鉴权 | 签名 | 风控依赖 | 使用的返回字段 | 3.x crate / 用例 | 等价 | Web |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | D01 | api.bilibili.com | `/x/v2/dm/wbi/web/seg.so` | GET | 弹幕分段（protobuf） | `parse/additional/danmaku.py:111` | `type=1, oid=cid, segment_index`（按时长每 360 s 一段，`:95`） | Cookie 可选 | wbi | G | 二进制 `DmSegMobileReply.elems[]`（`util/misc/dm_pb2.py`），过滤掉没有 stime 或 text 的条目 | `api::danmaku`（取数据）+ `bili23-media::danmaku`（XML / ASS / JSON） | 是（弹幕 XML 与 JSON） | 是 |
-| D02 | api.bilibili.com | `/x/player/wbi/v2` | GET | 播放器信息：字幕列表、章节 view_points；互动视频的 graph_version | `parse/additional/player.py:26`；`parse/parser/video.py:83` | `cid`，`bvid` 或 `aid`，`dm_img_*`（`player.py:13-17`、`video.py:76-80`）；互动视频还带 `isGaiaAvoided=false, web_location=1315873` | Cookie。【推断】字幕列表通常要登录后才有数据，待核实 | wbi | G + D | `data.subtitle.subtitles[]{lan,lan_doc,subtitle_url}`、`data.view_points[]{from,to,content}`、`data.interaction.graph_version` | `api::player`；字幕与章节在 `bili23-media` 中处理；`parse.explore_interactive` | 是（字幕、章节） | 是 |
+| D02 | api.bilibili.com | `/x/player/wbi/v2` | GET | 播放器信息：字幕列表、章节 view_points；互动视频的 graph_version | `parse/additional/player.py:26`；`parse/parser/video.py:83` | `cid`，`bvid` 或 `aid`，`dm_img_*`（`player.py:13-17`、`video.py:76-80`）；互动视频还带 `isGaiaAvoided=false, web_location=1315873` | Cookie。【事实·P2】字幕列表要登录后才有数据：两个带字幕的样例在未登录时返回空列表，登录后分别返回 12 种和 1 种（AI 字幕）（`fixtures/api/*/api.bilibili.com__x__player__wbi__v2/`） | wbi | G + D | `data.subtitle.subtitles[]{lan,lan_doc,subtitle_url}`、`data.view_points[]{from,to,content}`、`data.interaction.graph_version` | `api::player`；字幕与章节在 `bili23-media` 中处理；`parse.explore_interactive` | 是（字幕、章节） | 是 |
 | D03 | `aisubtitle.hdslb.com` 等（由 `subtitle_url` 下发，协议相对地址） | 由接口下发 | GET | 字幕 JSON | `parse/additional/subtitles.py:179,194` | — | 无。【推断】URL 自带鉴权 | 无 | — | 字幕 JSON 正文 | `api::player` + `bili23-media::subtitle` | 是 | 是 |
 | D04 | `i0.hdslb.com` 等 BFS 图床 | `/bfs/...` | GET | 图片：封面文件（URL 加 `@.{jpg,png,webp}` 后缀让服务端转码）、番剧海报、列表缩略图、封面查看器、用户头像 | `parse/additional/cover.py:30-32`；`parse/additional/metadata.py:90`；`download/cover/query_worker.py:155`；`gui/dialog/misc/view_cover.py:55`；`auth/user.py:137` | `@.{suffix}` 转码后缀 | 无 | 无 | R | 字节流 | 封面附件：`bili23-media`；缩略图：`cover.thumbnail`（cache.db） | 封面附件属于"FFmpeg 产物流信息"，为"是"；缩略图与头像"不对照" | 是 |
 | D05 | api.bilibili.com | `/x/web-interface/view/detail/tag` | GET | 视频标签，用于 NFO 和元数据 | `parse/additional/metadata.py:96` | `bvid` | 无 | 无 | G | `data[].tag_name` | `api::meta`；`bili23-library::MetadataProvider` | 仅参考（NFO 结构只作参考） | 是 |
@@ -170,7 +170,7 @@ CDN 相关的写死常量【事实】：国内与海外镜像主机列表在 `ut
 | ID | 域名 | 路径 | 方法 | 用途 | 调用位置 | 关键参数 | 鉴权 | 签名 | 风控依赖 | 使用的返回字段 | 3.x crate / 用例 | 等价 | Web |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | R01 | api.bilibili.com | `/x/frontend/finger/spi` | GET | 获取 buvid3 / buvid4 | `auth/cookie.py:32` | — | 无 | 无 | — | `data.b_3`、`data.b_4`；有效期到次日（`cookie.py:48`）。成功后在本地生成 `_uuid / b_lsid / b_nut / buvid_fp`，再调用一次 ExClimbWuzhi（`:50-57`） | `api::risk`；启动时的 `RiskBootstrap`（待定） | 是（风控参数生成） | 是 |
-| R02 | api.bilibili.com | `/bapis/bilibili.api.ticket.v1.Ticket/GenWebTicket` | POST（参数放在 query 中） | 获取 bili_ticket | `auth/cookie.py:163` | `key_id`（**见 `cookie.py:166`**），`hexsign = HMAC-SHA256(密钥见 cookie.py:167, "ts{秒级时间戳}")`（`:239-245`），`context[ts]`，`csrf=bili_jct`（未登录时为空串） | 无或 Cookie | **HMAC** | — | `data.ticket`；2.x 把有效期写死为 3 天（`cookie.py:183,247-248`），没有读取响应中的 TTL（【推断】响应中有 created_at / ttl，待核实） | `api::risk` | 是 | 是（名称就是 GenWebTicket）。注意路径带 `bapis` 和 protobuf 风格的服务名，容易被 CI 误报，见 7.3 |
+| R02 | api.bilibili.com | `/bapis/bilibili.api.ticket.v1.Ticket/GenWebTicket` | POST（参数放在 query 中） | 获取 bili_ticket | `auth/cookie.py:163` | `key_id`（**见 `cookie.py:166`**），`hexsign = HMAC-SHA256(密钥见 cookie.py:167, "ts{秒级时间戳}")`（`:239-245`），`context[ts]`，`csrf=bili_jct`（未登录时为空串） | 无或 Cookie | **HMAC** | — | `data.ticket`；2.x 把有效期写死为 3 天（`cookie.py:183,247-248`），没有读取响应中的 TTL（【事实·P2】响应中有 `created_at` 与 `ttl`（录制中为 259200 秒），还附带 `nav.img` / `nav.sub`；3.x 按 `created_at + ttl` 计算有效期，并把附带的密钥作为 nav 之外的兜底） | `api::risk` | 是 | 是（名称就是 GenWebTicket）。注意路径带 `bapis` 和 protobuf 风格的服务名，容易被 CI 误报，见 7.3 |
 | R03 | api.bilibili.com | `/x/internal/gaia-gateway/ExClimbWuzhi` | POST（JSON 字符串） | 激活 buvid3 | `auth/cookie.py:215-222` | body `{"payload": <JSON 字符串>}`，内容由 `util/common/data/exclimbwuzhi.py` 生成。其中动态字段只有毫秒时间戳（`:7`）、UA（`:20`）、`_uuid`（`:243`），其余全部写死：屏幕尺寸（`:13`）、WebGL 参数（`:114-178`）、GPU 字符串（`:180`）、字体列表、首页 AB 配置（`:241`） | Cookie（激活的就是 buvid3） | 无 | — | 只检查 `code == 0` | `api::risk` | 是（payload 生成） | 是 |
 
 本地算法（不发请求，但属于"必须等价"的风控参数生成）【事实】：
@@ -349,7 +349,7 @@ CDN 相关的写死常量【事实】：国内与海外镜像主机列表在 `ut
 |---|---|---|---|---|---|
 | 1 | wbi 重排表 mixinKeyEncTab（写死） | `parse/parser/base.py:24-29` | 所有 wbi 接口返回 -403 或 -352 | 中（公开资料显示多年未变，但一旦变化影响面最大） | 只在 `api::wbi` 中定义一份；黄金测试固定输入；冒烟中用真实 nav 密钥签名，并调用一个 wbi 接口 |
 | 2 | wbi 的 img / sub 密钥（只从 nav 获取，不落盘） | `auth/base.py:12-40`、`parse/parser/base.py:57-118` | 【推断】密钥按日轮换。2.x 只在启动、登录或补取时更新密钥，长时间运行的进程可能用着过期的密钥 | 中 | 记录密钥获取时间，超过 N 小时或遇到 -403 / -352 时（节流后）重新获取；不落盘 |
-| 3 | bili_ticket 的 key_id 与 HMAC 密钥 | `auth/cookie.py:166-167` | GenWebTicket 返回的 code 不为 0；拿不到 ticket，部分接口风控变严 | 中 | 常量集中管理；冒烟检查 code==0 且 ticket 非空；有效期按响应中的 TTL 计算（不再写死 3 天，待核实字段） |
+| 3 | bili_ticket 的 key_id 与 HMAC 密钥 | `auth/cookie.py:166-167` | GenWebTicket 返回的 code 不为 0；拿不到 ticket，部分接口风控变严 | 中 | 常量集中管理；冒烟检查 code==0 且 ticket 非空；有效期按响应中的 TTL 计算（不再写死 3 天；字段已在 P2 核实，见 R02） |
 | 4 | ExClimbWuzhi 的 payload | `util/common/data/exclimbwuzhi.py` 全文 | 接口仍然返回 0，但 buvid3 没有真正激活，表现为下游接口（P21、D02）出现 -352 | **高**（字段名是混淆过的 key，随 Web 前端发版变化） | 冒烟不能只看 code，要看"激活后 P21 第 1 页能否成功"；payload 的生成函数做成可替换的模块 |
 | 5 | `dm_img_*` 指纹串 | `video.py:76-80`、`space.py:56-60`、`player.py:13-17` | P21 和 D02 返回 -352 | **高** | 集中管理；冒烟覆盖 P21 和 D02 |
 | 6 | 写死的 UA（Edge 147） | `util/common/config.py:455` | UA 过旧后风控概率上升 | 中 | 默认 UA 跟随发版更新；buvid_fp 由 UA 计算，UA 变化后必须重新计算 |
@@ -362,7 +362,7 @@ CDN 相关的写死常量【事实】：国内与海外镜像主机列表在 `ut
 | 13 | 会员购课程接口 | `lesson.py:12-15,90` | 低频接口，变化不易察觉 | 中 | 需要已购账号，不放进夜间冒烟，改为发版前人工走查 |
 | 14 | CDN 镜像列表与黑名单 | `config.py:255-308`、`cdn.py:127-145` | 镜像下线导致探测变慢；新的 P2P 域名漏过滤 | 中 | 冒烟中对每个镜像改写后发 HEAD（只 HEAD，不下载）；统计 playurl 返回的主机分布 |
 | 15 | seg.so 的 protobuf 结构 | `util/misc/dm_pb2.py` | 字段变化导致解析为空 | 低 | 冒烟解析第 1 段，断言条目数大于 0 |
-| 16 | 字幕需要登录 | D02 | 匿名请求拿不到字幕列表 | 中（待核实） | 放进登录档冒烟 |
+| 16 | 字幕需要登录 | D02 | 匿名请求拿不到字幕列表 | 【事实·P2】确认需要登录（见 D02） | 放进登录档冒烟 |
 | 17 | zone 接口的频率风控 | `area.py:54-56` | 412 | 低 | 只在首次启动或手动时调用，不重试 |
 | 18 | 新的风控形态（例如响应中带 `v_voucher`，【推断】为验证挑战） | 2.x 不处理 | 被识别为未知错误 | 中 | 3.x 识别出来并映射为 `RISK_CAPTCHA_REQUIRED`（ADR-006） |
 
@@ -401,3 +401,21 @@ CDN 相关的写死常量【事实】：国内与海外镜像主机列表在 `ut
 3. 决定 -412 / -352 是否重试，在 porting-ledger 中登记。
 4. 确定第 7 节规则的最终版本，在 xtask 中实现规则和豁免机制；收集已知 appkey / appsec 的摘要（只存摘要）。
 5. 按第 3 节的建议录制脱敏响应，放进 `fixtures/`。
+
+---
+
+## 10. P2 回填（2026-11-30）
+
+P2 的录制（`fixtures/api/`）与本机真实冒烟（P2 报告第 2.2 节）对第 9 节第 1 项的【待核实】项给出了以下结论。
+
+| 项 | 结论 | 依据 |
+|---|---|---|
+| R02 响应中的 TTL | 【事实】有 `created_at` 与 `ttl`（259200 秒），还附带 `nav.img` / `nav.sub`；3.x 已按响应计算有效期 | GenWebTicket 的录制 |
+| D02 是否需要登录 | 【事实】字幕列表需要登录 | 三种身份的 `player/wbi/v2` 录制 |
+| D03 是否需要登录 | 仍待核实。字幕正文的下载在 P3 随附加内容实现，届时用未登录的请求核对 | — |
+| P06、S05 是否属于 Web 端 | 仍待核实。P2 没有可用的会员购课程（U1），未购买时 P06 返回"通用错误"；随课程样例一起推迟（STATUS 第 4 节） | `parse/lesson.normal`、`lesson.vip` 黄金样例 |
+| S02 的 `fnval` 与 v2 路径 | 仍待核实。P2 没有抓包（清单 U3 为可选项），取值与路径沿用 2.x（必须等价），番剧取流的 3 个样例与冒烟都正常 | `streams/bangumi_ss.*` |
+| `v_voucher` 的形态 | 【事实】P2 冒烟中遇到的 `-352`（未登录的每周必看）只有 `{"code": -352, "message": "-352"}`，不带 `data`，也就没有 `v_voucher`。3.x 对带 `v_voucher` 的 `-352` 报 `RISK_CAPTCHA_REQUIRED`（用构造的响应测试），真实形态仍待观察 | 冒烟录制（本机 `.cache/`，不进仓库） |
+| 易变点 4：ExClimbWuzhi 是否真正激活 buvid3 | 【事实】按第 8 节的判断方法：激活后 P21（UP 主空间）第 1 页在冒烟中 2.22 与 3.x 下都成功；第 2 页在 P2 补录时（2.22）成功 | 冒烟；`parse/space_p2.anon` |
+
+第 9 节其余各项的去向：第 2 项的用例命名已定为 `parse.add_sources`（ADR-006"P2 落地的细节"）；第 3 项的重试策略见 porting-ledger 有意差异 D1（P2 已实现）；第 4 项的合规规则与 A2 摘要已在 P1、P2 落地（`xtask/compliance-rules.toml`、PR #520）；第 5 项的录制见 `fixtures/api/`（P0 录制，P2 补录 5 个文件）。

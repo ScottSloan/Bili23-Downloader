@@ -143,5 +143,61 @@ CoreError {
 ## 待定事项
 
 - 进度事件的默认频率暂定为每个任务 4 Hz（R2 建议），P5 实测后可能调整。
-- `NET_*` 的细分（代理、TLS、超时等）在 P2 与 2.x 的 `util/network/error.py` 中 `NetworkErrorKind` 的分类逐项对齐（R2）。
+- `NET_*` 的细分（代理、TLS、超时等）在 P2 与 2.x 的 `util/network/error.py` 中 `NetworkErrorKind` 的分类逐项对齐（R2）。【P2 已定，见下文"P2 落地的细节"】
 - `config.schema` 驱动生成设置页的程度：是全部自动生成，还是只用来提供校验和元数据。
+
+## P2 落地的细节【已定·P2，2026-11-30】
+
+本节记录 P2 实现时定下的细节，不改动上文的结论（先例：ADR-004 §5）。依据：P2 执行清单第 3 节、Q5、Q16。
+
+### 用例命名（第 2 节）
+
+- 批量添加来源的用例定名为 **`parse.add_sources`**，不用 `parse.add_urls`：输入除了链接，还可以是带关键词、筛选条件的 SourceQuery（草案 01 §4.1）。
+- 用例名与 `App` 的方法一一对应，方法名见下表。
+
+| 用例 | `App` 方法 | 类型 | P2 状态 |
+|---|---|---|---|
+| `parse.open_session` / `parse.close_session` / `parse.list_sessions` | `open_session` / `close_session` / `list_sessions` | Command / Command / Query | 已实现 |
+| `parse.add_sources(session, inputs[], policy)` | `add_sources` | Command，长操作 | 已实现（`policy`：`Natural` / `TargetOnly`） |
+| `parse.load_page` / `load_more` / `load_range` / `load_all` | 同名 | Command，长操作 | 已实现 |
+| `parse.resolve_nodes` / `parse.refresh` | `resolve_nodes` / `refresh` | Command | 已实现（二次解析与刷新后 NodeId 不变） |
+| `parse.session_snapshot(session, projection, range?)` / `parse.node_detail` | `session_snapshot` / `node_detail` | Query | 已实现（快照附带 seq） |
+| `parse.restore_sessions` | `restore_sessions` | Command | 已实现（W6：默认关闭，配置 `parse.restore_sessions = true` 时生效） |
+| `selection.resolve(session, expr)` | `resolve_selection` | Query | 已实现 |
+| `cover.thumbnail(url, size_class)` / `cover.favorite(media_id)` | `cover_thumbnail` / `favorite_cover` | Query | 已实现 |
+| `login.status` / `login.qr.start` / `login.qr.cancel` / `login.captcha.start` / `login.sms.send` / `login.sms.verify` / `login.cookie.import` / `login.logout` | `login_status` / `login_qr_start` / `login_qr_cancel` / `login_captcha_start` / `login_sms_send` / `login_sms_verify` / `login_cookie_import` / `logout` | Query / Command | 已实现 |
+| `operation.cancel` / `operation.wait` | `cancel_operation` / `wait_operation` | Command | 已实现 |
+| `parse.replace_source` | — | Command | **推迟**：随列表筛选与排序参数的 backlog（STATUS 第 4 节） |
+| `parse.explore_interactive` | — | Command，长操作 | **推迟到 P3**（STATUS 第 4 节） |
+| `media.stream_options` | — | Query | **推迟到 P3**，与下载器的选流一起设计（STATUS 第 4 节） |
+
+### `NET_*` 的细分（第 6 节、待定事项）
+
+| 码 | 含义 | 对应 2.x（`util/network/error.py:12-15`） |
+|---|---|---|
+| `NET_PROXY_CONNECT` | 连不上代理本身（拒绝连接、超时） | `PROXY` |
+| `NET_PROXY_AUTH` | 代理返回 407 | `PROXY` |
+| `NET_PROXY_TUNNEL` | CONNECT 失败，或隧道建立后 TLS 握手失败、被断开（#509） | `PROXY` |
+| `NET_DNS` | 域名解析失败 | `CONNECTION` |
+| `NET_CONNECT` | 直连时连接失败 | `CONNECTION` |
+| `NET_TIMEOUT` | 连接、读或整体超时 | `CONNECTION` / `PROXY` |
+| `NET_TLS` | 直连时证书或握手失败 | `CONNECTION` |
+| `NET_HTTP_STATUS` | 4xx / 5xx（412 除外），`context.http_status` | — |
+| `NET_REDIRECT_BLOCKED` | 跳转目标不在站内白名单中（R5 §6.2 第 5 项） | — |
+| `NET_SIGNING_KEYS_UNAVAILABLE` | 取不到 wbi 签名密钥（R2 §3.4） | — |
+| `NET_API_CODE` | 接口返回了没有归类的业务错误码，`context.api_code`、`context.api_message` 原样带上 | — |
+
+- 所有 `NET_*` 的 `context` 都带 `via_proxy` 与 `proxy_mode`（禁用 / 系统 / 手动，不带地址中的用户名和密码）。经代理时的连接层失败一律归到 `NET_PROXY_*`，沿用 2.x 的判断。
+- 业务码的映射集中在 `crates/api/src/net/error.rs` 的 `classify_code`：`-101` → `AUTH_REQUIRED`、`-111` → `AUTH_EXPIRED`、`-403` → `AUTH_PERMISSION`、`-404` / `62002` / `62004` / `62012` → `RES_NOT_FOUND`、`-10403` → `RES_REGION_LOCKED`、`-412` 与 HTTP 412 → `RISK_412`（不重试）；`-352` 先刷新风控参数再重试 1 次，仍失败报 `RISK_352`，带 `v_voucher` 时报 `RISK_CAPTCHA_REQUIRED`；`-509` / `-799` 退避后重试；`-500` / `-504` 指数退避重试（有意差异 D1）；其余非 0 的码报 `NET_API_CODE`。
+
+### 事件的 seq（第 4 节）
+
+- **seq 由流维护**：每个解析会话一条流（`scope.session_id`），会话以外的事件（登录、通知）共用一条全局流；seq 在流内单调递增。按种类过滤时 seq 允许有空洞，但不会重复、不会倒退。
+- **先取快照，再接增量**：`parse.session_snapshot` 返回会话当前的 seq；`subscribe(filter, from_seq)` 先补发缓冲区中比 `from_seq` 新的事件，再接实时事件。发布与订阅在同一把锁下完成，补发与实时之间不缺不重。
+- 每条流保留最近 1024 条事件的环形缓冲；`from_seq` 已经掉出缓冲区，或订阅者落后太多时，订阅者收到 `system.resync`，应重新取快照。
+- 新增事件种类：`parse.target_located` / `parse.target_pending` / `parse.target_unresolvable`、`parse.session_dormant` / `parse.session_closed`、`system.resync`（契约快照已更新）。
+
+### 风控的作用范围（Q5）
+
+- 任一请求遇到 HTTP 412 或 `-412` 时，app 进入全局的"风控暂停"状态：**所有会话**的自动翻页、自动展开都暂停，并发出一条 sticky 的 `notice`（`{"code": "RISK_412", "sticky": true}`）。
+- 用户手动发起的操作（重试、新解析）照常放行，不做自动重试；手动操作成功后状态清除。没有冷却计时器。

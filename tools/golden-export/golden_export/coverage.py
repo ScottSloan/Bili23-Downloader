@@ -52,7 +52,8 @@ def run() -> int:
             gaps.append(f"类别 {cat} 没有样例")
     for cat, desc in SUPPLEMENTARY.items():
         n = len(_cases(cat))
-        lines.append(f"| `{cat}`（P1 辅助） | {desc} | {n} | {'✅' if n else '❌ 缺失'} |")
+        phase = "P2" if cat == "parse_batch" else "P1"
+        lines.append(f"| `{cat}`（{phase} 辅助） | {desc} | {n} | {'✅' if n else '❌ 缺失'} |")
         if not n:
             gaps.append(f"类别 {cat} 没有样例")
 
