@@ -128,3 +128,18 @@
 ## 待定事项
 
 - 无。Linux 最低发行版与 glibc 基线已在 P0 定下（见上一节）。
+
+## P3 落地的细节【已定·P3，2026-11-30】
+
+本节记录 P3 把随包 FFmpeg 接入发布流程时定下的细节，不改动上文的结论（第 3 节）。依据：P3 执行清单第 2、3 项与两次测试 tag（`v3.0.0-alpha.0`，验证后删除，未建 Release）。
+
+| 项 | 落地 |
+|---|---|
+| 获取与校验 | `cargo xtask ffmpeg fetch [--target]` 按 `tools/ffmpeg.lock.toml` 下载并校验 SHA-256；`stage` 复制到打包目录（`--sidecar` 时按 `ffmpeg-<triple>[.exe]` 命名）；`notices` 生成 `COPYING.GPLv2`（按锁定的 SHA-256 校验）与 `THIRD-PARTY-NOTICES.txt`（版本、许可证、ffmpeg-build Release 与源码包） |
+| 组件需求清单 | `docs/ffmpeg-components.md`，与 ffmpeg-build 的 `components.txt` 保持一致；`cargo xtask ffmpeg check` 与 `bili23 doctor`（P4）共用 `bili23_media::components` |
+| Windows / macOS | 随 GUI 作为 Tauri sidecar（`externalBin`）；便携 zip 与 CLI 压缩包放在可执行文件同目录；Windows 用 Certum 签名，macOS 开 Hardened Runtime 并随 dmg / CLI 一起公证 |
+| **Linux（偏离第 3 节第 3 条）** | deb / rpm / AppImage **不走 `externalBin`**，装到 `/usr/lib/bili23/{ffmpeg,ffprobe}`（`tauri.release-linux.conf.json` 的 `bundle.linux.*.files`），避免与发行版的 `ffmpeg` 包在 `/usr/bin` 冲突、顶替用户的系统 FFmpeg；`bili23-media::locate` 的 BUNDLED 依次查可执行文件同目录与 `<exe_dir>/../lib/bili23/` |
+| 产物核对 | 未改写的文件（deb、rpm、CLI 压缩包、签名前的暂存目录）与锁定归档逐字节一致；被签名或打包工具改写过的文件（codesign、Authenticode、AppImage 的 linuxdeploy）改为在本机运行它与原件，要求 `-version` 的完整输出（版本号与 configure 参数）一致；`artifacts-manifest --require ffmpeg` 让任何一项不通过的产物清单失败 |
+| 测试 tag 的发现 | ① linuxdeploy 默认 strip 包内 ELF，设 `NO_STRIP=true` 后仍用 patchelf 改写 → AppImage 改用上一行的"同一构建"核对；② arm64 的 FFmpeg 本身带链接器的临时签名，重新签名后体积可能变小，`codesign --remove-signature` 也不能还原原件 → 同上；③ Windows 安装包、便携版、CLI 的签名与核对一次通过，macOS x86_64 的签名与公证（含静态链接的 FFmpeg）通过 |
+| 体积 | 每个产物增加约 18.8～20.5 MiB（未压缩），zip 后约 7.4 MiB |
+| 运行时的来源 | 配置 `postprocess.ffmpeg_source`（`bundled` / `system` / `custom` + `ffmpeg_dir`）；环境变量 `BILI23_FFMPEG_DIR` 优先；随包缺失时退回系统 PATH（开发环境、从源码运行） |

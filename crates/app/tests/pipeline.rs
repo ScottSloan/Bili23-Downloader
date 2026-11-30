@@ -1,7 +1,7 @@
 //! 任务流水线端到端（P3 清单第 11 项）：真实录制回放解析 → `task.create` → 取流（录制的取流响应，地址改写到假 CDN）
 //! → 下载 → 随包 / 系统 FFmpeg 合并 → 成品。不访问外网。
 //!
-//! 需要 FFmpeg：环境变量 `BILI23_FFMPEG_DIR`（CI 的 `ffmpeg-products` job 用随包 FFmpeg）或系统 PATH。
+//! 需要 FFmpeg：环境变量 `BILI23_FFMPEG_DIR`（发布流程 release.yml 的 `ffmpeg-products` job 用随包 FFmpeg）或系统 PATH。
 //! 都没有时跳过；设置了 `BILI23_REQUIRE_FFMPEG=1` 时改为失败。
 
 use std::path::{Path, PathBuf};
