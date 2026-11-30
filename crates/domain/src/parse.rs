@@ -123,6 +123,9 @@ pub struct ParsedItem {
     pub ep_id: u64,
     /// 音频 sid
     pub sid: u64,
+    /// 所属合集的 `season_id`（UP 主空间的条目，有意差异 D18；未知时为 0）
+    #[serde(default)]
+    pub collection_id: u64,
     /// 时长（秒）
     pub duration: u64,
     /// 发布时间

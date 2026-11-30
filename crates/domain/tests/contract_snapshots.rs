@@ -106,3 +106,16 @@ fn library_codes() {
         )
     );
 }
+
+/// 元数据中的稳定代码（P3 新增，单独一份快照）。
+#[test]
+fn metadata_codes() {
+    use bili23_domain::{TagKind, TagsStatus};
+    let kinds: Vec<String> = TagKind::ALL.iter().map(ToString::to_string).collect();
+    let status: Vec<String> = TagsStatus::ALL.iter().map(ToString::to_string).collect();
+    insta::assert_snapshot!(format!(
+        "TagKind: {}\nTagsStatus: {}",
+        kinds.join(" "),
+        status.join(" ")
+    ));
+}

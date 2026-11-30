@@ -1,0 +1,15 @@
+{
+  "note": "3.x 新增（W8-1，P3 清单第 8 项），2.x 没有对应样例：合并与重封装时写入 BILI23_SOURCE_KEY，随包 ffprobe 读回的值与写入一致；产物的流信息与对应的 2.x 黄金样例（same_streams_as）完全相同，即打标签不改变流",
+  "tag": "BILI23_SOURCE_KEY",
+  "source_key": "bili:ugc:170001:279786",
+  "cases": {
+    "tag_merge_avc_aac_mp4": { "same_streams_as": "merge_avc_aac_mp4", "readback": true },
+    "tag_merge_hevc_flac_mkv": { "same_streams_as": "merge_hevc_flac_mkv", "readback": true },
+    "tag_all_in_mkv": { "same_streams_as": "all_in_mkv", "readback": true },
+    "tag_flv_parts_mp4": { "same_streams_as": "flv_parts_mp4", "readback": true },
+    "tag_remux_m4a": { "same_streams_as": "remux_m4a", "readback": true },
+    "tag_remux_flac": { "same_streams_as": "remux_flac", "readback": true },
+    "tag_remux_ec3": { "same_streams_as": "remux_ec3", "readback": false },
+    "tag_m4a_to_mp3": { "same_streams_as": "m4a_to_mp3", "readback": true }
+  }
+}

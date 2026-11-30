@@ -78,6 +78,8 @@ hmac = "0.13"
 rand = "0.10"
 
 # bili23-media
+# NFO 的测试中用来确认输出是合法 XML（只作 dev-dependency）
+quick-xml = "0.42"
 prost = { version = "0.14", default-features = false, features = ["derive", "std"] }
 
 # 测试（只作 dev-dependency）
