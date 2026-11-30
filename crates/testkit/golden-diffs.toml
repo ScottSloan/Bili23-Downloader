@@ -64,3 +64,56 @@ case = "e_word_with_av"
 kind = "intended"
 reason = "裸 ID 规则要求词边界；2.x 把普通单词 javascript 误判为投稿链接（av + ascript）"
 ledger = "docs/porting-ledger.md#有意差异 D9"
+
+# ---- P3：parser 中的 2.x 缺陷改为正确行为（P3 清单 3.2 节）----
+# crates/api/tests/parse_golden.rs 的 apply_intended 只按这些有意差异逐字段改写 2.x 一侧，改写后必须与 3.x 完全一致，
+# 其余字段的差异仍然是失败，不会被这里的登记掩盖。
+
+[[diff]]
+category = "parse"
+case = "cheese.anon"
+kind = "intended"
+reason = "课堂条目地址 3.x 为 /cheese/play/ep{ep_id}，2.x 少了 ep（episode/cheese.py:69）"
+ledger = "docs/porting-ledger.md#有意差异 D14"
+
+[[diff]]
+category = "parse"
+case = "cheese.normal"
+kind = "intended"
+reason = "同上"
+ledger = "docs/porting-ledger.md#有意差异 D14"
+
+[[diff]]
+category = "parse"
+case = "cheese.vip"
+kind = "intended"
+reason = "同上"
+ledger = "docs/porting-ledger.md#有意差异 D14"
+
+[[diff]]
+category = "parse"
+case = "favlist.normal"
+kind = "intended"
+reason = "收藏夹投稿条目 3.x 的 aid 为资源 id、ep_id 为 0；2.x aid 恒为 0、把资源 id 放进 ep_id（episode/favlist.py:24-36）"
+ledger = "docs/porting-ledger.md#有意差异 D19"
+
+[[diff]]
+category = "parse"
+case = "history.normal"
+kind = "intended"
+reason = "历史记录投稿条目 3.x 的 aid 取 history.oid；2.x 不填 aid"
+ledger = "docs/porting-ledger.md#有意差异 D20"
+
+[[diff]]
+category = "parse"
+case = "space.anon"
+kind = "intended"
+reason = "UP 主空间条目 3.x 的 ep_id 为 0（2.x 放合集 season_id，episode/space.py:30）；space_owner_id 为整数（2.x 为字符串）"
+ledger = "docs/porting-ledger.md#有意差异 D18"
+
+[[diff]]
+category = "parse"
+case = "space_p2.anon"
+kind = "intended"
+reason = "同上"
+ledger = "docs/porting-ledger.md#有意差异 D18"

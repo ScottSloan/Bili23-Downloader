@@ -93,7 +93,8 @@ pub fn build(data: &Value, keyword: &str, page: u32) -> Result<ParsedSource, Cor
 
 /// 一条收藏（2.x `episode/favlist.py:24-68`）。
 ///
-/// 2.x 不给 `aid`（恒为 0），而把资源 ID（`id`，投稿即 aid）放进 `ep_id`，原样复刻。
+/// 有意差异 D19：2.x 不给 `aid`（恒为 0），而把资源 ID（`id`，投稿即 aid）放进 `ep_id`（`episode/favlist.py:24-36`）。
+/// 3.x 对投稿把 `id` 作为 aid，`ep_id` 为 0（番剧条目要二次解析后才知道剧集）。
 fn item(m: &Value, c: &mut Counter) -> ParsedItem {
     let ogv = truthy(m.get("ogv"));
     let pages = u(m, "page");
@@ -116,7 +117,7 @@ fn item(m: &Value, c: &mut Counter) -> ParsedItem {
         bvid,
         cover: s(m, "cover"),
         duration: episode_duration(m),
-        ep_id: u(m, "id"),
+        aid: if ogv { 0 } else { u(m, "id") },
         pubtime: i(m, "pubtime"),
         favtime: i(m, "fav_time"),
         page_count: u32::try_from(pages).unwrap_or(u32::MAX),
@@ -149,7 +150,7 @@ mod tests {
         assert_eq!(src.metas[0]["favorites_owner_id"], 9);
         assert_eq!(src.pagination.unwrap().total, Some(3));
         let it = src.root.items();
-        assert_eq!((it[0].aid, it[0].ep_id, it[0].favtime), (0, 1, 5));
+        assert_eq!((it[0].aid, it[0].ep_id, it[0].favtime), (1, 0, 5));
         assert_eq!((it[0].badge.as_str(), it[0].fav_multi_part), ("", false));
         assert_eq!(
             (it[1].badge.as_str(), it[1].fav_multi_part, it[1].page_count),

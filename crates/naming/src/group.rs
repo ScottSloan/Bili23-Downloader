@@ -62,6 +62,41 @@ pub enum Artifact {
     Nfo,
     /// JSON 元数据
     Metadata,
+    /// 合并后保留的原始流（`keep_original_streams`），扩展名由调用方给出，例如 `m4s`、`m4a`
+    Original {
+        /// 扩展名
+        ext: String,
+    },
+}
+
+/// 组级文件：番剧 / 课程的 `tvshow.nfo`。不随条目的基名改名，放在条目所在目录，已存在时不覆盖（草案 03 §2）。
+pub const TVSHOW_NFO: &str = "tvshow.nfo";
+/// 组级文件：海报。
+pub const POSTER: &str = "poster.jpg";
+
+/// 限定词按文件名规则清洗（ledger 第 20 行 #505；2.x `danmaku.py:resolve_qualifier`）：Windows 文件名中的
+/// 非法字符与控制字符替换为 `_`，去掉首尾的空格与点，连续的点合并为一个。清洗后为空则不加限定词。
+pub fn clean_qualifier(q: &str) -> String {
+    let replaced: String = q
+        .chars()
+        .map(|c| {
+            if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+                || (c as u32) < 0x20
+            {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = replaced.trim_matches(|c| c == ' ' || c == '.');
+    let mut out = String::with_capacity(trimmed.len());
+    for c in trimmed.chars() {
+        if !(c == '.' && out.ends_with('.')) {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn join(parts: &[&str]) -> String {
@@ -76,11 +111,13 @@ fn join(parts: &[&str]) -> String {
 /// 某个产物在给定基名下的文件名。
 pub fn file_name(stem: &str, artifact: &Artifact, q: &Qualifiers) -> String {
     match artifact {
-        Artifact::Main { ext } | Artifact::Cover { ext } => join(&[stem, ext]),
-        Artifact::Danmaku { ext } => join(&[stem, &q.danmaku, ext]),
-        Artifact::Subtitle { lang, ext } => join(&[stem, &q.subtitle, lang, ext]),
+        Artifact::Main { ext } | Artifact::Cover { ext } | Artifact::Original { ext } => {
+            join(&[stem, ext])
+        }
+        Artifact::Danmaku { ext } => join(&[stem, &clean_qualifier(&q.danmaku), ext]),
+        Artifact::Subtitle { lang, ext } => join(&[stem, &clean_qualifier(&q.subtitle), lang, ext]),
         Artifact::Nfo => join(&[stem, "nfo"]),
-        Artifact::Metadata => join(&[stem, &q.metadata, "json"]),
+        Artifact::Metadata => join(&[stem, &clean_qualifier(&q.metadata), "json"]),
     }
 }
 
@@ -100,6 +137,11 @@ pub fn longest_suffix(artifacts: &[Artifact], q: &Qualifiers) -> String {
         .max_by_key(|s| (s.encode_utf16().count(), s.len()))
         .unwrap_or_default();
     format!(" (99){longest}")
+}
+
+/// 整组产物在给定基名下的文件名（与 `artifacts` 顺序相同）。
+pub fn file_names(stem: &str, artifacts: &[Artifact], q: &Qualifiers) -> Vec<String> {
+    artifacts.iter().map(|a| file_name(stem, a, q)).collect()
 }
 
 /// 冲突处理（整组改名）。`taken(file_name)` 返回该文件名是否已被**别的 SourceKey** 占用；
@@ -196,6 +238,32 @@ mod tests {
         let stem = resolve_stem("t", &group(), &q, |n| existing.contains(&n));
         assert_eq!(stem, "t (2)");
         assert_eq!(resolve_stem("t", &group(), &q, |_| false), "t");
+    }
+
+    #[test]
+    fn custom_qualifiers_are_cleaned() {
+        assert_eq!(clean_qualifier(" .a<b>:c..d. "), "a_b__c.d");
+        assert_eq!(clean_qualifier("..."), "");
+        assert_eq!(clean_qualifier("弹幕"), "弹幕");
+        let q = Qualifiers {
+            danmaku: "x/y".into(),
+            subtitle: String::new(),
+            metadata: " . ".into(),
+        };
+        assert_eq!(
+            file_name("t", &Artifact::Danmaku { ext: "xml".into() }, &q),
+            "t.x_y.xml"
+        );
+        assert_eq!(file_name("t", &Artifact::Metadata, &q), "t.json");
+        assert_eq!(
+            file_names(
+                "t",
+                &[Artifact::Original { ext: "m4a".into() }, Artifact::Nfo],
+                &q
+            ),
+            ["t.m4a", "t.nfo"]
+        );
+        assert_eq!((TVSHOW_NFO, POSTER), ("tvshow.nfo", "poster.jpg"));
     }
 
     #[test]

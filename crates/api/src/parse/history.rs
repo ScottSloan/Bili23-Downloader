@@ -68,7 +68,8 @@ pub fn build(data: &Value, keyword: &str, page: u32) -> ParsedSource {
 
 /// 一条历史记录（2.x `episode/history.py:26-88`）。
 ///
-/// 2.x 不给 `aid`（恒为 0；`history.oid` 对投稿而言就是 aid，但没有使用），`ep_id` 取 `history.epid`，
+/// 有意差异 D20：2.x 不给 `aid`（恒为 0；`history.oid` 对投稿而言就是 aid，但没有使用）；3.x 对投稿
+/// （`business == "archive"`）取 `history.oid` 作为 aid。`ep_id` 取 `history.epid`，
 /// 地址优先用接口给的 `uri`。`duration` 为 0 视为已失效（2.x 另有 `expired` 字段，不进入 `to_dict`，3.x 没有对应字段）。
 fn item(v: &Value, c: &mut Counter) -> ParsedItem {
     let h = &v["history"];
@@ -87,6 +88,11 @@ fn item(v: &Value, c: &mut Counter) -> ParsedItem {
         order: c.bump(),
         title,
         cid: u(h, "cid"),
+        aid: if business == "archive" {
+            u(h, "oid")
+        } else {
+            0
+        },
         ep_id: u(h, "epid"),
         url: if uri.is_empty() {
             flat::video_url(&bvid)

@@ -1,0 +1,6 @@
+---
+source: crates/domain/tests/contract_snapshots.rs
+expression: "format!(\"TagKind: {}\nTagsStatus: {}\", kinds.join(\" \"), status.join(\" \"))"
+---
+TagKind: normal topic bgm channel unknown
+TagsStatus: ok empty unavailable

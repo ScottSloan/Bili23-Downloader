@@ -100,6 +100,7 @@ pub fn ffmpeg_scenarios(work: &str, sep: char) -> Vec<(&'static str, Vec<OsStrin
                     cover: Some(p("cover.jpg")),
                     chapter: Some(p("chapter.txt")),
                     subtitles: subs,
+                    ..Extras::default()
                 },
                 true,
             ),
