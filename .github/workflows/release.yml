@@ -455,6 +455,9 @@ jobs:
 
       - name: 构建 GUI 安装包
         working-directory: apps/gui/src-tauri
+        env:
+          # linuxdeploy 默认会 strip 包内的 ELF，随包的 ffmpeg / ffprobe 就与锁定的归档不一致了（P3 测试 tag 实测）
+          NO_STRIP: "true"
         run: cargo tauri build --target "$GNU" --bundles appimage,deb,rpm --config tauri.release-linux.conf.json -- --locked
 
       - name: 整理与检查产物
