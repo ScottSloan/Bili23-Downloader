@@ -56,22 +56,27 @@
 **原则**：程序本身和附加组件的整个构建过程都公开透明。FFmpeg 一律由 [ScottSloan/ffmpeg-build](https://github.com/ScottSloan/ffmpeg-build) 的 GitHub Actions 编译，发布到该仓库的 Release；3.x 打包时直接取用 Release 中的产物。
 
 **3.x 发布流程中的接入方式**：
-1. `next` 分支中有一个锁定文件（例如 `tools/ffmpeg.lock.toml`），记录使用的 ffmpeg-build Release tag，以及每个目标平台产物的 SHA-256。
+1. `next` 分支中的锁定文件 [`tools/ffmpeg.lock.toml`](../../tools/ffmpeg.lock.toml) 记录所用 ffmpeg-build Release 的 tag，以及每个目标平台产物和源码包的 SHA-256。当前锁定的是 `v9.0.1-1`（2026-11-30 发布）。
 2. 发布工作流按锁定文件下载产物，**校验 SHA-256，不一致就构建失败**。
 3. 把 `ffmpeg` 和 `ffprobe` 两个产物，都按 Tauri sidecar 的命名规则（`ffmpeg-<target-triple>[.exe]`、`ffprobe-<target-triple>[.exe]`）放进 `externalBin`，随 GUI 安装包、便携 zip 和 CLI 压缩包一起分发。
 4. 签名由 3.x 的发布流程统一完成：macOS 上 Hardened Runtime 加公证，Windows 上用 Certum。ffmpeg-build 自身不负责签名。
 5. 升级 FFmpeg 的步骤：ffmpeg-build 发布新 Release → 在 PR 中更新锁定文件 → CI 用新版本跑一遍媒体处理的集成测试（DV / HEVC / 封面附件 / 字幕 / 章节）。
 
-**ffmpeg-build 目前还缺的部分**（2026-11-28 查看仓库所得【事实】，属于该仓库的待办，3.x P0 / P3 之前需要补齐）：
+**ffmpeg-build 的改造**【已完成·2026-11-30】：2026-11-28 盘点出的 6 项缺口已全部补齐（[ffmpeg-build#2](https://github.com/ScottSloan/ffmpeg-build/pull/2)，首个 Release 为 [v9.0.1-1](https://github.com/ScottSloan/ffmpeg-build/releases/tag/v9.0.1-1)）：
 
-| 现状 | 需要补齐 | 原因 |
-|---|---|---|
-| 只有手动触发的构建，产物以 Actions artifact 形式上传（默认保留 90 天）；**还没有任何 Release** | 打 tag 时发布 Release，附上各平台产物、`SHA256SUMS` 和构建参数 | 3.x 的发布流程要能按 tag 拿到长期有效的产物 |
-| Windows（mingw-w64 交叉编译）和 macOS 双架构已在 CI 中构建；**Linux amd64 / arm64 仍是本地编译**（README 注明） | Linux x64 / arm64 也放进 CI：在 arm64 runner 上原生构建，或在 Alpine 容器中做 musl 全静态构建 | 满足"构建过程公开透明"；3.x 需要五个目标平台齐全 |
-| 下载 `ffmpeg-9.0.1.tar.xz` 时没有校验 | 校验官方源码包的 SHA-256 或 GPG 签名 | 防范供应链篡改 |
-| 仓库没有 LICENSE 文件；产物启用了 `--enable-gpl`（R4 推断整体许可证为 GPL-2.0-or-later，需要维护者确认） | Release 中附带 GPL 许可文本、FFmpeg 与 LAME 源码包的链接及校验值、完整的 configure 参数。**3.x 的每一个分发渠道**（安装包、便携版、CLI 压缩包）都必须能拿到完整的对应源码（R4 第 3.3 节） | 履行 GPL 的源码提供义务 |
-| 只生成 `ffmpeg`（`--disable-programs` + `--enable-ffmpeg`），**没有 ffprobe** | 【已定·2026-11-28】在各平台构建中加上 `--enable-ffprobe`，Release 同时提供 `ffprobe`；verify 步骤检查 `ffprobe -version` 能正常运行，并能输出 JSON（`-print_format json`） | 3.0 媒体库 L2 的"媒体信息检查"（承接 PR #492 的需求）用 ffprobe 实现；3.x 的产物比对测试（ADR-001）也直接使用同一份 ffprobe |
-| verify 步骤只检查 2.x 依赖的封装器 | 维护一份 3.x 的"FFmpeg 组件需求清单"（放在 `next` 分支的 `docs/` 下），verify 步骤按它逐项检查 | 3.x 新增需求时（例如以后直播录制可能需要 HLS 解复用器），不会因为漏开组件而在运行时才报错 |
+| 2026-11-28 的缺口 | 现状【事实】 |
+|---|---|
+| 没有 Release | 推送 `v*` tag 后，先构建草稿 Release，维护者检查后再手动发布。Release 中包含五个平台的归档、`SHA256SUMS`、各平台的 configure 参数、`buildinfo.json`（版本、源码 SHA-256、runner 镜像、编译器、git commit），以及 GPL 许可文本和三个源码包 |
+| Linux 在本地编译 | Linux x64 和 arm64 都在 CI 中用 Alpine/musl 全静态构建（arm64 使用原生 runner） |
+| 下载源码包时不校验 | FFmpeg 源码包同时校验 GPG 签名（固定签名者主密钥的指纹）和 SHA-256；LAME、zlib 校验 SHA-256，zlib 有备用下载地址。任一校验失败，构建即失败 |
+| 没有 LICENSE | 整个仓库采用 GPL-2.0-or-later。**W13 已定**：产物整体为 GPL-2.0-or-later，五个平台上 `ffmpeg -L` 的输出都已核实 |
+| 没有 ffprobe | 五个平台都提供 `ffmpeg` 和 `ffprobe`。为了让 ffprobe 能读取重封装后的文件，另外启用了 flac、eac3 解复用器 |
+| verify 只检查封装器 | 静态检查：依赖库、架构、最低系统版本（macOS 12.0）、ELF 中没有 PT_INTERP 和 DT_NEEDED。运行期检查：在各平台原生 runner 上执行，Windows 用 windows-2025。功能冒烟：照搬 3.x 的 argv 跑 AVC+AAC→MP4、HEVC+FLAC→MKV 等场景 |
+
+- **产物命名**：用 Rust target triple 命名，Windows 产物命名为 `x86_64-pc-windows-msvc`。它实际是用 mingw-w64 交叉编译的，只依赖系统 DLL，这样命名是为了和 3.x 的构建目标直接对应。Linux 产物是 `*-unknown-linux-musl`，GUI 和 CLI 共用。
+- **tag 格式**：`v<FFmpeg 版本>-<构建序号>`。只改组件或构建方式时，递增构建序号。
+- **构建不能逐字节复现**：锁定文件必须取自正式 tag 构建出的 Release 中的 `SHA256SUMS`，不能用试跑的值。
+- **3.x 仍需完成的接入工作**（P3）：release.yml 按锁定文件下载并校验；把产物放进 Tauri sidecar、便携 zip 和 CLI 压缩包；让每个分发渠道都附上许可文本和源码获取方式；让 FFmpeg 产物比对进入 CI。
 
 > 关于直播录制（3.0 之后）：按照 R3 的结论，如果由 Rust 负责拉流，只录 FLV / fMP4，现有组件就够用。如果以后要支持 HLS-TS，需要在组件需求清单中加入 `mpegts` 解复用器和 `aac_adtstoasc` 比特流过滤器。**不建议**开启 `hls` 解复用器和网络协议，拉流始终由 Rust 负责。
 
@@ -117,7 +122,7 @@
 - 【已定】Windows 主程序文件名用 `tauri.windows.conf.json` 的 `mainBinaryName` 设为 `Bili23 Downloader Next.exe`；Linux、macOS 仍为 `bili23-gui`。
 - 【已定】Linux 的独立 CLI 包和 GUI 安装包附带的 CLI 都使用静态 musl 版本，因此不单独构建 gnu 版 CLI。独立 CLI 共 5 个 target。
 - 【推迟到 P5】NSIS 卸载程序的签名需要通过 `bundle.windows.signCommand` 钩子实现，P0 只签了主程序、CLI 和安装包。
-- 【推迟到 P3 前】便携 zip 与安装包随附 FFmpeg，要等 ffmpeg-build 发布 Release（STATUS E5）。
+- 【P3】便携 zip 与安装包随附 FFmpeg。前置条件 E5 已于 2026-11-30 完成，锁定文件见 `tools/ffmpeg.lock.toml`。
 - 签名 job 使用的 `signing` / `apple_signing` environment 设置了审批人，每次 `v3.*` tag 构建都要有人在 GitHub 上批准。
 
 ## 待定事项
