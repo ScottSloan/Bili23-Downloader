@@ -6,6 +6,13 @@
 //! - `cargo xtask ffmpeg check [--dir <目录>]`：用该目录（默认同上）中的 ffmpeg 按
 //!   `docs/ffmpeg-components.md` 中的组件需求清单核对（解析与核对复用 `bili23_media::components`）。
 //!
+//! - `cargo xtask ffmpeg stage --target <triple> --out <目录> [--sidecar]`：取得后把 `ffmpeg`、`ffprobe`
+//!   复制到目录；`--sidecar` 时按 Tauri sidecar 的规则命名为 `ffmpeg-<triple>[.exe]`（发布流程，P3 第 3 项）。
+//! - `cargo xtask ffmpeg notices --out <目录>`：下载并校验 `COPYING.GPLv2`，生成 `THIRD-PARTY-NOTICES.txt`（R4 §3.3）。
+//! - `cargo xtask ffmpeg verify --target <triple> <目录> [--signed]`：在目录（递归）中找到 `ffmpeg`、`ffprobe`，
+//!   核对与锁定归档解压出的文件逐字节一致；`--signed` 时（签名会改写文件）改为核对存在、大小与版本号。
+//!   输出一行结果，供发布流程写入 `verification.tsv`。
+//!
 //! 下载用 `curl`，解压用 `tar`（Windows 上用系统自带的 bsdtar，它能解 zip），三个平台的 runner 都自带。
 
 use std::collections::BTreeMap;
@@ -17,7 +24,9 @@ use bili23_media::components;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-const USAGE: &str = "用法：cargo xtask ffmpeg <fetch [--target <triple>] | check [--dir <目录>] | dir [--target <triple>]>";
+const USAGE: &str = "用法：cargo xtask ffmpeg <fetch [--target <triple>] | check [--dir <目录>] \
+                     | dir [--target <triple>] | stage --target <triple> --out <目录> [--sidecar] \
+                     | notices --out <目录> | verify --target <triple> <目录> [--signed]>";
 
 /// 锁定文件（只读取用得到的字段）。
 #[derive(Debug, Deserialize)]
@@ -26,6 +35,12 @@ pub struct Lock {
     pub release: Release,
     /// 各 target 的归档
     pub artifacts: BTreeMap<String, Artifact>,
+    /// 对应源码
+    #[serde(default)]
+    pub sources: BTreeMap<String, Artifact>,
+    /// 许可文本等随包文件
+    #[serde(default)]
+    pub extras: BTreeMap<String, Artifact>,
 }
 
 /// `[release]`
@@ -37,6 +52,9 @@ pub struct Release {
     pub tag: String,
     /// FFmpeg 版本
     pub ffmpeg_version: String,
+    /// 产物的许可证
+    #[serde(default)]
+    pub license: String,
 }
 
 /// `[artifacts.<triple>]`
@@ -127,11 +145,55 @@ pub fn run(root: &Path, args: &[String]) -> Result<bool> {
             };
             check(root, &lock, &dir)
         }
+        Some("stage") => {
+            let lock = load_lock(root)?;
+            let triple = arg_value(args, "--target")?.context("stage 需要 --target")?;
+            let out = PathBuf::from(arg_value(args, "--out")?.context("stage 需要 --out")?);
+            let sidecar = args.iter().any(|a| a == "--sidecar");
+            for f in stage(root, &lock, triple, &out, sidecar)? {
+                println!("{}", f.display());
+            }
+            Ok(true)
+        }
+        Some("notices") => {
+            let lock = load_lock(root)?;
+            let out = PathBuf::from(arg_value(args, "--out")?.context("notices 需要 --out")?);
+            notices(root, &lock, &out)?;
+            Ok(true)
+        }
+        Some("verify") => {
+            let lock = load_lock(root)?;
+            let triple = arg_value(args, "--target")?.context("verify 需要 --target")?;
+            let dir = positional(&args[1..], &["--target"]).context("verify 需要目录参数")?;
+            let signed = args.iter().any(|a| a == "--signed");
+            let (ok, line) = verify(root, &lock, triple, Path::new(dir), signed)?;
+            println!("{line}");
+            Ok(ok)
+        }
         _ => {
             eprintln!("{USAGE}");
             Ok(false)
         }
     }
+}
+
+/// 第一个不是选项、也不是选项值的参数。
+fn positional<'a>(args: &'a [String], with_value: &[&str]) -> Option<&'a str> {
+    let mut skip = false;
+    for a in args {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if with_value.contains(&a.as_str()) {
+            skip = true;
+            continue;
+        }
+        if !a.starts_with("--") {
+            return Some(a);
+        }
+    }
+    None
 }
 
 fn sha256_file(path: &Path) -> Result<String> {
@@ -164,6 +226,43 @@ fn run_ok(cmd: &mut Command, what: &str) -> Result<()> {
     Ok(())
 }
 
+/// 下载 Release 中的一个文件到 `.cache/ffmpeg/downloads/<tag>/` 并校验 SHA-256（已下载且一致时复用）。
+///
+/// # Errors
+///
+/// 下载失败，或 SHA-256 与锁定文件不一致（不一致的文件会被删除）。
+pub fn download_verified(root: &Path, lock: &Lock, art: &Artifact) -> Result<PathBuf> {
+    let dl_dir = root.join(".cache/ffmpeg/downloads").join(&lock.release.tag);
+    std::fs::create_dir_all(&dl_dir)?;
+    let path = dl_dir.join(&art.file);
+    let fresh = !path.is_file() || sha256_file(&path)? != art.sha256;
+    if fresh {
+        let url = format!(
+            "https://github.com/{}/releases/download/{}/{}",
+            lock.release.repo, lock.release.tag, art.file
+        );
+        eprintln!("下载 {url}");
+        run_ok(
+            Command::new("curl")
+                .args(["-sSLf", "--retry", "3", "--retry-delay", "5", "-o"])
+                .arg(&path)
+                .arg(&url),
+            "curl",
+        )?;
+    }
+    let actual = sha256_file(&path)?;
+    if actual != art.sha256 {
+        let _ = std::fs::remove_file(&path);
+        bail!(
+            "{} 的 SHA-256 与锁定文件不一致：期望 {}，实际 {actual}",
+            art.file,
+            art.sha256
+        );
+    }
+    eprintln!("SHA-256 一致：{}", art.file);
+    Ok(path)
+}
+
 /// 下载、校验、解压。已经解压过时直接返回目录。
 pub fn fetch(root: &Path, lock: &Lock, key: &str) -> Result<PathBuf> {
     let art = lock
@@ -177,34 +276,7 @@ pub fn fetch(root: &Path, lock: &Lock, key: &str) -> Result<PathBuf> {
         eprintln!("已存在：{}", dir.display());
         return Ok(dir);
     }
-    let dl_dir = root.join(".cache/ffmpeg/downloads").join(&lock.release.tag);
-    std::fs::create_dir_all(&dl_dir)?;
-    let archive = dl_dir.join(&art.file);
-    let fresh = !archive.is_file() || sha256_file(&archive)? != art.sha256;
-    if fresh {
-        let url = format!(
-            "https://github.com/{}/releases/download/{}/{}",
-            lock.release.repo, lock.release.tag, art.file
-        );
-        eprintln!("下载 {url}");
-        run_ok(
-            Command::new("curl")
-                .args(["-sSLf", "--retry", "3", "--retry-delay", "5", "-o"])
-                .arg(&archive)
-                .arg(&url),
-            "curl",
-        )?;
-    }
-    let actual = sha256_file(&archive)?;
-    if actual != art.sha256 {
-        let _ = std::fs::remove_file(&archive);
-        bail!(
-            "{} 的 SHA-256 与锁定文件不一致：期望 {}，实际 {actual}",
-            art.file,
-            art.sha256
-        );
-    }
-    eprintln!("SHA-256 一致：{}", art.file);
+    let archive = download_verified(root, lock, art)?;
     let staging = dir.with_extension("partial");
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
@@ -225,6 +297,198 @@ pub fn fetch(root: &Path, lock: &Lock, key: &str) -> Result<PathBuf> {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::rename(&staging, &dir).with_context(|| format!("无法移动到 {}", dir.display()))?;
     Ok(dir)
+}
+
+/// 取得 `triple` 对应的 FFmpeg，把 `ffmpeg`、`ffprobe` 复制到 `out`。`sidecar` 时按 Tauri sidecar 命名
+/// （`ffmpeg-<triple>[.exe]`，triple 用 GUI 实际的 Rust target）。返回复制出的文件。
+///
+/// # Errors
+///
+/// 下载、校验或复制失败。
+pub fn stage(
+    root: &Path,
+    lock: &Lock,
+    triple: &str,
+    out: &Path,
+    sidecar: bool,
+) -> Result<Vec<PathBuf>> {
+    let key = lock_key(triple);
+    let dir = fetch(root, lock, &key)?;
+    std::fs::create_dir_all(out).with_context(|| format!("无法创建 {}", out.display()))?;
+    let mut copied = Vec::new();
+    for stem in ["ffmpeg", "ffprobe"] {
+        let src = dir.join(exe(&key, stem));
+        let name = if sidecar {
+            exe(&key, &format!("{stem}-{triple}"))
+        } else {
+            exe(&key, stem)
+        };
+        let dst = out.join(name);
+        std::fs::copy(&src, &dst)
+            .with_context(|| format!("复制 {} → {} 失败", src.display(), dst.display()))?;
+        copied.push(dst);
+    }
+    Ok(copied)
+}
+
+/// `THIRD-PARTY-NOTICES.txt` 的内容（R4 §3.3：许可证、构建来源、对应源码的获取方式）。
+pub fn notices_text(lock: &Lock) -> String {
+    use std::fmt::Write as _;
+    let r = &lock.release;
+    let mut t = String::new();
+    let _ = writeln!(
+        t,
+        "Bili23 Downloader Next - 第三方组件说明 / Third-party notices"
+    );
+    let _ = writeln!(
+        t,
+        "================================================================"
+    );
+    let _ = writeln!(t);
+    let _ = writeln!(
+        t,
+        "Bili23 Downloader Next 本身以 GPL-3.0-only 发布，见 LICENSE。"
+    );
+    let _ = writeln!(
+        t,
+        "Bili23 Downloader Next itself is licensed under GPL-3.0-only (see LICENSE)."
+    );
+    let _ = writeln!(t);
+    let _ = writeln!(t, "FFmpeg {}（ffmpeg、ffprobe）", r.ffmpeg_version);
+    let _ = writeln!(
+        t,
+        "----------------------------------------------------------------"
+    );
+    let _ = writeln!(
+        t,
+        "许可证 / License: {}（全文见 COPYING.GPLv2 / full text in COPYING.GPLv2）",
+        r.license
+    );
+    let _ = writeln!(
+        t,
+        "构建来源 / Built by: https://github.com/{}/releases/tag/{}",
+        r.repo, r.tag
+    );
+    let _ = writeln!(
+        t,
+        "  构建过程全部在公开的 GitHub Actions 中完成；构建参数与环境见该 Release 中的 buildinfo.json。"
+    );
+    let _ = writeln!(
+        t,
+        "  Built entirely by public GitHub Actions; see buildinfo.json in that release for the configuration."
+    );
+    let _ = writeln!(t);
+    let _ = writeln!(
+        t,
+        "对应的完整源码随同一个 Release 提供 / Corresponding source code, published in the same release:"
+    );
+    for a in lock.sources.values() {
+        let _ = writeln!(t, "  {}  sha256:{}", a.file, a.sha256);
+        let _ = writeln!(
+            t,
+            "    https://github.com/{}/releases/download/{}/{}",
+            r.repo, r.tag, a.file
+        );
+    }
+    let _ = writeln!(t);
+    let _ = writeln!(
+        t,
+        "本程序以独立进程调用 ffmpeg / ffprobe，没有修改它们的源码。"
+    );
+    let _ = writeln!(
+        t,
+        "This program runs ffmpeg / ffprobe as separate processes; their source code is unmodified."
+    );
+    t
+}
+
+/// 下载并校验 GPL 许可文本，写出 `COPYING.GPLv2` 与 `THIRD-PARTY-NOTICES.txt`。
+///
+/// # Errors
+///
+/// 锁定文件缺少 `extras.license_text`、下载或校验失败、写文件失败。
+pub fn notices(root: &Path, lock: &Lock, out: &Path) -> Result<()> {
+    let lic = lock
+        .extras
+        .get("license_text")
+        .context("锁定文件中没有 extras.license_text")?;
+    let src = download_verified(root, lock, lic)?;
+    std::fs::create_dir_all(out)?;
+    std::fs::copy(&src, out.join("COPYING.GPLv2"))?;
+    std::fs::write(out.join("THIRD-PARTY-NOTICES.txt"), notices_text(lock))?;
+    println!("{}", out.join("COPYING.GPLv2").display());
+    println!("{}", out.join("THIRD-PARTY-NOTICES.txt").display());
+    Ok(())
+}
+
+fn find_named(dir: &Path, name: &str) -> Option<PathBuf> {
+    walkdir::WalkDir::new(dir)
+        .into_iter()
+        .filter_map(Result::ok)
+        .find(|e| e.file_type().is_file() && e.file_name() == name)
+        .map(walkdir::DirEntry::into_path)
+}
+
+/// 核对目录（递归）中的随包 FFmpeg。返回是否通过与一行结果（`verification.tsv` 的第 3 列）。
+///
+/// 不带 `signed`：与锁定归档解压出的文件逐字节一致（Linux 的产物，以及签名前的暂存目录）。
+/// 带 `signed`：签名会改写文件，改为核对存在、大小不小于原件；当前主机能运行该 target 时再核对版本号。
+///
+/// # Errors
+///
+/// 取得参照文件失败或读文件失败。
+pub fn verify(
+    root: &Path,
+    lock: &Lock,
+    triple: &str,
+    dir: &Path,
+    signed: bool,
+) -> Result<(bool, String)> {
+    let key = lock_key(triple);
+    let reference = fetch(root, lock, &key)?;
+    let runnable = host_target().is_ok_and(|h| h == key);
+    let mut notes = Vec::new();
+    let mut ok = true;
+    let mut total: u64 = 0;
+    for stem in ["ffmpeg", "ffprobe"] {
+        let name = exe(&key, stem);
+        let Some(found) = find_named(dir, &name) else {
+            ok = false;
+            notes.push(format!("{name} missing"));
+            continue;
+        };
+        let expected = reference.join(&name);
+        let len = std::fs::metadata(&found)?.len();
+        total += len;
+        if signed {
+            let size_ok = len >= std::fs::metadata(&expected)?.len();
+            let version_ok = !runnable
+                || ffmpeg_output(&found, &["-version"]).is_ok_and(|v| {
+                    v.starts_with(&format!("{stem} version {} ", lock.release.ffmpeg_version))
+                });
+            if size_ok && version_ok {
+                let v = if runnable { ", version ok" } else { "" };
+                notes.push(format!("{name} present{v}"));
+            } else {
+                ok = false;
+                notes.push(format!("{name} size/version mismatch"));
+            }
+        } else if sha256_file(&found)? == sha256_file(&expected)? {
+            notes.push(format!("{name} sha256 ok"));
+        } else {
+            ok = false;
+            notes.push(format!("{name} sha256 MISMATCH"));
+        }
+    }
+    #[allow(clippy::cast_precision_loss)] // 体积远小于 2^52
+    let mib = total as f64 / 1024.0 / 1024.0;
+    let line = format!(
+        "{} FFmpeg {} ({}; +{mib:.1} MiB)",
+        if ok { "ok" } else { "FAILED" },
+        lock.release.ffmpeg_version,
+        notes.join(", ")
+    );
+    Ok((ok, line))
 }
 
 fn ffmpeg_output(ffmpeg: &Path, args: &[&str]) -> Result<String> {
@@ -302,6 +566,67 @@ mod tests {
             "x86_64-unknown-linux-musl"
         );
         assert!(cache_dir(&root, &lock, "k").ends_with("k"));
+    }
+
+    #[test]
+    fn notices_and_positional() {
+        let root = crate::workspace_root();
+        let lock = load_lock(&root).unwrap();
+        let t = notices_text(&lock);
+        assert!(t.contains("FFmpeg 9.0.1"));
+        assert!(t.contains("GPL-2.0-or-later"));
+        assert!(t.contains("https://github.com/ScottSloan/ffmpeg-build/releases/tag/v9.0.1-1"));
+        assert_eq!(lock.sources.len(), 3);
+        for a in lock.sources.values() {
+            assert!(t.contains(&a.sha256), "{}", a.file);
+        }
+        assert!(lock.extras.contains_key("license_text"));
+        let args: Vec<String> = ["--target", "t", "--signed", "dir"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        assert_eq!(positional(&args, &["--target"]), Some("dir"));
+        assert_eq!(positional(&args[..2], &["--target"]), None);
+    }
+
+    /// 需要本机已有随包 FFmpeg 的缓存（`cargo xtask ffmpeg fetch`；CI 的 ffmpeg-products job 会缓存），没有时跳过。
+    #[test]
+    fn stage_and_verify() {
+        let root = crate::workspace_root();
+        let lock = load_lock(&root).unwrap();
+        let host = host_target().unwrap();
+        if !cache_dir(&root, &lock, host)
+            .join(exe(host, "ffmpeg"))
+            .is_file()
+        {
+            eprintln!("跳过：没有缓存的随包 FFmpeg");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let triple = host.replace("-unknown-linux-musl", "-unknown-linux-gnu");
+        let files = stage(&root, &lock, &triple, &dir.path().join("sidecar"), true).unwrap();
+        assert!(
+            files[0]
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with(&format!("ffmpeg-{triple}"))
+        );
+        stage(&root, &lock, &triple, &dir.path().join("plain/sub"), false).unwrap();
+        let (ok, line) = verify(&root, &lock, &triple, &dir.path().join("plain"), false).unwrap();
+        assert!(ok, "{line}");
+        let (ok, line) = verify(&root, &lock, &triple, &dir.path().join("plain"), true).unwrap();
+        assert!(ok && line.contains("version ok"), "{line}");
+        // sidecar 命名的文件不算（安装后会去掉 triple）
+        let (ok, line) = verify(&root, &lock, &triple, &dir.path().join("sidecar"), false).unwrap();
+        assert!(!ok && line.contains("missing"), "{line}");
+        std::fs::write(
+            dir.path().join("plain/sub").join(exe(host, "ffprobe")),
+            b"x",
+        )
+        .unwrap();
+        let (ok, line) = verify(&root, &lock, &triple, &dir.path().join("plain"), false).unwrap();
+        assert!(!ok && line.contains("MISMATCH"), "{line}");
     }
 
     #[test]

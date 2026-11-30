@@ -1,6 +1,9 @@
 # 3.x 发布工作流（ADR-005、ADR-007）。
 # 只响应 v3.* tag；2.x 的 publish.yml 不在本分支，不会被 v3.* tag 触发（ADR-007 §3）。
 # P0 阶段产出的是空壳程序，只上传为 Actions artifact，不创建 GitHub Release。
+# P3 起各产物随附 FFmpeg / ffprobe（ADR-005 §3），按 tools/ffmpeg.lock.toml 下载并校验 SHA-256，
+# 由 `cargo xtask ffmpeg stage / notices / verify` 完成。Linux 的 deb / rpm / AppImage 把它们装到
+# /usr/lib/bili23/（不进 /usr/bin，避免与发行版的 ffmpeg 包冲突），其余平台与程序同目录。
 #
 # 签名 job 使用 signing / apple_signing 两个 environment，需要审批人在 GitHub 上批准后才会运行。
 name: Release
@@ -70,18 +73,28 @@ jobs:
           Copy-Item "target/$env:TARGET/release/bili23.exe" "apps/gui/src-tauri/binaries/bili23-$env:TARGET.exe"
           & "target/$env:TARGET/release/bili23.exe" --version
 
+      - name: 准备随包 FFmpeg 与许可文件
+        run: |
+          cargo xtask ffmpeg stage --target $env:TARGET --out apps/gui/src-tauri/binaries --sidecar
+          cargo xtask ffmpeg notices --out apps/gui/src-tauri/legal
+
       - name: 构建 GUI（不打包）
         working-directory: apps/gui/src-tauri
         run: cargo tauri build --no-bundle --target $env:TARGET --config tauri.release.conf.json -- --locked
 
-      # 主程序与 CLI 在打包前签名，安装包里装进去的就是已签名的文件
-      - name: 签名主程序与 CLI
+      # 主程序、CLI、FFmpeg 在打包前签名，安装包里装进去的就是已签名的文件。
+      # tauri build 会把 sidecar 去掉 triple 后复制到 target/<triple>/release/，两处都签
+      - name: 签名主程序、CLI 与 FFmpeg
         uses: IvanHanloth/super-simply-sign@5cc1417f169e01640ae1627d5d3d9d687bb237c6 # 0.1.1
         with:
           files: |
             target/x86_64-pc-windows-msvc/release/Bili23 Downloader Next.exe
             target/x86_64-pc-windows-msvc/release/bili23.exe
             apps/gui/src-tauri/binaries/bili23-x86_64-pc-windows-msvc.exe
+            target/x86_64-pc-windows-msvc/release/ffmpeg.exe
+            target/x86_64-pc-windows-msvc/release/ffprobe.exe
+            apps/gui/src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe
+            apps/gui/src-tauri/binaries/ffprobe-x86_64-pc-windows-msvc.exe
           description: Bili23 Downloader Next
           url: https://github.com/ScottSloan/Bili23-Downloader
           email: ${{ secrets.CERTUM_EMAIL }}
@@ -98,17 +111,17 @@ jobs:
           $setup = Get-ChildItem "$rel/bundle/nsis/*.exe" | Select-Object -First 1
           Copy-Item $setup.FullName "dist/Bili23-Downloader-Next_${env:VERSION}_windows_x64_setup.exe"
 
-          # 便携版（ADR-002 §6）：exe 同目录的 portable 标记文件触发便携模式。
-          # P0 尚无 FFmpeg（ffmpeg-build 还没有 Release，STATUS E5），P3 前补上
+          # 便携版（ADR-002 §6）：exe 同目录的 portable 标记文件触发便携模式；附带 CLI 与 FFmpeg
           $portable = New-Item -ItemType Directory -Force "portable/Bili23-Downloader-Next"
           Copy-Item "$rel/Bili23 Downloader Next.exe" "$portable/Bili23 Downloader Next.exe"
-          Copy-Item "$rel/bili23.exe" "$portable/bili23.exe"
+          foreach ($f in "bili23.exe", "ffmpeg.exe", "ffprobe.exe") { Copy-Item "$rel/$f" "$portable/$f" }
+          Copy-Item LICENSE, apps/gui/src-tauri/legal/* $portable
           New-Item -ItemType File "$portable/portable" | Out-Null
           Compress-Archive -Path "$portable/*" -DestinationPath "dist/Bili23-Downloader-Next_${env:VERSION}_windows_x64_portable.zip"
 
           $cli = New-Item -ItemType Directory -Force "cli"
-          Copy-Item "$rel/bili23.exe" "$cli/bili23.exe"
-          Copy-Item LICENSE "$cli/LICENSE"
+          foreach ($f in "bili23.exe", "ffmpeg.exe", "ffprobe.exe") { Copy-Item "$rel/$f" "$cli/$f" }
+          Copy-Item LICENSE, apps/gui/src-tauri/legal/* $cli
           Compress-Archive -Path "$cli/*" -DestinationPath "dist/bili23-cli_${env:VERSION}_windows_x64.zip"
 
       - name: 签名安装包
@@ -128,7 +141,9 @@ jobs:
           $checks = @(
             @{ name = "Bili23-Downloader-Next_${env:VERSION}_windows_x64_setup.exe"; path = "dist/Bili23-Downloader-Next_${env:VERSION}_windows_x64_setup.exe" },
             @{ name = "Bili23-Downloader-Next_${env:VERSION}_windows_x64_portable.zip"; path = "$rel/Bili23 Downloader Next.exe" },
-            @{ name = "bili23-cli_${env:VERSION}_windows_x64.zip"; path = "$rel/bili23.exe" }
+            @{ name = "bili23-cli_${env:VERSION}_windows_x64.zip"; path = "$rel/bili23.exe" },
+            @{ name = "Bili23-Downloader-Next_${env:VERSION}_windows_x64_portable.zip"; path = "$rel/ffmpeg.exe" },
+            @{ name = "Bili23-Downloader-Next_${env:VERSION}_windows_x64_portable.zip"; path = "$rel/ffprobe.exe" }
           )
           $failed = $false
           foreach ($c in $checks) {
@@ -137,6 +152,28 @@ jobs:
             "$($c.name)`tauthenticode`t$result ($(Split-Path $c.path -Leaf))" | Add-Content dist/verification.tsv
           }
           if ($failed) { throw "存在未通过签名验证的文件" }
+
+      - name: 核对随包 FFmpeg 与许可文件
+        run: |
+          # 安装包用 7-Zip 解开（它能读 NSIS），便携版与 CLI 直接看组装目录。文件签过名，按 --signed 核对版本号
+          $inst = "$env:RUNNER_TEMP/setup-extracted"
+          7z x "dist/Bili23-Downloader-Next_${env:VERSION}_windows_x64_setup.exe" "-o$inst" -y | Out-Null
+          $targets = @(
+            @{ name = "Bili23-Downloader-Next_${env:VERSION}_windows_x64_setup.exe"; dir = $inst },
+            @{ name = "Bili23-Downloader-Next_${env:VERSION}_windows_x64_portable.zip"; dir = "portable/Bili23-Downloader-Next" },
+            @{ name = "bili23-cli_${env:VERSION}_windows_x64.zip"; dir = "cli" }
+          )
+          $failed = $false
+          foreach ($t in $targets) {
+            $line = cargo xtask ffmpeg verify --target $env:TARGET $t.dir --signed
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+            foreach ($lic in "COPYING.GPLv2", "THIRD-PARTY-NOTICES.txt") {
+              if (-not (Get-ChildItem -Recurse -File -Filter $lic $t.dir)) { $failed = $true; $line = "FAILED $lic missing; $line" }
+            }
+            "$($t.name)`tffmpeg`t$line" | Add-Content dist/verification.tsv
+            "$($t.name): $line"
+          }
+          if ($failed) { throw "随包 FFmpeg 或许可文件核对未通过" }
 
       - name: 上传产物
         if: always()
@@ -220,7 +257,15 @@ jobs:
           "$BIN" --version
           mkdir -p apps/gui/src-tauri/binaries dist
           cp "$BIN" "apps/gui/src-tauri/binaries/bili23-$TARGET"
-          mkdir -p cli && cp "$BIN" LICENSE cli/
+          # 随包 FFmpeg：sidecar 交给 Tauri bundler 随 .app 签名；CLI 压缩包中的两份在这里签名
+          cargo xtask ffmpeg stage --target "$TARGET" --out apps/gui/src-tauri/binaries --sidecar
+          cargo xtask ffmpeg notices --out apps/gui/src-tauri/legal
+          mkdir -p cli && cp "$BIN" LICENSE apps/gui/src-tauri/legal/* cli/
+          cargo xtask ffmpeg stage --target "$TARGET" --out cli
+          for f in cli/ffmpeg cli/ffprobe; do
+            codesign --force --options runtime --timestamp --keychain "$KEYCHAIN" --sign "$SIGN_IDENTITY" "$f"
+            codesign --verify --strict --verbose=2 "$f"
+          done
           tar -czf "dist/$CLI_TGZ" -C cli .
 
       # 由 Tauri bundler 签名 .app（含 sidecar），开启 Hardened Runtime。
@@ -239,6 +284,19 @@ jobs:
           codesign --display --verbose=2 "$APP" 2>&1 | tee "$RUNNER_TEMP/app-sign.txt"
           grep -q "flags=.*runtime" "$RUNNER_TEMP/app-sign.txt" || { echo "::error::主程序未开启 Hardened Runtime"; exit 1; }
           codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/bili23"
+          for f in ffmpeg ffprobe; do
+            codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/$f"
+            codesign --display --verbose=2 "$APP/Contents/MacOS/$f" 2>&1 | grep -q "flags=.*runtime" \
+              || { echo "::error::$f 未开启 Hardened Runtime"; exit 1; }
+          done
+          for pair in "$DMG:$APP" "$CLI_TGZ:cli"; do
+            name="${pair%%:*}"; dir="${pair#*:}"
+            line="$(cargo xtask ffmpeg verify --target "$TARGET" "$dir" --signed)" || { echo "::error::$name：$line"; exit 1; }
+            for lic in COPYING.GPLv2 THIRD-PARTY-NOTICES.txt; do
+              find "$dir" -name "$lic" | grep -q . || { echo "::error::$name 缺少 $lic"; exit 1; }
+            done
+            printf '%s\tffmpeg\t%s\n' "$name" "$line" >> dist/verification.tsv
+          done
           cp "$(ls "$BUNDLE"/dmg/*.dmg | head -n 1)" "dist/$DMG"
           codesign --force --timestamp --keychain "$KEYCHAIN" --sign "$SIGN_IDENTITY" "dist/$DMG"
           codesign --verify --verbose=2 "dist/$DMG"
@@ -256,8 +314,8 @@ jobs:
           echo "KEY_FILE=$KEY_FILE" >> "$GITHUB_ENV"
           AUTH=(--key "$KEY_FILE" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID")
 
-          # CLI 是裸 Mach-O，无法 staple，按 zip 提交公证，Gatekeeper 联网校验
-          ditto -c -k --keepParent "target/$TARGET/release/bili23" "$RUNNER_TEMP/bili23-cli.zip"
+          # CLI 压缩包里是裸 Mach-O（bili23、ffmpeg、ffprobe），无法 staple，整个目录按 zip 提交公证，Gatekeeper 联网校验
+          ditto -c -k --keepParent cli "$RUNNER_TEMP/bili23-cli.zip"
 
           submit() {
             xcrun notarytool submit "$1" "${AUTH[@]}" --output-format json > "$RUNNER_TEMP/submit.json"
@@ -365,7 +423,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev \
-            musl-tools libfuse2 file
+            musl-tools libfuse2 file rpm2cpio cpio
 
       - name: 安装工具链
         run: |
@@ -388,12 +446,16 @@ jobs:
           mkdir -p apps/gui/src-tauri/binaries dist cli
           # GUI 安装包附带的 CLI 也用静态 musl 版本；sidecar 文件名必须带 GUI 的 target triple
           cp "$BIN" "apps/gui/src-tauri/binaries/bili23-$GNU"
-          cp "$BIN" LICENSE cli/
+          # 随包 FFmpeg（静态 musl 构建，GUI 与 CLI 共用）：GUI 包装到 /usr/lib/bili23/（tauri.release-linux.conf.json）
+          cargo xtask ffmpeg stage --target "$GNU" --out apps/gui/src-tauri/binaries/linux
+          cargo xtask ffmpeg notices --out apps/gui/src-tauri/legal
+          cp "$BIN" LICENSE apps/gui/src-tauri/legal/* cli/
+          cargo xtask ffmpeg stage --target "$MUSL" --out cli
           tar -czf "dist/bili23-cli_${VERSION}_linux_${{ matrix.arch }}.tar.gz" -C cli .
 
       - name: 构建 GUI 安装包
         working-directory: apps/gui/src-tauri
-        run: cargo tauri build --target "$GNU" --bundles appimage,deb,rpm --config tauri.release.conf.json -- --locked
+        run: cargo tauri build --target "$GNU" --bundles appimage,deb,rpm --config tauri.release-linux.conf.json -- --locked
 
       - name: 整理与检查产物
         run: |
@@ -412,6 +474,38 @@ jobs:
             printf '%s\tglibc\t%s\n' "Bili23-Downloader-Next_${VERSION}_linux_${A}.${ext}" "$GLIBC" >> dist/verification.tsv
           done
           printf '%s\tlinkage\tstatic (musl)\n' "bili23-cli_${VERSION}_linux_${A}.tar.gz" >> dist/verification.tsv
+
+      - name: 核对随包 FFmpeg 与许可文件
+        run: |
+          A="${{ matrix.arch }}"
+          X="$RUNNER_TEMP/extracted"
+          rm -rf "$X" && mkdir -p "$X/deb" "$X/rpm" "$X/appimage"
+          dpkg-deb -x "dist/Bili23-Downloader-Next_${VERSION}_linux_${A}.deb" "$X/deb"
+          (cd "$X/rpm" && rpm2cpio "$GITHUB_WORKSPACE/dist/Bili23-Downloader-Next_${VERSION}_linux_${A}.rpm" | cpio -idm --quiet)
+          cp "dist/Bili23-Downloader-Next_${VERSION}_linux_${A}.AppImage" "$X/appimage/app.AppImage"
+          (cd "$X/appimage" && chmod +x app.AppImage && ./app.AppImage --appimage-extract > /dev/null)
+          failed=0
+          for pair in "deb:$X/deb" "rpm:$X/rpm" "AppImage:$X/appimage/squashfs-root" "cli:cli"; do
+            kind="${pair%%:*}"; dir="${pair#*:}"
+            if [ "$kind" = cli ]; then
+              name="bili23-cli_${VERSION}_linux_${A}.tar.gz"
+            else
+              name="Bili23-Downloader-Next_${VERSION}_linux_${A}.${kind}"
+              # 装在 usr/lib/bili23/，并且没有进 usr/bin（与发行版的 ffmpeg 包不冲突）
+              for f in ffmpeg ffprobe; do
+                [ -x "$dir/usr/lib/bili23/$f" ] || { echo "::error::$name 中没有 usr/lib/bili23/$f"; failed=1; }
+                [ ! -e "$dir/usr/bin/$f" ] || { echo "::error::$name 把 $f 装进了 usr/bin"; failed=1; }
+              done
+            fi
+            # Linux 产物不签名，与锁定归档解压出的文件逐字节一致
+            line="$(cargo xtask ffmpeg verify --target "$MUSL" "$dir")" || failed=1
+            for lic in COPYING.GPLv2 THIRD-PARTY-NOTICES.txt; do
+              find "$dir" -name "$lic" | grep -q . || { line="FAILED $lic missing; $line"; failed=1; }
+            done
+            echo "$name: $line"
+            printf '%s\tffmpeg\t%s\n' "$name" "$line" >> dist/verification.tsv
+          done
+          [ "$failed" = 0 ]
 
       - name: 上传产物
         if: always()
@@ -445,7 +539,9 @@ jobs:
           mkdir -p dist
           find downloaded -type f -name verification.tsv -exec cat {} + > verification.tsv || true
           find downloaded -type f ! -name verification.tsv ! -name 'notary-*' -exec cp {} dist/ \;
-          cargo xtask artifacts-manifest dist --verification verification.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+          # --require ffmpeg：每个产物都必须有"随包 FFmpeg 核对通过"的记录（P3 第 3 项）
+          cargo xtask artifacts-manifest dist --verification verification.tsv --require ffmpeg | tee -a "$GITHUB_STEP_SUMMARY"
+          test "${PIPESTATUS[0]}" -eq 0
 
       - uses: actions/upload-artifact@v7
         with:

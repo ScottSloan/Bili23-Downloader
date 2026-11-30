@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "externalBin": ["binaries/bili23"],
+    "resources": {
+      "legal/COPYING.GPLv2": "COPYING.GPLv2",
+      "legal/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    },
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/lib/bili23/ffmpeg": "binaries/linux/ffmpeg",
+          "/usr/lib/bili23/ffprobe": "binaries/linux/ffprobe"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/lib/bili23/ffmpeg": "binaries/linux/ffmpeg",
+          "/usr/lib/bili23/ffprobe": "binaries/linux/ffprobe"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/lib/bili23/ffmpeg": "binaries/linux/ffmpeg",
+          "/usr/lib/bili23/ffprobe": "binaries/linux/ffprobe"
+        }
+      }
+    }
+  }
+}
