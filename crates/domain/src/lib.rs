@@ -7,6 +7,7 @@ pub mod content;
 pub mod error;
 pub mod event;
 pub mod ids;
+pub mod library;
 pub mod link;
 pub mod parse;
 pub mod quality;
@@ -23,6 +24,11 @@ pub use error::{CoreError, ErrorCategory, ErrorCode};
 pub use event::{EVENT_SCHEMA_VERSION, EventClass, EventEnvelope, EventKind, Scope};
 pub use ids::{
     IdParseError, LoginId, MediaItemId, NodeId, OperationId, SessionId, SourceId, TaskId,
+};
+pub use library::{
+    CheckScope, DedupAction, DedupCase, DedupPolicy, FileRole, FileState, FileView, ItemDetail,
+    ItemStatus, LibraryListItem, LibraryListQuery, LibraryPage, LookupEntry, RelocateReport,
+    RemoveFiles, RootView, VariantKind, VariantProfile, VariantSummary, VariantView,
 };
 pub use link::{
     AudioRef, BangumiRef, CheeseRef, LinkKind, LinkTarget, ListRef, RecognizedLink, VideoRef,

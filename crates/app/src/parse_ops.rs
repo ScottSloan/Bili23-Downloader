@@ -59,8 +59,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// 正在进行的长操作。
 pub(crate) struct OpHandle {
-    cancel: CancellationToken,
-    done: watch::Receiver<bool>,
+    pub(crate) cancel: CancellationToken,
+    pub(crate) done: watch::Receiver<bool>,
 }
 
 fn not_found(what: &str, id: impl std::fmt::Display) -> CoreError {

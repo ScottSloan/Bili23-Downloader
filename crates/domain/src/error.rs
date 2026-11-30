@@ -138,6 +138,10 @@ code_enum! {
         LibRootUnreachable => "LIB_ROOT_UNREACHABLE",
         /// 去重命中且未指定处理方式
         LibDuplicate => "LIB_DUPLICATE",
+        /// 重定位的抽样验证没有达到阈值（`context.matched`、`context.sampled`）。P3 新增
+        LibRelocateMismatch => "LIB_RELOCATE_MISMATCH",
+        /// 媒体库中没有这个条目、文件或根目录。P3 新增
+        LibNotFound => "LIB_NOT_FOUND",
 
         /// 配置无效
         CfgInvalid => "CFG_INVALID",
@@ -154,6 +158,8 @@ code_enum! {
         IoSecretUnavailable => "IO_SECRET_UNAVAILABLE",
         /// 其他 IO 错误
         IoOther => "IO_OTHER",
+        /// 这个位置不支持回收站（多数网络盘、无权限的挂载点）；不会自动改为永久删除。P3 新增
+        IoTrashUnsupported => "IO_TRASH_UNSUPPORTED",
         /// 数据库错误（SQLite 打开、读写、迁移失败；`context.db` 为库名）。P3 新增
         IoDatabase => "IO_DATABASE",
         /// 数据库的 schema 版本高于本程序支持的版本，不做任何改动（ADR-002 §5）。P3 新增

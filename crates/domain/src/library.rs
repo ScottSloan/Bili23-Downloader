@@ -1,0 +1,554 @@
+//! 媒体库的对外类型（设计草案 03；ADR-006 §2 `library.*`）。
+//!
+//! 只放 DTO：变体 profile、文件角色与状态、条目汇总状态、查询结果、查重判定的输入输出。
+//! `library.db` 的表结构、状态机与检查逻辑在 `bili23-library` 中。
+//! 根目录、变体、文件的 ID 是库内的整数（不对外长期承诺，只在一次会话内用于后续操作），
+//! 条目用带前缀的 [`MediaItemId`]（ADR-006 §3）。
+
+use serde::{Deserialize, Serialize};
+
+use crate::content::{ContentKind, code_enum};
+use crate::ids::{MediaItemId, TaskId};
+
+code_enum! {
+    /// 变体的种类（草案 03 §2 `Variant.profile.kind`）。
+    VariantKind {
+        /// 音视频
+        Av => "av",
+        /// 只有音频
+        AudioOnly => "audio_only",
+        /// 只有视频
+        VideoOnly => "video_only",
+        /// 只有附加内容（#507 的场景）
+        AttachmentsOnly => "attachments_only",
+    }
+}
+
+/// 变体的身份（以规范化后的形式比较）。各代码取 `bili23-domain::quality` 的稳定代码；
+/// 作为"偏好"使用时（建任务时的查重第 1 检查点），`None` 表示"不限"。
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct VariantProfile {
+    /// 种类
+    pub kind: VariantKind,
+    /// 画质代码
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_quality: Option<String>,
+    /// 视频编码代码
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_codec: Option<String>,
+    /// 音质代码
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_quality: Option<String>,
+    /// 容器（`mp4` / `mkv` / `m4a` / `mp3` / `flv`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container: Option<String>,
+    /// 是否保留了原始音视频流
+    #[serde(default)]
+    pub original_files: bool,
+}
+
+impl VariantProfile {
+    /// 只有种类的 profile（其余字段未知）。
+    pub const fn of_kind(kind: VariantKind) -> Self {
+        Self {
+            kind,
+            video_quality: None,
+            video_codec: None,
+            audio_quality: None,
+            container: None,
+            original_files: false,
+        }
+    }
+
+    /// 本变体是否满足 `wanted`：种类必须相同；`wanted` 中为 `None` 的字段不限；
+    /// 本变体中为 `None`（未知，例如接管的文件）而 `wanted` 有值时，视为不满足。
+    pub fn satisfies(&self, wanted: &Self) -> bool {
+        fn field(have: Option<&String>, want: Option<&String>) -> bool {
+            want.is_none_or(|w| have == Some(w))
+        }
+        self.kind == wanted.kind
+            && field(self.video_quality.as_ref(), wanted.video_quality.as_ref())
+            && field(self.video_codec.as_ref(), wanted.video_codec.as_ref())
+            && field(self.audio_quality.as_ref(), wanted.audio_quality.as_ref())
+            && field(self.container.as_ref(), wanted.container.as_ref())
+    }
+}
+
+/// 文件在产物组中的角色（草案 03 §2 `FileEntry.role`）。字符串形式：`main`、`original_video`、`original_audio`、
+/// `danmaku:{格式}`、`subtitle:{语言}:{格式}`、`cover`、`nfo`、`info_json`、`tvshow_nfo`、`poster`。
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
+pub enum FileRole {
+    /// 主文件
+    Main,
+    /// 保留的原始视频流
+    OriginalVideo,
+    /// 保留的原始音频流
+    OriginalAudio,
+    /// 弹幕（`xml` / `json` / `ass`）
+    Danmaku {
+        /// 格式
+        format: String,
+    },
+    /// 字幕
+    Subtitle {
+        /// 语言代码
+        lang: String,
+        /// 格式
+        format: String,
+    },
+    /// 封面
+    Cover,
+    /// 条目 NFO
+    Nfo,
+    /// JSON 元数据
+    InfoJson,
+    /// 组级 `tvshow.nfo`
+    TvshowNfo,
+    /// 组级海报
+    Poster,
+}
+
+impl FileRole {
+    /// 是否是主文件（`Main` / `OriginalVideo` / `OriginalAudio`）。
+    pub const fn is_main(&self) -> bool {
+        matches!(self, Self::Main | Self::OriginalVideo | Self::OriginalAudio)
+    }
+
+    /// 是否是组级共享文件。
+    pub const fn is_group_level(&self) -> bool {
+        matches!(self, Self::TvshowNfo | Self::Poster)
+    }
+
+    /// "打开文件位置"的优先级（草案 03 §8 第 5 条：`Main` > 原始流 > 封面 > 其他），越小越优先。
+    pub const fn reveal_rank(&self) -> u8 {
+        match self {
+            Self::Main => 0,
+            Self::OriginalVideo | Self::OriginalAudio => 1,
+            Self::Cover => 2,
+            _ => 3,
+        }
+    }
+}
+
+impl From<FileRole> for String {
+    fn from(r: FileRole) -> Self {
+        match r {
+            FileRole::Main => "main".into(),
+            FileRole::OriginalVideo => "original_video".into(),
+            FileRole::OriginalAudio => "original_audio".into(),
+            FileRole::Danmaku { format } => format!("danmaku:{format}"),
+            FileRole::Subtitle { lang, format } => format!("subtitle:{lang}:{format}"),
+            FileRole::Cover => "cover".into(),
+            FileRole::Nfo => "nfo".into(),
+            FileRole::InfoJson => "info_json".into(),
+            FileRole::TvshowNfo => "tvshow_nfo".into(),
+            FileRole::Poster => "poster".into(),
+        }
+    }
+}
+
+impl TryFrom<String> for FileRole {
+    type Error = String;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        let parts: Vec<&str> = s.split(':').collect();
+        Ok(match parts.as_slice() {
+            ["main"] => Self::Main,
+            ["original_video"] => Self::OriginalVideo,
+            ["original_audio"] => Self::OriginalAudio,
+            ["danmaku", f] if !f.is_empty() => Self::Danmaku {
+                format: (*f).into(),
+            },
+            ["subtitle", l, f] if !l.is_empty() && !f.is_empty() => Self::Subtitle {
+                lang: (*l).into(),
+                format: (*f).into(),
+            },
+            ["cover"] => Self::Cover,
+            ["nfo"] => Self::Nfo,
+            ["info_json"] => Self::InfoJson,
+            ["tvshow_nfo"] => Self::TvshowNfo,
+            ["poster"] => Self::Poster,
+            _ => return Err(format!("unknown file role `{s}`")),
+        })
+    }
+}
+
+impl std::fmt::Display for FileRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&String::from(self.clone()))
+    }
+}
+
+code_enum! {
+    /// 文件状态（草案 03 §3）。
+    FileState {
+        /// 存在，且与记录一致
+        Present => "present",
+        /// 存在，但大小或修改时间不同，且快速哈希也不同
+        Changed => "changed",
+        /// 根目录可达，但文件不存在
+        Missing => "missing",
+        /// 根目录或所在卷不可达（不算缺失）
+        Unreachable => "unreachable",
+        /// 未检查
+        Unknown => "unknown",
+    }
+}
+
+code_enum! {
+    /// 条目与变体的汇总状态（草案 03 §3）。
+    ItemStatus {
+        /// 某个变体的主文件（`attachments_only` 为附加文件）全部存在
+        Complete => "complete",
+        /// 有主文件或附加文件缺失
+        Partial => "partial",
+        /// 所有变体的主文件都缺失
+        Missing => "missing",
+        /// 全部文件都位于不可达的根目录下
+        Unreachable => "unreachable",
+    }
+}
+
+/// 一个文件。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileView {
+    /// 文件 ID（库内）
+    pub file_id: i64,
+    /// 根目录 ID
+    pub root_id: i64,
+    /// 相对根目录的路径（`/` 分隔）
+    pub rel_path: String,
+    /// 由根目录当前路径拼出的完整路径
+    pub path: String,
+    /// 角色
+    pub role: FileRole,
+    /// 大小
+    pub size: u64,
+    /// 状态
+    pub state: FileState,
+    /// 上次检查的时间（Unix 毫秒）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_checked_at_ms: Option<i64>,
+}
+
+/// 一个变体。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VariantView {
+    /// 变体 ID（库内）
+    pub variant_id: i64,
+    /// profile
+    pub profile: VariantProfile,
+    /// 产生它的任务（接管的文件没有）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<TaskId>,
+    /// 完成时间（Unix 毫秒）
+    pub completed_at_ms: i64,
+    /// 已嵌入主文件的内容（`cover`、`subtitle:zh-CN`、`chapters`……），不作为独立文件登记
+    pub embedded: Vec<String>,
+    /// 汇总状态
+    pub status: ItemStatus,
+    /// 文件
+    pub files: Vec<FileView>,
+}
+
+/// `library.lookup` 的一项。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LookupEntry {
+    /// 查询的来源键
+    pub source_key: String,
+    /// 库中的条目（没有时为 `None`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<MediaItemId>,
+    /// 汇总状态（没有条目时为 `None`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<ItemStatus>,
+    /// 各变体的摘要（不含文件列表）
+    pub variants: Vec<VariantSummary>,
+    /// 稿件级的键（`bili:ugc:{aid}`）：库中已完整下载的分P数（"已下载 3/5 个分P"，草案 03 §6.3）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts_complete: Option<u32>,
+}
+
+/// 变体摘要。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VariantSummary {
+    /// 变体 ID
+    pub variant_id: i64,
+    /// profile
+    pub profile: VariantProfile,
+    /// 汇总状态
+    pub status: ItemStatus,
+}
+
+/// `library.item` 的结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemDetail {
+    /// 条目 ID
+    pub item_id: MediaItemId,
+    /// 来源键
+    pub source_key: String,
+    /// 内容类型
+    pub content_kind: ContentKind,
+    /// 标题快照
+    pub title: String,
+    /// 首次登记时间（Unix 毫秒）
+    pub first_added_at_ms: i64,
+    /// 汇总状态
+    pub status: ItemStatus,
+    /// 变体
+    pub variants: Vec<VariantView>,
+    /// 关联到条目所在组的共享文件（`tvshow.nfo`、海报）
+    pub group_files: Vec<FileView>,
+}
+
+/// 根目录。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RootView {
+    /// 根目录 ID
+    pub root_id: i64,
+    /// 当前路径
+    pub path: String,
+    /// 用户给的名字
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// 上次确认可达的时间（Unix 毫秒）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_reachable_at_ms: Option<i64>,
+    /// 之前用过的路径（可以撤销）
+    pub path_history: Vec<String>,
+    /// 其下登记的文件数
+    pub file_count: u64,
+}
+
+/// `library.list` 的查询。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LibraryListQuery {
+    /// 标题包含的文字
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// 内容类型
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_kind: Option<ContentKind>,
+    /// 上一页的游标
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    /// 每页条数（1～1000）
+    pub limit: u32,
+}
+
+impl Default for LibraryListQuery {
+    fn default() -> Self {
+        Self {
+            text: None,
+            content_kind: None,
+            after: None,
+            limit: 100,
+        }
+    }
+}
+
+/// `library.list` 的一项。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryListItem {
+    /// 条目 ID
+    pub item_id: MediaItemId,
+    /// 来源键
+    pub source_key: String,
+    /// 内容类型
+    pub content_kind: ContentKind,
+    /// 标题
+    pub title: String,
+    /// 首次登记时间
+    pub first_added_at_ms: i64,
+    /// 汇总状态
+    pub status: ItemStatus,
+    /// 变体数
+    pub variant_count: u32,
+}
+
+/// `library.list` 的一页。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryPage {
+    /// 条目
+    pub items: Vec<LibraryListItem>,
+    /// 下一页的游标
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// 检查的范围。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "scope", rename_all = "snake_case")]
+pub enum CheckScope {
+    /// 若干条目
+    Items {
+        /// 条目
+        item_ids: Vec<MediaItemId>,
+    },
+    /// 一个根目录
+    Root {
+        /// 根目录
+        root_id: i64,
+    },
+    /// 全部
+    All,
+}
+
+/// 重定位的抽样验证报告（草案 03 §5.3）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelocateReport {
+    /// 根目录
+    pub root_id: i64,
+    /// 新路径
+    pub new_path: String,
+    /// 抽样数
+    pub sampled: u32,
+    /// 在新路径下找到且大小、快速哈希一致的数量
+    pub matched: u32,
+    /// 是否达到阈值（默认 90%）
+    pub passed: bool,
+    /// 不一致的相对路径（最多 20 条）
+    pub mismatches: Vec<String>,
+}
+
+code_enum! {
+    /// 删除记录时如何处理文件（草案 03 §8）。
+    RemoveFiles {
+        /// 只删记录（默认）
+        None => "none",
+        /// 移入回收站
+        Trash => "trash",
+        /// 永久删除（需要用户另外选择）
+        Permanent => "permanent",
+    }
+}
+
+code_enum! {
+    /// 查重命中的情形（草案 03 §6.2）。
+    DedupCase {
+        /// 库中没有这个条目，或者条目没有任何变体
+        NotInLibrary => "not_in_library",
+        /// 已有相同变体，且文件存在
+        SameVariantPresent => "same_variant_present",
+        /// 只有其他变体
+        OtherVariant => "other_variant",
+        /// 曾经下载过（相同变体），但文件缺失
+        Missing => "missing",
+        /// 相同变体的文件位于不可达的根目录
+        Unreachable => "unreachable",
+    }
+}
+
+code_enum! {
+    /// 查重之后怎么做（草案 03 §6.2 的"策略"）。
+    DedupAction {
+        /// 直接下载
+        Proceed => "proceed",
+        /// 跳过（任务标记为"已存在，已跳过"）
+        Skip => "skip",
+        /// 询问用户（任务进入 `awaiting_decision`）
+        Ask => "ask",
+        /// 仍然下载，作为新的一份（按产物组规则改名，不覆盖）
+        DownloadAnyway => "download_anyway",
+        /// 下载为新变体
+        NewVariant => "new_variant",
+        /// 替换：新变体完成后可以把旧变体移入回收站
+        Replace => "replace",
+        /// 覆盖：先把旧文件移入回收站再写入
+        Overwrite => "overwrite",
+        /// 先查找移动过的文件
+        FindFirst => "find_first",
+    }
+}
+
+/// 各命中情形的默认策略（草案 03 §11，【已定】）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DedupPolicy {
+    /// 相同变体已存在时
+    pub same_variant: DedupAction,
+    /// 已有其他变体时
+    pub other_variant: DedupAction,
+    /// 文件缺失时
+    pub missing: DedupAction,
+    /// 文件位于不可达根目录时
+    pub unreachable: DedupAction,
+}
+
+impl Default for DedupPolicy {
+    fn default() -> Self {
+        Self {
+            same_variant: DedupAction::Ask,
+            other_variant: DedupAction::Ask,
+            missing: DedupAction::Proceed,
+            unreachable: DedupAction::Ask,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roles_roundtrip() {
+        let roles = [
+            FileRole::Main,
+            FileRole::OriginalVideo,
+            FileRole::OriginalAudio,
+            FileRole::Danmaku {
+                format: "ass".into(),
+            },
+            FileRole::Subtitle {
+                lang: "zh-CN".into(),
+                format: "srt".into(),
+            },
+            FileRole::Cover,
+            FileRole::Nfo,
+            FileRole::InfoJson,
+            FileRole::TvshowNfo,
+            FileRole::Poster,
+        ];
+        for r in roles {
+            let s = String::from(r.clone());
+            assert_eq!(FileRole::try_from(s.clone()).unwrap(), r);
+            assert_eq!(r.to_string(), s);
+            let v = serde_json::to_value(&r).unwrap();
+            assert_eq!(serde_json::from_value::<FileRole>(v).unwrap(), r);
+        }
+        assert!(FileRole::try_from("danmaku:".to_owned()).is_err());
+        assert!(FileRole::try_from("x".to_owned()).is_err());
+        assert!(FileRole::Main.is_main() && !FileRole::Cover.is_main());
+        assert!(FileRole::Poster.is_group_level());
+        assert!(FileRole::Main.reveal_rank() < FileRole::OriginalAudio.reveal_rank());
+        assert!(FileRole::OriginalAudio.reveal_rank() < FileRole::Cover.reveal_rank());
+        assert!(FileRole::Cover.reveal_rank() < FileRole::Nfo.reveal_rank());
+    }
+
+    #[test]
+    fn profile_matching() {
+        let have = VariantProfile {
+            video_quality: Some("1080p".into()),
+            video_codec: Some("avc".into()),
+            container: Some("mp4".into()),
+            ..VariantProfile::of_kind(VariantKind::Av)
+        };
+        assert!(have.satisfies(&VariantProfile::of_kind(VariantKind::Av)));
+        assert!(!have.satisfies(&VariantProfile::of_kind(VariantKind::AudioOnly)));
+        let want = VariantProfile {
+            video_quality: Some("1080p".into()),
+            ..VariantProfile::of_kind(VariantKind::Av)
+        };
+        assert!(have.satisfies(&want));
+        let want4k = VariantProfile {
+            video_quality: Some("4k".into()),
+            ..want
+        };
+        assert!(!have.satisfies(&want4k));
+        let unknown = VariantProfile::of_kind(VariantKind::Av);
+        assert!(!unknown.satisfies(&want4k));
+        assert_eq!(DedupPolicy::default().missing, DedupAction::Proceed);
+    }
+}

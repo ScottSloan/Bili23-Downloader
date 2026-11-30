@@ -82,3 +82,27 @@ fn task_codes() {
 "
     ));
 }
+
+/// 媒体库相关的稳定代码（P3 新增，单独一份快照）。
+#[test]
+fn library_codes() {
+    use bili23_domain::{DedupAction, DedupCase, FileState, ItemStatus, RemoveFiles, VariantKind};
+    fn line<T: std::fmt::Display>(name: &str, all: &[T]) -> String {
+        let codes: Vec<String> = all.iter().map(ToString::to_string).collect();
+        format!("{name}: {}", codes.join(" "))
+    }
+    insta::assert_snapshot!(
+        [
+            line("VariantKind", VariantKind::ALL),
+            line("FileState", FileState::ALL),
+            line("ItemStatus", ItemStatus::ALL),
+            line("RemoveFiles", RemoveFiles::ALL),
+            line("DedupCase", DedupCase::ALL),
+            line("DedupAction", DedupAction::ALL),
+        ]
+        .join(
+            "
+"
+        )
+    );
+}

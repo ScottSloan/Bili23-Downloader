@@ -41,6 +41,14 @@ serde_ignored = "0.1"
 rusqlite = { version = "0.43", features = ["bundled", "backup"] }
 rusqlite_migration = "2.9"
 
+# bili23-library（草案 03 §4：快速哈希 xxh3-128、完整哈希 BLAKE3）
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+blake3 = "1"
+# bili23-platform：回收站（W8-2，三平台）
+trash = "5"
+# bili23-platform：macOS 卷识别（statfs）
+libc = "0.2"
+
 # bili23-platform
 dirs = "7"
 keyring-core = "1"

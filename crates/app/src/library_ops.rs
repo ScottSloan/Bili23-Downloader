@@ -1,0 +1,348 @@
+//! 媒体库用例（ADR-006 §2 `library.*`；草案 03 §10；P3 清单第 9 项）。
+//!
+//! - 用 `bili23-platform` 实现 `bili23-library` 的端口（卷识别、回收站、在文件管理器中显示），见 [`platform_ports`]；
+//! - 检查、完整校验、查找移动过的文件、接管已有文件是**长操作**：立即返回 `OperationId`，
+//!   通过 `operation.progress` / `operation.finished` 报告进度与结果，可以用 `operation.cancel` 取消；
+//! - 任何变化都发事件：`library.item_changed`（条目 ID）、`library.file_state_changed`（文件 ID 与新状态）、
+//!   `library.root_reachability_changed`（根目录与可达性）。
+//!
+//! 解析会话按来源键批量查库内状态、订阅 `library.item_changed` 更新节点（草案 01 的 `NodesUpdated`）在第 B9 批接上。
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use bili23_domain::{
+    CheckScope, CoreError, EventKind, ItemDetail, LibraryListQuery, LibraryPage, LookupEntry,
+    OperationId, RelocateReport, RemoveFiles, RootView, Scope,
+};
+use bili23_library::ops::{RemoveReport, RevealOutcome, RevealTarget};
+use bili23_library::{Changes, Library, Ports, VolumeId};
+use serde_json::{Value, json};
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+
+use crate::App;
+use crate::parse_ops::OpHandle;
+
+struct PlatformVolumes;
+
+impl bili23_library::VolumeProbe for PlatformVolumes {
+    fn volume_of(&self, path: &Path) -> Option<VolumeId> {
+        bili23_platform::volume::volume_of(path).map(|v| VolumeId {
+            id: v.id,
+            mount: v.mount,
+        })
+    }
+}
+
+struct PlatformTrash;
+
+impl bili23_library::Trash for PlatformTrash {
+    fn trash(&self, path: &Path) -> Result<(), CoreError> {
+        bili23_platform::trash::trash(path)
+    }
+}
+
+struct PlatformReveal;
+
+impl bili23_library::Reveal for PlatformReveal {
+    fn reveal_file(&self, path: &Path) -> Result<(), CoreError> {
+        bili23_platform::reveal::reveal_file(path)
+    }
+
+    fn open_dir(&self, path: &Path) -> Result<(), CoreError> {
+        bili23_platform::reveal::open_dir(path)
+    }
+}
+
+/// 用 `bili23-platform` 实现的端口。
+pub fn platform_ports() -> Ports {
+    Ports {
+        volume: Arc::new(PlatformVolumes),
+        trash: Arc::new(PlatformTrash),
+        reveal: Arc::new(PlatformReveal),
+    }
+}
+
+fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// BV → av 换算（接管已有文件时用；算法在 `bili23-api`）。
+fn bvid_to_aid(s: &str) -> Option<u64> {
+    bili23_api::bvid::bvid_to_aid(s)
+}
+
+impl App {
+    /// 媒体库句柄（任务侧的预留、登记、查重在 crate 内调用；`dev` 与测试可以直接访问）。
+    #[cfg(feature = "dev")]
+    pub fn library(&self) -> &Library {
+        &self.inner.library
+    }
+
+    pub(crate) fn publish_library_changes(&self, op: Option<OperationId>, ch: &Changes) {
+        let scope = Scope {
+            operation_id: op,
+            ..Scope::default()
+        };
+        if !ch.items.is_empty() {
+            self.inner.events.publish(
+                scope,
+                EventKind::LibraryItemChanged,
+                json!({"item_ids": ch.items}),
+            );
+        }
+        let mut by_state: BTreeMap<&'static str, Vec<i64>> = BTreeMap::new();
+        for (id, s) in &ch.files {
+            by_state.entry(s.as_str()).or_default().push(*id);
+        }
+        for (state, ids) in by_state {
+            self.inner.events.publish(
+                scope,
+                EventKind::FileStateChanged,
+                json!({"file_ids": ids, "state": state}),
+            );
+        }
+        for (root_id, reachable) in &ch.roots {
+            self.inner.events.publish(
+                scope,
+                EventKind::RootReachabilityChanged,
+                json!({"root_id": root_id, "reachable": reachable}),
+            );
+        }
+    }
+
+    /// 启动一个媒体库长操作：`run` 返回 `(结果, 变化)`。
+    fn library_op<F, Fut>(&self, run: F) -> OperationId
+    where
+        F: FnOnce(Library, CancellationToken, Arc<dyn Fn(u64, u64) + Send + Sync>) -> Fut
+            + Send
+            + 'static,
+        Fut: std::future::Future<Output = Result<(Value, Changes), CoreError>> + Send + 'static,
+    {
+        let op = crate::ids::operation();
+        let cancel = self.inner.shutdown.child_token();
+        let (tx, rx) = watch::channel(false);
+        lock(&self.inner.ops).insert(
+            op,
+            OpHandle {
+                cancel: cancel.clone(),
+                done: rx,
+            },
+        );
+        let app = self.clone();
+        let lib = self.inner.library.clone();
+        let progress_app = self.clone();
+        let progress: Arc<dyn Fn(u64, u64) + Send + Sync> = Arc::new(move |done, total| {
+            progress_app.inner.events.publish(
+                Scope {
+                    operation_id: Some(op),
+                    ..Scope::default()
+                },
+                EventKind::OperationProgress,
+                json!({"done": done, "total": total, "unit": "file", "stage": "library"}),
+            );
+        });
+        self.spawn(async move {
+            let result = run(lib, cancel, progress).await;
+            let payload = match &result {
+                Ok((value, ch)) => {
+                    app.publish_library_changes(Some(op), ch);
+                    json!({"operation_id": op, "ok": true, "result": value})
+                }
+                Err(e) => json!({"operation_id": op, "ok": false, "error": e}),
+            };
+            app.inner.events.publish(
+                Scope {
+                    operation_id: Some(op),
+                    ..Scope::default()
+                },
+                EventKind::OperationFinished,
+                payload,
+            );
+            lock(&app.inner.ops).remove(&op);
+            let _ = tx.send(true);
+        });
+        op
+    }
+
+    /// 批量查询来源键的库内状态（`library.lookup`）。
+    ///
+    /// # Errors
+    ///
+    /// 读库失败。
+    pub async fn library_lookup(
+        &self,
+        source_keys: Vec<String>,
+    ) -> Result<Vec<LookupEntry>, CoreError> {
+        self.inner.library.lookup(source_keys).await
+    }
+
+    /// 条目详情（`library.item`），按条目 ID 或来源键。
+    ///
+    /// # Errors
+    ///
+    /// 没有这个条目（`LIB_NOT_FOUND`）、读库失败。
+    pub async fn library_item(&self, id_or_key: &str) -> Result<ItemDetail, CoreError> {
+        self.inner.library.item(id_or_key).await
+    }
+
+    /// 条目列表（`library.list`）。
+    ///
+    /// # Errors
+    ///
+    /// 参数无效、读库失败。
+    pub async fn library_list(&self, query: LibraryListQuery) -> Result<LibraryPage, CoreError> {
+        self.inner.library.list(query).await
+    }
+
+    /// 检查文件状态（`library.check`，长操作）。`force` 时忽略按需检查的有效期。
+    pub async fn library_check(&self, scope: CheckScope, force: bool) -> OperationId {
+        self.library_op(move |lib, cancel, progress| async move {
+            let ch = lib.check(scope, force, &cancel, &*progress).await?;
+            Ok((json!({"changed_files": ch.files.len()}), ch))
+        })
+    }
+
+    /// 完整校验（`library.verify_full`，长操作，BLAKE3）。
+    pub async fn library_verify_full(&self, scope: CheckScope) -> OperationId {
+        self.library_op(move |lib, cancel, progress| async move {
+            let ch = lib.verify_full(scope, &cancel, &*progress).await?;
+            Ok((json!({"changed_files": ch.files.len()}), ch))
+        })
+    }
+
+    /// 全部根目录（`library.roots.list`）。
+    ///
+    /// # Errors
+    ///
+    /// 读库失败。
+    pub async fn library_roots(&self) -> Result<Vec<RootView>, CoreError> {
+        self.inner.library.roots().await
+    }
+
+    /// 给根目录起名（`library.roots.rename`）。
+    ///
+    /// # Errors
+    ///
+    /// 没有这个根目录、写库失败。
+    pub async fn library_rename_root(
+        &self,
+        root_id: i64,
+        label: Option<String>,
+    ) -> Result<(), CoreError> {
+        self.inner.library.rename_root(root_id, label).await
+    }
+
+    /// 重定位第一阶段（`library.relocate_root`）：抽样验证报告，不修改记录。
+    ///
+    /// # Errors
+    ///
+    /// 没有这个根目录、读库失败。
+    pub async fn library_relocate_preview(
+        &self,
+        root_id: i64,
+        new_path: PathBuf,
+    ) -> Result<RelocateReport, CoreError> {
+        self.inner
+            .library
+            .relocate_preview(root_id, &new_path)
+            .await
+    }
+
+    /// 重定位第二阶段：提交（验证不通过时报 `LIB_RELOCATE_MISMATCH`，除非 `force`）。
+    ///
+    /// # Errors
+    ///
+    /// 见 `Library::relocate_commit`。
+    pub async fn library_relocate_commit(
+        &self,
+        root_id: i64,
+        new_path: PathBuf,
+        force: bool,
+    ) -> Result<(), CoreError> {
+        let ch = self
+            .inner
+            .library
+            .relocate_commit(root_id, &new_path, force)
+            .await?;
+        self.publish_library_changes(None, &ch);
+        Ok(())
+    }
+
+    /// 撤销上一次重定位（`library.undo_relocate`）。
+    ///
+    /// # Errors
+    ///
+    /// 没有可以撤销的记录、写库失败。
+    pub async fn library_undo_relocate(&self, root_id: i64) -> Result<(), CoreError> {
+        let ch = self.inner.library.undo_relocate(root_id).await?;
+        self.publish_library_changes(None, &ch);
+        Ok(())
+    }
+
+    /// 在 `search_dir` 中查找缺失的文件（`library.find_moved`，长操作）。
+    pub async fn library_find_moved(&self, scope: CheckScope, search_dir: PathBuf) -> OperationId {
+        self.library_op(move |lib, cancel, progress| async move {
+            let (report, ch) = lib
+                .find_moved(scope, &search_dir, &cancel, &*progress)
+                .await?;
+            Ok((serde_json::to_value(report).unwrap_or_default(), ch))
+        })
+    }
+
+    /// 接受"已变更"文件的新状态（`library.accept_changed`）。
+    ///
+    /// # Errors
+    ///
+    /// 文件不在库中、读不了文件、写库失败。
+    pub async fn library_accept_changed(&self, file_ids: Vec<i64>) -> Result<(), CoreError> {
+        let ch = self.inner.library.accept_changed(file_ids).await?;
+        self.publish_library_changes(None, &ch);
+        Ok(())
+    }
+
+    /// 删除条目记录（`library.remove_records`）。默认只删记录；删文件默认进回收站，失败不降级。
+    ///
+    /// # Errors
+    ///
+    /// 没有这个条目、读写库失败。
+    pub async fn library_remove_records(
+        &self,
+        item_ids: Vec<bili23_domain::MediaItemId>,
+        files: RemoveFiles,
+    ) -> Result<RemoveReport, CoreError> {
+        let (report, ch) = self.inner.library.remove_records(item_ids, files).await?;
+        self.publish_library_changes(None, &ch);
+        Ok(report)
+    }
+
+    /// 打开文件位置（`library.reveal`，#507）。
+    ///
+    /// # Errors
+    ///
+    /// 见 `Library::reveal`。
+    pub async fn library_reveal(&self, target: RevealTarget) -> Result<RevealOutcome, CoreError> {
+        self.inner.library.reveal(target).await
+    }
+
+    /// 接管已有文件（`library.adopt`，长操作；只读扫描）。
+    pub async fn library_adopt(&self, dir: PathBuf) -> OperationId {
+        self.library_op(move |lib, cancel, progress| async move {
+            let (report, ch) = lib.adopt(&dir, bvid_to_aid, &cancel, &*progress).await?;
+            Ok((serde_json::to_value(report).unwrap_or_default(), ch))
+        })
+    }
+}
+
+/// 打开媒体库并做每周滚动备份（W8-3）。备份失败只记录，不阻止启动。
+pub(crate) fn open_library(data_dir: &Path) -> Result<(Library, Option<CoreError>), CoreError> {
+    let (lib, _report) = Library::open(
+        &data_dir.join(bili23_library::DB_NAME),
+        platform_ports(),
+        bili23_library::LibraryConfig::default(),
+    )?;
+    let backup_err = lib.rolling_backup(&data_dir.join("backups")).err();
+    Ok((lib, backup_err))
+}

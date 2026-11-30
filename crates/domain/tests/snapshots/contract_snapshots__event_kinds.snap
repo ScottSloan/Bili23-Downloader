@@ -26,3 +26,6 @@ TargetUnresolvable parse.target_unresolvable state
 SessionDormant parse.session_dormant state
 SessionClosed parse.session_closed state
 Resync system.resync state
+LibraryItemChanged library.item_changed state
+FileStateChanged library.file_state_changed state
+RootReachabilityChanged library.root_reachability_changed state
