@@ -7,6 +7,7 @@ pub mod bvid;
 pub mod cdn;
 pub mod cover;
 pub mod endpoints;
+pub mod extras;
 pub mod interactive;
 pub mod net;
 pub mod parse;

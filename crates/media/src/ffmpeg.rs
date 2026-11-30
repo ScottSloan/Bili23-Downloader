@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 pub const REMUX_AUDIO_MUXERS: &[(&str, &str)] =
     &[("m4a", "mp4"), ("flac", "flac"), ("ec3", "eac3")];
 
+/// 写入媒体容器的来源键标签名（W8-1，草案 03 §9）。读回时 ffprobe 的 `format.tags` 中键名不变。
+pub const SOURCE_KEY_TAG: &str = "BILI23_SOURCE_KEY";
+
 /// MKV 封面附件的 MIME 类型（2.x `COVER_ATTACHMENT_MIMETYPES`，#493）。
 pub const COVER_MIMETYPES: &[(&str, &str)] = &[
     ("jpg", "image/jpeg"),
@@ -50,6 +53,8 @@ pub struct Extras {
     pub chapter: Option<PathBuf>,
     /// 字幕轨
     pub subtitles: Vec<SubtitleTrack>,
+    /// 写入容器的来源键（W8-1，3.x 新增；为 `None` 时 argv 与 2.x 相同）
+    pub source_key: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -141,6 +146,22 @@ impl Command {
         self.param(&["-map_chapters", &index.to_string()]);
     }
 
+    /// 写来源键标签：MKV 为全局 tag；MP4 / M4A / MOV 需要 `use_metadata_tags` 才会写出自由键（`mdta`，
+    /// 不占用 `comment`）；MP3 写成 ID3 `TXXX`，FLAC 写成 Vorbis 注释（两者由封装器按键名自动处理）。
+    /// 其他封装器（例如裸 E-AC-3）不支持元数据，跳过。返回是否需要 `use_metadata_tags`。
+    fn source_key(&mut self, key: Option<&str>, output: &Path) -> bool {
+        let Some(key) = key.filter(|k| !k.is_empty()) else {
+            return false;
+        };
+        let ext = ext_lower(output);
+        let mp4 = matches!(ext.as_str(), "mp4" | "m4a" | "mov");
+        if !mp4 && !matches!(ext.as_str(), "mkv" | "mka" | "mp3" | "flac") {
+            return false;
+        }
+        self.param(&["-metadata", &format!("{SOURCE_KEY_TAG}={key}")]);
+        mp4
+    }
+
     fn extras(&mut self, extras: &Extras, maps: &[&str], matroska: bool) {
         if let Some(c) = &extras.cover {
             self.cover(c, maps, matroska);
@@ -153,6 +174,10 @@ impl Command {
         }
         if let Some(ch) = &extras.chapter {
             self.chapter(ch);
+        }
+        let output = PathBuf::from(&self.output);
+        if self.source_key(extras.source_key.as_deref(), &output) {
+            self.param(&["-movflags", "+use_metadata_tags"]);
         }
     }
 
@@ -210,23 +235,44 @@ pub fn merge_video_parts(list_file: &Path, output: &Path, extras: &Extras) -> Ve
 
 /// m4a 转 mp3。
 pub fn convert_m4a_to_mp3(input: &Path, output: &Path) -> Vec<OsString> {
+    convert_m4a_to_mp3_tagged(input, output, None)
+}
+
+/// m4a 转 mp3，并写入来源键（W8-1）。`source_key` 为 `None` 时与 [`convert_m4a_to_mp3`] 相同。
+pub fn convert_m4a_to_mp3_tagged(
+    input: &Path,
+    output: &Path,
+    source_key: Option<&str>,
+) -> Vec<OsString> {
     let mut c = Command {
         output: output.as_os_str().to_owned(),
         ..Command::default()
     };
     c.input(input, &[]);
     c.param(&["-c:a", "libmp3lame", "-q:a", "2"]);
+    c.source_key(source_key, output);
     c.build()
 }
 
 /// 把 DASH 的分片音频流重新封装进标准容器；输出封装器按扩展名显式指定（#351、#476）。
 pub fn remux_audio(input: &Path, output: &Path) -> Vec<OsString> {
+    remux_audio_tagged(input, output, None)
+}
+
+/// 同 [`remux_audio`]，并写入来源键（W8-1）。`source_key` 为 `None` 时 argv 与 2.x 相同。
+pub fn remux_audio_tagged(input: &Path, output: &Path, source_key: Option<&str>) -> Vec<OsString> {
     let mut c = Command {
         output: output.as_os_str().to_owned(),
         ..Command::default()
     };
     c.input(input, &[]);
-    c.param(&["-c", "copy", "-movflags", "+faststart"]);
+    let tagged = c.source_key(source_key, output);
+    let flags = if tagged {
+        "+faststart+use_metadata_tags"
+    } else {
+        "+faststart"
+    };
+    c.param(&["-c", "copy", "-movflags", flags]);
     c.allow_unofficial();
     let ext = ext_lower(output);
     if let Some((_, muxer)) = REMUX_AUDIO_MUXERS.iter().find(|(e, _)| *e == ext) {
@@ -297,6 +343,63 @@ mod tests {
         ));
         assert!(!a.iter().any(|x| x.starts_with("-metadata:s:s:")));
         assert!(a.windows(2).any(|w| w == ["-map", "0:a?"]));
+    }
+
+    #[test]
+    fn source_key_tag_per_container() {
+        let key = Some("bili:ugc:1:2".to_owned());
+        let ex = Extras {
+            source_key: key.clone(),
+            ..Extras::default()
+        };
+        let mp4 = s(&merge_video_audio(
+            Path::new("v"),
+            Path::new("a"),
+            Path::new("o.mp4"),
+            &ex,
+            false,
+        ));
+        assert!(
+            mp4.windows(2)
+                .any(|w| w == ["-metadata", "BILI23_SOURCE_KEY=bili:ugc:1:2"])
+        );
+        assert!(
+            mp4.windows(2)
+                .any(|w| w == ["-movflags", "+use_metadata_tags"])
+        );
+        let mkv = s(&merge_video_parts(Path::new("l"), Path::new("o.mkv"), &ex));
+        assert!(mkv.contains(&"BILI23_SOURCE_KEY=bili:ugc:1:2".to_owned()));
+        assert!(!mkv.contains(&"-movflags".to_owned()));
+        let m4a = s(&remux_audio_tagged(
+            Path::new("a"),
+            Path::new("o.m4a"),
+            key.as_deref(),
+        ));
+        assert!(
+            m4a.windows(2)
+                .any(|w| w == ["-movflags", "+faststart+use_metadata_tags"])
+        );
+        let ec3 = s(&remux_audio_tagged(
+            Path::new("a"),
+            Path::new("o.ec3"),
+            key.as_deref(),
+        ));
+        assert!(!ec3.iter().any(|x| x.contains("BILI23")));
+        let mp3 = s(&convert_m4a_to_mp3_tagged(
+            Path::new("a"),
+            Path::new("o.mp3"),
+            key.as_deref(),
+        ));
+        assert!(mp3.contains(&"BILI23_SOURCE_KEY=bili:ugc:1:2".to_owned()));
+        // 没有来源键（或为空串）时 argv 与 2.x 相同
+        assert_eq!(
+            remux_audio_tagged(Path::new("a"), Path::new("o.m4a"), Some("")),
+            remux_audio(Path::new("a"), Path::new("o.m4a"))
+        );
+        assert_eq!(
+            convert_m4a_to_mp3_tagged(Path::new("a"), Path::new("o.mp3"), None),
+            convert_m4a_to_mp3(Path::new("a"), Path::new("o.mp3"))
+        );
     }
 
     #[test]

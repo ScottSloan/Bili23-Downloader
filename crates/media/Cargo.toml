@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 bili23-domain.workspace = true
+# NFO / JSON 元数据的日期换算（时区由调用方传入，W3）
+jiff.workspace = true
 prost.workspace = true
 # preserve_order：字幕 JSON 原样输出时保留服务端的键顺序（与 2.x 一致，P1 执行清单 Q3）
 # float_roundtrip：浮点按正确舍入解析，否则读入的值会差 1 ulp，重新输出时与 2.x 不一致（风险 F6）
@@ -21,6 +23,7 @@ tokio-util.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+quick-xml.workspace = true
 bili23-testkit.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 toml.workspace = true

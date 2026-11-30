@@ -198,7 +198,11 @@ fn season_meta(result: &Value, category: &str) -> Value {
     m.insert("premiered".into(), json!(premiered));
     m.insert("description".into(), raw_or(result, "evaluate", json!("")));
     let mut styles: Vec<Value> = arr(result, "styles").to_vec();
-    styles.push(json!(format!("Bilibili {}", category_label(category))));
+    // 有意差异 D17：未知的番剧类型，2.x 写成 "Bilibili None"；3.x 不追加（分类为空串，即"没有"）
+    let label = category_label(category);
+    if !label.is_empty() {
+        styles.push(json!(format!("Bilibili {label}")));
+    }
     m.insert("styles".into(), Value::Array(styles));
     m.insert("poster".into(), raw_or(result, "cover", json!("")));
     m.insert("actors".into(), raw_or(result, "actors", json!("")));
