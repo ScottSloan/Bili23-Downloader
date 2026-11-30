@@ -366,25 +366,44 @@ def _resolve_target(p):
     return p
 
 
+def _net_recv_bytes() -> int:
+    """全系统所有网卡的累计接收字节数（不含环回接口）。下载吞吐按它在两次采样之间的增量计算。"""
+    import psutil
+    return sum(c.bytes_recv for name, c in psutil.net_io_counters(pernic=True).items()
+               if "loopback" not in name.lower())
+
+
 def monitor(pid: str, interval: str = "10"):
-    """每隔 interval 秒记录一次 RSS、峰值工作集（Windows）、句柄数、线程数、CPU，写到 .cache/perf/monitor-<pid>.csv。"""
+    """每隔 interval 秒记录一次 RSS、峰值工作集（Windows）、句柄数、线程数、CPU，以及全系统的网络接收量，
+    写到 .cache/perf/monitor-<pid>.csv。
+
+    `net_recv_mb` 是从开始采样起全系统累计接收的 MB 数，`net_recv_mb_s` 是上一个采样间隔内的平均接收速度
+    （MB/s）。这两列统计的是**整台机器**而不是 2.22 进程，测下载吞吐时要关掉其他占用网络的程序。
+    """
     import csv
     import psutil
     p = _resolve_target(psutil.Process(int(pid)))
     path = OUT / f"monitor-{p.pid}.csv"
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["elapsed_s", "rss_mb", "peak_wset_mb", "handles", "threads", "cpu_percent", "children"])
+        w.writerow(["elapsed_s", "rss_mb", "peak_wset_mb", "handles", "threads", "cpu_percent", "children",
+                    "net_recv_mb", "net_recv_mb_s"])
         t0 = time.time()
         p.cpu_percent()
+        net0 = net_prev = _net_recv_bytes()
+        t_prev = t0
         while p.is_running():
             try:
                 mem = p.memory_info()
-                w.writerow([round(time.time() - t0), round(mem.rss / 2**20, 1),
+                now, net = time.time(), _net_recv_bytes()
+                rate = (net - net_prev) / 2**20 / (now - t_prev) if now > t_prev else 0.0
+                w.writerow([round(now - t0), round(mem.rss / 2**20, 1),
                             round(getattr(mem, "peak_wset", 0) / 2**20, 1),
                             getattr(p, "num_handles", lambda: -1)(), p.num_threads(),
-                            p.cpu_percent(), len(p.children(recursive=True))])
+                            p.cpu_percent(), len(p.children(recursive=True)),
+                            round((net - net0) / 2**20, 1), round(rate, 2)])
                 f.flush()
+                net_prev, t_prev = net, now
             except psutil.NoSuchProcess:
                 break
             time.sleep(float(interval))
