@@ -110,6 +110,66 @@ class Session:
         return result
 
 
+    def parse_batch(self, urls: list[str]) -> dict:
+        """批量解析（2.x 的"批量解析"对话框：ProgressParseWorker + ParserType.BATCH，#497 / `21829991`）。
+
+        2.x 先用一棵空树建立根节点（update_parse_list），之后每条链接的节点经 append_parse_list_nodes
+        交给 GUI 线程挂到根节点下。这里收集这些节点，挂回根节点后按单链接的同一格式序列化。
+        """
+        from util.common.config import config
+        from util.common.data.auto_parse import AutoParsePayload
+        from util.common.enum import ParserType
+        from util.common.signal_bus import signal_bus
+        from util.parse.episode.tree import EpisodeData
+        from util.parse.parser import dynamic
+        from util.parse.worker import ProgressParseWorker
+
+        EpisodeData.table.clear()
+        EpisodeData._active_parsers = 0
+        # 不自动加入下载列表（会建任务、写库）；链接之间的 0.5 秒间隔在回放时没有意义
+        config.set(config.auto_add_to_download_list, False, save=False)
+        sleep = dynamic.time.sleep
+        if self.mode == "replay":
+            dynamic.time.sleep = lambda _s: None
+
+        got: dict = {}
+        appended: list = []
+        errors: list = []
+
+        def on_tree(title, category, root, current):
+            got.update(title=title, category=category, root=root, current=current)
+
+        def on_append(nodes):
+            appended.extend(nodes)
+
+        signal_bus.parse.update_parse_list.connect(on_tree)
+        signal_bus.parse.append_parse_list_nodes.connect(on_append)
+        worker = ProgressParseWorker(AutoParsePayload(url=urls[0], url_list=list(urls), parser_type=ParserType.BATCH))
+        worker.error.connect(lambda msg, kind: errors.append({"message": msg, "kind": str(kind)}))
+        try:
+            worker.run()
+        finally:
+            signal_bus.parse.update_parse_list.disconnect(on_tree)
+            signal_bus.parse.append_parse_list_nodes.disconnect(on_append)
+            dynamic.time.sleep = sleep
+
+        result = {"urls": list(urls), "parser_type": "batch", "errors": errors}
+        if "root" in got:
+            # update_episode_list 在根节点外又包了一层；节点挂在里面那一层（DynamicEpisodeParser.root_node）
+            inner = got["root"].child(0)
+            for n in appended:
+                inner.add_child(n)
+            ids: dict[str, str] = {}
+            result.update(
+                title=got["title"],
+                category=got["category"],
+                current=None,
+                tree=serialize(got["root"], ids),
+                episode_data=_episode_data(EpisodeData.table, ids),
+            )
+        return result
+
+
 def serialize(node, ids: dict) -> dict:
     """递归序列化 EpisodeTree。episode_id（uuid4）按出现顺序替换为稳定编号。"""
     d = node.to_dict()

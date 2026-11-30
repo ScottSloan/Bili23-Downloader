@@ -155,7 +155,7 @@ mod tests {
         assert!(v3_tree(&serde_json::json!({"ok": 1}), "x").is_err());
     }
 
-    /// 契约测试：`bili23 dev parse --replay` 这条路径（CLI → app → api）对 29 个 parse 样例的输出与黄金样例一致。
+    /// 契约测试：`bili23 dev parse --replay` 这条路径（CLI → app → api）对全部 parse 样例的输出与黄金样例一致。
     /// 3.x 一侧的结果由 `cargo xtask diff` 的同一套逻辑比对；这里直接调用 app 的同一个入口以免依赖已构建的 CLI。
     #[test]
     fn golden_dir_compares_with_itself_shape() {
@@ -165,9 +165,9 @@ mod tests {
         std::fs::create_dir_all(&tmp).unwrap();
         // 3.x 目录为空：每个样例都"缺少 3.x 的结果"
         let r = compare(&dir, &tmp).unwrap();
-        assert_eq!(r.len(), 29);
+        assert_eq!(r.len(), 34);
         assert!(r.iter().all(|c| c.problem.is_some()));
-        assert!(report(&r).contains("一致 0 / 29"));
+        assert!(report(&r).contains("一致 0 / 34"));
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 }

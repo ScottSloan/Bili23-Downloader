@@ -810,3 +810,96 @@ async fn selection_on_bangumi_and_sweep() {
     assert!(app.list_sessions().await[0].dormant);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// #497 / `21829991` 的验收用例，用第 10 项补录的真实录制回放（BV1NhWk6xEgR：合集中的多P稿件，在合集第 2 页；
+/// BV1XrHy6BERF：合集中的单P稿件）。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn issue_497_with_recordings() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/api/anon");
+    let t = Arc::new(ReplayTransport::open(&root).unwrap());
+    let dir = temp_dir("497");
+    let app = start(t.clone(), &dir, "", Arc::new(MemoryStore::default()));
+    let located = |snap: &bili23_domain::SessionSnapshot, i: usize| -> Vec<String> {
+        let TargetState::Located { node_ids } = &snap.sources[i].target else {
+            panic!("{:?}；缺失的录制：{:?}", snap.sources[i].target, t.misses())
+        };
+        snap.nodes
+            .iter()
+            .filter(|n| node_ids.contains(&n.node_id))
+            .map(|n| n.item.as_ref().unwrap().item.bvid.clone())
+            .collect()
+    };
+
+    // 单链接（#497 前半）：列出整个合集，定位到目标稿件（多P稿件定位到它的全部分P）
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    for url in [
+        "https://www.bilibili.com/video/BV1NhWk6xEgR",
+        "https://www.bilibili.com/video/BV1XrHy6BERF",
+    ] {
+        let (op, _) = app.add_sources(s, vec![url.into()]).await.unwrap();
+        finish(&app, op).await;
+    }
+    let snap = app
+        .session_snapshot(s, Projection::Tree, None)
+        .await
+        .unwrap();
+    assert_eq!(located(&snap, 0), ["BV1NhWk6xEgR"; 3]);
+    assert_eq!(located(&snap, 1), ["BV1XrHy6BERF"]);
+    assert_eq!(items(&snap).len(), 96 + 19, "单链接按接口结构列出整个合集");
+
+    // 列表播放页，目标在合集第 2 页：自动加载第 2 页后定位，跨页序号连续
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(
+            s,
+            vec!["https://www.bilibili.com/list/476537935?sid=8537223&bvid=BV1NhWk6xEgR".into()],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Items, None)
+        .await
+        .unwrap();
+    assert_eq!(snap.sources[0].loaded_pages, [1, 2]);
+    assert_eq!(located(&snap, 0), ["BV1NhWk6xEgR"]);
+    let orders: Vec<u64> = snap
+        .nodes
+        .iter()
+        .map(|n| n.item.as_ref().unwrap().item.order)
+        .collect();
+    assert_eq!(orders, (1..=32).collect::<Vec<_>>());
+
+    // 批量（#497 后半）：每条链接只保留目标稿件，多P保留全部分P
+    let s = app.open_session(None, ExpandPolicy::TargetOnly).await;
+    let (op, _) = app
+        .add_sources(
+            s,
+            vec![
+                "https://www.bilibili.com/video/BV1NhWk6xEgR".into(),
+                "https://www.bilibili.com/video/BV1XrHy6BERF".into(),
+            ],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Tree, None)
+        .await
+        .unwrap();
+    let bvids: Vec<&str> = items(&snap)
+        .iter()
+        .map(|n| n.item.as_ref().unwrap().item.bvid.as_str())
+        .collect();
+    assert_eq!(
+        bvids,
+        [
+            "BV1NhWk6xEgR",
+            "BV1NhWk6xEgR",
+            "BV1NhWk6xEgR",
+            "BV1XrHy6BERF"
+        ]
+    );
+    assert!(t.misses().is_empty(), "缺失的录制：{:?}", t.misses());
+    let _ = std::fs::remove_dir_all(dir);
+}
