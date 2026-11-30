@@ -50,5 +50,7 @@ IO_PERMISSION IO exit=1 retryable=false
 IO_NOT_FOUND IO exit=1 retryable=false
 IO_SECRET_UNAVAILABLE IO exit=1 retryable=false
 IO_OTHER IO exit=1 retryable=false
+IO_DATABASE IO exit=1 retryable=false
+IO_DB_VERSION_TOO_NEW IO exit=1 retryable=false
 POLICY_BLOCKED POLICY exit=1 retryable=false
 INTERNAL INTERNAL exit=1 retryable=false

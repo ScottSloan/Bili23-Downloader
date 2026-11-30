@@ -5,7 +5,8 @@
 
 use bili23_domain::{
     AudioCodec, AudioQuality, Availability, ContentKind, ErrorCode, EventKind, LinkKind,
-    NamingContext, NodeKind, Resolution, Shape, SourceKind, VideoCodec, VideoQuality,
+    NamingContext, NodeKind, Resolution, Shape, SourceKind, TaskSort, TaskState, VideoCodec,
+    VideoQuality,
 };
 
 #[test]
@@ -68,4 +69,16 @@ fn stable_codes() {
     ]
     .join("\n");
     insta::assert_snapshot!(text);
+}
+
+/// 任务相关的稳定代码（P3 新增，单独一份快照）。
+#[test]
+fn task_codes() {
+    let line = |name: &str, all: &[String]| format!("{name}: {}", all.join(" "));
+    let states: Vec<String> = TaskState::ALL.iter().map(ToString::to_string).collect();
+    let sorts: Vec<String> = TaskSort::ALL.iter().map(ToString::to_string).collect();
+    insta::assert_snapshot!([line("TaskState", &states), line("TaskSort", &sorts)].join(
+        "
+"
+    ));
 }

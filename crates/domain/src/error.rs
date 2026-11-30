@@ -152,6 +152,10 @@ code_enum! {
         IoSecretUnavailable => "IO_SECRET_UNAVAILABLE",
         /// 其他 IO 错误
         IoOther => "IO_OTHER",
+        /// 数据库错误（SQLite 打开、读写、迁移失败；`context.db` 为库名）。P3 新增
+        IoDatabase => "IO_DATABASE",
+        /// 数据库的 schema 版本高于本程序支持的版本，不做任何改动（ADR-002 §5）。P3 新增
+        IoDbVersionTooNew => "IO_DB_VERSION_TOO_NEW",
 
         /// 被合规检查点拦截（ADR-000）
         PolicyBlocked => "POLICY_BLOCKED",

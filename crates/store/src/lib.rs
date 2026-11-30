@@ -1,7 +1,9 @@
-//! 存储（ADR-003 §3、§4；ADR-002 §5）。P1：配置 schema v1 与迁移框架；SQLite（任务库、媒体库、缓存）在 P3。
+//! 存储（ADR-003 §3、§4；ADR-002 §5）。P1：配置 schema v1 与迁移框架；P3：SQLite 基础设施（[`sqlite`]），
+//! 各库的表结构在使用它的 crate 中（`tasks.db` 在 `bili23-download`，`library.db` 在 `bili23-library`）。
 
 pub mod config;
 pub mod io;
+pub mod sqlite;
 pub mod state;
 
 pub use config::{Config, SCHEMA_VERSION};

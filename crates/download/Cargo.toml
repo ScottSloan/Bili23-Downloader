@@ -1,0 +1,22 @@
+[package]
+name = "bili23-download"
+description = "下载：任务库、状态机、分片与续传、完整性校验、CDN 候选与回退、调度；Source 抽象（预留直播流）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bili23-domain.workspace = true
+bili23-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

@@ -10,14 +10,19 @@ publish.workspace = true
 
 [dependencies]
 bili23-domain.workspace = true
+rusqlite.workspace = true
+rusqlite_migration.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_ignored.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 toml_edit.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 insta.workspace = true
 toml_edit.workspace = true
 
