@@ -1,0 +1,90 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "params": {
+   "mid": "476537935",
+   "page_num": "2",
+   "page_size": "30",
+   "season_id": "8537223",
+   "sort_reverse": "false",
+   "web_location": "333.1387"
+  },
+  "response_type": "JSON",
+  "url": "https://api.bilibili.com/x/polymer/web-space/seasons_archives_list"
+ },
+ "response": {
+  "kind": "json",
+  "value": {
+   "code": 0,
+   "data": {
+    "aids": [
+     117529901009950,
+     117613199951630
+    ],
+    "archives": [
+     {
+      "aid": 117529901009950,
+      "bvid": "BV1gPxq6xE6a",
+      "ctime": 1793364326,
+      "duration": 2865,
+      "enable_vt": false,
+      "interactive_video": false,
+      "is_lesson_video": 0,
+      "pic": "http://i2.hdslb.com/bfs/archive/d89f0d6b4edbd0c30ad5092d106f668522b94954.jpg",
+      "playback_position": 0,
+      "pubdate": 1793364326,
+      "stat": {
+       "danmaku": 123,
+       "view": 24883,
+       "vt": 0
+      },
+      "state": 0,
+      "title": "【全英Vlog】Vol.109｜跟英国女生在加拿大过秋天学英语",
+      "ugc_pay": 0,
+      "vt_display": ""
+     },
+     {
+      "aid": 117613199951630,
+      "bvid": "BV1NhWk6xEgR",
+      "ctime": 1794635042,
+      "duration": 2919,
+      "enable_vt": false,
+      "interactive_video": false,
+      "is_lesson_video": 0,
+      "pic": "http://i2.hdslb.com/bfs/archive/68403e31c1f8cdaa74da5d5b9b1226b42ecb4125.jpg",
+      "playback_position": 0,
+      "pubdate": 1794635042,
+      "stat": {
+       "danmaku": 42,
+       "view": 119796,
+       "vt": 0
+      },
+      "state": 0,
+      "title": "【全英Vlog】Vol.118｜超清晰慢速英语：跟英国女生自驾横穿温哥华岛，一天追了好几道瀑布",
+      "ugc_pay": 0,
+      "vt_display": ""
+     }
+    ],
+    "meta": {
+     "category": 0,
+     "cover": "https://archive.biliimg.com/bfs/archive/dc98c3a68b76665c9b7082ccc0b9ff749711e71a.jpg",
+     "description": "本合集精选 English with Evie 的慢速英语内容，以清晰自然的英式口音，分享英国生活、旅行见闻、文化差异和日常表达。语速舒适、发音清楚，内容贴近真实生活，适合 A1–B2 学习者进行听力磨耳朵、积累地道表达，并逐步适应自然英音。\n\n不用死记硬背，跟着 Evie 的生活场景，在轻松观看中培养英语语感。建议先完整听一遍，再结合字幕精听，最后关闭字幕进行复习。",
+     "mid": 476537935,
+     "name": "合集·English with Evie｜清晰英式口音·慢速生活日常",
+     "ptime": 1794635042,
+     "season_id": 8537223,
+     "title": "English with Evie｜清晰英式口音·慢速生活日常",
+     "total": 32
+    },
+    "page": {
+     "page_num": 2,
+     "page_size": 30,
+     "total": 32
+    }
+   },
+   "message": "OK",
+   "ttl": 1
+  }
+ }
+}

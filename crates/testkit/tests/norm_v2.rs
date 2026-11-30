@@ -1,4 +1,4 @@
-//! 29 个 `parse` 黄金样例都能转换成规范化树（P2 清单第 5 项），条目数与 2.x 原树一致。
+//! 全部 `parse` 黄金样例都能转换成规范化树（P2 清单第 5 项），条目数与 2.x 原树一致。
 
 use bili23_testkit::load;
 use bili23_testkit::norm::{from_v2, items};
@@ -19,7 +19,7 @@ fn count_items(n: &Value) -> usize {
 #[test]
 fn every_parse_case_converts() {
     let cases = load("parse");
-    assert_eq!(cases.len(), 29);
+    assert_eq!(cases.len(), 34);
     for case in &cases {
         let t = from_v2(&case.output).unwrap_or_else(|e| panic!("{}：{e}", case.case));
         let expected = if case.output["tree"].is_null() {

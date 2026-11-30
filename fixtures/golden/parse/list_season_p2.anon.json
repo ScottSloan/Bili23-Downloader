@@ -1,0 +1,121 @@
+{
+ "case": "list_season_p2.anon",
+ "category": "parse",
+ "compare": "exact",
+ "input": {
+  "identity": "anon",
+  "pn": 2,
+  "type": "list",
+  "url": "https://space.bilibili.com/476537935/lists/8537223?type=season"
+ },
+ "notes": "合集第 2 页（共 32 个稿件，每页 30 个）；规范化：episode_id 按出现顺序编号",
+ "output": {
+  "category": "COLLECTION_LIST",
+  "current": null,
+  "episode_data": {
+   "E0001": {
+    "collection_title": "English with Evie｜清晰英式口音·慢速生活日常"
+   }
+  },
+  "errors": [],
+  "parser_type": "list",
+  "pn": 2,
+  "redirects": [],
+  "title": "English with Evie｜清晰英式口音·慢速生活日常",
+  "tree": {
+   "aid": 0,
+   "attribute": 0,
+   "badge": "",
+   "bvid": "",
+   "children": [
+    {
+     "aid": 0,
+     "attribute": 32768,
+     "badge": "",
+     "bvid": "",
+     "children": [
+      {
+       "aid": 117529901009950,
+       "attribute": 1169,
+       "badge": "",
+       "bvid": "BV1gPxq6xE6a",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i2.hdslb.com/bfs/archive/d89f0d6b4edbd0c30ad5092d106f668522b94954.jpg",
+       "duration": 2865,
+       "ep_id": 0,
+       "episode_id": "E0001",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 1,
+       "part_number": 0,
+       "pubtime": 1793364326,
+       "related_titles": {},
+       "sid": 0,
+       "title": "【全英Vlog】Vol.109｜跟英国女生在加拿大过秋天学英语",
+       "url": "https://www.bilibili.com/video/BV1gPxq6xE6a",
+       "viewtime": 0
+      },
+      {
+       "aid": 117613199951630,
+       "attribute": 1169,
+       "badge": "",
+       "bvid": "BV1NhWk6xEgR",
+       "children": [],
+       "cid": 0,
+       "cover": "http://i2.hdslb.com/bfs/archive/68403e31c1f8cdaa74da5d5b9b1226b42ecb4125.jpg",
+       "duration": 2919,
+       "ep_id": 0,
+       "episode_id": "E0001",
+       "episode_number": 0,
+       "episode_plot": "",
+       "favtime": 0,
+       "number": 2,
+       "part_number": 0,
+       "pubtime": 1794635042,
+       "related_titles": {},
+       "sid": 0,
+       "title": "【全英Vlog】Vol.118｜超清晰慢速英语：跟英国女生自驾横穿温哥华岛，一天追了好几道瀑布",
+       "url": "https://www.bilibili.com/video/BV1NhWk6xEgR",
+       "viewtime": 0
+      }
+     ],
+     "cid": 0,
+     "cover": "",
+     "duration": 0,
+     "ep_id": 0,
+     "episode_id": "",
+     "episode_number": 0,
+     "episode_plot": "",
+     "favtime": 0,
+     "number": "Collection",
+     "part_number": 0,
+     "pubtime": 0,
+     "related_titles": {},
+     "sid": 0,
+     "title": "English with Evie｜清晰英式口音·慢速生活日常",
+     "url": "",
+     "viewtime": 0
+    }
+   ],
+   "cid": 0,
+   "cover": "",
+   "duration": 0,
+   "ep_id": 0,
+   "episode_id": "",
+   "episode_number": 0,
+   "episode_plot": "",
+   "favtime": 0,
+   "number": "",
+   "part_number": 0,
+   "pubtime": 0,
+   "related_titles": {},
+   "sid": 0,
+   "title": "",
+   "url": "",
+   "viewtime": 0
+  },
+  "url": "https://space.bilibili.com/476537935/lists/8537223?type=season"
+ }
+}

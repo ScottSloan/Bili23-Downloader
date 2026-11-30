@@ -144,3 +144,50 @@ type = "audio"
 url = "https://www.bilibili.com/audio/am86055?type=2"
 identities = ["anon"]
 note = "音频歌单 am"
+
+# ---- P2 第 10 项补录（2026-11-30）----
+# pn：页码（分页的来源，默认 1）。type = "batch"：用 urls 列出一组链接，走 2.x 的批量解析（ProgressParseWorker）。
+
+[[sample]]
+id = "video_497_multi"
+type = "video"
+url = "https://www.bilibili.com/video/BV1NhWk6xEgR"
+identities = ["anon"]
+note = "#497 验收用例：属于合集（32 个稿件）的多P稿件，在合集第 2 页"
+
+[[sample]]
+id = "video_497_single"
+type = "video"
+url = "https://www.bilibili.com/video/BV1XrHy6BERF"
+identities = ["anon"]
+note = "#497 验收用例：属于合集（19 个稿件）的单P稿件"
+
+[[sample]]
+id = "batch_497"
+type = "batch"
+urls = ["https://www.bilibili.com/video/BV1NhWk6xEgR", "https://www.bilibili.com/video/BV1XrHy6BERF"]
+identities = ["anon"]
+note = "#497 后半 / 21829991：批量解析两个属于合集的稿件，每条只保留目标稿件（多P保留全部分P）"
+
+[[sample]]
+id = "list_season_p2"
+type = "list"
+url = "https://space.bilibili.com/476537935/lists/8537223?type=season"
+pn = 2
+identities = ["anon"]
+note = "合集第 2 页（共 32 个稿件，每页 30 个）"
+
+[[sample]]
+id = "list_play_target_p2"
+type = "list"
+url = "https://www.bilibili.com/list/476537935?sid=8537223&bvid=BV1NhWk6xEgR"
+identities = ["anon"]
+note = "列表播放页，目标稿件在合集第 2 页（#497 前半：3.x 自动加载后续页定位）"
+
+[[sample]]
+id = "space_p2"
+type = "space"
+url = "https://space.bilibili.com/517327498"
+pn = 2
+identities = ["anon"]
+note = "UP 主空间第 2 页"

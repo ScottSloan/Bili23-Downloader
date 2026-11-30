@@ -62,8 +62,9 @@ def replay(identity: str) -> int:
             continue
         case = f"{x['id']}.{identity}"
         before = len(s.replayer.missed)
+        batch = x["type"] == "batch"
         try:
-            r = s.parse(x["url"])
+            r = s.parse_batch(x["urls"]) if batch else s.parse(x["url"], x.get("pn", 1))
         except net.MissingRecording:
             pass
         if len(s.replayer.missed) > before:
@@ -71,8 +72,15 @@ def replay(identity: str) -> int:
             print(f"   缺少录制，跳过：{x['id']}（{identity}）{s.replayer.missed[before]['url']}")
             missing += 1
             continue
-        writer.write("parse", case, compare="exact", input={"url": x["url"], "type": x["type"],
-                                                             "identity": identity},
+        if batch:
+            writer.write("parse_batch", case, compare="exact",
+                         input={"urls": x["urls"], "type": x["type"], "identity": identity},
+                         output=r, notes=f"{x.get('note', '')}；规范化：episode_id 按出现顺序编号")
+            continue
+        inp = {"url": x["url"], "type": x["type"], "identity": identity}
+        if x.get("pn", 1) != 1:
+            inp["pn"] = x["pn"]
+        writer.write("parse", case, compare="exact", input=inp,
                      output=r, notes=f"{x.get('note', '')}；规范化：episode_id 按出现顺序编号")
         if "tree" not in r:
             continue
