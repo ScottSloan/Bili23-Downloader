@@ -20,6 +20,7 @@ pub mod ids;
 pub mod interactive_ops;
 pub mod login;
 pub mod media_ops;
+pub mod naming_ops;
 pub mod parse_ops;
 pub mod persist;
 pub mod selection;

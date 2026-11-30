@@ -16,6 +16,7 @@ dev = ["bili23-api/replay", "bili23-platform/dev"]
 bili23-api.workspace = true
 bili23-domain.workspace = true
 bili23-download.workspace = true
+bili23-naming.workspace = true
 bili23-platform.workspace = true
 bili23-store.workspace = true
 jiff = { workspace = true, features = ["std"] }
@@ -30,6 +31,7 @@ uuid = { workspace = true, features = ["v7"] }
 [dev-dependencies]
 bili23-app = { path = ".", features = ["dev"] }
 bili23-testkit = { workspace = true, features = ["fake-cdn"] }
+bili23-platform.workspace = true
 tempfile.workspace = true
 tokio-util.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
