@@ -61,8 +61,8 @@ pub async fn parse(
     ))))
 }
 
-/// 由 P21 的 `data` 建树（2.x `SpaceEpisodeParser`）。`mid` 是链接路径中的原文：2.x 把它原样写进
-/// `space_owner_id`（字符串，`space.py:84-87`）。
+/// 由 P21 的 `data` 建树（2.x `SpaceEpisodeParser`）。`mid` 是链接路径中的原文，写进 `space_owner_id`
+/// （2.x 是字符串，3.x 为整数，有意差异 D21）。
 pub fn build(data: &Value, mid: &str, name: &str, keyword: &str, page: u32) -> ParsedSource {
     let mut c = Counter::default();
     // 按关键词搜索没有结果时 vlist 可能缺失（2.x `episode/space.py:7-9`）
@@ -79,7 +79,8 @@ pub fn build(data: &Value, mid: &str, name: &str, keyword: &str, page: u32) -> P
         category: CATEGORY,
         node_title: flat::with_keyword(name, keyword),
         items,
-        meta: json!({"space_owner": name, "space_owner_id": mid}),
+        // 有意差异 D21：2.x 的 space_owner_id 是字符串（`space.py:84-87`），3.x 为整数（不是数字时保留原文）
+        meta: json!({"space_owner": name, "space_owner_id": mid.parse::<u64>().map_or_else(|_| json!(mid), |n| json!(n))}),
         page,
         pagination: flat::pagination(page, PAGE_SIZE, total),
     }
@@ -110,8 +111,9 @@ fn item(v: &Value, c: &mut Counter) -> ParsedItem {
         bvid,
         cover: s(v, "pic"),
         duration: episode_duration(v),
-        // 2.x 把稿件所属合集的 season_id 放进 ep_id（`episode/space.py:30`），原样复刻
-        ep_id: u(v, "season_id"),
+        // 有意差异 D18：2.x 把稿件所属合集的 season_id 放进 ep_id（`episode/space.py:30`）。
+        // 3.x 的 ep_id 只表示番剧 / 课堂的剧集，投稿为 0；合集 ID 放进 collection_id
+        collection_id: u(v, "season_id"),
         pubtime: i(v, "created"),
         badge: badge(v).to_owned(),
         content: if b(v, "is_lesson_video") {
@@ -149,7 +151,7 @@ mod tests {
         assert_eq!(src.title, "UP - Search: k");
         assert_eq!(
             src.metas[0],
-            json!({"space_owner": "UP", "space_owner_id": "42"})
+            json!({"space_owner": "UP", "space_owner_id": 42})
         );
         assert_eq!(src.pagination.unwrap().total, Some(4));
         let items = src.root.items();
@@ -159,7 +161,7 @@ mod tests {
         );
         assert_eq!(items[0].duration, 62);
         assert_eq!(items[1].content, ContentKind::Cheese);
-        assert_eq!(items[2].ep_id, 9);
+        assert_eq!((items[2].ep_id, items[2].collection_id), (0, 9));
         assert_eq!(items[3].order, 4);
         // 搜索无结果：vlist 缺失
         let empty = build(&json!({"list": {}}), "42", "UP", "", 1);

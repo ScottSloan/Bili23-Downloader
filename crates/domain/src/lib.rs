@@ -9,6 +9,7 @@ pub mod event;
 pub mod ids;
 pub mod library;
 pub mod link;
+pub mod metadata;
 pub mod parse;
 pub mod quality;
 pub mod select;
@@ -33,6 +34,7 @@ pub use library::{
 pub use link::{
     AudioRef, BangumiRef, CheeseRef, LinkKind, LinkTarget, ListRef, RecognizedLink, VideoRef,
 };
+pub use metadata::{TagDetail, TagKind, Tags, TagsStatus};
 pub use parse::{
     LessonIds, PageInfo, ParsedGroup, ParsedItem, ParsedNode, ParsedSource, TargetKey, Uploader,
 };

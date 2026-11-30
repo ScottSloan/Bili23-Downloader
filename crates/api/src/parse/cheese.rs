@@ -105,7 +105,8 @@ fn sections(data: &Value) -> ParsedGroup {
                 badge: badge(ep),
                 episode_number: order,
                 episode_plot: format!("{} · {}", s(ep, "play_way_subtitle"), s(ep, "subtitle")),
-                url: format!("{}{ep_id}", endpoints::CHEESE_PAGE),
+                // 有意差异 D14：2.x 拼成 `/cheese/play/{ep_id}`（`episode/cheese.py:69`），网页实际是 `/cheese/play/ep{ep_id}`
+                url: format!("{}ep{ep_id}", endpoints::CHEESE_PAGE),
                 titles: titles(&[("series_title", &course), ("section_title", &sec_title)]),
                 content: ContentKind::Cheese,
                 meta: Some(0),
@@ -133,29 +134,27 @@ fn course_meta(data: &Value) -> Value {
 }
 
 /// 首播时间（2.x `episode/cheese.py:113-122`）：把整个 `data` 序列化后，用正则 `"release_date"\s*:\s*(\d+)`
-/// 取**第一处**的值。这里按同样的顺序（对象键的遍历顺序、深度优先）找第一个值为非负数的 `release_date`；
-/// 正则只取数字部分，浮点数取整数部分。
+/// 取**第一处**的值，依赖键的顺序。
+///
+/// 有意差异 D16：3.x 改为取第一个（有课时的）章节中第一个课时的 `release_date`；没有章节时取顶层
+/// `episodes` 的第一个；都没有时为 0。值不是非负整数时按 0 处理（浮点数取整数部分）。
 fn premiered(data: &Value) -> u64 {
-    fn walk(v: &Value) -> Option<u64> {
-        match v {
-            Value::Object(m) => m.iter().find_map(|(k, x)| {
-                let hit = (k == "release_date")
-                    .then(|| match x {
-                        Value::Number(n) => n.as_u64().or_else(|| {
-                            n.as_f64()
-                                .filter(|f| f.is_finite() && *f >= 0.0)
-                                .and_then(|f| format!("{:.0}", f.trunc()).parse().ok())
-                        }),
-                        _ => None,
-                    })
-                    .flatten();
-                hit.or_else(|| walk(x))
+    fn release(ep: &Value) -> Option<u64> {
+        match ep.get("release_date")? {
+            Value::Number(n) => n.as_u64().or_else(|| {
+                n.as_f64()
+                    .filter(|f| f.is_finite() && *f >= 0.0)
+                    .and_then(|f| format!("{:.0}", f.trunc()).parse().ok())
             }),
-            Value::Array(a) => a.iter().find_map(walk),
             _ => None,
         }
     }
-    walk(data).unwrap_or(0)
+    arr(data, "sections")
+        .iter()
+        .find_map(|sec| arr(sec, "episodes").first())
+        .or_else(|| arr(data, "episodes").first())
+        .and_then(release)
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -187,18 +186,26 @@ mod tests {
     }
 
     #[test]
-    fn premiered_takes_first_release_date() {
+    fn premiered_takes_first_episode_of_first_section() {
+        // D16：第一个有课时的章节的第一个课时；与键的顺序无关
         assert_eq!(
-            premiered(&json!({"a": {"release_date": 5}, "b": {"release_date": 6}})),
-            5
-        );
-        assert_eq!(
-            premiered(&json!({"x": [{"release_date": -1}, {"release_date": 7.9}]})),
+            premiered(&json!({"release_date": 1, "sections": [
+                {"episodes": []},
+                {"episodes": [{"release_date": 7.9}, {"release_date": 5}]},
+            ]})),
             7
         );
         assert_eq!(
-            premiered(&json!({"release_date": "3", "y": {"release_date": 4}})),
+            premiered(&json!({"episodes": [{"release_date": 4}], "sections": []})),
             4
+        );
+        assert_eq!(
+            premiered(&json!({"sections": [{"episodes": [{"release_date": -1}]}]})),
+            0
+        );
+        assert_eq!(
+            premiered(&json!({"sections": [{"episodes": [{"release_date": "3"}]}]})),
+            0
         );
         assert_eq!(premiered(&json!({"none": 1})), 0);
     }
@@ -223,7 +230,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [(1, 1), (2, 2), (3, 3)]
         );
-        assert_eq!(items[2].url, format!("{}12", endpoints::CHEESE_PAGE));
+        assert_eq!(items[2].url, format!("{}ep12", endpoints::CHEESE_PAGE));
         assert_eq!(items[0].episode_plot, "视频课 · 9秒");
         assert_eq!(src.metas[0]["premiered"], 110);
         assert_eq!(src.metas[0]["uploader_uid"], 3);

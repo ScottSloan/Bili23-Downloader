@@ -484,3 +484,164 @@ fn ffmpeg_products_bundled() {
     );
     let _ = std::fs::remove_dir_all(&work);
 }
+
+/// 3.x 新增的场景（W8-1）：写入 `BILI23_SOURCE_KEY` 后，随包 ffprobe 能读回；流信息与对应的 2.x 黄金样例相同。
+/// 期望写在 `fixtures/v3/ffmpeg/source_key.json`（2.x 没有对应样例，不放进 `fixtures/golden/`）。
+#[test]
+#[allow(clippy::too_many_lines)] // 场景表与断言放在一起更好核对
+fn source_key_tag_bundled() {
+    use bili23_media::ffmpeg::{
+        Extras, SubtitleTrack, convert_m4a_to_mp3_tagged, merge_video_audio, merge_video_parts,
+        remux_audio_tagged,
+    };
+    let required = std::env::var("BILI23_REQUIRE_FFMPEG").is_ok_and(|v| v == "1");
+    let Some(dir) = std::env::var_os(bili23_media::locate::ENV_DIR).filter(|v| !v.is_empty())
+    else {
+        assert!(
+            !required,
+            "BILI23_REQUIRE_FFMPEG=1 但没有设置 BILI23_FFMPEG_DIR"
+        );
+        eprintln!("跳过：没有设置 BILI23_FFMPEG_DIR（先运行 cargo xtask ffmpeg fetch）");
+        return;
+    };
+    let dir = PathBuf::from(dir);
+    let ffmpeg = dir.join(bili23_media::locate::exe_name("ffmpeg"));
+    let ffprobe = dir.join(bili23_media::locate::exe_name("ffprobe"));
+    let spec: Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures_root().join("v3/ffmpeg/source_key.json")).unwrap(),
+    )
+    .unwrap();
+    let key = spec["source_key"].as_str().unwrap();
+    let tag = spec["tag"].as_str().unwrap();
+    assert_eq!(tag, bili23_media::ffmpeg::SOURCE_KEY_TAG);
+
+    let work = scratch("source-key");
+    let src = fixtures_root().join("ffmpeg-inputs");
+    for name in INPUT_FILES {
+        std::fs::copy(src.join(name), work.join(name)).unwrap();
+    }
+    std::fs::create_dir_all(work.join("out")).unwrap();
+    write_parts_list(&work);
+    let p = |n: &str| work.join(n);
+    let o = |n: &str| work.join("out").join(n);
+    let tagged = Extras {
+        source_key: Some(key.to_owned()),
+        ..Extras::default()
+    };
+    let all_in = Extras {
+        cover: Some(p("cover.jpg")),
+        chapter: Some(p("chapter.txt")),
+        subtitles: vec![
+            SubtitleTrack {
+                file: p("sub_zh.ass"),
+                title: Some("中文（中国）".into()),
+                language: Some("chi".into()),
+                default: true,
+            },
+            SubtitleTrack {
+                file: p("danmaku.ass"),
+                title: Some("弹幕".into()),
+                language: Some("chi".into()),
+                default: false,
+            },
+        ],
+        source_key: Some(key.to_owned()),
+    };
+    let scenarios: Vec<(&str, Vec<OsString>)> = vec![
+        (
+            "tag_merge_avc_aac_mp4",
+            merge_video_audio(
+                &p("v_avc.m4s"),
+                &p("a_aac.m4s"),
+                &o("a.mp4"),
+                &tagged,
+                false,
+            ),
+        ),
+        (
+            "tag_merge_hevc_flac_mkv",
+            merge_video_audio(
+                &p("v_hevc.m4s"),
+                &p("a_flac.m4s"),
+                &o("hf.mkv"),
+                &tagged,
+                true,
+            ),
+        ),
+        (
+            "tag_all_in_mkv",
+            merge_video_audio(
+                &p("v_hevc.m4s"),
+                &p("a_aac.m4s"),
+                &o("all.mkv"),
+                &all_in,
+                true,
+            ),
+        ),
+        (
+            "tag_flv_parts_mp4",
+            merge_video_parts(&p("parts.txt"), &o("p.mp4"), &tagged),
+        ),
+        (
+            "tag_remux_m4a",
+            remux_audio_tagged(&p("a_aac.m4s"), &o("r.m4a"), Some(key)),
+        ),
+        (
+            "tag_remux_flac",
+            remux_audio_tagged(&p("a_flac.m4s"), &o("r.flac"), Some(key)),
+        ),
+        (
+            "tag_remux_ec3",
+            remux_audio_tagged(&p("a_ec3.m4s"), &o("r.ec3"), Some(key)),
+        ),
+        (
+            "tag_m4a_to_mp3",
+            convert_m4a_to_mp3_tagged(&p("a_aac.m4a"), &o("a.mp3"), Some(key)),
+        ),
+    ];
+    let cases = spec["cases"].as_object().unwrap();
+    assert_eq!(cases.len(), scenarios.len());
+    let golden: BTreeMap<String, Value> = bili23_testkit::load("ffmpeg")
+        .into_iter()
+        .map(|c| (c.case.clone(), c.output["probe"].clone()))
+        .collect();
+    for (name, argv) in scenarios {
+        let expect = &cases[name];
+        let output = PathBuf::from(argv.last().unwrap());
+        let mut args: Vec<&OsStr> = vec![
+            "-hide_banner".as_ref(),
+            "-loglevel".as_ref(),
+            "error".as_ref(),
+        ];
+        args.extend(argv.iter().map(OsString::as_os_str));
+        run(ffmpeg.as_os_str(), &args);
+        // 流信息不变
+        let base = expect["same_streams_as"].as_str().unwrap();
+        assert_eq!(
+            probe_with(ffprobe.as_os_str(), &output),
+            golden[base],
+            "{name}：流信息与 {base} 不同"
+        );
+        // 读回来源键
+        let raw = run(
+            ffprobe.as_os_str(),
+            &[
+                OsStr::new("-v"),
+                OsStr::new("error"),
+                OsStr::new("-show_entries"),
+                OsStr::new("format_tags"),
+                OsStr::new("-of"),
+                OsStr::new("json"),
+                output.as_os_str(),
+            ],
+        );
+        let tags: Value = serde_json::from_str(&raw).unwrap();
+        let got = tags["format"]["tags"][tag].as_str();
+        if expect["readback"].as_bool().unwrap() {
+            assert_eq!(got, Some(key), "{name}：读不回来源键：{raw}");
+        } else {
+            assert_eq!(got, None, "{name}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&work);
+}

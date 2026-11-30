@@ -9,8 +9,9 @@ use bili23_api::net::{ApiClient, CookieStore, Hooks, ProxyMode};
 use bili23_api::parse::{Outcome, ParseOptions, parse};
 use bili23_api::replay::ReplayTransport;
 use bili23_api::risk::RiskManager;
-use bili23_testkit::norm::{NormItem, diff, failed, from_v2, from_v3, items};
+use bili23_testkit::norm::{NormItem, NormTree, diff, failed, from_v2, from_v3, items};
 use bili23_testkit::run_category;
+use serde_json::{Value, json};
 
 fn client(identity: &str) -> ApiClient {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -25,6 +26,75 @@ fn client(identity: &str) -> ApiClient {
     let risk: Arc<dyn Hooks> = Arc::new(RiskManager::new("Mozilla/5.0"));
     api.set_hooks(risk);
     api
+}
+
+/// 把 2.x 一侧的规范化树按有意差异 D14～D21（P3 清单 3.2 节，`docs/porting-ledger.md`）逐字段改写成 3.x 的正确行为，
+/// 返回用到的有意差异编号。只改写这些字段，其余字段仍然严格比对：改写后仍有差异就是 3.x 的缺陷。
+///
+/// - D14 课堂条目地址补上 `ep`；
+/// - D18 UP 主空间条目的 `ep_id` 为 0（2.x 放的是合集 `season_id`）；
+/// - D19 收藏夹投稿条目的 aid 为资源 id，`ep_id` 为 0；
+/// - D20 历史记录投稿条目的 aid 为 `history.oid`（即 bvid 对应的 aid）；
+/// - D21 `space_owner_id` 为整数；
+/// - D16（课堂首播时间）、D17（未知番剧类型）在现有样例中不产生差异。
+fn apply_intended(tree: &NormTree) -> (NormTree, Vec<&'static str>) {
+    fn walk(v: &mut Value, f: &mut dyn FnMut(&mut Value)) {
+        if let Some(children) = v.get_mut("children").and_then(Value::as_array_mut) {
+            for c in children {
+                walk(c, f);
+            }
+        } else if v.get("order").is_some() {
+            f(v);
+        }
+    }
+    let category = tree.category.clone().unwrap_or_default();
+    let mut v = serde_json::to_value(tree).unwrap();
+    let mut used = std::collections::BTreeSet::new();
+    let cheese_page = bili23_api::endpoints::CHEESE_PAGE;
+    if let Some(root) = v.get_mut("root") {
+        walk(root, &mut |it| {
+            let url = it["url"].as_str().unwrap_or_default().to_owned();
+            if let Some(rest) = url.strip_prefix(cheese_page)
+                && !rest.is_empty()
+                && rest.bytes().all(|b| b.is_ascii_digit())
+            {
+                it["url"] = json!(format!("{cheese_page}ep{rest}"));
+                used.insert("D14");
+            }
+            let ep_id = it["ep_id"].as_u64().unwrap_or(0);
+            match category.as_str() {
+                "PROFILE" => {
+                    if ep_id != 0 {
+                        it["ep_id"] = json!(0);
+                        used.insert("D18");
+                    }
+                    if let Some(id) = it["meta"]["space_owner_id"]
+                        .as_str()
+                        .and_then(|x| x.parse::<u64>().ok())
+                    {
+                        it["meta"]["space_owner_id"] = json!(id);
+                        used.insert("D21");
+                    }
+                }
+                "FAVORITES" if it["content"] == "video" && it["aid"] == 0 && ep_id != 0 => {
+                    it["aid"] = json!(ep_id);
+                    it["ep_id"] = json!(0);
+                    used.insert("D19");
+                }
+                "HISTORY" if it["content"] == "video" && it["aid"] == 0 => {
+                    if let Some(aid) = it["bvid"].as_str().and_then(bili23_api::bvid::bvid_to_aid) {
+                        it["aid"] = json!(aid);
+                        used.insert("D20");
+                    }
+                }
+                _ => {}
+            }
+        });
+    }
+    (
+        serde_json::from_value(v).unwrap(),
+        used.into_iter().collect(),
+    )
 }
 
 #[test]
@@ -59,14 +129,28 @@ fn parse_golden() {
         };
         let d = diff(&expected, &got, 12);
         if d.is_empty() {
-            Ok(())
-        } else {
-            Err(d
-                .iter()
+            return Ok(());
+        }
+        // 有意差异：按 D14～D21 改写 2.x 一侧后必须完全一致，否则是 3.x 的缺陷（不能被 golden-diffs 的登记掩盖）
+        let (corrected, used) = apply_intended(&expected);
+        let rest = diff(&corrected, &got, 12);
+        if !used.is_empty() && rest.is_empty() {
+            return Err(format!("有意差异 {}", used.join("、")));
+        }
+        let text = |d: &[bili23_testkit::norm::NormDiff]| {
+            d.iter()
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
-                .join("\n"))
-        }
+                .join("\n")
+        };
+        assert!(
+            used.is_empty(),
+            "{}：按有意差异 {} 改写后仍有差异：\n{}",
+            case.case,
+            used.join("、"),
+            text(&rest)
+        );
+        Err(text(&d))
     });
 }
 

@@ -232,6 +232,50 @@ pub fn to_ass(data: &Value, title: &str, style: &AssStyle) -> String {
     s
 }
 
+/// B 站的语言标签 → MKV 字幕轨的 ISO 639-2 语言码（2.x `subtitles.py:LANGUAGE_CODE_MAP`）。
+/// AI 字幕（`ai-xx`）去掉前缀再查；表中没有的原样返回（不用 `und` 兜底，避免丢掉已知的语言信息）。
+pub fn iso639_2(lan: &str) -> String {
+    const MAP: &[(&str, &str)] = &[
+        ("zh", "chi"),
+        ("zh-cn", "chi"),
+        ("zh-hans", "chi"),
+        ("zh-hant", "chi"),
+        ("zh-hk", "chi"),
+        ("zh-tw", "chi"),
+        ("en", "eng"),
+        ("en-us", "eng"),
+        ("en-gb", "eng"),
+        ("ja", "jpn"),
+        ("jp", "jpn"),
+        ("ko", "kor"),
+        ("es", "spa"),
+        ("ar", "ara"),
+        ("pt", "por"),
+        ("fr", "fre"),
+        ("de", "ger"),
+        ("ru", "rus"),
+        ("it", "ita"),
+        ("vi", "vie"),
+        ("th", "tha"),
+        ("id", "ind"),
+        ("ms", "may"),
+        ("hi", "hin"),
+        ("tr", "tur"),
+        ("pl", "pol"),
+        ("nl", "dut"),
+        ("tl", "tgl"),
+    ];
+    let key = lan.to_ascii_lowercase();
+    let find = |k: &str| {
+        MAP.iter()
+            .find(|(a, _)| *a == k)
+            .map(|(_, b)| (*b).to_owned())
+    };
+    find(&key)
+        .or_else(|| key.strip_prefix("ai-").and_then(find))
+        .unwrap_or_else(|| lan.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,5 +310,14 @@ mod tests {
             to_ass(&v, "t", &AssStyle::default())
                 .ends_with("Dialogue: 0,0:00:00.00,0:00:00.00,Default,,0,0,0,,\n")
         );
+    }
+
+    #[test]
+    fn language_codes() {
+        assert_eq!(iso639_2("zh-CN"), "chi");
+        assert_eq!(iso639_2("ai-es"), "spa");
+        assert_eq!(iso639_2("AI-ZH"), "chi");
+        assert_eq!(iso639_2("ase"), "ase");
+        assert_eq!(iso639_2("ai-xx"), "ai-xx");
     }
 }

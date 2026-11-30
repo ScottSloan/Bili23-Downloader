@@ -4,9 +4,11 @@
 pub mod chapter;
 pub mod components;
 pub mod danmaku;
+pub mod danmaku_ass;
 pub mod ffmpeg;
 pub mod json;
 pub mod locate;
+pub mod metadata;
 pub mod probe;
 pub mod pyfmt;
 pub mod runner;
