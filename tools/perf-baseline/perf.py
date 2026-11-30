@@ -410,6 +410,22 @@ def monitor(pid: str, interval: str = "10"):
     print(f"采样结束：{path}")
 
 
+def monitor_name(name: str = "bili23", interval: str = "2", timeout: str = "600"):
+    """等待名为 name 的进程出现（例如 3.x 的 `bili23` / `bili23.exe`，P3 的 1600 任务长测与吞吐对照），
+    出现后按 monitor 的方式采样，直到它退出。适合先启动采样、再启动被测程序的场景。"""
+    import psutil
+    want = {name.lower(), f"{name.lower()}.exe"}
+    deadline = time.time() + float(timeout)
+    while time.time() < deadline:
+        for p in psutil.process_iter(["name"]):
+            if (p.info.get("name") or "").lower() in want:
+                print(f"找到进程 {p.info['name']}（PID {p.pid}），开始采样")
+                monitor(str(p.pid), interval)
+                return
+        time.sleep(0.2)
+    print(f"{timeout} 秒内没有出现名为 {name} 的进程")
+
+
 # ---------------------------------------------------------------------------
 def main(argv):
     if not argv:
@@ -428,6 +444,9 @@ def main(argv):
         return 0
     if cmd == "monitor":
         monitor(*argv[1:])
+        return 0
+    if cmd == "monitor-name":
+        monitor_name(*argv[1:])
         return 0
     todo = ["startup", "parse-large", "completed", "merge"] if cmd == "all" else [cmd]
     for t in todo:
