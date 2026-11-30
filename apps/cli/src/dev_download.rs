@@ -27,8 +27,9 @@ pub struct DownloadArgs {
     /// 身份：anon / normal / vip（normal、vip 读取 golden-export 录入的测试账号 Cookie）
     #[arg(long, default_value = "anon")]
     pub identity: String,
-    /// 选择表达式（草案 01，例如 `all`、`1-20`）；默认全部
-    #[arg(long, default_value = "all")]
+    /// 选择表达式（草案 01，例如 `all`、`target`、`1-20`）。默认 `auto`：链接指向某个条目时（稿件链接即使属于合集）
+    /// 只下载它（`target`），列表类链接（空间、收藏夹）没有目标时下载全部
+    #[arg(long, default_value = "auto")]
     pub select: String,
     /// 列表来源加载全部页（例如 UP 主空间），上限页数
     #[arg(long)]
@@ -42,6 +43,9 @@ pub struct DownloadArgs {
     /// 画质（qn），例如 16 表示 360P（长测用最低档）；不给时为"自动"
     #[arg(long)]
     pub qn: Option<u32>,
+    /// 视频编码（codecid）：7 = AVC，12 = HEVC，13 = AV1；不给时为"自动"
+    #[arg(long)]
+    pub codec: Option<u32>,
     /// 同时下载的任务数
     #[arg(long, default_value_t = 3)]
     pub max_tasks: u8,
@@ -60,6 +64,9 @@ pub struct DownloadArgs {
     /// 每隔多少秒在标准错误输出一行汇总
     #[arg(long, default_value_t = 10)]
     pub report_secs: u64,
+    /// 只列出将要下载的条目（标题与 SourceKey），不建任务
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 fn fail(msg: &str) -> ExitCode {
@@ -149,7 +156,15 @@ pub async fn download(a: DownloadArgs) -> ExitCode {
             }
         }
     }
-    let selection = match app.resolve_selection(s, &a.select).await {
+    let selection = if a.select == "auto" {
+        match app.resolve_selection(s, "target").await {
+            Ok(x) if !x.node_ids.is_empty() => Ok(x),
+            _ => app.resolve_selection(s, "all").await,
+        }
+    } else {
+        app.resolve_selection(s, &a.select).await
+    };
+    let selection = match selection {
         Ok(x) => x,
         Err(e) => return fail(&e.to_string()),
     };
@@ -160,9 +175,29 @@ pub async fn download(a: DownloadArgs) -> ExitCode {
     if nodes.is_empty() {
         return fail("没有选中任何条目");
     }
-    let preference = a.qn.map(|qn| {
+    if a.dry_run {
+        for n in &nodes {
+            if let Ok((v, _)) = app.node_detail(s, *n).await
+                && let Some(it) = v.item
+            {
+                println!(
+                    "{}	{}",
+                    it.source_key.map(|k| k.to_string()).unwrap_or_default(),
+                    it.item.title
+                );
+            }
+        }
+        eprintln!("共 {} 个条目（--dry-run，未建任务）", nodes.len());
+        app.shutdown(Duration::from_secs(2)).await;
+        if temp {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        return ExitCode::SUCCESS;
+    }
+    let preference = (a.qn.is_some() || a.codec.is_some()).then(|| {
         let mut p = app.stream_preference();
-        p.video_quality = Some(qn);
+        p.video_quality = a.qn;
+        p.video_codec = a.codec;
         p
     });
     let ids = match app
