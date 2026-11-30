@@ -626,7 +626,7 @@ mod tests {
         let (ok, line) = verify(&root, &lock, &triple, &dir.path().join("plain"), false).unwrap();
         assert!(ok, "{line}");
         let (ok, line) = verify(&root, &lock, &triple, &dir.path().join("plain"), true).unwrap();
-        assert!(ok && line.contains("version ok"), "{line}");
+        assert!(ok && line.contains("same build"), "{line}");
         // sidecar 命名的文件不算（安装后会去掉 triple）
         let (ok, line) = verify(&root, &lock, &triple, &dir.path().join("sidecar"), false).unwrap();
         assert!(!ok && line.contains("missing"), "{line}");
