@@ -366,6 +366,7 @@ impl Engine {
             mtx,
             accepting: true,
             was_active: false,
+            touched: false,
             shutdown: None,
         };
         tokio::spawn(actor.run(rx, mrx));
@@ -464,6 +465,8 @@ struct Actor {
     mtx: mpsc::UnboundedSender<Msg>,
     accepting: bool,
     was_active: bool,
+    /// 上次推送以来有任务进入过排队或运行中的状态（同一个 tick 内跑完的任务也要触发 `drained`）
+    touched: bool,
     shutdown: Option<(Instant, oneshot::Sender<()>)>,
 }
 
@@ -505,6 +508,9 @@ impl Actor {
         }
         rt.record.state = to;
         rt.record.outcome.clone_from(&detail);
+        if to == TaskState::Queued || crate::state::is_running(to) {
+            self.touched = true;
+        }
         if let Some(c) = self.counts.get_mut(&from) {
             *c = c.saturating_sub(1);
         }
@@ -1010,14 +1016,16 @@ impl Actor {
             self.deps.observer.progress(progress);
         }
         if changed {
+            self.counts.retain(|_, n| *n > 0);
             self.deps.observer.counts(self.counts.clone());
             let active = self.tasks.values().any(|rt| {
                 rt.record.state == TaskState::Queued || crate::state::is_running(rt.record.state)
             });
-            if self.was_active && !active {
+            if (self.was_active || self.touched) && !active {
                 self.deps.observer.drained();
             }
             self.was_active = active;
+            self.touched = false;
         }
     }
 
