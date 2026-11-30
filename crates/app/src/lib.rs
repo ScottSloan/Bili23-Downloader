@@ -3,7 +3,8 @@
 //! `App` 是可以廉价克隆的句柄（内部是 `Arc`），所有方法都是 `async`。它把各适配器组合起来：
 //! - `bili23-platform`：路径（`paths::resolve`）、凭据库（`secret`）、本地时区（`tz`）；
 //! - `bili23-store`：配置（`ConfigStore`）、状态文件（`state`）；
-//! - `bili23-api`：网络层、风控、登录、parser、取流。
+//! - `bili23-api`：网络层、风控、登录、parser、取流；
+//! - `bili23-download`：任务库与调度器（[`tasks`]）。
 //!
 //! 前端（CLI、GUI）只依赖本 crate 与 `bili23-domain`（ADR-004 D4）。
 
@@ -23,6 +24,7 @@ pub mod parse_ops;
 pub mod persist;
 pub mod selection;
 pub mod session;
+pub mod tasks;
 pub mod vault;
 
 use std::collections::HashMap;
@@ -89,6 +91,8 @@ pub(crate) struct Inner {
     pub ops: parse_ops::Ops,
     pub shutdown: CancellationToken,
     pub tasks: tokio_util::task::TaskTracker,
+    /// 下载任务服务（第一次使用时启动，见 [`tasks`]）
+    pub task_service: tokio::sync::OnceCell<tasks::TaskService>,
 }
 
 /// 对外的唯一入口。
@@ -188,6 +192,7 @@ impl App {
             ops: Mutex::new(HashMap::new()),
             shutdown: CancellationToken::new(),
             tasks: tokio_util::task::TaskTracker::new(),
+            task_service: tokio::sync::OnceCell::new(),
         });
         let app = Self { inner };
         app.install_risk_sink();
@@ -287,7 +292,10 @@ impl App {
             s.cancel.cancel();
         }
         self.inner.tasks.close();
-        let _ = tokio::time::timeout(budget, self.inner.tasks.wait()).await;
+        let started = std::time::Instant::now();
+        self.shutdown_tasks(budget).await;
+        let left = budget.saturating_sub(started.elapsed());
+        let _ = tokio::time::timeout(left, self.inner.tasks.wait()).await;
         persist::save_device(self);
         persist::save_sessions(self);
     }
