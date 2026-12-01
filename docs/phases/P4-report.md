@@ -21,6 +21,7 @@
 | 第 3 轮 | 第 6、7 项 | `39210db7` | `dev download` 改为调用正式编排（Q13）；字幕 ASS 换行写成 `\N`（D23）；后缀预留接上 `longest_suffix`；`pre-release` 跑 CLI 测试时开 `dev` 并设严格变量；修正误导的注释与 xtask 用法 |
 | 第 4 轮 | 第 8 项 | `628f236c`、`ba1769d4`、`0aa7b109` | CLI 端到端（进程内：回放 + 假 CDN + FFmpeg）、黑盒测试、契约快照；全量测试中发现的两处问题与干净环境验收中发现的 P3 遗留缺陷（第 5 节） |
 | 第 4 轮 | 第 9 项 | 本 PR | 本报告、STATUS、推迟事项总表 v1.2、ADR-006"P4 落地的细节"、草案 01 / 03、Plan 附录 B、porting-ledger（D23、第 17 行）、CLAUDE.md |
+| 你验收期间 | — | `9b15e639`、`47095689`、`b2035d50`、`cb5614fe` | CLI 使用说明 `docs/cli.md`；用户可见文案审查（P0/P1/P2）；`exit_codes` 偶发失败的修正（第 5 节 F6）；release 体积优先（F7） |
 
 ## 2. 验收结果（Plan 8.1 P4 行）
 
