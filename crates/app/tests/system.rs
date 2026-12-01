@@ -196,6 +196,53 @@ async fn config_get_set_reset_export() {
     );
 }
 
+/// 本次运行的临时代理（CLI `--proxy`）不会经 `config.set / reset / export` 写进配置文件（P5-28）。
+#[tokio::test]
+async fn proxy_override_stays_out_of_config_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let start = |proxy: Option<&str>| {
+        App::start(AppOptions {
+            data_dir: Some(tmp.path().to_path_buf()),
+            locale: "zh-CN".into(),
+            secrets: Some(Arc::new(MemorySecrets::default())),
+            proxy_override: proxy.map(ToOwned::to_owned),
+            ..AppOptions::default()
+        })
+        .unwrap()
+    };
+    let a = start(Some("http://127.0.0.1:7890"));
+    // 读到的是配置文件中的值
+    assert_eq!(
+        a.config_get(Some("network.proxy.mode")).await.unwrap(),
+        json!("system")
+    );
+    a.config_set("download.max_concurrent_tasks", json!(2))
+        .await
+        .unwrap();
+    a.config_reset(Some("download.speed_limit_mib_s"))
+        .await
+        .unwrap();
+    assert!(!a.config_export().await.contains("7890"));
+    // 改代理本身：写进文件的是这次设置的值，临时代理仍只在内存中
+    a.config_set("network.proxy.mode", json!("disabled"))
+        .await
+        .unwrap();
+    drop(a);
+    let text = std::fs::read_to_string(tmp.path().join("config").join("config.toml")).unwrap();
+    assert!(!text.contains("7890"), "{text}");
+    let b = start(None);
+    assert_eq!(
+        b.config_get(Some("network.proxy.mode")).await.unwrap(),
+        json!("disabled")
+    );
+    assert_eq!(
+        b.config_get(Some("download.max_concurrent_tasks"))
+            .await
+            .unwrap(),
+        json!(2)
+    );
+}
+
 #[tokio::test]
 async fn check_update_and_skipped_version() {
     let tmp = tempfile::tempdir().unwrap();

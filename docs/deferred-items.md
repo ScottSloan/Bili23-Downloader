@@ -1,6 +1,6 @@
 # 推迟事项总表
 
-> 状态：**v1.4（2026-12-01，CLI 易用性第 2 轮）**。v1.4 新增 P5-27、P5-28、POST-05、MAN-07、NO-09（第 5.3 节）。v1.3（U 轨道前的文档整理）v1.3 结案 L31-04（DONE-33），新增 P5-24～P5-26（第 5.2 节）。v1.2 关闭 P4 组（第 3.1 节；15 条完成，移入第 4 节 DONE-18～DONE-28、DONE-30～DONE-32），P4-06 转为 MAN-05，新增 P5-22、P5-23、MAN-06。v1.1 加入文档核对新增的 15 条（第 1 节）。维护者确认第 2 节的 10 条全部按建议处理；STATUS 第 4 节已改为按去向分组的精简版，第 5 节的过时说法已同步修改。
+> 状态：**v1.4（2026-12-01，CLI 易用性第 2 轮）**。v1.4 新增 P5-27、P5-28、POST-05、MAN-07、NO-09（第 5.3 节），P5-28 在同一轮中修复、结案为 DONE-34。v1.3（U 轨道前的文档整理）结案 L31-04（DONE-33），新增 P5-24～P5-26（第 5.2 节）。v1.2 关闭 P4 组（第 3.1 节；15 条完成，移入第 4 节 DONE-18～DONE-28、DONE-30～DONE-32），P4-06 转为 MAN-05，新增 P5-22、P5-23、MAN-06。v1.1 加入文档核对新增的 15 条（第 1 节）。维护者确认第 2 节的 10 条全部按建议处理；STATUS 第 4 节已改为按去向分组的精简版，第 5 节的过时说法已同步修改。
 > 维护：新增或关闭推迟项时，先改本文对应分组，再同步 STATUS 第 4 节的计数与一句话摘要；每个阶段收尾时核对一遍本组。
 > 用途：把散落在 STATUS 第 4 节、P0～P3 的报告与清单、半期审计、ADR、porting-ledger、Plan、设计草案中的"推迟 / 延后 / 暂不 / 留到某阶段 / 待补录"条目汇总到一处，逐条核对现状，并按去向重新分组。STATUS 第 4 节只保留按去向分组的摘要，详细内容以本文为准。
 
@@ -22,19 +22,19 @@
 | 去向 | 条数 | 其中 ☆ 原先未登记 | 其中经拍板 |
 |---|---:|---:|---:|
 | P4（CLI alpha） | 0 | 0 | 0 |
-| P5（GUI，3.0 beta） | 28 | 14 | 5 |
+| P5（GUI，3.0 beta） | 27 | 14 | 5 |
 | P6（3.0 正式版之前） | 7 | 3 | 2 |
 | 3.1 及以后 | 3 | 0 | 0 |
 | 3.0 之后（P7、直播、其他 backlog） | 5 | 0 | 1 |
 | 等素材再补录 | 6 | 2 | 0 |
 | 需要你在本机手动操作 | 7 | 1 | 3 |
 | 永久不做 | 9 | 2 | 0 |
-| **合计（仍需跟踪）** | **65** | **22** | **11** |
-| 已完成或已结案（第 4 节，移出跟踪） | 33 | — | — |
+| **合计（仍需跟踪）** | **64** | **22** | **11** |
+| 已完成或已结案（第 4 节，移出跟踪） | 34 | — | — |
 
 "其中经拍板"一栏：v1.1 只计第 2 节的拍板；自 v1.2 起也计入 P4 清单中经维护者确认的去向（Q7 → P5-22、Q8 → P5-23、Q12 → MAN-05，以及 MAN-06）。v1.3 新增的 P5-24～P5-26 与 L31-04 结案经维护者在文档整理中确认，不计入此栏。
 
-**2026-12-01 CLI 易用性第 2 轮**（v1.4）：维护者让 AI 模拟真实用户、对照 BBDown 实测 CLI，问题清单 B1～B24 的执行清单全部按建议确认。新增 P5-27（单页帮助与命名变量全表，B24）、P5-28（`--proxy` 与 `config set` 同一次运行会把临时代理写进配置文件，本轮读码发现）、POST-05（CLI 交互式选流，B22）、MAN-07（中断后 0 字节 `.part` 的复现，B20）、NO-09（MP4Box 等第二种混流工具，B23）。改动见 ADR-006 文末"CLI 易用性补丁第 2 轮"与 `docs/cli.md`。
+**2026-12-01 CLI 易用性第 2 轮**（v1.4）：维护者让 AI 模拟真实用户、对照 BBDown 实测 CLI，问题清单 B1～B24 的执行清单全部按建议确认。新增 P5-27（单页帮助与命名变量全表，B24）、P5-28（`--proxy` 与 `config set` 同一次运行会把临时代理写进配置文件，本轮读码发现；你决定一起修，已结案为 DONE-34）、POST-05（CLI 交互式选流，B22）、MAN-07（中断后 0 字节 `.part` 的复现，B20）、NO-09（MP4Box 等第二种混流工具，B23）。改动见 ADR-006 文末"CLI 易用性补丁第 2 轮"与 `docs/cli.md`。
 
 **2026-12-01 U 轨道前的文档整理**（v1.3）：对照 P4（#562）与 CLI 易用性补丁（#564）之后的源码核对全部文档。L31-04 结案（#564 之后嵌入主文件只用 jpg / png，另存为 webp / avif 时按 jpg 再取一次，3.x 不再把 avif 封面交给 FFmpeg 嵌入 MP4）；新增 P5-24（日志 span 与事件覆盖面）、P5-25（查重策略 `find_first` 没有实现）、P5-26（`config set` 对未设置的可选数组键不按逗号拆分）。修改的文档见第 5.2 节。
 
@@ -105,7 +105,6 @@
 | P5-25 | 查重策略 `find_first`（"文件缺失"时先查找文件）没有实现：配置为 `find_first` 时，流水线不查找，交互时当作询问、非交互时跳过；而回答时 `task_resolve_conflicts` 拒绝 `proceed` 与 `find_first`，"缺失"情形只剩"跳过"可选，用户没法选重新下载。默认值 `proceed` 不受影响 | 仍有效（2026-12-01 登记；代码缺陷，读码推出） | 草案 03 §6.2；`crates/domain/src/library.rs` 的 `DedupCase::allowed_actions`；`crates/app/src/pipeline.rs` 查重第 2 检查点；`crates/app/src/tasks.rs` 的 `task_resolve_conflicts` | 二选一：实现查找（复用 `library.find_moved`），或先从可选值中去掉 `find_first` |
 | P5-26 | `config set` 的"数组键接受逗号分隔"只在键当前已有数组值时生效；未设置的可选数组键（`download.cdn_mirrors_cn`、`download.cdn_mirrors_ov`）会被当作字符串，报 `CFG_INVALID` | 仍有效（2026-12-01 登记；代码缺陷，读码推出） | `crates/app/src/config_ops.rs` 的 `config_set`；`docs/cli.md` 第 4 节 | 按 schema 的类型判断是否拆分；修好之前 `docs/cli.md` 注明第一次要写成 JSON 数组 |
 | P5-27 | 能一次看完的单页帮助（BBDown 的帮助含文件名变量全表）：`bili23 --help` 目前只有命令、全局选项与退出码，完整说明在 `docs/cli.md` | 仍有效（2026-12-01 登记，B24） | CLI 易用性第 2 轮 | 命名变量要等规则可以自定义（P5-04）与 `naming.variables` 用例（P5-22）之后才有意义，届时加 `bili23 help naming` 或单页帮助 |
-| P5-28 | 同一次运行中给了 `--proxy` 又执行 `config set` / `config reset KEY` 时，临时代理会被写进配置文件：`App::start` 把 `--proxy` 覆盖进内存中的 `Config`，`config_set` 以内存中的配置为底稿整份保存 | 仍有效（2026-12-01 登记；代码缺陷，读码推出，本轮没有修） | `crates/app/src/lib.rs` 的 `App::start`；`crates/app/src/config_ops.rs` 的 `config_set` / `commit_config` | 修法：`config.*` 以配置文件为底稿，或者把代理覆盖像 `--jobs` 一样放在 `Config` 之外（ADR-006"CLI 易用性补丁第 2 轮"第 7 条） |
 
 ### 3.3 P6（媒体库 L2，3.0 正式版之前）
 
@@ -213,6 +212,7 @@
 | DONE-31 | P4-14 风控对下载队列的暂停与降速 | P4 | 已完成 | `Engine::set_held`；`ApiClient::slow_down`；`slow_mode_serializes_and_spaces_requests`、`held_engine_does_not_dispatch_until_released` |
 | DONE-32 | P4-15 `pre-release` 跑 CLI 测试时开 `dev` 并设严格变量；P4-16 后缀预留接上 `longest_suffix`、误导的注释与 xtask 用法 | P4 | 已完成 | `xtask/src/pre_release.rs`；`crates/app/src/pipeline.rs` 的 `reserved_suffix` |
 | DONE-33 | L31-04 MP4 的 avif 封面会失败（随包 FFmpeg 没有 AV1 软件解码器） | 3.1 及以后 | 结案：#564 之后 3.x 嵌入主文件只用 jpg / png，另存格式为 webp / avif 时按 jpg 再取一次，不会把 avif 交给 FFmpeg 嵌入；FFmpeg 本身的限制仍记在 `docs/ffmpeg-components.md`"已知限制" | `crates/app/src/pipeline.rs` 的 `fetched_cover_ext` 与嵌入封面处 |
+| DONE-34 | P5-28 同一次运行中给了 `--proxy` 又执行 `config set` / `config reset` 时，临时代理被写进配置文件 | P5 | 结案（2026-12-01，CLI 易用性第 2 轮）：`App::start` 留下覆盖之前的代理配置，`config.get / set / reset / export` 以去掉临时覆盖的配置为准（`App::saved_config`），写回后在内存中重新套上临时代理 | `crates/app/src/lib.rs`、`crates/app/src/config_ops.rs`；`crates/app/tests/system.rs` 的 `proxy_override_stays_out_of_config_file` |
 
 ## 5. 已同步修改的过时说法（2026-12-01）
 

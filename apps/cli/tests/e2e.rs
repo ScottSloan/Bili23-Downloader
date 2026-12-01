@@ -409,8 +409,9 @@ async fn download_dedup_and_contracts() {
     assert!(o.stdout.contains("complete"), "{}", o.stdout);
 }
 
-/// 批量中部分失败（6）、全部失败且同一类错误（用那个错误的退出码）。
+/// 批量中部分失败（6）、全部失败且同一类错误（用那个错误的退出码）；失败之后的复用、替换、预检与只下载附加内容。
 #[tokio::test(flavor = "multi_thread")]
+#[allow(clippy::too_many_lines)] // 同一个失败场景上的连续几步，按顺序写更好读
 async fn partial_and_total_failures() {
     bili23_testkit::require_fixtures!("api/anon");
     if !ffmpeg_available() {

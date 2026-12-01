@@ -107,9 +107,10 @@ impl App {
         ConfigStore::new(&self.inner.paths.config)
     }
 
-    /// 写回并替换内存中的配置；运行中可以生效的项（并发数、限速）立即应用。
+    /// 写回并替换内存中的配置；运行中可以生效的项（并发数、限速）立即应用。`new` 以 [`App::saved_config`]
+    /// 为底稿，本次运行的临时代理（`--proxy`）不写进文件，写完后在内存中重新套上（P5-28）。
     fn commit_config(&self, key: &str, new: Config) -> Result<ConfigChange, CoreError> {
-        let old = self.config();
+        let old = self.saved_config();
         let store = self.config_store();
         store.save(&new)?;
         bili23_platform::perm::harden_file(&store.path());
@@ -122,11 +123,21 @@ impl App {
         };
         let restart_required = needs_restart(&old, &new);
         tracing::info!(key, restart_required, "config changed");
+        let mut effective = new;
+        if let Some((applied, saved)) = self
+            .inner
+            .proxy_override
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_mut()
+        {
+            *saved = std::mem::replace(&mut effective.network.proxy, applied.clone());
+        }
         *self
             .inner
             .config
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = new;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = effective;
         self.task_apply_limits();
         Ok(ConfigChange {
             key: key.to_owned(),
@@ -136,12 +147,13 @@ impl App {
     }
 
     /// `config.get`：整份配置（`key` 为 `None`）或一个键的值（JSON）。可选的键没有设置时为 `null`。
+    /// 读的是配置文件中的值，不含本次运行的临时覆盖（`--proxy`）。
     ///
     /// # Errors
     ///
     /// 不认识的键（`ARG_INVALID`，`context.key`）。
     pub async fn config_get(&self, key: Option<&str>) -> Result<Value, CoreError> {
-        let v = to_json(&self.config());
+        let v = to_json(&self.saved_config());
         let Some(key) = key else { return Ok(v) };
         if !schema_has_key(&bili23_store::config_schema(), key) {
             return Err(unknown_key(key));
@@ -158,7 +170,7 @@ impl App {
         if key == "schema_version" || !schema_has_key(&bili23_store::config_schema(), key) {
             return Err(unknown_key(key));
         }
-        let mut tree = to_json(&self.config());
+        let mut tree = to_json(&self.saved_config());
         // 数组类的键接受逗号分隔的写法（`ass,xml`），不必写成 JSON 数组；空字符串表示清空
         let value = match (value, get_path(&tree, key)) {
             (Value::String(s), Some(Value::Array(_))) => Value::Array(
@@ -188,7 +200,7 @@ impl App {
     ///
     /// 不认识的键（`ARG_INVALID`）、写文件失败（`IO_*`）。
     pub async fn config_reset(&self, key: Option<&str>) -> Result<ConfigChange, CoreError> {
-        let current = self.config();
+        let current = self.saved_config();
         let new = match key {
             None => Config {
                 naming: bili23_store::config::Naming {
@@ -219,7 +231,7 @@ impl App {
 
     /// `config.export`：完整的 TOML 文本，不含任何凭据字段（P4 清单 Q8）。
     pub async fn config_export(&self) -> String {
-        bili23_store::export_toml(&self.config())
+        bili23_store::export_toml(&self.saved_config())
     }
 
     /// 配置文件的路径。
