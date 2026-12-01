@@ -24,7 +24,7 @@ import {
 import type { ParseItem } from "../../mock/parse";
 
 export interface DupCase {
-  key: "complete" | "missing" | "offline";
+  key: "complete" | "missing" | "offline" | "downloading";
   title: string;
   desc: string;
   options: { value: string; label: string }[];
@@ -57,6 +57,17 @@ export function buildCases(items: ParseItem[]): DupCase[] {
       ],
       defaultValue: "redownload",
       items: by("missing"),
+    },
+    {
+      key: "downloading",
+      title: "已在下载队列中",
+      desc: "这些条目正在下载或排队，再加一次会重复下载。",
+      options: [
+        { value: "skip", label: "跳过" },
+        { value: "again", label: "仍然再下载一份" },
+      ],
+      defaultValue: "skip",
+      items: by("downloading"),
     },
     {
       key: "offline",

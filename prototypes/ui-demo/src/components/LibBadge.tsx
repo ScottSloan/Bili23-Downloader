@@ -2,6 +2,7 @@
 import { Badge, Tooltip } from "@fluentui/react-components";
 import {
   ArrowCircleDown12Regular,
+  ArrowDownload16Filled,
   CheckmarkCircle12Filled,
   CircleHalfFill12Regular,
   DocumentDismiss16Regular,
@@ -14,6 +15,7 @@ const LIB: Record<Exclude<LibStatus, "none">, { color: "success" | "warning" | "
   partial: { color: "brand", tip: "已下载部分分P" },
   missing: { color: "warning", tip: "曾经下载过，但文件已不在原位置（可以在媒体库中查找或重新下载）" },
   offline: { color: "informative", tip: "文件所在的磁盘目前未接入" },
+  downloading: { color: "brand", tip: "正在下载" },
 };
 
 export function LibBadge({ status, note, size = "small" }: { status: LibStatus; note?: string; size?: "small" | "medium" }) {
@@ -57,12 +59,14 @@ const LIB_ICON: Record<LibStatus, { icon: React.ReactElement; color: "success" |
   none: { icon: <ArrowCircleDown12Regular />, color: "subtle", label: "未下载", tip: "未下载" },
   missing: { icon: <DocumentDismiss16Regular style={{ width: 12, height: 12 }} />, color: "warning", label: "文件缺失", tip: "文件缺失：曾经下载过，但文件已不在原位置（可以在媒体库中查找或重新下载）" },
   offline: { icon: <PlugDisconnected16Regular style={{ width: 12, height: 12 }} />, color: "informative", label: "未接入", tip: "磁盘未接入：文件所在的磁盘目前没有连接" },
+  downloading: { icon: <ArrowDownload16Filled className="b23-dl-pulse" style={{ width: 12, height: 12 }} />, color: "brand", label: "正在下载", tip: "正在下载：已在下载队列中" },
 };
 
 export function LibIcon({ status, note }: { status: LibStatus; note?: string }) {
   const m = LIB_ICON[status];
   // 部分下载的提示带上具体进度（例如"已下载 1/3 个分P"）
-  const tip = status === "partial" && note ? `部分下载：${note}` : m.tip;
+  const tip =
+    status === "partial" && note ? `部分下载：${note}` : status === "downloading" && note ? `正在下载：${note}${note.endsWith("%") ? "" : "（已在下载队列中）"}` : m.tip;
   return (
     <Tooltip content={tip} relationship="label">
       <Badge appearance="tint" color={m.color} size="medium" shape="circular" icon={m.icon} />

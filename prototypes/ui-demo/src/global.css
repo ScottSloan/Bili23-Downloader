@@ -25,6 +25,17 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, currentColor 32%, transparent);
 }
+/* 库内状态"正在下载"的图标：轻微上下浮动，提示仍在进行 */
+@keyframes b23-dl-pulse {
+  0%, 100% { transform: translateY(-1px); }
+  50% { transform: translateY(1.5px); }
+}
+.b23-dl-pulse {
+  animation: b23-dl-pulse 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .b23-dl-pulse { animation: none; }
+}
 /* 强制"减少动态效果"时，连 Fluent 组件的 CSS 过渡也一并关掉 */
 .b23-reduce-motion *,
 .b23-reduce-motion *::before,

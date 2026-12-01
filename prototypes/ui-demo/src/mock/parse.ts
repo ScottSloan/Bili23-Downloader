@@ -4,7 +4,8 @@
  */
 import { WORDS, int, pick, rng } from "./rand";
 
-export type LibStatus = "none" | "complete" | "missing" | "offline" | "partial";
+/** 库内状态；downloading = 已在下载队列中（下载中或排队） */
+export type LibStatus = "none" | "complete" | "missing" | "offline" | "partial" | "downloading";
 export type Access = "ok" | "vip" | "invalid";
 
 export interface ParseItem {
@@ -98,6 +99,9 @@ function bangumi(): ParseSession {
     } else if (ep === 6) {
       lib = "offline";
       libNote = "磁盘未接入";
+    } else if (ep === 8 || ep === 9) {
+      lib = "downloading";
+      libNote = ep === 8 ? "42%" : "排队中";
     }
     return item(r, ++order, `第 ${ep} 话 ${t}`, {
       duration: int(r, 1380, 1460),
@@ -154,8 +158,8 @@ function collection(): ParseSession {
     items: Array.from({ length: c.n }, (_, i) => {
       const topic = WORDS.topics[(ci * 3 + i) % WORDS.topics.length];
       const it = item(r, ++order, `Rust 入门 ${ci + 1}-${i + 1}：${topic}`, {
-        lib: ci === 0 && i < 3 ? "complete" : "none",
-        libNote: ci === 0 && i < 3 ? "已下载" : undefined,
+        lib: ci === 0 && i < 3 ? "complete" : ci === 0 && i === 3 ? "downloading" : "none",
+        libNote: ci === 0 && i < 3 ? "已下载" : ci === 0 && i === 3 ? "67%" : undefined,
         quality: ci === 0 && i < 3 ? "1080P" : undefined,
       });
       if (ci === 1 && i === 2) {
@@ -282,6 +286,19 @@ function bigSpace(): ParseSession {
       },
     ],
   };
+}
+
+/** 模拟分页来源的"再加载 n 页"：生成第 from 页起的 n 页（每页 40 条），序号接着已有的往下编 */
+export function morePages(src: ParseSource, n: number): ParseGroup[] {
+  const r = rng(500 + (src.pagesLoaded ?? 1) * 7 + n);
+  let order = src.groups.reduce((m, g) => m + g.items.length, 0);
+  const from = (src.pagesLoaded ?? 1) + 1;
+  return Array.from({ length: n }, (_, k) => ({
+    id: nid("g"),
+    title: `第 ${from + k} 页`,
+    kind: "page" as const,
+    items: Array.from({ length: 40 }, () => item(r, ++order, `【${pick(r, WORDS.ups)}】${pick(r, WORDS.places)}的${pick(r, WORDS.acts)}`)),
+  }));
 }
 
 export function initialSessions(): ParseSession[] {
