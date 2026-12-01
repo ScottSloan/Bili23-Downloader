@@ -142,7 +142,7 @@ async fn parse_create_download_merge() {
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(MemoryStore::default())),
         transport: Some(t),
-        program: String::new(),
+        ..AppOptions::default()
     })
     .unwrap();
     let s = app.open_session(None, ExpandPolicy::Natural).await;
@@ -399,7 +399,7 @@ cover = true
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(MemoryStore::default())),
         transport: Some(t),
-        program: String::new(),
+        ..AppOptions::default()
     })
     .unwrap();
     let s = app.open_session(None, ExpandPolicy::Natural).await;

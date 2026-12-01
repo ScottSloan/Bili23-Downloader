@@ -109,7 +109,8 @@ fn start(a: &DownloadArgs) -> Result<(App, PathBuf, bool), String> {
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(bili23_app::MemorySecrets::default())),
         transport: None,
-        program: String::new(),
+        program: "bili23 dev".into(),
+        ..AppOptions::default()
     })
     .map_err(|e| e.to_string())?;
     Ok((app, dir, temp))
@@ -313,7 +314,8 @@ pub async fn tasks(data_dir: PathBuf, state: Option<String>) -> ExitCode {
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(bili23_app::MemorySecrets::default())),
         transport: None,
-        program: String::new(),
+        program: "bili23 dev".into(),
+        ..AppOptions::default()
     }) {
         Ok(a) => a,
         Err(e) => return fail(&e.to_string()),

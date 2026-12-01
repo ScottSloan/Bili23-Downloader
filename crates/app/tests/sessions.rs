@@ -41,7 +41,7 @@ fn start(t: Arc<dyn Transport>, dir: &Path, extra: &str, secrets: Arc<MemoryStor
         locale: "zh-CN".into(),
         secrets: Some(secrets),
         transport: Some(t),
-        program: String::new(),
+        ..AppOptions::default()
     })
     .unwrap()
 }
@@ -666,7 +666,7 @@ async fn favorite_cover_and_thumbnail_cache() {
         .unwrap()
         .unwrap();
     assert!(p.is_file());
-    assert!(p.starts_with(app.paths().cache.join("covers")));
+    assert!(p.starts_with(std::path::Path::new(&app.paths().cache).join("covers")));
     // 第二次命中缓存，不再下载图片
     let again = app
         .cover_thumbnail(

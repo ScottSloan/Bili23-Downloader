@@ -13,6 +13,7 @@
 // 有的方法眼下不需要等待，这是有意的
 #![allow(clippy::unused_async, clippy::unused_async_trait_impl)]
 
+pub mod config_ops;
 pub mod cover_cache;
 #[cfg(feature = "dev")]
 pub mod dev;
@@ -28,6 +29,7 @@ pub mod persist;
 pub mod pipeline;
 pub mod selection;
 pub mod session;
+pub mod system_ops;
 pub mod tasks;
 pub mod vault;
 
@@ -47,14 +49,14 @@ use bili23_platform::secret::SecretStore;
 use bili23_store::Config;
 use tokio_util::sync::CancellationToken;
 
-pub use bili23_api::auth::{Captcha, GeetestResult};
-pub use bili23_api::cover::SizeClass;
-/// 传输层（`AppOptions::transport` 的类型；测试与 `dev` 回放用）。
+/// 传输层（`AppOptions::transport` 的类型；测试与 `dev` 回放用，不属于契约）。
+#[doc(hidden)]
 pub use bili23_api::net::Transport as DevTransport;
-/// 内存中的凭据库（测试与 `bili23 dev` 用，不写系统凭据库）。
+pub use bili23_domain::{AuthStatus, Captcha, GeetestResult, QrStart, SizeClass, SmsSent};
+/// 内存中的凭据库（测试与 `bili23 dev` 用，不写系统凭据库；不属于契约）。
+#[doc(hidden)]
 pub use bili23_platform::secret::MemoryStore as MemorySecrets;
 pub use events::{Event, EventHub, Filter, Subscription};
-pub use login::{AuthStatus, QrStart, SmsSent};
 
 /// 启动选项。
 #[derive(Default)]
@@ -69,6 +71,8 @@ pub struct AppOptions {
     pub transport: Option<Arc<dyn Transport>>,
     /// 程序名，写进引擎持有者锁的诊断信息（`bili23`、`bili23-gui`）；空时为 `bili23`
     pub program: String,
+    /// 检查更新用的传输层（测试注入；默认按代理配置新建一个不带 B 站 Cookie 的客户端）
+    pub update_transport: Option<Arc<dyn Transport>>,
 }
 
 impl std::fmt::Debug for AppOptions {
@@ -105,6 +109,10 @@ pub(crate) struct Inner {
     pub engine_lock: Mutex<Option<bili23_platform::lock::EngineLock>>,
     /// 程序名（锁的诊断信息）
     pub program: String,
+    /// 界面语言（检查更新时的语言偏好）
+    pub locale: String,
+    /// 检查更新用的传输层（测试注入）
+    pub update_transport: Option<Arc<dyn Transport>>,
     pub library: bili23_library::Library,
 }
 
@@ -159,6 +167,10 @@ impl App {
             &opts.locale
         })?;
         let config = loaded.config;
+        // 非 Windows 平台上收紧配置与数据的权限（P4-03；Windows 上是空操作）
+        bili23_platform::perm::harden_dir(&paths.config);
+        bili23_platform::perm::harden_file(&store.path());
+        bili23_platform::perm::harden_dir(&paths.data);
         let secrets: Arc<dyn SecretStore> = match opts.secrets {
             Some(s) => s,
             None => default_secrets(&paths)?,
@@ -217,6 +229,8 @@ impl App {
             } else {
                 opts.program
             },
+            locale: opts.locale.clone(),
+            update_transport: opts.update_transport,
             library,
         });
         let app = Self { inner };
@@ -259,24 +273,24 @@ impl App {
     }
 
     /// 风控参数初始化（spi → GenWebTicket → ExClimbWuzhi，见 `bili23_api::risk`），完成后保存设备状态。
-    pub async fn bootstrap(&self) -> bili23_api::risk::BootstrapReport {
+    /// 返回失败的步骤的错误码（失败不阻止后续请求，风控参数在需要时会再次初始化）。
+    pub async fn bootstrap(&self) -> Vec<ErrorCode> {
         let r = self.inner.risk.bootstrap(&self.inner.api, false).await;
         persist::save_device(self);
-        r
+        [r.spi, r.ticket, r.exclimbwuzhi]
+            .into_iter()
+            .flatten()
+            .filter_map(Result::err)
+            .collect()
     }
 
-    /// 当前配置的副本。
-    pub fn config(&self) -> Config {
+    /// 当前配置的副本（app 内部使用；对外经 `config.*` 用例，P4-01）。
+    pub(crate) fn config(&self) -> Config {
         self.inner
             .config
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
-    }
-
-    /// 路径。
-    pub fn paths(&self) -> &AppPaths {
-        &self.inner.paths
     }
 
     /// 订阅事件（ADR-006 §4；P2 清单 Q16）。
@@ -384,7 +398,7 @@ impl App {
     }
 }
 
-fn proxy_mode(cfg: &Config) -> bili23_api::net::ProxyMode {
+pub(crate) fn proxy_mode(cfg: &Config) -> bili23_api::net::ProxyMode {
     use bili23_store::config::ProxyMode as M;
     match cfg.network.proxy.mode {
         M::Disabled => bili23_api::net::ProxyMode::Disabled,

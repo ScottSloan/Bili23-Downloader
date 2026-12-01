@@ -376,6 +376,7 @@ pub(crate) fn open_library(data_dir: &Path) -> Result<(Library, Option<CoreError
         platform_ports(),
         bili23_library::LibraryConfig::default(),
     )?;
+    bili23_platform::perm::harden_db(&data_dir.join(bili23_library::DB_NAME));
     let backup_err = lib.rolling_backup(&data_dir.join("backups")).err();
     Ok((lib, backup_err))
 }

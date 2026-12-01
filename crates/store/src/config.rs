@@ -576,6 +576,19 @@ impl Config {
                 reason: "action not allowed for this case",
             });
         }
+        if self.network.proxy.url.as_deref().is_some_and(|u| {
+            u.split_once("://")
+                .map_or(u, |(_, rest)| rest)
+                .split('/')
+                .next()
+                .is_some_and(|authority| authority.contains('@'))
+        }) {
+            // 用户名放 `network.proxy.username`，密码在凭据库（R1 §4 第 10 条）
+            return Err(Invalid {
+                key: "network.proxy.url",
+                reason: "credentials must not be embedded in the url",
+            });
+        }
         check_codes(&self.stream)
     }
 }

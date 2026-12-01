@@ -17,7 +17,7 @@ fn start(dir: &Path) -> App {
         locale: "zh-CN".into(),
         secrets: Some(std::sync::Arc::new(MemorySecrets::default())),
         transport: None,
-        program: String::new(),
+        ..AppOptions::default()
     })
     .unwrap()
 }
@@ -51,7 +51,7 @@ async fn library_use_cases_and_events() {
     let dir = tempfile::tempdir().unwrap();
     let app = start(dir.path());
     // 启动时做了一次滚动备份
-    let backups = std::fs::read_dir(app.paths().data.join("backups"))
+    let backups = std::fs::read_dir(std::path::Path::new(&app.paths().data).join("backups"))
         .unwrap()
         .count();
     assert_eq!(backups, 1);
@@ -126,7 +126,10 @@ async fn library_use_cases_and_events() {
     let moved = dir.path().join("moved");
     std::fs::create_dir_all(&moved).unwrap();
     std::fs::write(moved.join("v.mp4"), b"video").unwrap();
-    let op = app.library_find_moved(CheckScope::All, moved.clone()).await.unwrap();
+    let op = app
+        .library_find_moved(CheckScope::All, moved.clone())
+        .await
+        .unwrap();
     let events = until_finished(&mut sub).await;
     assert_eq!(
         events.last().unwrap().payload["result"]["found"]

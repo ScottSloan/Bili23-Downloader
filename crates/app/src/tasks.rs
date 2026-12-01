@@ -223,6 +223,7 @@ impl App {
     /// # Errors
     ///
     /// 打开任务库失败、HTTP 客户端初始化失败。
+    #[doc(hidden)]
     pub async fn start_tasks(&self, pipeline: Arc<dyn TaskPipeline>) -> Result<(), CoreError> {
         self.start_tasks_with(pipeline, false).await
     }
@@ -296,6 +297,7 @@ impl App {
     /// # Errors
     ///
     /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）、写入失败。
+    #[doc(hidden)]
     pub async fn create_tasks(&self, tasks: Vec<NewTask>) -> Result<(), CoreError> {
         self.managed_service().await?.engine.create(tasks).await
     }

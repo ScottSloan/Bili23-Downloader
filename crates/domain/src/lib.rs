@@ -44,6 +44,7 @@ pub mod select;
 pub mod session;
 pub mod source_key;
 pub mod stream;
+pub mod system;
 pub mod task;
 
 pub use account::{AuthStatus, Captcha, GeetestResult, QrStart, SizeClass, SmsSent};
@@ -78,6 +79,9 @@ pub use source_key::{SourceKey, SourceKeyParseError};
 pub use stream::{
     AudioQualityOption, AudioStream, DeclaredQuality, MediaForm, StreamInfo, StreamOptions,
     StreamSelection, StreamTarget, VideoQualityOption, VideoStream,
+};
+pub use system::{
+    CheckStatus, ConfigChange, DoctorCheck, DoctorReport, PathsView, UpdateInfo, VersionInfo,
 };
 pub use task::{
     ConflictDecision, CreateOptions, CreateReport, TaskListQuery, TaskPage, TaskProgress,

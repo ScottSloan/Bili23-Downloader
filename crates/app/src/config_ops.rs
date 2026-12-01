@@ -1,0 +1,259 @@
+//! 配置用例（ADR-006 §2 `config.*`；P4 清单第 3 项、Q8，P4-03、P4-08）。
+//!
+//! 以**点分键**与 JSON 值为界面（`download.max_concurrent_tasks` → `3`），键是否存在按配置的 JSON Schema 判断，
+//! 取值经 serde 与 `Config::validate` 校验后写回：写回只保存与默认值不同的键，保留用户的注释与排版（`bili23-store`）。
+//! 命名规则库不在这里（P5）。
+
+use bili23_domain::{ConfigChange, CoreError, ErrorCode};
+use bili23_store::{Config, ConfigStore};
+use serde_json::{Map, Value};
+
+use crate::App;
+
+/// 修改后要重启才生效的键（HTTP 客户端与调度参数在启动时建立；并发数、限速运行中生效）。
+fn needs_restart(old: &Config, new: &Config) -> bool {
+    old.network != new.network
+        || old.download.connections_per_task != new.download.connections_per_task
+        || old.download.cdn_area != new.download.cdn_area
+        || old.download.fallback_other_codec != new.download.fallback_other_codec
+        || old.download.auto_retry_max_attempts != new.download.auto_retry_max_attempts
+}
+
+fn unknown_key(key: &str) -> CoreError {
+    CoreError::new(ErrorCode::ArgInvalid, "unknown config key").with("key", key.to_owned())
+}
+
+fn to_json(c: &Config) -> Value {
+    serde_json::to_value(c).unwrap_or(Value::Null)
+}
+
+/// 解开 schema 中的 `$ref`（只支持本文档内的 `#/$defs/…`）。
+fn resolve<'a>(root: &'a Value, node: &'a Value) -> &'a Value {
+    let mut n = node;
+    for _ in 0..8 {
+        match n.get("$ref").and_then(Value::as_str) {
+            Some(r) => match r
+                .strip_prefix("#/$defs/")
+                .and_then(|name| root["$defs"].get(name))
+            {
+                Some(d) => n = d,
+                None => return n,
+            },
+            None => return n,
+        }
+    }
+    n
+}
+
+/// 点分键是否是配置中的键（按 JSON Schema：结构体的字段、映射的任意键）。
+pub(crate) fn schema_has_key(schema: &Value, key: &str) -> bool {
+    let mut node = schema;
+    for seg in key.split('.') {
+        if seg.is_empty() {
+            return false;
+        }
+        let n = resolve(schema, node);
+        if let Some(p) = n.get("properties").and_then(|p| p.get(seg)) {
+            node = p;
+            continue;
+        }
+        if let Some(ap) = n.get("additionalProperties").filter(|a| a.is_object()) {
+            node = ap;
+            continue;
+        }
+        // Option<结构体>：anyOf / oneOf 中带 properties 的那一支
+        let alt = ["anyOf", "oneOf"].iter().find_map(|k| {
+            n.get(*k)?.as_array()?.iter().find_map(|v| {
+                let v = resolve(schema, v);
+                v.get("properties").and_then(|p| p.get(seg))
+            })
+        });
+        match alt {
+            Some(p) => node = p,
+            None => return false,
+        }
+    }
+    true
+}
+
+fn get_path<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+    key.split('.').try_fold(v, |n, seg| n.get(seg))
+}
+
+fn set_path(v: &mut Value, key: &str, value: Option<Value>) {
+    let segs: Vec<&str> = key.split('.').collect();
+    let mut node = v;
+    for seg in &segs[..segs.len() - 1] {
+        if !node.get(*seg).is_some_and(Value::is_object) {
+            node[*seg] = Value::Object(Map::new());
+        }
+        node = &mut node[*seg];
+    }
+    let last = segs[segs.len() - 1];
+    if let Some(obj) = node.as_object_mut() {
+        match value {
+            Some(x) if !x.is_null() => {
+                obj.insert(last.to_owned(), x);
+            }
+            _ => {
+                obj.remove(last);
+            }
+        }
+    }
+}
+
+impl App {
+    fn config_store(&self) -> ConfigStore {
+        ConfigStore::new(&self.inner.paths.config)
+    }
+
+    /// 写回并替换内存中的配置；运行中可以生效的项（并发数、限速）立即应用。
+    fn commit_config(&self, key: &str, new: Config) -> Result<ConfigChange, CoreError> {
+        let old = self.config();
+        let store = self.config_store();
+        store.save(&new)?;
+        bili23_platform::perm::harden_file(&store.path());
+        let value = if key.is_empty() {
+            to_json(&new)
+        } else {
+            get_path(&to_json(&new), key)
+                .cloned()
+                .unwrap_or(Value::Null)
+        };
+        let restart_required = needs_restart(&old, &new);
+        *self
+            .inner
+            .config
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = new;
+        self.task_apply_limits();
+        Ok(ConfigChange {
+            key: key.to_owned(),
+            value,
+            restart_required,
+        })
+    }
+
+    /// `config.get`：整份配置（`key` 为 `None`）或一个键的值（JSON）。可选的键没有设置时为 `null`。
+    ///
+    /// # Errors
+    ///
+    /// 不认识的键（`ARG_INVALID`，`context.key`）。
+    pub async fn config_get(&self, key: Option<&str>) -> Result<Value, CoreError> {
+        let v = to_json(&self.config());
+        let Some(key) = key else { return Ok(v) };
+        if !schema_has_key(&bili23_store::config_schema(), key) {
+            return Err(unknown_key(key));
+        }
+        Ok(get_path(&v, key).cloned().unwrap_or(Value::Null))
+    }
+
+    /// `config.set`：设置一个键。`null` 表示清除可选的键（例如 `download.default_dir`）。
+    ///
+    /// # Errors
+    ///
+    /// 不认识的键（`ARG_INVALID`）；类型不对或取值超出范围（`CFG_INVALID`，`context.key`）；写文件失败（`IO_*`）。
+    pub async fn config_set(&self, key: &str, value: Value) -> Result<ConfigChange, CoreError> {
+        if key == "schema_version" || !schema_has_key(&bili23_store::config_schema(), key) {
+            return Err(unknown_key(key));
+        }
+        let mut tree = to_json(&self.config());
+        set_path(&mut tree, key, Some(value));
+        let new: Config = serde_json::from_value(tree).map_err(|e| {
+            CoreError::new(ErrorCode::CfgInvalid, e.to_string()).with("key", key.to_owned())
+        })?;
+        new.validate().map_err(|i| {
+            CoreError::new(ErrorCode::CfgInvalid, i.reason)
+                .with("key", i.key)
+                .with("requested_key", key.to_owned())
+        })?;
+        self.commit_config(key, new)
+    }
+
+    /// `config.reset`：把一个键（或整份配置）恢复为默认值。附加文件限定词（W4：首次运行时按语言写入）不随整份重置改变。
+    ///
+    /// # Errors
+    ///
+    /// 不认识的键（`ARG_INVALID`）、写文件失败（`IO_*`）。
+    pub async fn config_reset(&self, key: Option<&str>) -> Result<ConfigChange, CoreError> {
+        let current = self.config();
+        let new = match key {
+            None => Config {
+                naming: bili23_store::config::Naming {
+                    qualifiers: current.naming.qualifiers.clone(),
+                    ..Config::default().naming
+                },
+                ..Config::default()
+            },
+            Some(k) => {
+                if k == "schema_version" || !schema_has_key(&bili23_store::config_schema(), k) {
+                    return Err(unknown_key(k));
+                }
+                let default = get_path(&to_json(&Config::default()), k).cloned();
+                let mut tree = to_json(&current);
+                set_path(&mut tree, k, default);
+                serde_json::from_value(tree).map_err(|e| {
+                    CoreError::new(ErrorCode::Internal, e.to_string()).with("key", k.to_owned())
+                })?
+            }
+        };
+        self.commit_config(key.unwrap_or_default(), new)
+    }
+
+    /// `config.schema`：配置的 JSON Schema（GUI 设置页、CLI 的说明）。
+    pub async fn config_schema(&self) -> Value {
+        bili23_store::config_schema()
+    }
+
+    /// `config.export`：完整的 TOML 文本，不含任何凭据字段（P4 清单 Q8）。
+    pub async fn config_export(&self) -> String {
+        bili23_store::export_toml(&self.config())
+    }
+
+    /// 配置文件的路径。
+    pub fn config_path(&self) -> std::path::PathBuf {
+        self.config_store().path()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_by_schema() {
+        let s = bili23_store::config_schema();
+        for k in [
+            "download",
+            "download.max_concurrent_tasks",
+            "download.default_dir",
+            "network.proxy.url",
+            "naming.qualifiers.danmaku",
+            "naming.bindings.ugc_single",
+            "library.dedup.same_variant",
+            "update.skipped_version",
+        ] {
+            assert!(schema_has_key(&s, k), "{k}");
+        }
+        for k in [
+            "nope",
+            "download.nope",
+            "download..x",
+            "",
+            "library.dedup.x",
+        ] {
+            assert!(!schema_has_key(&s, k), "{k}");
+        }
+    }
+
+    #[test]
+    fn paths() {
+        let mut v = serde_json::json!({"a": {"b": 1}});
+        set_path(&mut v, "a.c.d", Some(serde_json::json!(2)));
+        assert_eq!(get_path(&v, "a.c.d"), Some(&serde_json::json!(2)));
+        set_path(&mut v, "a.b", None);
+        assert_eq!(get_path(&v, "a.b"), None);
+        set_path(&mut v, "a.c.d", Some(Value::Null));
+        assert_eq!(get_path(&v, "a.c.d"), None);
+    }
+}

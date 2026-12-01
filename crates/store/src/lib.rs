@@ -7,7 +7,7 @@ pub mod sqlite;
 pub mod state;
 
 pub use config::{Config, SCHEMA_VERSION};
-pub use io::{ConfigStore, Loaded, Migration};
+pub use io::{ConfigStore, Loaded, Migration, export_toml};
 
 /// 配置的 JSON Schema（供 `config.schema` 查询、GUI 设置页生成与校验使用，ADR-006 §2）。
 ///

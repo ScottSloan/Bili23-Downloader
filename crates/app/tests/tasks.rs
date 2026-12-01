@@ -90,7 +90,7 @@ fn app(dir: &Path) -> App {
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(MemorySecrets::default())),
         transport: None,
-        program: String::new(),
+        ..AppOptions::default()
     })
     .unwrap()
 }
@@ -116,8 +116,8 @@ async fn task_service_lifecycle_and_events() {
     let cdn = FakeCdn::start(&["a"]).await;
     cdn.put("o", vec![7u8; 30_000], None);
     let app = app(tmp.path());
-    // 没启动任务服务时，task.* 报内部错误而不是崩溃
-    assert!(app.task_counts().await.is_err());
+    // 没启动任务服务时，查询直接读任务库（P4 清单 Q1：不取锁、不启动调度器）
+    assert!(app.task_counts().await.unwrap().is_empty());
     let pipeline = Arc::new(Pipeline {
         cdn: cdn.clone(),
         dir: tmp.path().join("parts"),

@@ -77,7 +77,9 @@ pub fn save_device(app: &App) {
             .map(|c| c.dede_user_id)
             .filter(|u| !u.is_empty()),
     };
-    let _ = bili23_store::state::save_json(&device_path(app), &file);
+    let path = device_path(app);
+    let _ = bili23_store::state::save_json(&path, &file);
+    bili23_platform::perm::harden_file(&path);
 }
 
 /// 保存会话（只在打开了 `parse.restore_sessions` 时）。
@@ -88,7 +90,9 @@ pub fn save_sessions(app: &App) {
     let file = SessionsFile {
         sessions: app.saved_sessions(),
     };
-    let _ = bili23_store::state::save_json(&sessions_path(app), &file);
+    let path = sessions_path(app);
+    let _ = bili23_store::state::save_json(&path, &file);
+    bili23_platform::perm::harden_file(&path);
 }
 
 /// 读取保存的会话（只在打开了 `parse.restore_sessions` 时）。

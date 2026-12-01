@@ -692,4 +692,54 @@ mod tests {
         assert!(!unknown.satisfies(&want4k));
         assert_eq!(DedupPolicy::default().missing, DedupAction::Proceed);
     }
+
+    #[test]
+    fn dedup_allowed_validate_and_on_exists() {
+        use DedupAction as A;
+        assert!(DedupPolicy::default().validate().is_ok());
+        for case in DedupCase::ALL {
+            for a in case.allowed_actions() {
+                assert!(case.allows(*a));
+            }
+        }
+        let bad = DedupPolicy {
+            other_variant: A::Overwrite,
+            ..DedupPolicy::default()
+        };
+        assert_eq!(bad.validate(), Err(("other_variant", A::Overwrite)));
+        let p = DedupPolicy::default();
+        let keep = p.on_exists(A::NewVariant).unwrap();
+        assert_eq!(
+            (
+                keep.same_variant,
+                keep.other_variant,
+                keep.unreachable,
+                keep.missing
+            ),
+            (
+                A::DownloadAnyway,
+                A::NewVariant,
+                A::DownloadAnyway,
+                A::Proceed
+            )
+        );
+        let repl = p.on_exists(A::Overwrite).unwrap();
+        assert_eq!(
+            (repl.same_variant, repl.other_variant, repl.unreachable),
+            (A::Overwrite, A::Replace, A::DownloadAnyway)
+        );
+        assert_eq!(p.on_exists(A::Skip).unwrap().other_variant, A::Skip);
+        for a in [A::Proceed, A::Ask, A::FindFirst] {
+            assert!(p.on_exists(a).is_none());
+        }
+        for a in [
+            A::Skip,
+            A::DownloadAnyway,
+            A::NewVariant,
+            A::Replace,
+            A::Overwrite,
+        ] {
+            assert!(p.on_exists(a).unwrap().validate().is_ok(), "{a}");
+        }
+    }
 }

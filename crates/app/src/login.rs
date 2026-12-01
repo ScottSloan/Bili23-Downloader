@@ -3,7 +3,7 @@
 //! 3.0 只有一个活跃账号（P2 清单 Q2）：凭据存在系统凭据库的 `account:{uid}`，当前 uid 记在 `device.json`。
 
 use bili23_api::auth::{self, Captcha, CredentialVault as _, GeetestResult, NavInfo, QrState};
-pub use bili23_domain::{AuthStatus, QrStart, SmsSent};
+use bili23_domain::{AuthStatus, QrStart, SmsSent};
 use bili23_domain::{CoreError, ErrorCode, EventKind, LoginId, Scope};
 use serde_json::json;
 use tokio_util::sync::CancellationToken;

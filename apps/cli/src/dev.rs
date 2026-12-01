@@ -100,6 +100,7 @@ fn start(
         secrets: Some(Arc::new(bili23_app::MemorySecrets::default())),
         transport,
         program: "bili23 dev".into(),
+        ..AppOptions::default()
     })
     .map_err(|e| e.to_string())?;
     Ok((app, dir))
