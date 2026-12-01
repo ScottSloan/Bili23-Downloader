@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { CardStyle, ColorMode, DirectionId } from "../theme/directions";
-import { initialSessions, sessionFromCollections, sessionFromUrl, suggestedSelection, type MyCollection, type ParseSession } from "../mock/parse";
+import { initialSessions, morePages, sessionFromCollections, sessionFromUrl, suggestedSelection, type MyCollection, type ParseSession } from "../mock/parse";
 import { makeTasks, type Task } from "../mock/downloads";
 import { initialRules, type NamingRule } from "../mock/naming";
 
@@ -141,6 +141,8 @@ interface ParseState {
   toggle: (id: string, itemIds: string[], on: boolean) => void;
   openUrl: (url: string) => void;
   openCollections: (list: MyCollection[]) => void;
+  /** 分页来源再加载 n 页（demo：约 0.8 秒后追加模拟数据） */
+  loadPages: (sessionId: string, sourceId: string, n: number) => void;
 }
 
 const firstSessions = initialSessions();
@@ -168,6 +170,23 @@ export const useParse = create<ParseState>((set, get) => ({
       itemIds.forEach((x) => (on ? next.add(x) : next.delete(x)));
       return { selection: { ...s.selection, [id]: next } };
     }),
+  loadPages: (sessionId, sourceId, n) => {
+    const patch = (fn: (src: ParseSession["sources"][number]) => ParseSession["sources"][number]) =>
+      set((s) => ({
+        sessions: s.sessions.map((x) => (x.id !== sessionId ? x : { ...x, sources: x.sources.map((src) => (src.id === sourceId ? fn(src) : src)) })),
+      }));
+    patch((src) => ({ ...src, state: "loading" }));
+    setTimeout(
+      () =>
+        patch((src) => {
+          const left = (src.pagesTotal ?? 0) - (src.pagesLoaded ?? 0);
+          const k = Math.max(0, Math.min(n, left));
+          const loaded = (src.pagesLoaded ?? 0) + k;
+          return { ...src, groups: [...src.groups, ...morePages(src, k)], pagesLoaded: loaded, state: loaded >= (src.pagesTotal ?? 0) ? "loaded" : "partial" };
+        }),
+      800,
+    );
+  },
   openCollections: (list) => {
     if (!list.length) return;
     const sess = sessionFromCollections(list);

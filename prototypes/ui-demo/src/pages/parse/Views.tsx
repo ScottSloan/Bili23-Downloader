@@ -4,7 +4,7 @@
  * 从一个视图"飞"到另一个视图的对应位置，帮助用户理解"这是同一批条目"（ADR-008 的布局动画）。
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Checkbox, Text, Tooltip, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { Button, Checkbox, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, SpinButton, Spinner, Text, Tooltip, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import {
   ChevronDown16Regular,
   ChevronRight16Regular,
@@ -20,6 +20,7 @@ import { Cover } from "../../components/Cover";
 import { FlagBadges, LibIcon, QualityBadge } from "../../components/LibBadge";
 import { VirtualRows } from "../../components/VirtualRows";
 import { useMarquee, type MarqueePhase } from "../../components/marquee";
+import { useParse } from "../../store";
 import { cardRows, leafIdsOfGroup, leafIdsOfItem, leafIdsOfSource, rowIndexOf, selectableIds, treeRows, triState, type Row } from "./rows";
 import { layoutSpring } from "../../theme/motion";
 
@@ -193,6 +194,8 @@ interface ViewProps {
   onBox: (hits: Set<string>, additive: boolean, phase: MarqueePhase) => void;
   /** 滚动到某个条目（nonce 变化时执行）；flash 时让它闪一下 */
   focus?: { id: string; nonce: number; flash?: boolean } | null;
+  /** 滚动位置按标签分别记住（不同标签互不影响） */
+  scrollKey: string;
   /** 只在视图切换的那一刻开启 layoutId，避免滚动时触发布局动画 */
   morph: boolean;
   overlayTitles: boolean;
@@ -332,9 +335,11 @@ function SourceRow({ src, selection, onToggle, session, collapsed, onCollapse }:
   return (
     <div className={s.sourceRow}>
       {onCollapse && (
-        <span className={s.chev} onClick={onCollapse}>
-          {collapsed ? <ChevronRight16Regular /> : <ChevronDown16Regular />}
-        </span>
+        <Tooltip content={collapsed ? "展开这个链接的结果" : "收起这个链接的结果"} relationship="label">
+          <span className={s.chev} onClick={onCollapse} role="button" aria-expanded={!collapsed}>
+            {collapsed ? <ChevronRight16Regular /> : <ChevronDown16Regular />}
+          </span>
+        </Tooltip>
       )}
       {src.state !== "failed" && <Checkbox checked={st} onChange={() => onToggle(ids, st !== true)} aria-label="全选此来源" />}
       <div className={s.sourceThumb}>
@@ -362,11 +367,64 @@ function SourceRow({ src, selection, onToggle, session, collapsed, onCollapse }:
           )}
         </div>
       </div>
-      {src.state === "partial" && (
-        <Button size="small" icon={<ArrowDown16Regular />}>加载剩余 {(src.pagesTotal ?? 0) - (src.pagesLoaded ?? 0)} 页</Button>
-      )}
+      {(src.state === "partial" || src.state === "loading") && <LoadMore src={src} sessionId={session.id} />}
       {src.state === "failed" && <Button size="small" icon={<ArrowClockwise16Regular />}>重试</Button>}
     </div>
+  );
+}
+
+/**
+ * 分页来源（收藏夹、UP 主空间等）的"再加载几页"：数字框选页数（默认 1，最多到剩余页数），
+ * 下拉里可以一次加载剩余全部。加载中显示进度，期间不能再点。
+ */
+function LoadMore({ src, sessionId }: { src: ParseSource; sessionId: string }) {
+  const loadPages = useParse((x) => x.loadPages);
+  const left = Math.max(0, (src.pagesTotal ?? 0) - (src.pagesLoaded ?? 0));
+  const [n, setN] = useState(1);
+  const count = Math.min(Math.max(1, n), left || 1);
+  if (src.state === "loading")
+    return <Spinner size="tiny" label="正在加载…" labelPosition="after" />;
+  return (
+    <span style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }} data-no-marquee>
+      <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
+        再加载
+      </Text>
+      <SpinButton
+        size="small"
+        min={1}
+        max={left}
+        value={count}
+        onChange={(_, d) => {
+          const v = d.value ?? Number(d.displayValue);
+          if (Number.isFinite(v)) setN(v as number);
+        }}
+        style={{ width: 72 }}
+        aria-label="再加载的页数"
+      />
+      <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
+        页
+      </Text>
+      <Menu positioning={{ align: "end" }}>
+        <MenuTrigger disableButtonEnhancement>
+          {(triggerProps) => (
+            <span style={{ display: "inline-flex" }}>
+              <Button size="small" icon={<ArrowDown16Regular />} onClick={() => loadPages(sessionId, src.id, count)}>
+                加载
+              </Button>
+              <Button size="small" appearance="subtle" {...triggerProps} aria-label="更多加载方式" style={{ minWidth: 24, padding: 0 }}>
+                <ChevronDown16Regular />
+              </Button>
+            </span>
+          )}
+        </MenuTrigger>
+        <MenuPopover>
+          <MenuList>
+            <MenuItem onClick={() => loadPages(sessionId, src.id, 1)}>只加载下一页</MenuItem>
+            <MenuItem onClick={() => loadPages(sessionId, src.id, left)}>加载剩余全部（{left} 页）</MenuItem>
+          </MenuList>
+        </MenuPopover>
+      </Menu>
+    </span>
   );
 }
 
@@ -409,15 +467,24 @@ function useWidth(ref: React.RefObject<HTMLDivElement | null>) {
   return w;
 }
 
-export function CardView({ session, selection, onToggle, onPick, onBox, focus, morph, overlayTitles, flat = false, query }: ViewProps) {
+export function CardView({ session, selection, onToggle, onPick, onBox, focus, scrollKey, morph, overlayTitles, flat = false, query }: ViewProps) {
   const s = useStyles();
+  // 批量解析中被收起的来源
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggleCollapse = (id: string) =>
+    setCollapsed((c) => {
+      const n = new Set(c);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
   const wrap = useRef<HTMLDivElement>(null);
   const width = useWidth(wrap);
   const inner = width - 32;
   const cols = Math.max(2, Math.floor((inner + 14) / (216 + 14)));
   const cardW = (inner - (cols - 1) * 14) / cols;
   const cardH = cardW * (9 / 16) + (overlayTitles ? 0 : 58) + 14;
-  const rows = useMemo(() => cardRows(session, cols, query.toLowerCase()), [session, cols, query]);
+  const rows = useMemo(() => cardRows(session, cols, query.toLowerCase(), collapsed), [session, cols, query, collapsed]);
   const estimate = useCallback(
     (r: Row) => (r.kind === "cards" ? cardH : r.kind === "group" ? 48 : r.kind === "source" ? 76 : 40),
     [cardH],
@@ -434,13 +501,23 @@ export function CardView({ session, selection, onToggle, onPick, onBox, focus, m
         rowKey={(r) => r.key}
         estimate={estimate}
         isSticky={isSticky}
-        measureKey={`${cols}-${Math.round(cardH)}`}
+        measureKey={`${cols}-${Math.round(cardH)}-${collapsed.size}`}
         onScrollEl={setEl}
         scrollTo={scrollTo}
+        scrollKey={`${scrollKey}:cards`}
         render={(r, { stuck }) => {
           switch (r.kind) {
             case "source":
-              return <SourceRow src={r.src} selection={selection} onToggle={onToggle} session={session} />;
+              return (
+                <SourceRow
+                  src={r.src}
+                  selection={selection}
+                  onToggle={onToggle}
+                  session={session}
+                  collapsed={collapsed.has(r.src.id)}
+                  onCollapse={() => toggleCollapse(r.src.id)}
+                />
+              );
             case "group": {
               const ids = selectableIds(leafIdsOfGroup(r.group), session);
               return (
@@ -488,7 +565,7 @@ export function CardView({ session, selection, onToggle, onPick, onBox, focus, m
   );
 }
 
-export function TreeView({ session, selection, onToggle, onPick, onBox, focus, morph, query }: ViewProps) {
+export function TreeView({ session, selection, onToggle, onPick, onBox, focus, scrollKey, morph, query }: ViewProps) {
   const s = useStyles();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggleCollapse = (id: string) =>
@@ -514,6 +591,7 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, focus, m
       measureKey={collapsed.size}
       onScrollEl={setEl}
       scrollTo={scrollTo}
+      scrollKey={`${scrollKey}:tree`}
       render={(r, { stuck }) => {
         switch (r.kind) {
           case "source":

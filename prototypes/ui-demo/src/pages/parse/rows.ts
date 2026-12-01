@@ -15,11 +15,15 @@ function match(it: ParseItem, q: string) {
   return !q || it.title.toLowerCase().includes(q) || String(it.order) === q;
 }
 
-export function cardRows(s: ParseSession, cols: number, q: string): Row[] {
+export function cardRows(s: ParseSession, cols: number, q: string, collapsed: Set<string> = new Set()): Row[] {
   const rows: Row[] = [];
   const batch = s.sources.length > 1;
   for (const src of s.sources) {
-    if (batch) rows.push({ kind: "source", key: `s-${src.id}`, src });
+    if (batch) {
+      rows.push({ kind: "source", key: `s-${src.id}`, src });
+      // 批量解析时可以把某个链接的结果整块收起
+      if (collapsed.has(src.id)) continue;
+    }
     for (const g of src.groups) {
       const items = g.items.filter((i) => match(i, q) || i.parts?.some((p) => match(p, q)));
       if (!items.length) continue;

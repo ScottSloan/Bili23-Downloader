@@ -636,11 +636,11 @@ export function ParsePage() {
               <LayoutGroup id={`views-${session.id}`}>
                 {view === "cards" ? (
                   <motion.div key="cards" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1 }}>
-                    <CardView session={session} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} flat={dir.flatCards} query={query} />
+                    <CardView session={session} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} scrollKey={session.id} morph={morph} overlayTitles={overlay} flat={dir.flatCards} query={query} />
                   </motion.div>
                 ) : (
                   <motion.div key="tree" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1 }}>
-                    <TreeView session={session} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} query={query} />
+                    <TreeView session={session} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} scrollKey={session.id} morph={morph} overlayTitles={overlay} query={query} />
                   </motion.div>
                 )}
               </LayoutGroup>
