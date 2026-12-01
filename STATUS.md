@@ -11,7 +11,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P4 CLI alpha**：🔄 进行中（清单见 [P4-checklist](docs/phases/P4-checklist.md)；第 1 轮已完成，进行第 2 轮） |
+| 当前阶段 | **P4 CLI alpha**：🔄 进行中（清单见 [P4-checklist](docs/phases/P4-checklist.md)；第 1～3 轮已完成，进行第 4 轮：测试与验收） |
 | 最近一个阶段的会话 | [P4：CLI alpha（Bili23 3.x）](claude://claude.ai/epitaxy/local_750ee273-a0b0-485a-9e9a-ca6518635bfc)（P4，进行中） |
 | 下一步 | 按 P4 清单分 4 轮推进（本地分支 `feat/p4-cli-alpha`，收尾时合成一个 PR） |
 | 是否有阻塞 | 没有。P3 有两项验收没有在 3.x 上实测（1600+ 任务经代理 2 小时长测、对应场景的峰值内存），改为 3.0 发布前在本机跑一次，记在第 4 节 |
@@ -166,3 +166,4 @@
 | 2026-12-01 | 文档核对 | W21 已定（你按建议拍板）：a. 只有 `LIB_DUPLICATE` 映射为 9，其余 `LIB_*` 为 1，6 与 9 由 CLI 按任务汇总状态得出，130 由 CLI 捕获中断，非交互时查重询问按跳过处理，4 只用于登录类交互；b. `schema_version` 只放在事件封套与 CLI 顶层输出，`schemars` 加入 D1 白名单，媒体库行 ID 保持 `i64` 作为例外，`CoreError` 的 JSON 以代码为准；c. `task.create` 只接受已展开的 NodeId，由调用方编排展开，会话内重复按 SourceKey 去重。结论写入 ADR-006 文末"W21 的结论"，W21 移出第 3 节；推迟事项 P4-07、P4-09、P4-10 改为"已定，P4 实现"；第 6 节 P4 草案、Plan 附录 B 同步 |
 | 2026-12-01 | P4 | P4 开始，执行清单 [P4-checklist](docs/phases/P4-checklist.md) 经确认（Q1～Q15 全部按建议）：引擎持有者锁 `engine.lock` + `IO_ENGINE_BUSY`；CLI 前台运行任务（新增 `task run`）；412 停止派发新取流、`-509` 60 秒降速窗口；日志 `AppPaths::logs` 按天滚动保留 14 天；`[library.dedup]` 配置键与 `--on-exists`；短信登录、`naming.*` / `notice.*`、`config import` 移到 P5。本地分支 `feat/p4-cli-alpha` |
 | 2026-12-01 | P4 | 第 1 轮（core 前置）完成，本地提交 `de379ba1`、`6fddd0eb`：契约类型移到 domain 并派生 `JsonSchema`（`schemars` 加入 D1 白名单）；退出码按 W21-a（只有 `LIB_DUPLICATE` 为 9）；`task_create` 同批按 SourceKey 去重，返回 `CreateReport`；配置 `[library.dedup]`、`CreateOptions.dedup / non_interactive`，覆盖 / 替换经回收站退役旧变体（失败只警告）；引擎持有者锁 `engine.lock` 与新错误码 `IO_ENGINE_BUSY`，任务服务分"只管理 / 运行"，查询不取锁；412 停止派发新取流，`-509` 60 秒降速窗口；`config.*`、`system.version / doctor / check_update`（verhub，独立客户端不带 Cookie）；非 Windows 平台权限 0600 / 0700；导出配置不含凭据，代理地址不允许内嵌用户名密码。中途只跑了 check / clippy 与直接相关的单元测试 |
+| 2026-12-01 | P4 | 第 2、3 轮完成，本地提交 `1d5b88c6`、`39210db7`：`bili23-cli` 拆为库 + 可执行文件；正式命令 `login / logout / parse / download / task / config / library / doctor / version / completions`，全局 `--data-dir / --json / --jsonl / --non-interactive / -v / -q / --no-color / --proxy`，`--json` 顶层带 `schema_version`；`selection.prepare` 用例（求值 → 加载剩余页 → 展开）；`task run` 前台运行；交互终端中查重问题按情形分组询问；`tracing` 日志（`AppPaths::logs`，按天滚动保留 14 天，写出前脱敏）与崩溃报告（保留 10 份）；Ctrl-C 一次落盘退出 130、两次立即退出；`dev download` 改为调用正式编排；字幕 ASS 换行写成 `\N`（D23，ledger 登记）；后缀预留接上 `longest_suffix`；`pre-release` 跑 CLI 测试时开 `dev` 并设严格变量；`TaskSummary` 增加 `final_path`、`outcome` |
