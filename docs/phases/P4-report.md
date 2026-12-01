@@ -93,7 +93,7 @@
 
 | # | 清单中的说法 | 实际 | 原因 |
 |---|---|---|---|
-| 1 | 批量退出码"有失败的任务为 6"（W21-a） | 全部任务都失败、且各自错误的退出码相同时，用那个退出码；否则仍为 6 | 只有一个任务时，"部分失败"不成立，用错误本身的退出码（合并失败 7、风控 5、资源 8）更有用，也让 7 能经下载得到。**请你确认**；不同意时只改 `apps/cli/src/exit.rs` 的 `for_batch` |
+| 1 | 批量退出码"有失败的任务为 6"（W21-a） | 全部任务都失败、且各自错误的退出码相同时，用那个退出码；否则仍为 6 | 只有一个任务时，"部分失败"不成立，用错误本身的退出码（合并失败 7、风控 5、资源 8）更有用，也让 7 能经下载得到。**已定**（W22，2026-12-01 你确认按实现） |
 | 2 | Q11：verhub 端点登记进接口目录 | 不进接口目录，地址只在 `crates/api/src/update.rs` | 接口目录与 `check-endpoints` 只针对 B 站接口（ADR-000 执行方式 1）；verhub 是第三方服务 |
 | 3 | 第 6 项 `download` 的 `--container` | 没有做；用 `bili23 config set postprocess.container mkv` | `CreateOptions` 没有后处理选项，为一个参数改 DTO 不划算；`dev download --container` 仍写进临时配置 |
 | 4 | `dev download` 的 `--report-secs`、`--streams` 的取值 | 去掉 `--report-secs`（长测用 `--jsonl` 统计）；`--streams` 改为与正式命令相同的 `av / video-only / audio-only / none` | Q13：与正式命令共用编排 |
@@ -139,4 +139,4 @@
 - **查重对话框**：`awaiting_decision` 的 `detail.case` 加 `DedupCase::allowed_actions()` 就是按钮；回答用 `task.resolve_conflicts`（`choice` 不能是 `ask / proceed / find_first`）。CLI 的分组询问（`apps/cli/src/wait.rs`）可作参考。
 - **日志**：`bili23_app::logging::init` 的 `file_prefix` 用 `bili23-gui`；panic hook 用 `write_crash_report`。
 - **风控**：412 时调度器停止派发，前端要给"继续"的入口（`task.run`）；`-509` 只降速，不提示。
-- **退出码细化**（第 3 节第 1 条）等你确认。
+- **退出码细化**（第 3 节第 1 条）已定（W22），见 ADR-006"P4 落地的细节"。

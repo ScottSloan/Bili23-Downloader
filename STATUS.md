@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-12-01（P4 完成）
+> 最后更新：2026-12-01（P4 合并；W22 已定）
 
 ---
 
@@ -14,7 +14,7 @@
 | 当前阶段 | **P4 CLI alpha**：✅ 已完成（报告见 [P4-report](docs/phases/P4-report.md)）；**P5 Tauri GUI → 3.0 beta**：⏳ 下一步 |
 | 最近一个阶段的会话 | [P4：CLI alpha（Bili23 3.x）](claude://claude.ai/epitaxy/local_750ee273-a0b0-485a-9e9a-ca6518635bfc)（P4） |
 | 下一步 | 在新会话中开始 P5，先给出 P5 执行清单（见第 6 节）；UX 轨道 U0 需要你先列出痛点清单 |
-| 是否有阻塞 | 没有。W22（批量退出码的细化）等你确认，不影响 P5 开工。3.0 发布前要在本机跑一次 1600+ 任务长测（第 4 节） |
+| 是否有阻塞 | 没有。3.0 发布前要在本机跑一次 1600+ 任务长测（第 4 节） |
 | 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；2026-11-30 起这四项都是静态检查，CI 与发布流程都不运行测试，测试在本机运行，发布前跑 `cargo xtask pre-release`，见 ADR-009）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。P4 加入了：正式的 CLI（`login / parse / download / task / config / library / doctor / version / completions`，`--json` / `--jsonl` 契约，退出码）；契约 DTO 的 JSON Schema 快照；`config.*`、`system.*`、`selection.prepare`、`task.run` 用例；数据目录的引擎持有者锁；风控作用于下载队列；查重策略的配置键与覆盖 / 替换；`tracing` 日志、脱敏与崩溃报告。还没有界面（P5） |
 
 ---
@@ -65,7 +65,6 @@
 | W17 | issue 标签 `next`、`v2`，里程碑 `3.0`、`3.1`（ADR-007 第 5 条）；issue 模板的"版本"下拉框（在 `main` 上，属于 2.x 内容） | ADR-007、P0 清单 X6 | 标签和里程碑随时可建；issue 模板留到 3.0 切换默认分支时 | 由你安排 |
 | W19 | CI 三平台作业是否改名（例如 `check (…)`）；改名要同步修改 `next` 分支保护的必需检查 | ADR-009"待定事项" | 不改也可以；要改时由你操作或授权 | 由你安排 |
 | W20 | 3.0 发布后，2.22.x 继续提供下载多少个月 | Plan 8.2"回滚策略" | 3.0 正式版发布前定 | P6 |
-| W22 | 批量下载的退出码：W21-a 定为"有失败的任务为 6"；P4 实现时细化为"全部任务都失败、且各自错误的退出码相同时用那个退出码（例如唯一的任务合并失败为 7），否则为 6" | P4 报告第 3 节第 1 条；ADR-006"P4 落地的细节" | 按实现 | P5 前 |
 
 ---
 
@@ -103,7 +102,7 @@
 
 0. **开始前**：
    - 通读 P4 报告第 7 节"给 P5 的提示"；[推迟事项总表](docs/deferred-items.md)第 3.2 节的 P5 组（P5-01～P5-23）；
-   - 先定 W22（批量退出码的细化，第 3 节）；W10（进度事件频率、`config.schema` 驱动设置页的程度）、W11（前端代码规范工具与 i18n 方案）在 P5 中定；
+   - W10（进度事件频率、`config.schema` 驱动设置页的程度）、W11（前端代码规范工具与 i18n 方案）在 P5 中定；
    - UX 轨道：U0～U2 还没有开始，U0 需要你先列出"PySide6 下绕了远路的 UI 点"。P5 的界面实现依赖 U2 的原型与设计系统，开工前要先定 U 轨道与 P5 的先后与并行方式。
 1. **Tauri 宿主**：Rust 侧持有 `App`，每个用例一个 `#[tauri::command]` 薄封装，事件经 `emit` 转发；tauri-specta 生成 TS 类型，以 domain 的 `dto_schemas` 快照为对照（ADR-006 §7、ADR-008）；启动时 `ensure_tasks_mode(Run)` 取引擎持有者锁，CLI 同时运行时按 `engine_holder()` 提示；宿主负责会话的定时休眠清扫与启动恢复（P5-20）；日志 `logging::init`（前缀 `bili23-gui`）与 panic hook。
 2. **界面**（按 U2 的设计）：多标签解析页（封面视图与树视图）、下载列表（1000 条以上虚拟列表）、可视化命名编辑器与规则库（P5-04、P5-22 的 `naming.*`）、设置页（`config.schema`）、登录（扫码、WebView 中完成极验的短信登录，P5-03）、媒体清单界面（L1 的查询、检查、重定位）、查重对话框（`awaiting_decision` 按情形分组）、通知收件箱（P5-22）、i18n。
@@ -165,3 +164,4 @@
 | 2026-12-01 | P4 | 第 2、3 轮完成，本地提交 `1d5b88c6`、`39210db7`：`bili23-cli` 拆为库 + 可执行文件；正式命令 `login / logout / parse / download / task / config / library / doctor / version / completions`，全局 `--data-dir / --json / --jsonl / --non-interactive / -v / -q / --no-color / --proxy`，`--json` 顶层带 `schema_version`；`selection.prepare` 用例（求值 → 加载剩余页 → 展开）；`task run` 前台运行；交互终端中查重问题按情形分组询问；`tracing` 日志（`AppPaths::logs`，按天滚动保留 14 天，写出前脱敏）与崩溃报告（保留 10 份）；Ctrl-C 一次落盘退出 130、两次立即退出；`dev download` 改为调用正式编排；字幕 ASS 换行写成 `\N`（D23，ledger 登记）；后缀预留接上 `longest_suffix`；`pre-release` 跑 CLI 测试时开 `dev` 并设严格变量；`TaskSummary` 增加 `final_path`、`outcome` |
 | 2026-12-01 | P4 | P4 完成，报告见 [P4-report](docs/phases/P4-report.md)。一个 PR（本地分支 `feat/p4-cli-alpha`）：契约类型移到 domain 并有 JSON Schema 快照；正式 CLI 与 `--json` / `--jsonl` 契约、退出码；`config.*`、`system.*`、`selection.prepare`、`task.run`；引擎持有者锁 `IO_ENGINE_BUSY`；风控作用于下载队列（412 停止派发、`-509` 降速）；查重配置键、`--on-exists` 与覆盖 / 替换；`tracing` 日志、脱敏、崩溃报告；非 Windows 平台 0600；字幕 ASS 换行 `\N`（D23）。验收：CLI 端到端与退出码 0～9、130 全部有自动化用例；本机 Windows 干净环境完成"扫码登录 → 解析 → 下载 → 合并 → 入库"（测试账号）与重复下载退出 9；契约快照稳定；`cargo xtask pre-release --skip-realfs` 全部通过。验收中发现并修正 P3 遗留缺陷：番剧 / 课堂 / 课程的 `episode_title` 没有派生，番剧默认文件名错误。推迟事项总表 v1.2：P4 组关闭，新增 P5-22、P5-23、MAN-05（原 P4-06）、MAN-06。第 3 节新增 W22（批量退出码的细化）。第 6 节改写为 P5 的下一步 |
 | 2026-12-01 | P4 | 你自己验收 CLI，期间的改动（同一个 PR）：新增 [docs/cli.md](docs/cli.md) 使用说明；CLI 用户可见文案按 P0/P1/P2 审查修改（参数错误说清对象与取值，扫码登录区分过期 / 失败 / 非交互，"完成（有警告）"逐条列出警告，统一用"版本"，帮助文本去掉反引号）；修正 `exit_codes` 偶发失败（调度器加屏障 `Engine::sync`，风控暂停时先过屏障再判断，F6）；release 改为 `opt-level = "s"`，哈希 / TLS / SQLite 保留 3，CLI 18.3 → 14.2 MiB（F7）。与同类 Rust 项目比较体积后你决定不再继续压缩（差距主要在随包 FFmpeg 与 TLS 实现），以比 2.x 小、快为准。`pre-release --skip-realfs` 重跑全部通过 |
+| 2026-12-01 | P4 | P4 的 PR [#562](https://github.com/ScottSloan/Bili23-Downloader/pull/562) 已合并到 `next`。W22 已定（你确认按实现）：批量下载有失败的任务为 6，但全部任务都失败、且各自错误的退出码相同时用那个退出码（例如唯一的任务合并失败为 7）。写入 ADR-006"P4 落地的细节"，W22 移出第 3 节；P4 报告第 3 节第 1 条、第 7 节与 `docs/cli.md` 第 5 节同步 |
