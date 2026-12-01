@@ -193,7 +193,7 @@
 | DONE-12 | `ffmpeg-products` 跑稳两周后提议设为必需检查 | P3 清单 Q9 | **被取代**（ADR-009 已删除该作业） | ADR-009 |
 | DONE-13 | 真实产物比对的 2.22 一侧（约 10 条） | P3 清单 Q17、U3 | 结案：你确认不再单独比对，`cargo xtask probe-diff` 保留 | P3 报告 §2.2 |
 | DONE-14 | 吞吐与 2.22 交替测量 | P3 清单 U4 | 结案：你确认以 R7 §2.6 为对照 | P3 报告 §4；R7 §5.2 |
-| DONE-15 | `download.max_concurrent_tasks` 默认值（实测后给建议） | P3 清单 Q6 | 结案：保持 1 | P3 报告 §4 |
+| DONE-15 | `download.max_concurrent_tasks` 默认值（实测后给建议） | P3 清单 Q6 | 结案：保持 1。2026-12-01 CLI 复测再次提出"合集下载默认串行"，你决定仍保持 1，加 `-j/--jobs` 只对一次运行生效 | P3 报告 §4；ADR-006"CLI 易用性补丁第 2 轮"第 7 条 |
 | DONE-16 | FFmpeg 组件需求清单、锁定文件（E5 的后续事项） | E5 | 已完成 | `docs/ffmpeg-components.md`；`tools/ffmpeg.lock.toml` |
 | DONE-17 | ledger 第 1、16、17 行（凭据部分）已实现，状态仍写"待实现" | P0 / P1 | 已完成，只需改状态 | 第 1 行：`crates/naming/src/validate.rs`（时间变量缺少 `date` 时校验失败）；第 16 行：`.github/workflows/release.yml` 的"提交公证（不等待）""轮询公证结果"（PR #510）；第 17 行：`crates/platform/src/secret.rs` 的 `keyring_store_roundtrip`、`dpapi_file_roundtrip`（PR #517）。第 17 行的权限与导出部分拆到 P4-03 |
 | DONE-18 | P4-01 契约类型移到 domain（媒体库、登录、任务、`StreamSelection`），App 公开签名只用契约类型 | P4 | 已完成 | ADR-006"P4 落地的细节"；`crates/domain/src/{account,library,task,system}.rs` |
