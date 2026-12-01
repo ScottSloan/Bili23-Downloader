@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-12-01（推迟事项整理）
+> 最后更新：2026-12-01（P4 开始）
 
 ---
 
@@ -11,9 +11,9 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P3 下载、后处理与媒体库 L1**：✅ 已完成（报告见 [P3-report](docs/phases/P3-report.md)）；**P4 CLI alpha**：⏳ 下一步 |
-| 最近一个阶段的会话 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672)（P3） |
-| 下一步 | 在新会话中开始 P4，先给出 P4 执行清单（见第 6 节） |
+| 当前阶段 | **P4 CLI alpha**：🔄 进行中（清单见 [P4-checklist](docs/phases/P4-checklist.md)，第 1 轮） |
+| 最近一个阶段的会话 | [P4：CLI alpha（Bili23 3.x）](claude://claude.ai/epitaxy/local_750ee273-a0b0-485a-9e9a-ca6518635bfc)（P4，进行中） |
+| 下一步 | 按 P4 清单分 4 轮推进（本地分支 `feat/p4-cli-alpha`，收尾时合成一个 PR） |
 | 是否有阻塞 | 没有。P3 有两项验收没有在 3.x 上实测（1600+ 任务经代理 2 小时长测、对应场景的峰值内存），改为 3.0 发布前在本机跑一次，记在第 4 节 |
 | 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；2026-11-30 起这四项都是静态检查，CI 与发布流程都不运行测试，测试在本机运行，发布前跑 `cargo xtask pre-release`，见 ADR-009）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。还没有正式的 CLI 命令（P4）与界面（P5） |
 
@@ -32,7 +32,7 @@
 | P1 | core 基础：domain、naming、store、platform 和 media 中的纯函数部分 | ✅ 已完成 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36) | 2026-11-29 | 2026-11-29 | [P1-report](docs/phases/P1-report.md)（清单：[P1-checklist](docs/phases/P1-checklist.md)） |
 | P2 | 网络与多会话解析 | ✅ 已完成 | [P2：网络与多会话解析（Bili23 3.x）](claude://claude.ai/epitaxy/local_3a33c0d3-cd50-483e-be84-fda593576de0) | 2026-11-29 | 2026-11-30 | [P2-report](docs/phases/P2-report.md)（清单：[P2-checklist](docs/phases/P2-checklist.md)） |
 | P3 | 下载、后处理与媒体库 L1 | ✅ 已完成 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672) | 2026-11-30 | 2026-11-30 | [P3-report](docs/phases/P3-report.md)（清单：[P3-checklist](docs/phases/P3-checklist.md)） |
-| P4 | CLI alpha | ⏳ 下一步 | — | — | — | — |
+| P4 | CLI alpha | 🔄 进行中 | [P4：CLI alpha（Bili23 3.x）](claude://claude.ai/epitaxy/local_750ee273-a0b0-485a-9e9a-ca6518635bfc) | 2026-12-01 | — | 清单：[P4-checklist](docs/phases/P4-checklist.md) |
 | P5 | Tauri GUI，产出 3.0 beta | 未开始 | — | — | — | — |
 | P6 | 媒体库 L2，产出 **3.0 正式版** | 未开始 | — | — | — | — |
 | 3.1 | TMDB 刮削（L3）和第一批 backlog | 3.0 之后 | — | — | — | — |
@@ -164,3 +164,4 @@
 | 2026-12-01 | 推迟事项整理 | 新增 [docs/deferred-items.md](docs/deferred-items.md)：汇总 STATUS、P0～P3 报告与清单、半期审计、ADR、ledger、Plan、设计草案中的全部推迟项，逐条核对。仍需跟踪 55 条（P4 6、P5 17、P6 6、3.1 及以后 4、3.0 之后 4、等素材 6、本机操作 4、永久不做 8），其中 23 条原先未登记；已完成或已结案 17 条移出。第 4 节改为按去向分组的摘要。你按建议拍板 10 条：配置文件 0600 与导出不含凭据改到 P4（原定 P1）；`completions`、panic hook 进 P4，`doctor --bundle` 到 P5；字幕 ASS 换行缺陷在 P4 修正（D23，原定 P3 讨论）；命名规则库统一为 P5；macOS / Linux 性能基线改为有实机才测；P4 不推 tag，#555 验证留在 P5；SourceKey 标签兼容性核对并入 P6 验收（原定 P3）；3.x 的 1600+ 任务长测改为 3.0 发布前跑一次；Web 端 Cookie 自动刷新定为 3.0 之后；macOS / Linux 真实文件系统登记为本机操作。第 3 节新增 W19（CI 作业改名）、W20（2.22.x 继续提供下载的期限）。第 6 节 P4 草案并入 P4 组。按 ADR-009 同步修改过时说法：R7 §3、草案 01、草案 03 §13、ledger 第 1、16、17、19 行；ADR-002、ADR-006、Plan 10.3 / 10.4 只追加注记 |
 | 2026-12-01 | 文档核对 | 按你的要求对照 P3 结束时的源码，逐条核对 ADR、设计草案、Plan、porting-ledger 与约定文档（三组只读核对，约 80 条发现，逐条复核）。已接受的 ADR-001～007 文末追加"文档核对注记"，ADR README 补上"部分取代 / 追加注记"的规则；草案 01、03 在正文标注与实现不一致的段落，文末新增"与 P3 实现的差异"一节；草案 02 就地更正（`tz` 默认值、FirstOf、240 个 UTF-16 单元、冲突改名不看 SourceKey、`??` 可连写、`naming.bindings` 不生效）；Plan 新增附录 B（12 条）并在正文标注；ledger 第 8、17 行更正；CLAUDE.md、STATUS 第 7 节、`fixtures/README.md`、CONTRIBUTING、PR 模板、`docs/ffmpeg-components.md`、调研 README 中的测试做法与 CI 检查项对齐实际（阶段收尾用 `cargo xtask pre-release --skip-realfs`，只设 `BILI23_REQUIRE_FIXTURES=1` 不够）。推迟事项总表升 v1.1，新增 15 条（P4-07～P4-16、P5-18～P5-21、P6-07），更正 P4-01、P4-03；第 3 节新增 W21（P4 契约的前置决定）；第 6 节 P4 草案相应调整。代码没有改动 |
 | 2026-12-01 | 文档核对 | W21 已定（你按建议拍板）：a. 只有 `LIB_DUPLICATE` 映射为 9，其余 `LIB_*` 为 1，6 与 9 由 CLI 按任务汇总状态得出，130 由 CLI 捕获中断，非交互时查重询问按跳过处理，4 只用于登录类交互；b. `schema_version` 只放在事件封套与 CLI 顶层输出，`schemars` 加入 D1 白名单，媒体库行 ID 保持 `i64` 作为例外，`CoreError` 的 JSON 以代码为准；c. `task.create` 只接受已展开的 NodeId，由调用方编排展开，会话内重复按 SourceKey 去重。结论写入 ADR-006 文末"W21 的结论"，W21 移出第 3 节；推迟事项 P4-07、P4-09、P4-10 改为"已定，P4 实现"；第 6 节 P4 草案、Plan 附录 B 同步 |
+| 2026-12-01 | P4 | P4 开始，执行清单 [P4-checklist](docs/phases/P4-checklist.md) 经确认（Q1～Q15 全部按建议）：引擎持有者锁 `engine.lock` + `IO_ENGINE_BUSY`；CLI 前台运行任务（新增 `task run`）；412 停止派发新取流、`-509` 60 秒降速窗口；日志 `AppPaths::logs` 按天滚动保留 14 天；`[library.dedup]` 配置键与 `--on-exists`；短信登录、`naming.*` / `notice.*`、`config import` 移到 P5。本地分支 `feat/p4-cli-alpha` |
