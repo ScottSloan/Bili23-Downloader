@@ -93,7 +93,15 @@ pub fn run(root: &Path, args: &[String]) -> Result<bool> {
     if !cargo(root, &cli, &envs)? {
         failed.push("CLI 的测试");
     }
-    let gui = ["nextest", "run", "-p", "bili23-gui", "--locked"];
+    // GUI 在 P5 之前没有测试
+    let gui = [
+        "nextest",
+        "run",
+        "-p",
+        "bili23-gui",
+        "--locked",
+        "--no-tests=pass",
+    ];
     if !cargo(root, &gui, &[])? {
         failed.push("GUI 的测试");
     }

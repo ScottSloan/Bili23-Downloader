@@ -177,5 +177,20 @@ fn dto_schemas() {
         d::UpdateInfo,
         d::DoctorReport,
     );
-    insta::assert_json_snapshot!(serde_json::Value::Object(all));
+    insta::assert_json_snapshot!(sorted(serde_json::Value::Object(all)));
+}
+
+/// 键按字典序重排：全量测试时 `serde_json` 可能经 feature 统一开了 `preserve_order`，键序会随插入顺序变化。
+fn sorted(v: serde_json::Value) -> serde_json::Value {
+    match v {
+        serde_json::Value::Object(m) => {
+            let mut entries: Vec<(String, serde_json::Value)> = m.into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            serde_json::Value::Object(entries.into_iter().map(|(k, v)| (k, sorted(v))).collect())
+        }
+        serde_json::Value::Array(a) => {
+            serde_json::Value::Array(a.into_iter().map(sorted).collect())
+        }
+        other => other,
+    }
 }
