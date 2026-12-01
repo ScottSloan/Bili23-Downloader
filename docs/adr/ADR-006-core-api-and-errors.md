@@ -344,3 +344,20 @@ CoreError {
 - **`config.set`**：数组类的键接受逗号分隔的字符串。
 - **封面格式**：新配置键 `extras.cover_format`（`jpg` / `png` / `webp` / `avif`，默认 `jpg`，与 2.x 的 `cover_type` 相同，经图片服务器的 `@.<格式>` 转换）。嵌入主文件总是用 jpg：另存的格式是 webp / avif 又要嵌入时，再取一次 jpg（`bili23_api::extras::fetch_cover`）。
 - **展示辅助**：`App::display_date(ts)` 按 `naming.timezone` 显示日期（前端不能直接取本机时区，ADR-004 D6）。
+
+## 文档核对注记（2026-12-01，P4 之后）
+
+> 对照 P4（#562）与 CLI 易用性补丁（#564）之后的源码核对后追加（U 轨道前的文档整理）。本节不改动上文已接受的结论，只记录实现与原文的出入、各追加节之间的先后；以本节与对应源码为准。条目编号见 [推迟事项总表](../deferred-items.md)。
+
+1. **契约快照的数量**："P4 落地的细节·契约类型"中"守护 39 个 DTO"：#564 新增 `ExtrasOverride`、`SelectedStreams`，现为 41 个（`crates/domain/tests/contract_snapshots.rs`）。
+2. **`CreateReport`**："P4 落地的细节·新增用例"中"`task.create` 返回 `CreateReport { tasks, duplicates }`"：#564 之后另有 `reused`（见"P4 合并后的补丁"）。
+3. **复用与查重的先后**："P3 落地的细节"说 `task.redownload` 是"对同一节点再次 `task.create`，由查重决定"；#564 之后，同一来源键只要还有没结束的任务（排队、取流、下载、后处理、登记、暂停、失败、等待决定），再次 `task.create` 就复用该任务，不新建、不经过查重，并沿用旧任务的选项与断点——本次给出的 `dedup`、`extras`、流偏好都不生效（`crates/app/src/pipeline.rs` 的 `unfinished_by_source`）。只有没有未结束的任务时，再次 `task.create` 才经过查重。
+4. **同步方法**（上文"文档核对注记"第 5 条）：P4 的处理结论是"不需要等待的方法保持同步"（`crates/app/src/lib.rs` 模块注释），例如 `start`、`subscribe`、`risk_paused`、`acquire_engine`、`engine_holder`、`paths`、`system_version`、`default_output_dir`、`display_date`；`config()` 已改为 crate 内部。第 1 节"所有方法都是 async"以此为准。
+5. **批量建任务不走 operation**：第 5 节把"批量创建任务"列为立即返回 `OperationId` 的长操作；实际 `task_create` 是同步 Command，直接返回 `CreateReport`。解析与媒体库检查仍返回 `OperationId`。
+6. **退出码 4**："W21 的结论"a 中"4 只用于需要登录或需要用户完成验证的交互"：4 只对应 `AUTH_*`（例如非交互时的扫码登录）；人机验证 `RISK_CAPTCHA_REQUIRED` 属于风控类，退出码为 5（第 6 节表、`crates/domain/src/error.rs`）。
+7. **W21-a 的批量规则**：以"P4 落地的细节·退出码"为准（W22 的细化：全部任务都失败且退出码相同时用那个退出码）。
+8. **引擎锁的范围**："P4 落地的细节·引擎持有者锁"把 `config.*` 归为"只读查询"：`config.set / reset` 会写配置文件，只是不受引擎锁保护。不取锁的是只读查询，以及 `config.*`。
+9. **用例表的补充**：`task.sync`（`App::task_sync`，调度器屏障：立即落盘并在事件发出后返回，CLI 在风控暂停时用它判断是否还有运行中的任务，P4 报告 F6）没有列进"新增用例"表。`stream_preference`、`config_path`、`ffmpeg`、`logs_dir`、`ensure_tasks`、`task_apply_limits` 是给前端用的辅助方法，不属于 Command / Query / Event 契约。
+10. **封面嵌入的格式**："P4 合并后的补丁·封面格式"中"嵌入主文件总是用 jpg"：另存格式为 png 时嵌入的是同一份 png；只有另存格式为 webp / avif 时才按 jpg 再取一次（`crates/app/src/pipeline.rs` 的 `fetched_cover_ext` 与嵌入封面处）。3.x 因此不会把 avif 嵌入 MP4（推迟事项 DONE-33）。
+11. **`config.set` 的逗号分隔**："P4 合并后的补丁"中"数组类的键接受逗号分隔的字符串"：只在键当前已有数组值时生效；未设置的可选数组键（`download.cdn_mirrors_cn / _ov`）会被当作字符串而校验失败（P5-26）。
+12. **追加节的性质**："W21 的结论"b 实际修订了第 1 节"参数和返回值都带 `schema_version`"与第 3 节"对外 ID 都是带前缀的字符串"（媒体库行 ID 保持 `i64` 作为例外）。按 ADR README 的规则，W 项结论与本节一样以追加节记录，以追加节为准，不另开 ADR。

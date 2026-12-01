@@ -31,7 +31,7 @@
 ## 2. 分支与 PR
 
 - `next` 受保护：只能通过 PR 合入，CI（`lint` 与三平台 `test`，都是静态检查）全部通过才能合并。
-- 功能分支命名：`feat/next-*`、`fix/next-*` 等，PR 的目标分支是 `next`（[ADR-007](docs/adr/ADR-007-repository-and-branching.md)）。
+- 功能分支命名：`<类型>/<描述>`，类型与提交信息一致，例如 `feat/p4-cli-alpha`、`fix/p4-cli-usability`、`docs/…`；PR 的目标分支是 `next`（[ADR-007](docs/adr/ADR-007-repository-and-branching.md)）。
 - 3.x 的 tag 使用 `v3.*`，只有维护者打 tag。
 
 ## 3. 提交信息
@@ -69,9 +69,12 @@ Linux 上 CI 还会检查 `bili23-platform`、`bili23-api` 能否为 `x86_64-unk
 测试只在本地运行：
 
 ```sh
-cargo nextest run --workspace     # 缺少只留在本地的测试数据时，相应测试会跳过（见 fixtures/README.md）
-cargo xtask pre-release           # 阶段收尾（可加 --skip-realfs）与发布前由维护者在主检出目录运行：全量测试、覆盖率门槛、FFmpeg 产物比对、媒体库真实文件系统
+cargo nextest run --workspace                    # 缺少只留在本地的测试数据或 FFmpeg（BILI23_FFMPEG_DIR）时，相应测试会跳过（见 fixtures/README.md）
+cargo nextest run -p bili23-cli --features dev   # CLI 的测试（含 `bili23 dev` 的单元测试与 CLI 端到端）
+cargo xtask pre-release                          # 维护者在主检出目录运行：阶段收尾加 --skip-realfs，发布前不加
 ```
+
+`pre-release` 依次执行：下载并核对随包 FFmpeg；全量测试与覆盖率门槛（不允许跳过，含 FFmpeg 产物比对与任务流水线端到端）；CLI 的测试（开 `dev`，同样不允许跳过）；媒体库真实文件系统与回收站（`--skip-realfs` 时跳过）。只覆盖本机平台。
 
 需要先安装 `cargo-nextest`、`cargo-llvm-cov` 与 `cargo-deny`：`cargo install --locked cargo-nextest cargo-llvm-cov cargo-deny`。工具链版本由 `rust-toolchain.toml` 固定。
 
@@ -80,8 +83,8 @@ cargo xtask pre-release           # 阶段收尾（可加 --skip-realfs）与发
 crate 的职责与依赖方向见 [ADR-004](docs/adr/ADR-004-workspace-and-dependency-rules.md)，由 `cargo xtask check-deps` 强制检查（规则见 `xtask/deps-rules.toml`）。要点：
 
 - `bili23-domain`、`bili23-naming` 不做 IO，不依赖 tokio、reqwest、rusqlite 等；
-- 前端（`apps/*`）只能依赖 `bili23-app` 和 `bili23-domain`，前端里不写业务逻辑（[ADR-008](docs/adr/ADR-008-frontend-stack.md)）；
-- 平台相关的条件编译只放在 `bili23-platform`；
+- 前端（`apps/*`）的普通依赖只能是 `bili23-app` 和 `bili23-domain`（测试用的 dev 依赖不受此限），前端里不写业务逻辑（[ADR-008](docs/adr/ADR-008-frontend-stack.md)）；
+- 平台相关的条件编译只放在 `bili23-platform`（GUI 宿主 `bili23-gui` 例外）；
 - 依赖版本统一写在根 `Cargo.toml` 的 `[workspace.dependencies]`。
 
 新增第三方依赖时，`cargo deny check` 会检查许可证。MPL-2.0 等不在全局白名单的许可证需要在 `deny.toml` 中按 crate 设例外并写明理由。

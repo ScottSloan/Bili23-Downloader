@@ -7,8 +7,10 @@
 - 进度看板：[STATUS.md](STATUS.md)
 - 总体规划：[docs/00-refactor-research-plan.md](docs/00-refactor-research-plan.md)
 - 架构决策：[docs/adr/](docs/adr/)
+- 命令行（CLI alpha，只供内部试用，需从源码构建）：[docs/cli.md](docs/cli.md)
+- 参与贡献：[CONTRIBUTING.md](CONTRIBUTING.md)
 
-3.x 不迁移 2.x 的配置与数据，可以与 2.x 并存安装。
+3.x 不迁移 2.x 的配置与数据，设计上可以与 2.x 并存安装（在 P5 验收）。
 
 ## 合规
 

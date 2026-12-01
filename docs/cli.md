@@ -29,7 +29,7 @@ cargo build -p bili23-cli --release
 | `--no-color` | 不用颜色（也认环境变量 `NO_COLOR`） |
 | `--proxy <URL>` | 本次运行使用的 HTTP 代理（只在内存中，不写配置；地址里不能带用户名密码） |
 
-输出约定：**结果写标准输出**，提示、进度条与日志写标准错误。`--json`、`--jsonl` 或标准输入 / 标准错误不是终端时，视为非交互，也不画进度条。
+输出约定：**结果写标准输出**，提示、进度条与日志写标准错误。给了 `--json` / `--jsonl` / `--non-interactive`，或标准输入、标准错误有一个不是终端时，视为非交互；给了 `--json` / `--jsonl` / `-q`，或标准错误不是终端时，不画进度条（从管道读链接时仍会画进度条）。
 
 ## 3. 命令
 
@@ -83,7 +83,7 @@ bili23 parse https://space.bilibili.com/<mid> --load-all 5 --json
 - 进度条：当前任务的百分比、已下 / 总量、速度、剩余时间，后面是"已结束数 / 总数"、阶段（下载中、合并中、入库中）与标题；
 - 结束后每个完成的任务一行：实际画质与**文件大小**，下一行是带扩展名的完整路径；失败、跳过的在过程中逐条提示。
 
-**中断与续传**：Ctrl-C 后任务保持排队。**重新运行同一条命令**即可从断点继续——同一来源键已有没有结束的任务（排队、暂停、失败、等待决定）时不新建，直接复用它（暂停的继续、失败的重试，沿用当时的选项）；也可以运行 `bili23 task run`。
+**中断与续传**：Ctrl-C 后任务保持排队。**重新运行同一条命令**即可从断点继续——同一来源键已有没有结束的任务（排队、暂停、失败、等待决定）时不新建，直接复用它（暂停的继续、失败的重试，沿用当时的选项：这次给的画质、附加内容参数与 `--on-exists` 对它不生效，也不会再询问是否已存在）；也可以运行 `bili23 task run`。
 
 | 选项 | 说明 |
 |---|---|
@@ -94,7 +94,7 @@ bili23 parse https://space.bilibili.com/<mid> --load-all 5 --json
 | `--quality <Q>` | 画质：`360p`、`480p`、`720p`、`1080p`、`1080p+`、`1080p60`、`4k`、`hdr`、`dolby_vision`、`8k` 等（不区分大小写），也可以写 qn 数字；不给时按配置的优先级取最高可用 |
 | `--codec <C>` | `avc` / `hevc` / `av1`，或 codecid 数字 |
 | `--audio <A>` | `64k` / `132k` / `192k` / `hi_res` / `dolby_atmos`，或 id 数字 |
-| `--streams <S>` | `av`（默认）/ `video-only` / `audio-only` / `none`（只下附加内容） |
+| `--streams <S>` | `av` / `video-only` / `audio-only` / `none`（只下附加内容）；不给时按配置 `download.streams`（默认 `av`） |
 | `--on-exists <A>` | 库中已有时怎么做，见下表 |
 | `--dry-run` | 只列出将要下载的条目（来源内的序号），不建任务 |
 | `--danmaku [FORMATS]` | 下载弹幕：`xml` / `json` / `ass`，逗号分隔；不写格式时按配置 `extras.danmaku_formats`（没有设置时为 `ass`） |
@@ -149,7 +149,7 @@ bili23 download <链接> -o D:\Downloads --on-exists download_anyway
 | 命令 | 说明 |
 |---|---|
 | `config get [KEY]` | 整份配置或一个点分键 |
-| `config set KEY VALUE` | 值按 JSON 解析（`3`、`true`、`null`、`"x"`），解析不了时当作字符串；数组类的键可以写成逗号分隔（`ass,xml`，空字符串清空）；`null` 清除可选键。非法值报错，文件不变 |
+| `config set KEY VALUE` | 值按 JSON 解析（`3`、`true`、`null`、`"x"`），解析不了时当作字符串；数组类的键可以写成逗号分隔（`ass,xml`，空字符串清空），但还没有设置过的可选数组键（`download.cdn_mirrors_cn`、`download.cdn_mirrors_ov`）第一次要写成 JSON 数组（`["a.example.com"]`）；`null` 清除可选键。非法值报错，文件不变 |
 | `config reset [KEY]` | 恢复默认值；省略 KEY 时重置整份配置（附加文件限定词保留） |
 | `config schema` | 配置的 JSON Schema（全部键与说明） |
 | `config path` | 配置文件与各目录的位置 |
@@ -238,7 +238,7 @@ bili23 download <链接> -o D:\Downloads --on-exists download_anyway
 
 ## 6. 中断、并发与风控
 
-- **Ctrl-C** 一次：暂停运行中的任务并落盘（至多等 10 秒），退出 130；再按一次立即退出。之后重新运行同一条命令，或 `bili23 task run` 续传（终端中会提示）。
+- **Ctrl-C** 一次：停止运行中的任务，以"排队"状态落盘（至多等 10 秒，不是"暂停"，所以 `task resume` 对它们无效），退出 130；再按一次立即退出。之后重新运行同一条命令，或 `bili23 task run` 续传（终端中会提示）。
 - **同一数据目录同一时间只能有一个 `bili23` 在运行任务或改媒体库**（锁文件 `data\engine.lock`）。另一个进程中的查询（`task list`、`library lookup`、`config get`、`doctor`）不受影响；写操作报 `IO_ENGINE_BUSY` 并给出对方的 PID。
 - **风控**：任一请求遇到 412 时，自动翻页与下载队列都暂停派发（正在下载的会下完），`download` / `task run` 结束并返回 5；稍后用 `bili23 task run` 继续。遇到 `-509`（请求过频）时自动降速 60 秒，不需要处理。未登录访问个人空间等页面时较容易被风控，登录后通常正常。
 

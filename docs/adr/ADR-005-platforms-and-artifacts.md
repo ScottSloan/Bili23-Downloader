@@ -151,3 +151,9 @@
 1. 上文"让 FFmpeg 产物比对进入 CI"已由 ADR-009 取代：产物比对只在发布前本机运行的 `cargo xtask pre-release` 中执行，只覆盖本机平台。
 2. 打包没有使用 cargo-dist：`release.yml` 用 `cargo tauri build` 加手写的归档步骤与 xtask（`ffmpeg stage/notices/verify`、`artifacts-manifest`）。
 3. `bili23 doctor` 不能直接调用 `bili23_media::components`：CLI 只能依赖 app 与 domain（ADR-004 D4），组件核对要由 app 提供用例（P4-08）。
+
+## 文档核对注记（2026-12-01，P4 之后）
+
+> 对照 P4（#562）与 CLI 易用性补丁（#564）之后的源码核对后追加（U 轨道前的文档整理）。本节不改动上文已接受的结论，只记录实现与原文的出入、已被后来的决定取代的说法；以本节与对应源码为准。条目编号见 [推迟事项总表](../deferred-items.md)。
+
+1. 上一节第 3 条已在 P4 解决：`bili23 doctor` 的组件核对经 app 的 `system.doctor` 用例调用 `bili23_media::components`（`crates/app/src/system_ops.rs`），诊断项代码 `ffmpeg_components`（ADR-006"P4 落地的细节"）。

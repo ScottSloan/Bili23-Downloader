@@ -21,7 +21,7 @@ lcov.info
 /.cache/
 
 # 只留在本地的对照数据与工具（2026-11-30 半期审计，见 fixtures/README.md）
-# 黄金样例中 ffmpeg/ 与 ffmpeg-diffs.toml 仍入库：发布流程的 ffmpeg-products 端到端测试要用
+# 黄金样例中 ffmpeg/ 与 ffmpeg-diffs.toml 仍入库：本机 `cargo xtask pre-release` 中的 FFmpeg 产物比对要用（ADR-009）
 /fixtures/api/
 /fixtures/golden/*
 !/fixtures/golden/ffmpeg/

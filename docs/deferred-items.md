@@ -1,6 +1,6 @@
 # 推迟事项总表
 
-> 状态：**v1.2（2026-12-01，P4 收尾）**。v1.2 关闭 P4 组（第 3.1 节；15 条完成，移入第 4 节 DONE-18～DONE-32），P4-06 转为 MAN-05，新增 P5-22、P5-23、MAN-06。v1.1 加入文档核对新增的 15 条（第 1 节）。维护者确认第 2 节的 10 条全部按建议处理；STATUS 第 4 节已改为按去向分组的精简版，第 5 节的过时说法已同步修改。
+> 状态：**v1.3（2026-12-01，U 轨道前的文档整理）**。v1.3 结案 L31-04（DONE-33），新增 P5-24～P5-26（第 5.2 节）。v1.2 关闭 P4 组（第 3.1 节；15 条完成，移入第 4 节 DONE-18～DONE-28、DONE-30～DONE-32），P4-06 转为 MAN-05，新增 P5-22、P5-23、MAN-06。v1.1 加入文档核对新增的 15 条（第 1 节）。维护者确认第 2 节的 10 条全部按建议处理；STATUS 第 4 节已改为按去向分组的精简版，第 5 节的过时说法已同步修改。
 > 维护：新增或关闭推迟项时，先改本文对应分组，再同步 STATUS 第 4 节的计数与一句话摘要；每个阶段收尾时核对一遍本组。
 > 用途：把散落在 STATUS 第 4 节、P0～P3 的报告与清单、半期审计、ADR、porting-ledger、Plan、设计草案中的"推迟 / 延后 / 暂不 / 留到某阶段 / 待补录"条目汇总到一处，逐条核对现状，并按去向重新分组。STATUS 第 4 节只保留按去向分组的摘要，详细内容以本文为准。
 
@@ -22,17 +22,21 @@
 | 去向 | 条数 | 其中 ☆ 原先未登记 | 其中经拍板 |
 |---|---:|---:|---:|
 | P4（CLI alpha） | 0 | 0 | 0 |
-| P5（GUI，3.0 beta） | 23 | 14 | 5 |
+| P5（GUI，3.0 beta） | 26 | 14 | 5 |
 | P6（3.0 正式版之前） | 7 | 3 | 2 |
-| 3.1 及以后 | 4 | 1 | 0 |
+| 3.1 及以后 | 3 | 0 | 0 |
 | 3.0 之后（P7、直播、其他 backlog） | 4 | 0 | 1 |
 | 等素材再补录 | 6 | 2 | 0 |
 | 需要你在本机手动操作 | 6 | 1 | 3 |
 | 永久不做 | 8 | 2 | 0 |
-| **合计（仍需跟踪）** | **58** | **23** | **11** |
-| 已完成或已结案（第 4 节，移出跟踪） | 32 | — | — |
+| **合计（仍需跟踪）** | **60** | **22** | **11** |
+| 已完成或已结案（第 4 节，移出跟踪） | 33 | — | — |
 
-**2026-12-01 P4 收尾**：P4 组 16 条中 15 条完成（DONE-18～DONE-32），P4-06 按实际情况转为 MAN-05；P4 清单确认时移出的两项登记为 P5-22（`naming.*` 用例与通知收件箱）、P5-23（`config import`），Unix 0600 的真机核对登记为 MAN-06。
+"其中经拍板"一栏：v1.1 只计第 2 节的拍板；自 v1.2 起也计入 P4 清单中经维护者确认的去向（Q7 → P5-22、Q8 → P5-23、Q12 → MAN-05，以及 MAN-06）。v1.3 新增的 P5-24～P5-26 与 L31-04 结案经维护者在文档整理中确认，不计入此栏。
+
+**2026-12-01 U 轨道前的文档整理**（v1.3）：对照 P4（#562）与 CLI 易用性补丁（#564）之后的源码核对全部文档。L31-04 结案（#564 之后嵌入主文件只用 jpg / png，另存为 webp / avif 时按 jpg 再取一次，3.x 不再把 avif 封面交给 FFmpeg 嵌入 MP4）；新增 P5-24（日志 span 与事件覆盖面）、P5-25（查重策略 `find_first` 没有实现）、P5-26（`config set` 对未设置的可选数组键不按逗号拆分）。修改的文档见第 5.2 节。
+
+**2026-12-01 P4 收尾**：P4 组 16 条中 15 条完成（P4-01～05、07～14 各为 DONE-18～28、30、31，P4-15 与 P4-16 合为 DONE-32；DONE-29 是 P5-17 中提前在 P4 完成的日志脱敏部分），P4-06 按实际情况转为 MAN-05；P4 清单确认时移出的两项登记为 P5-22（`naming.*` 用例与通知收件箱）、P5-23（`config import`），Unix 0600 的真机核对登记为 MAN-06。
 
 另有第 5 节列出的 **13 处过时说法**，已按确认结果处理（11 处修改，2 处按建议不改）。P5 的第 17 条（P5-17）由拍板 #2 从 P4-04 中拆出。
 
@@ -89,13 +93,15 @@
 | P5-15 | 首个 `v3.*` tag 前：验证 #555 的修复（macOS 两种架构、Linux AppImage 的 FFmpeg 核对）；`cargo xtask pre-release` 第一次完整运行 | 仍有效 | STATUS §4（#555）；P3 报告 §2.5、§4；审计 F 节"验证"☆ | 拍板 #6：P4 不发 tag，留在 P5；推 tag 前先在本机跑 `pre-release` |
 | P5-16 ☆ | 前端测试（Vitest、Playwright 视觉回归、tauri-driver）原计划在 CI 中运行，前端 lint 与类型检查"每次提交跑" | **前提被取代** | Plan 10.2、10.4；R4 第 206 行；ADR-008"测试" | 按 ADR-009：前端 lint 与类型检查可以进 CI（静态），组件测试与端到端在本机运行并纳入 `pre-release` |
 | P5-17 ☆ | `bili23 doctor --bundle` 导出脱敏诊断包 | 仍有效（拍板 #2 从 P4-04 拆出） | Plan 10.3"可观测性" | 日志脱敏与守护测试已在 P4 完成（`bili23_app::logging::redact`，DONE-29）；诊断包复用它 |
-| P5-18 ☆ | 解析列表的库内状态与任务状态：节点没有 `library_state` / `task_state` 字段，没有订阅 `library.item_changed` 去发 `NodesUpdated`；目前只有选择表达式 `not-in-library` 会查库 | 仍有效 | 草案 01 §3、§10；草案 03 §6.3、§10；`crates/domain/src/session.rs:109-121` | P4 的 `parse --json` 若要输出库内状态，需提前到 P4 |
+| P5-18 ☆ | 解析列表的库内状态与任务状态：节点没有 `library_state` / `task_state` 字段，没有订阅 `library.item_changed` 去发 `NodesUpdated`；目前只有选择表达式 `not-in-library` 会查库 | 仍有效 | 草案 01 §3、§10；草案 03 §6.3、§10；`crates/domain/src/session.rs:109-121` | P4 没有做（`parse` 不输出库内状态，CLI 用 `library lookup` 查询），随 GUI 在 P5 做 |
 | P5-19 ☆ | `task.queue_drained` 的事件类别：ADR-006 写"通知"，代码是 `EventClass::State` | 仍有效 | ADR-006 §4；`crates/domain/src/event.rs:106` | 与 W10（进度事件频率）一起定 |
-| P5-20 ☆ | 解析会话中设计了、P2/P3 没有实现的部分：默认勾选策略（2.x 的 `auto_select_mode`，现在是"有目标取目标，否则全选"）；平铺投影中的分组标题项（现在只有条目）；`parse.background_resolve` 只有配置键、没有功能；`SourceStateChanged` 的"重定向""等待 wbi 密钥"子状态；休眠清扫 `sweep_dormant` 与启动恢复 `restore_sessions` 要由宿主主动调用 | 仍有效 | 草案 01 §4.1、§6、§7、§9、§10；`crates/app/src/session.rs:407-411`、`parse_ops.rs:496,796,948` | GUI 宿主负责定时清扫与启动恢复 |
+| P5-20 ☆ | 解析会话中设计了、P2/P3 没有实现的部分：默认勾选策略（2.x 的 `auto_select_mode`，现在是"有目标取目标，否则全选"）；平铺投影中的分组标题项（现在只有条目）；`parse.background_resolve` 只有配置键、没有功能；`SourceStateChanged` 的"重定向""等待 wbi 密钥"子状态；节点的 `flags`（`ItemFlags`：试看、合作、充电等）只定义了类型，没有挂到任何节点或条目 DTO 上；休眠清扫 `sweep_dormant` 与启动恢复 `restore_sessions` 要由宿主主动调用 | 仍有效 | 草案 01 §3.2、§3.4、§6、§7、§9、§10；`crates/app/src/session.rs:407-411`、`parse_ops.rs:496,796,948`；`crates/domain/src/content.rs` 的 `ItemFlags` | GUI 宿主负责定时清扫与启动恢复 |
 | P5-21 ☆ | GUI 的名称：`tauri.conf.json` 的 `productName` 与窗口标题是"Bili23 Downloader Next"，ADR-002 要求界面显示名为"Bili23 Downloader"；Linux 包名 `bili23`、desktop 文件与 WM_CLASS 用 `com.scottsloan.bili23.next` 没有配置覆盖，要实际构建核实 | 仍有效 | ADR-002 §1；`apps/gui/src-tauri/tauri.conf.json`；`tauri.release-linux.conf.json` | P0 空壳的遗留 |
-
 | P5-22 | App 的 `naming.variables / preview / validate` 用例与通知收件箱 `notice.pending / dismiss`（原 P4-08 的一部分） | 仍有效（P4 清单 Q7） | ADR-006 §2；P4-08 | 没有 CLI 命令使用，与命名编辑器、通知界面一起做；sticky 通知目前只经事件流送达 |
 | P5-23 | `bili23 config import` / 设置页导入配置：迁移与校验 | 仍有效（P4 清单 Q8） | P4-03；ledger 第 17 行 | P4 只做导出（不含凭据） |
+| P5-24 | 日志的 span（`session_id`、`task_id`、`url_kind`）与事件覆盖面：P4 只记了任务结束、风控信号、接口失败等少数事件，没有任何 span；按天滚动的日志文件由 `tracing-appender` 创建，没有单独收紧为 0600（只收紧了日志目录 0700，崩溃报告为 0600） | 仍有效（2026-12-01 登记） | P4 报告 §4 第 7 条；P4 清单 2.3 节；Plan 10.3；`crates/app/src/logging.rs` | 随 GUI 的诊断需求补充；与 P5-17 的诊断包一起做 |
+| P5-25 | 查重策略 `find_first`（"文件缺失"时先查找文件）没有实现：配置为 `find_first` 时，流水线不查找，交互时当作询问、非交互时跳过；而回答时 `task_resolve_conflicts` 拒绝 `proceed` 与 `find_first`，"缺失"情形只剩"跳过"可选，用户没法选重新下载。默认值 `proceed` 不受影响 | 仍有效（2026-12-01 登记；代码缺陷，读码推出） | 草案 03 §6.2；`crates/domain/src/library.rs` 的 `DedupCase::allowed_actions`；`crates/app/src/pipeline.rs` 查重第 2 检查点；`crates/app/src/tasks.rs` 的 `task_resolve_conflicts` | 二选一：实现查找（复用 `library.find_moved`），或先从可选值中去掉 `find_first` |
+| P5-26 | `config set` 的"数组键接受逗号分隔"只在键当前已有数组值时生效；未设置的可选数组键（`download.cdn_mirrors_cn`、`download.cdn_mirrors_ov`）会被当作字符串，报 `CFG_INVALID` | 仍有效（2026-12-01 登记；代码缺陷，读码推出） | `crates/app/src/config_ops.rs` 的 `config_set`；`docs/cli.md` 第 4 节 | 按 schema 的类型判断是否拆分；修好之前 `docs/cli.md` 注明第一次要写成 JSON 数组 |
 
 ### 3.3 P6（媒体库 L2，3.0 正式版之前）
 
@@ -107,7 +113,7 @@
 | P6-04 | 过程文档（STATUS、`docs/phases/`、`docs/research/`、`docs/design/`、Plan、porting-ledger，以及本文）停止跟踪，同步改 CLAUDE.md | 仍有效 | STATUS §4；审计 F 节 | 本文也属于过程文档 |
 | P6-05 | ledger 第 19 行（#509 的 1600 任务经代理 2 小时）仍为"待实现"，与 ledger 规则 4 冲突 | 仍有效 | ledger 第 19 行、"登记规则"第 4 条 | 拍板 #8 选 A：3.0 发布前跑一次长测（MAN-03），通过后改为"已覆盖" |
 | P6-06 ☆ | 小重构：`crates/api/src/parse/{bangumi,cheese,lesson}.rs` 之间 8 处、`playurl/{mod,urls}.rs` 3 处重复 | 仍有效（可选） | 审计 B.3 | "P4 之后可选"，不阻塞 3.0 |
-| P6-07 ☆ | 媒体库 L1 未完成的细节：`MediaGroup` 只登记番剧季（合集、投稿、课程组在 L2 补全）；课堂的 `tvshow.nfo` 以无组登记、后续条目不关联，可能与"共享文件只在最后一个关联者删除时才删除"冲突（待确认）；合并失败后"保留原始文件、放弃合并"没有找到用户入口（待确认） | 仍有效 | 草案 03 §1、§2、§7、§8；`crates/app/src/pipeline.rs:245-260,1089-1104` | |
+| P6-07 ☆ | 媒体库 L1 未完成的细节：`MediaGroup` 只登记番剧季（合集、投稿、课程组在 L2 补全）；课堂的 `tvshow.nfo` 以无组登记、后续条目不关联，可能与"共享文件只在最后一个关联者删除时才删除"冲突（待确认）；合并失败后"保留原始文件、放弃合并"没有找到用户入口（待确认） | 仍有效 | 草案 03 §1、§2、§7、§8；`crates/app/src/pipeline.rs` 的 `groups_of` 与写 `tvshow.nfo`（`NfoKind::TvShow`）处 | |
 
 ### 3.4 3.1 及以后
 
@@ -116,7 +122,6 @@
 | L31-01 | 媒体库 L3：TMDB 刮削 | 仍有效 | STATUS §4；Plan P0-5、7.6 | 接入方式见 STATUS 第 3 节 W14 |
 | L31-02 | backlog：动态 / 专栏 / 文集（#266 / #300）、收藏夹展开合集（#501）、多音轨（#419） | 仍有效 | STATUS §4；Plan 6.2 | #266 的对外说明见 W12 |
 | L31-03 | 空间、收藏夹、历史、稍后再看的筛选与排序参数，以及依赖它的 `parse.replace_source` | 仍有效；**可合并** | STATUS §4（两行）；Plan 6.2（TODO.md）；P2 报告 §3；ADR-006"P2 落地的细节" | STATUS 中两行合成一行 |
-| L31-04 ☆ | MP4 的 avif 封面会失败（随包 FFmpeg 没有 AV1 软件解码器；2.x 也一样），需要时评估 libdav1d | 仍有效（已知限制） | `docs/ffmpeg-components.md` 第 31 行；E5 实施笔记第 8、9 节 | MKV 附件不受影响 |
 
 ### 3.5 3.0 之后
 
@@ -190,7 +195,7 @@
 | DONE-20 | P4-03 非 Windows 平台权限 0600 / 0700、导出的配置不含凭据 | P1 → P4 | 已完成（真机核对见 MAN-06） | `crates/platform/src/perm.rs`；`bili23_store::export_toml`；ledger 第 17 行 |
 | DONE-21 | P4-04 `bili23 completions`、panic hook 写本地崩溃报告 | P4 | 已完成 | `apps/cli/src/cmd/system.rs`；`apps/cli/src/main.rs`；`bili23_app::logging::write_crash_report` |
 | DONE-22 | P4-05 字幕 ASS 的换行写成 `\N` | P1 → P4 | 已完成，有意差异 D23 | `crates/media/src/subtitle.rs` 的 `ass_text`；`crates/media/tests/golden.rs` 的 `D23_CASES` |
-| DONE-23 | P4-07 退出码与非交互（W21-a） | P4 | 已完成；批量"全部失败且退出码相同时用那个退出码"的细化待维护者确认 | `crates/domain/src/error.rs`；`apps/cli/src/exit.rs`；`apps/cli/tests/e2e.rs` 的 `exit_codes` |
+| DONE-23 | P4-07 退出码与非交互（W21-a） | P4 | 已完成；批量"全部失败且退出码相同时用那个退出码"的细化已定（W22，2026-12-01） | `crates/domain/src/error.rs`；`apps/cli/src/exit.rs` 的 `for_batch`；`apps/cli/tests/e2e.rs` 的 `exit_codes` |
 | DONE-24 | P4-08 App 的 `config.*`、`system.*`（含组件核对、检查更新） | P4 | 已完成；`naming.*` 与通知收件箱转 P5-22 | `crates/app/src/{config_ops,system_ops}.rs`；`crates/app/tests/system.rs` |
 | DONE-25 | P4-09 契约格式（W21-b）：`schemars` 进 D1 白名单、DTO 的 JSON Schema 快照、`schema_version` 只在封套与 CLI 顶层 | P4 | 已完成 | `xtask/deps-rules.toml`；`crates/domain/tests/snapshots/contract_snapshots__dto_schemas.snap` |
 | DONE-26 | P4-10 `task.create` 的编排与会话内去重（W21-c） | P4 | 已完成 | `App::prepare_selection`；`CreateReport.duplicates` |
@@ -200,6 +205,7 @@
 | DONE-30 | P4-13 数据目录跨进程锁 | P4 | 已完成 | `crates/platform/src/lock.rs`；`IO_ENGINE_BUSY`；`crates/app/tests/tasks.rs` 的 `engine_lock_and_manage_mode` |
 | DONE-31 | P4-14 风控对下载队列的暂停与降速 | P4 | 已完成 | `Engine::set_held`；`ApiClient::slow_down`；`slow_mode_serializes_and_spaces_requests`、`held_engine_does_not_dispatch_until_released` |
 | DONE-32 | P4-15 `pre-release` 跑 CLI 测试时开 `dev` 并设严格变量；P4-16 后缀预留接上 `longest_suffix`、误导的注释与 xtask 用法 | P4 | 已完成 | `xtask/src/pre_release.rs`；`crates/app/src/pipeline.rs` 的 `reserved_suffix` |
+| DONE-33 | L31-04 MP4 的 avif 封面会失败（随包 FFmpeg 没有 AV1 软件解码器） | 3.1 及以后 | 结案：#564 之后 3.x 嵌入主文件只用 jpg / png，另存格式为 webp / avif 时按 jpg 再取一次，不会把 avif 交给 FFmpeg 嵌入；FFmpeg 本身的限制仍记在 `docs/ffmpeg-components.md`"已知限制" | `crates/app/src/pipeline.rs` 的 `fetched_cover_ext` 与嵌入封面处 |
 
 ## 5. 已同步修改的过时说法（2026-12-01）
 
@@ -237,8 +243,23 @@
 
 代码与代码注释没有改动；误导的注释登记为 P4-16。
 
+### 5.2 U 轨道前的文档整理（2026-12-01，v1.3）
+
+对照 P4（#562）与 CLI 易用性补丁（#564）之后的源码，核对全部文档；只改文档与两处配置文件的注释，代码没有改动。
+
+| 文档 | 处理 |
+|---|---|
+| STATUS、CLAUDE.md | 写入"先做 U0 → U1 → U2，再开 P5"与 U 轨道 / P5 前的准备事项（STATUS 第 6 节）；新增 W23；W11 改为在 P5 执行清单中定 |
+| Plan | 附录 B 补记 P4 的落地情况，新增 B-13（U 轨道的先后）；B-12 补 P3 的长测 |
+| ADR-000、002、003、004、005、006、007、009，ADR README | 文末追加注记（P4 之后已过时的注记、与实现的出入、CI 触发方式、分支命名）；README 补上允许追加的节的类型 |
+| 草案 01～03、设计 README | 差异一节补 P4 与 #564 的变化，更正章节号与行号；草案 02 就地更正后缀预留、覆盖 / 替换、封面与字幕文件名 |
+| `docs/cli.md` | Ctrl-C、进度条、`--streams` 默认值、数组键的说法 |
+| ledger、`docs/ffmpeg-components.md`、调研 R1 / R4 / R5 / R7 与 README | 更正过时说法与死链 |
+| CONTRIBUTING、PR 模板、`fixtures/README.md`、根 README | 本地测试与检查命令对齐 CI 与 `pre-release`；分支命名按实际；`products/` 与 `v3/` 分开说明 |
+| `.gitignore`、`tools/ffmpeg.lock.toml` | 只改过时的注释 |
+
 ## 6. 关联但不计入本表
 
-- STATUS 第 3 节的 W10、W11、W12、W14、W17、W19、W20 是**待决定**的事项，不是推迟项，留在第 3 节；W21（P4-07、P4-09、P4-10）已于 2026-12-01 拍板，结论在 ADR-006 文末；其中 W10（进度事件频率、`config.schema`）与 P5-07 一起在 P5 实测后定。
+- STATUS 第 3 节的 W10、W11、W12、W14、W17、W19、W20 是**待决定**的事项，不是推迟项，留在第 3 节；W21（P4-07、P4-09、P4-10）已于 2026-12-01 拍板，结论在 ADR-006 文末；W22（批量退出码的细化）已于同日定，见 ADR-006"P4 落地的细节"；W23（没有 macOS / Linux 实机时怎么验证）在 U2 开始前定；其中 W10（进度事件频率、`config.schema`）与 P5-07 一起在 P5 实测后定。
 - STATUS 第 5 节的 E1～E4 是 2.x 一侧的外部待办；E4 与 FX-06 相关。
 - Plan 第 4 节"现状调研清单"中有几项仍写"待做"（附加内容、媒体库与刮削等），实际已在 P1～P3 完成；Plan v0.6.1 是规划定稿，不逐项回填。
