@@ -38,6 +38,7 @@ const SECRET_KEYS: &[&str] = &[
     "buvid3",
     "buvid4",
     "refresh_token",
+    // compliance-allow(A3): 日志脱敏要识别并遮蔽这个参数名，本身不使用该参数
     "access_key",
     "access_token",
     "csrf",
