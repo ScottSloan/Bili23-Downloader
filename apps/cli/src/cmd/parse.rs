@@ -46,7 +46,7 @@ pub(crate) async fn open_and_parse(
     load_all: Option<u32>,
 ) -> Result<SessionId, CoreError> {
     if urls.is_empty() {
-        return Err(super::usage("no url given"));
+        return Err(super::usage("no url given").with("reason", "no_url"));
     }
     let mut sub = app.subscribe(Filter::default(), None);
     let _ = app.bootstrap().await;

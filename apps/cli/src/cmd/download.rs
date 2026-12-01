@@ -13,8 +13,8 @@ use serde_json::Value;
 
 use crate::cli::{DownloadArgs, StreamsArg};
 use crate::ctx::Ctx;
+use crate::exit;
 use crate::wait::{self, BatchReport};
-use crate::{exit, msg};
 
 /// `download --dry-run` 的一项（CLI 契约）。
 #[derive(Debug, Serialize)]
@@ -180,11 +180,11 @@ pub async fn run(ctx: &mut Ctx, a: DownloadArgs) -> Result<u8, CoreError> {
     let created = app.task_create(s, nodes, opts).await?;
     if !created.duplicates.is_empty() {
         ctx.note(&format!(
-            "同一批中有 {} 个重复的条目，只下载一次。",
+            "{} 个条目重复，只下载一次",
             created.duplicates.len()
         ));
     }
-    ctx.note(&format!("已建任务 {} 个。", created.tasks.len()));
+    ctx.note(&format!("已建 {} 个任务", created.tasks.len()));
     let batch = wait::follow(ctx, &app, &mut sub, Some(created.tasks)).await?;
     let code = exit::for_batch(batch.outcome(), a.on_exists.is_some());
     let report = DownloadReport {
@@ -193,10 +193,7 @@ pub async fn run(ctx: &mut Ctx, a: DownloadArgs) -> Result<u8, CoreError> {
     };
     ctx.result(&report, |c| wait::print_report(c, &report.batch));
     if code == exit::EXISTS {
-        ctx.note(&format!(
-            "{}；要重新下载，加 --on-exists（例如 download_anyway）。",
-            msg::message(&CoreError::new(ErrorCode::LibDuplicate, String::new()))
-        ));
+        ctx.note("提示：重新下载用 --on-exists download_anyway");
     }
     let _ = Value::Null;
     Ok(code)

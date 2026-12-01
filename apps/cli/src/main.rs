@@ -65,7 +65,7 @@ fn main() -> ExitCode {
             .as_deref()
             .and_then(|d| write_crash_report(d, "bili23", &message))
         {
-            Some(p) => eprintln!("bili23 遇到内部错误，崩溃报告已写到 {}", p.display()),
+            Some(p) => eprintln!("错误：内部错误，崩溃报告：{}", p.display()),
             None => default_hook(info),
         }
     }));
@@ -76,7 +76,7 @@ fn main() -> ExitCode {
     {
         Ok(rt) => rt,
         Err(e) => {
-            eprintln!("错误：{e}");
+            eprintln!("错误：无法启动运行时：{e}");
             return ExitCode::from(exit::ERROR);
         }
     };

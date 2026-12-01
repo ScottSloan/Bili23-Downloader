@@ -102,7 +102,7 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                 ));
                 for v in &d.variants {
                     c.out(&format!(
-                        "  变体 {}  {}  [{}]",
+                        "  版本 {}  {}  [{}]",
                         v.variant_id,
                         serde_json::to_string(&v.profile).unwrap_or_default(),
                         v.status.as_str()
@@ -189,13 +189,13 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                 .library_relocate_preview(root_id, new_path.clone())
                 .await?;
             ctx.note(&format!(
-                "抽样 {} 个，在新位置找到且一致的 {} 个{}",
+                "抽样 {} 个，一致 {} 个{}",
                 report.sampled,
                 report.matched,
                 if report.passed {
                     ""
                 } else {
-                    "（没有达到阈值）"
+                    "（未达阈值）"
                 }
             ));
             let go = if yes {
@@ -208,7 +208,8 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                     ErrorCode::ArgInvalid,
                     "relocate needs --yes in non-interactive mode",
                 )
-                .with("field", "yes"));
+                .with("field", "yes")
+                .with("reason", "relocate"));
             };
             if !go {
                 ctx.result(&json!({"committed": false, "report": report}), |c| {
@@ -246,12 +247,18 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                     ErrorCode::ArgInvalid,
                     "permanent deletion needs --yes",
                 )
-                .with("field", "yes"));
+                .with("field", "yes")
+                .with("reason", "permanent_delete"));
             }
             let ids = item_ids
                 .iter()
                 .map(|s| item_id(s))
                 .collect::<Result<_, _>>()?;
+            let verb = match files {
+                RemoveFilesArg::None => None,
+                RemoveFilesArg::Trash => Some("移入回收站"),
+                RemoveFilesArg::Permanent => Some("永久删除"),
+            };
             let files = match files {
                 RemoveFilesArg::None => RemoveFiles::None,
                 RemoveFilesArg::Trash => RemoveFiles::Trash,
@@ -259,12 +266,15 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
             };
             let r = app.library_remove_records(ids, files).await?;
             ctx.result(&r, |c| {
-                c.out(&format!(
-                    "删除记录 {} 条，处理文件 {} 个，保留共享文件 {} 个",
-                    r.removed.len(),
-                    r.deleted_files.len(),
-                    r.kept_shared.len()
-                ));
+                c.out(&match verb {
+                    None => format!("删除记录 {} 条（文件保留）", r.removed.len()),
+                    Some(v) => format!(
+                        "删除记录 {} 条，{v} {} 个文件，保留共享文件 {} 个",
+                        r.removed.len(),
+                        r.deleted_files.len(),
+                        r.kept_shared.len()
+                    ),
+                });
                 for (id, e) in &r.failed {
                     c.note(&format!("  {id}：{}", msg::message(e)));
                 }

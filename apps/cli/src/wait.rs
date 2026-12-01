@@ -139,8 +139,8 @@ fn action_name(a: DedupAction) -> &'static str {
     match a {
         DedupAction::Skip => "跳过",
         DedupAction::DownloadAnyway => "仍然下载（另存一份）",
-        DedupAction::NewVariant => "下载为新变体",
-        DedupAction::Replace => "替换（新变体完成后旧的移入回收站）",
+        DedupAction::NewVariant => "下载为新版本",
+        DedupAction::Replace => "替换（新版本完成后旧版本移入回收站）",
         DedupAction::Overwrite => "覆盖（旧文件移入回收站）",
         DedupAction::FindFirst => "先查找移动过的文件",
         DedupAction::Proceed => "直接下载",
@@ -155,6 +155,17 @@ fn case_name(c: DedupCase) -> &'static str {
         DedupCase::Missing => "以前下载过，但文件已不在",
         DedupCase::Unreachable => "已有的文件在无法访问的位置",
         DedupCase::NotInLibrary => "库中没有",
+    }
+}
+
+/// 一条警告：附加内容没有取到，或者覆盖 / 替换时旧文件没有移入回收站（`context.dedup`，旧文件保留）。
+fn warning_text(w: &Value) -> String {
+    match serde_json::from_value::<CoreError>(w.clone()) {
+        Ok(e) if e.context.contains_key("dedup") => {
+            format!("旧文件未移入回收站：{}", msg::message(&e))
+        }
+        Ok(e) => msg::message(&e),
+        Err(_) => w.to_string(),
     }
 }
 
@@ -178,11 +189,17 @@ fn describe(t: &TaskOutcome) -> String {
             }
         }
         TaskState::CompletedWithWarnings => {
-            let n = detail
+            let warnings = detail
                 .and_then(|d| d.get("warnings"))
                 .and_then(Value::as_array)
-                .map_or(0, Vec::len);
-            line.push_str(&format!("：{n} 项附加内容没有取到"));
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let texts: Vec<String> = warnings.iter().map(warning_text).collect();
+            line.push_str(&format!(
+                "：{} 个警告：{}",
+                warnings.len(),
+                texts.join("；")
+            ));
         }
         _ => {}
     }
@@ -279,7 +296,7 @@ async fn ask_conflicts(
             ctx.note(&format!("  {}) {}", i + 1, action_name(*a)));
         }
         let choice = loop {
-            let Some(ans) = ctx.ask("这一组怎么处理？输入序号（直接回车为跳过）：")
+            let Some(ans) = ctx.ask(&format!("选择 [1-{}，回车=跳过]：", choices.len()))
             else {
                 break DedupAction::Skip;
             };
@@ -292,7 +309,7 @@ async fn ask_conflicts(
                 .and_then(|n| choices.get(n.wrapping_sub(1)))
             {
                 Some(a) => break *a,
-                None => ctx.note("请输入列出的序号。"),
+                None => ctx.note("无效序号"),
             }
         };
         decisions.extend(ids.into_iter().map(|id| ConflictDecision { id, choice }));
@@ -504,12 +521,14 @@ pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
         .collect();
     // 失败的在过程中已经逐条提示过；这里只在有失败时给出重试的方法
     if !failed.is_empty() {
-        ctx.note("失败的任务可以用 `bili23 task retry --all` 重试。");
+        ctx.note("重试：bili23 task retry --all（含以前失败的任务）");
     }
     if r.risk_paused {
-        ctx.note("请求被风控拦截，剩下的任务已保持排队；稍后用 `bili23 task run` 继续。");
+        ctx.note("风控暂停：其余任务保持排队（稍后 bili23 task run）");
     }
     if r.counts.contains_key(&TaskState::AwaitingDecision) {
-        ctx.note("有任务在等待决定：用 `bili23 task list --state awaiting_decision` 查看，`bili23 task resolve` 回答。");
+        ctx.note(
+            "有任务等待决定（bili23 task list --state awaiting_decision；bili23 task resolve）",
+        );
     }
 }

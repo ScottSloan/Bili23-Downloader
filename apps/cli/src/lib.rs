@@ -35,14 +35,14 @@ pub async fn run(cli: Cli, env: Env) -> u8 {
     let mut ctx = Ctx::new(cli.global, env);
     let code = match cli.cmd {
         None => {
-            ctx.note("Bili23 Downloader 3.x 命令行（alpha）。使用 --help 查看命令。");
+            ctx.note("缺少命令（bili23 --help）");
             0
         }
         Some(cmd) => {
             tokio::select! {
                 code = dispatch(&mut ctx, cmd) => code,
                 () = interrupt.cancelled() => {
-                    ctx.note("已中断：正在保存进度……");
+                    ctx.note("已中断，保存进度中（再按 Ctrl-C 立即退出）");
                     exit::INTERRUPTED
                 }
             }

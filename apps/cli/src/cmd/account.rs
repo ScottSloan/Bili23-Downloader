@@ -43,6 +43,9 @@ pub async fn login(ctx: &mut Ctx, c: LoginCmd) -> Result<u8, CoreError> {
             };
             let s = app.login_cookie_import(text.trim()).await?;
             print_status(ctx, &s);
+            if !s.logged_in && !ctx.g.machine() {
+                ctx.note("错误：Cookie 无效或已过期");
+            }
             Ok(if s.logged_in { exit::OK } else { 4 })
         }
         LoginCmd::Qr => {
@@ -51,7 +54,8 @@ pub async fn login(ctx: &mut Ctx, c: LoginCmd) -> Result<u8, CoreError> {
                 return Err(CoreError::new(
                     ErrorCode::AuthRequired,
                     "qr login needs an interactive terminal",
-                ));
+                )
+                .with("reason", "non_interactive"));
             }
             let mut sub = app.subscribe(
                 Filter {
@@ -70,28 +74,29 @@ pub async fn login(ctx: &mut Ctx, c: LoginCmd) -> Result<u8, CoreError> {
                 ),
                 Err(_) => ctx.note(&qr.url),
             }
-            ctx.note("请用哔哩哔哩手机客户端扫描二维码并确认登录（Ctrl-C 取消）。");
+            ctx.note("用哔哩哔哩手机客户端扫码并确认（Ctrl-C 取消）");
             loop {
                 let Ok(Some(e)) = tokio::time::timeout(Duration::from_secs(200), sub.recv()).await
                 else {
                     app.login_qr_cancel(qr.login_id).await;
-                    return Err(CoreError::new(
-                        ErrorCode::AuthRequired,
-                        "qr login timed out",
-                    ));
+                    return Err(
+                        CoreError::new(ErrorCode::AuthRequired, "qr login timed out")
+                            .with("state", "expired"),
+                    );
                 };
                 if e.payload["login_id"] != json!(qr.login_id) {
                     continue;
                 }
                 match e.payload["state"].as_str().unwrap_or_default() {
-                    "waiting_confirm" => ctx.note("已扫码，请在手机上确认。"),
+                    "waiting_confirm" => ctx.note("已扫码，等待手机确认"),
                     "succeeded" => break,
                     "expired" => {
                         return Err(CoreError::new(ErrorCode::AuthRequired, "qr code expired")
                             .with("state", "expired"));
                     }
-                    "failed" | "cancelled" => {
-                        return Err(CoreError::new(ErrorCode::AuthRequired, "qr login failed"));
+                    st @ ("failed" | "cancelled") => {
+                        return Err(CoreError::new(ErrorCode::AuthRequired, "qr login failed")
+                            .with("state", st));
                     }
                     _ => {}
                 }

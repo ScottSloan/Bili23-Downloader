@@ -31,7 +31,7 @@ pub async fn run(ctx: &mut Ctx, c: ConfigCmd) -> Result<u8, CoreError> {
             ctx.result(&ch, |c| {
                 c.out(&format!("{} = {}", ch.key, pretty(&ch.value)));
                 if ch.restart_required {
-                    c.note("下次启动时生效。");
+                    c.note("重启后生效");
                 }
             });
         }

@@ -48,7 +48,11 @@ async fn ids_of(app: &App, a: &TaskIds, states: &[TaskState]) -> Result<Vec<Task
 fn report_rejections(ctx: &Ctx, op: &str, ids: usize, r: &[TaskRejection]) -> u8 {
     let v = json!({"requested": ids, "rejected": r});
     ctx.result(&v, |c| {
-        c.out(&format!("{op}：{} 个任务，拒绝 {} 个", ids, r.len()));
+        if r.is_empty() {
+            c.out(&format!("{op}：{ids} 个任务"));
+        } else {
+            c.out(&format!("{op}：{ids} 个任务，拒绝 {} 个", r.len()));
+        }
         for x in r {
             let state = x
                 .error
@@ -56,11 +60,12 @@ fn report_rejections(ctx: &Ctx, op: &str, ids: usize, r: &[TaskRejection]) -> u8
                 .get("state")
                 .and_then(|s| s.as_str())
                 .unwrap_or("");
-            c.note(&format!(
-                "  {}  {}（{state}）",
-                x.id,
-                msg::message(&x.error)
-            ));
+            let state = if state.is_empty() {
+                String::new()
+            } else {
+                format!("（{state}）")
+            };
+            c.note(&format!("  {}  {}{state}", x.id, msg::message(&x.error)));
         }
     });
     if r.is_empty() { exit::OK } else { exit::ERROR }
@@ -110,6 +115,7 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             let t = app.task_get(id).await?.ok_or_else(|| {
                 CoreError::new(ErrorCode::ArgInvalid, "no such task")
                     .with("task_id", id.to_string())
+                    .with("reason", "not_found")
             })?;
             ctx.result(&t, |c| {
                 c.out(&serde_json::to_string_pretty(&t).unwrap_or_default());
@@ -182,6 +188,7 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             let choice = DedupAction::from_code(&choice).ok_or_else(|| {
                 CoreError::new(ErrorCode::ArgInvalid, "unknown choice")
                     .with("choice", choice.clone())
+                    .with("reason", "unknown")
             })?;
             let ids = ids_of(&app, &ids, &[TaskState::AwaitingDecision]).await?;
             let decisions = ids

@@ -115,9 +115,9 @@ pub async fn version(ctx: &mut Ctx, check: bool) -> Result<u8, CoreError> {
     ctx.result(&u, |c| {
         if u.should_update {
             c.out(&format!(
-                "有新版本 {}{}（当前 {}）",
+                "有新版本 {}（{}当前 {}）",
                 u.version,
-                if u.prerelease { "（预发布）" } else { "" },
+                if u.prerelease { "预发布；" } else { "" },
                 u.current_version
             ));
             if !u.notes.is_empty() {

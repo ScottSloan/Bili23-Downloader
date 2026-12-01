@@ -1,5 +1,8 @@
 //! 命令行参数（Plan 9.3、附录 B-5；P4 清单第 4、6 项）。
 
+// 这些文档注释就是终端里的帮助文本，反引号会原样显示，所以不按 rustdoc 的 markdown 写
+#![allow(clippy::doc_markdown)]
+
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -25,10 +28,10 @@ pub struct Cli {
 #[derive(Debug, Clone, Default, Args)]
 #[allow(clippy::struct_excessive_bools)] // 命令行开关
 pub struct Global {
-    /// 数据根目录（覆盖系统目录与 `BILI23_DATA_DIR`；配置、数据、缓存、日志都放在它下面）
+    /// 数据根目录（优先于 BILI23_DATA_DIR）
     #[arg(long, global = true, value_name = "DIR")]
     pub data_dir: Option<PathBuf>,
-    /// 以 JSON 输出最终结果（`{"schema_version": 1, "result": …}` 或 `{"schema_version": 1, "error": …}`）
+    /// 输出一个 JSON 文档：{schema_version, result 或 error}
     #[arg(long, global = true, conflicts_with = "jsonl")]
     pub json: bool,
     /// 逐行输出事件封套（JSON Lines），最后一行是结果或错误
@@ -43,10 +46,10 @@ pub struct Global {
     /// 不在标准错误输出日志与提示
     #[arg(short, long, global = true, conflicts_with = "verbose")]
     pub quiet: bool,
-    /// 不使用颜色（也可以设置环境变量 `NO_COLOR`）
+    /// 不使用颜色（同 NO_COLOR）
     #[arg(long, global = true)]
     pub no_color: bool,
-    /// 本次运行使用的 HTTP 代理，例如 `http://127.0.0.1:7890`（不写入配置）
+    /// 本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
     #[arg(long, global = true, value_name = "URL")]
     pub proxy: Option<String>,
 }
@@ -76,7 +79,7 @@ pub enum Cmd {
     /// 查看与修改配置
     #[command(subcommand)]
     Config(ConfigCmd),
-    /// 媒体库
+    /// 管理媒体库
     #[command(subcommand)]
     Library(LibraryCmd),
     /// 诊断：FFmpeg、目录、凭据库、代理、网络、更新
@@ -85,7 +88,7 @@ pub enum Cmd {
         #[arg(long)]
         offline: bool,
     },
-    /// 版本信息
+    /// 显示版本
     Version {
         /// 检查是否有新版本（联网）
         #[arg(long)]
@@ -93,7 +96,7 @@ pub enum Cmd {
     },
     /// 生成命令补全脚本
     Completions {
-        /// shell
+        /// 目标 shell
         #[arg(value_enum)]
         shell: clap_complete::Shell,
     },
@@ -108,26 +111,26 @@ pub enum Cmd {
 pub enum LoginCmd {
     /// 扫码登录：在终端显示二维码，用哔哩哔哩手机客户端扫描
     Qr,
-    /// 导入 Cookie 文本（`SESSDATA=…; bili_jct=…; DedeUserID=…`），从文件或标准输入读取
+    /// 导入 Cookie 文本（SESSDATA=…; bili_jct=…; DedeUserID=…），从文件或标准输入读取
     Cookie {
-        /// Cookie 文件；`-` 或省略时从标准输入读取
+        /// Cookie 文件；- 或省略时从标准输入读取
         #[arg(long, value_name = "FILE")]
         file: Option<PathBuf>,
     },
-    /// 登录状态（联网核对）
+    /// 查看登录状态（联网）
     Status,
 }
 
 /// `parse` 的参数。
 #[derive(Debug, Args)]
 pub struct ParseArgs {
-    /// 链接；`-` 表示从标准输入读取（每行一个）
+    /// 链接；- 表示从标准输入读取（每行一个）
     #[arg(required = true, value_name = "URL")]
     pub urls: Vec<String>,
-    /// 选择表达式（例如 `all`、`target`、`1-20`、`main available`、`not-in-library`；多个子句用空格分隔，取交集），只列出被选中的条目
+    /// 选择表达式（例如 all、target、1-20、"main available"、not-in-library；多个子句用空格分隔，取交集），只列出被选中的条目
     #[arg(long, value_name = "EXPR")]
     pub select: Option<String>,
-    /// 列表类来源加载剩余页，至多 N 页
+    /// 加载列表类来源的剩余页，至多 N 页（省略 N 为 100）
     #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "100")]
     pub load_all: Option<u32>,
     /// 同时列出可选的清晰度、编码与音质（至多 4 个条目）
@@ -151,13 +154,13 @@ pub enum StreamsArg {
 /// `download` 的参数。
 #[derive(Debug, Args)]
 pub struct DownloadArgs {
-    /// 链接；`-` 表示从标准输入读取（每行一个）
+    /// 链接；- 表示从标准输入读取（每行一个）
     #[arg(required = true, value_name = "URL")]
     pub urls: Vec<String>,
-    /// 输出目录（不给时用配置 `download.default_dir`）
+    /// 输出目录（不给时用配置 download.default_dir）
     #[arg(short = 'o', long = "dir", value_name = "DIR")]
     pub dir: Option<PathBuf>,
-    /// 选择表达式（语法同 `parse --select`）。默认 `auto`：链接指向某个条目时只下载它，列表类链接下载全部
+    /// 选择表达式（语法同 parse --select）。默认 auto：链接指向某个条目时只下载它，列表类链接下载全部
     #[arg(long, value_name = "EXPR", default_value = "auto")]
     pub select: String,
     /// 选择"全部"时，列表类来源至多加载多少页
@@ -166,20 +169,19 @@ pub struct DownloadArgs {
     /// 最多建多少个任务（按选择结果的顺序截取）
     #[arg(long, value_name = "N")]
     pub limit: Option<usize>,
-    /// 画质（例如 `1080p`、`1080p+`、`1080p60`、`4k`、`hdr`、`dolby_vision`，不区分大小写）；不给时按配置的优先级
+    /// 画质（例如 1080p、1080p+、1080p60、4k、hdr、dolby_vision，不区分大小写，或 qn）；不给时按配置的优先级
     #[arg(long, value_name = "QUALITY")]
     pub quality: Option<String>,
-    /// 视频编码：`avc` / `hevc` / `av1`；不给时按配置的优先级
+    /// 视频编码：avc / hevc / av1 或 codecid；不给时按配置的优先级
     #[arg(long, value_name = "CODEC")]
     pub codec: Option<String>,
-    /// 音质（例如 `192k`、`132k`、`hi_res`、`dolby_atmos`）；不给时按配置的优先级
+    /// 音质（例如 192k、132k、hi_res、dolby_atmos，或 id）；不给时按配置的优先级
     #[arg(long, value_name = "QUALITY")]
     pub audio: Option<String>,
     /// 下载哪几路流
     #[arg(long, value_enum)]
     pub streams: Option<StreamsArg>,
-    /// 库中已有时怎么做：`skip`（跳过）、`download_anyway` / `new_variant`（两份都留）、`overwrite` / `replace`
-    /// （新的完成后把旧的移入回收站）。不给时按配置 `library.dedup`，终端中会询问
+    /// 库中已有时：skip、download_anyway / new_variant（保留两份）、overwrite / replace（新的完成后旧的移入回收站）。默认按配置 library.dedup：终端中询问，非交互时跳过
     #[arg(long, value_name = "ACTION")]
     pub on_exists: Option<String>,
     /// 只列出将要下载的条目，不建任务
@@ -192,7 +194,7 @@ pub struct DownloadArgs {
 pub enum TaskCmd {
     /// 列出任务
     List {
-        /// 只列出这些状态（可以重复），例如 `failed`、`awaiting_decision`
+        /// 只列出这些状态（可以重复），例如 failed、awaiting_decision
         #[arg(long = "state", value_name = "STATE")]
         states: Vec<String>,
         /// 每页条数
@@ -202,12 +204,12 @@ pub enum TaskCmd {
         #[arg(long, value_name = "CURSOR")]
         after: Option<String>,
     },
-    /// 一个任务的详情
+    /// 查看任务详情
     Get {
         /// 任务 ID
         id: String,
     },
-    /// 运行库中排队的任务，直到全部结束（同时解除风控暂停）
+    /// 在前台运行全部排队的任务直到结束；解除风控暂停
     Run,
     /// 暂停
     Pause(TaskIds),
@@ -224,7 +226,7 @@ pub enum TaskCmd {
         /// 任务
         #[command(flatten)]
         ids: TaskIds,
-        /// 回答：`skip` / `download_anyway` / `new_variant` / `replace` / `overwrite`
+        /// 回答：skip / download_anyway / new_variant / replace / overwrite
         #[arg(long, value_name = "ACTION")]
         choice: String,
     },
@@ -233,10 +235,10 @@ pub enum TaskCmd {
 /// 一组任务 ID。
 #[derive(Debug, Args)]
 pub struct TaskIds {
-    /// 任务 ID（`tsk_…`）
+    /// 任务 ID（tsk_…）
     #[arg(value_name = "ID", required_unless_present = "all")]
     pub ids: Vec<String>,
-    /// 全部符合条件的任务（例如 `retry --all` 重试全部失败的任务）
+    /// 全部符合条件的任务（例如 retry --all 重试全部失败的任务）
     #[arg(long)]
     pub all: bool,
 }
@@ -244,12 +246,12 @@ pub struct TaskIds {
 /// `config` 子命令。
 #[derive(Debug, Subcommand)]
 pub enum ConfigCmd {
-    /// 查看整份配置或一个键（点分键，例如 `download.max_concurrent_tasks`）
+    /// 查看整份配置或一个键（点分键，例如 download.max_concurrent_tasks）
     Get {
         /// 键
         key: Option<String>,
     },
-    /// 设置一个键。值按 JSON 解析（`3`、`true`、`"x"`、`null`），解析不了时当作字符串
+    /// 设置一个键。值按 JSON 解析（3、true、"x"、null），解析不了时当作字符串
     Set {
         /// 键
         key: String,
@@ -291,7 +293,7 @@ pub enum RemoveFilesArg {
     None,
     /// 文件移入回收站
     Trash,
-    /// 永久删除文件（需要 `--yes`）
+    /// 永久删除文件（需要 --yes）
     Permanent,
 }
 
@@ -300,7 +302,7 @@ pub enum RemoveFilesArg {
 pub enum LibraryCmd {
     /// 按来源键查询库内状态
     Lookup {
-        /// 来源键（例如 `bili:ugc:170001:279786`）
+        /// 来源键（例如 bili:ugc:170001:279786）
         #[arg(required = true)]
         keys: Vec<String>,
     },
@@ -309,7 +311,7 @@ pub enum LibraryCmd {
         /// 条目 ID 或来源键
         id: String,
     },
-    /// 条目列表
+    /// 列出条目
     List {
         /// 每页条数
         #[arg(long, default_value_t = 50)]
@@ -318,7 +320,7 @@ pub enum LibraryCmd {
         #[arg(long, value_name = "CURSOR")]
         after: Option<String>,
     },
-    /// 根目录
+    /// 列出根目录
     Roots,
     /// 检查文件状态（存在 / 缺失 / 无法访问）
     Check {
@@ -374,7 +376,7 @@ pub enum LibraryCmd {
         #[arg(required = true)]
         file_ids: Vec<i64>,
     },
-    /// 删除条目记录（默认只删记录）
+    /// 删除条目记录；文件按 --files 处理（默认保留）
     Remove {
         /// 条目 ID
         #[arg(required = true)]
