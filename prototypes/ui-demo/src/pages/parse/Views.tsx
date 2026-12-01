@@ -256,7 +256,7 @@ const ItemCard = memo(function ItemCard({
   const disabled = it.access !== "ok";
   const badges = (
     <>
-      <LibIcon status={it.lib} note={it.libNote} />
+      <LibIcon status={it.lib} note={it.libNote} progress={it.progress} />
       <QualityBadge quality={it.quality} />
       <FlagBadges flags={it.flags} access={it.access} />
     </>
@@ -681,7 +681,7 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, focus, s
                 <span style={{ display: "flex", gap: 4, alignItems: "center" }}>
                   <FlagBadges flags={it.flags} access={it.access} />
                   <QualityBadge quality={it.quality} />
-                  <LibIcon status={it.lib} note={it.libNote} />
+                  <LibIcon status={it.lib} note={it.libNote} progress={it.progress} />
                 </span>
                 <span className={s.dur}>{fmtDuration(it.duration)}</span>
               </div>

@@ -143,6 +143,47 @@ interface ParseState {
   openCollections: (list: MyCollection[]) => void;
   /** 分页来源再加载 n 页（demo：约 0.8 秒后追加模拟数据） */
   loadPages: (sessionId: string, sourceId: string, n: number) => void;
+  /** 把条目标记为"排队中"（点下载、加入下载队列后） */
+  queueItems: (sessionId: string, itemIds: string[]) => void;
+  /** 模拟下载推进：正在下载的条目进度增加，完成后变为已下载；每个标签同时最多 PER_TAB 个在下载，排队的依次补上 */
+  tickItems: () => void;
+}
+
+/** 每个解析标签同时"正在下载"的条目数（demo 取 1，便于看到排队状态） */
+const PER_TAB = 1;
+
+type Item = ParseSession["sources"][number]["groups"][number]["items"][number];
+
+/** 只替换有变化的条目（其余对象保持不变，卡片的 memo 不会无谓重绘） */
+function mapItems(sess: ParseSession, fn: (it: Item) => Item): ParseSession {
+  let changed = false;
+  const sources = sess.sources.map((src) => {
+    let sc = false;
+    const groups = src.groups.map((g) => {
+      let gc = false;
+      const items = g.items.map((it) => {
+        let next = fn(it);
+        if (it.parts) {
+          let pc = false;
+          const parts = it.parts.map((p) => {
+            const q = fn(p);
+            if (q !== p) pc = true;
+            return q;
+          });
+          if (pc) next = { ...next, parts };
+        }
+        if (next !== it) gc = true;
+        return next;
+      });
+      if (!gc) return g;
+      sc = true;
+      return { ...g, items };
+    });
+    if (!sc) return src;
+    changed = true;
+    return { ...src, groups };
+  });
+  return changed ? { ...sess, sources } : sess;
 }
 
 const firstSessions = initialSessions();
@@ -187,6 +228,36 @@ export const useParse = create<ParseState>((set, get) => ({
       800,
     );
   },
+  queueItems: (sessionId, itemIds) => {
+    const ids = new Set(itemIds);
+    set((s) => ({
+      sessions: s.sessions.map((x) =>
+        x.id !== sessionId ? x : mapItems(x, (it) => (ids.has(it.id) && it.lib !== "downloading" ? { ...it, lib: "queued", progress: undefined, libNote: undefined } : it)),
+      ),
+    }));
+  },
+  tickItems: () =>
+    set((s) => {
+      const sessions = s.sessions.map((sess) => {
+        let active = 0;
+        // 先推进正在下载的
+        let next = mapItems(sess, (it) => {
+          if (it.lib !== "downloading") return it;
+          const p = Math.min(1, (it.progress ?? 0) + 0.01 + Math.random() * 0.025);
+          if (p >= 1) return { ...it, lib: "complete", libNote: "已下载", quality: "1080P", progress: undefined };
+          active++;
+          return { ...it, progress: p };
+        });
+        // 再让排队的依次开始
+        if (active < PER_TAB) {
+          let slots = PER_TAB - active;
+          next = mapItems(next, (it) => (slots > 0 && it.lib === "queued" ? (slots--, { ...it, lib: "downloading", progress: 0 }) : it));
+        }
+        return next;
+      });
+      // 没有任何变化时不更新状态，避免整页每隔 0.6 秒重绘
+      return sessions.every((x, i) => x === s.sessions[i]) ? {} : { sessions };
+    }),
   openCollections: (list) => {
     if (!list.length) return;
     const sess = sessionFromCollections(list);

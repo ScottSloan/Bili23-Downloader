@@ -4,8 +4,8 @@
  */
 import { WORDS, int, pick, rng } from "./rand";
 
-/** 库内状态；downloading = 已在下载队列中（下载中或排队） */
-export type LibStatus = "none" | "complete" | "missing" | "offline" | "partial" | "downloading";
+/** 库内状态；queued = 已在下载队列中排队，downloading = 正在下载（带进度） */
+export type LibStatus = "none" | "complete" | "missing" | "offline" | "partial" | "queued" | "downloading";
 export type Access = "ok" | "vip" | "invalid";
 
 export interface ParseItem {
@@ -22,6 +22,8 @@ export interface ParseItem {
   libNote?: string;
   /** 媒体库中已有文件的清晰度（单独显示为一个徽标） */
   quality?: string;
+  /** 正在下载时的进度（0～1） */
+  progress?: number;
   isTarget?: boolean;
   /** 多P视频的分P（树视图里可展开；卡片视图里成为二级分组） */
   parts?: ParseItem[];
@@ -99,9 +101,10 @@ function bangumi(): ParseSession {
     } else if (ep === 6) {
       lib = "offline";
       libNote = "磁盘未接入";
-    } else if (ep === 8 || ep === 9) {
+    } else if (ep === 8) {
       lib = "downloading";
-      libNote = ep === 8 ? "42%" : "排队中";
+    } else if (ep === 9 || ep === 10) {
+      lib = "queued";
     }
     return item(r, ++order, `第 ${ep} 话 ${t}`, {
       duration: int(r, 1380, 1460),
@@ -110,6 +113,7 @@ function bangumi(): ParseSession {
       lib,
       libNote,
       quality,
+      progress: ep === 8 ? 0.42 : undefined,
       isTarget: ep === 7,
     });
   });
@@ -158,8 +162,9 @@ function collection(): ParseSession {
     items: Array.from({ length: c.n }, (_, i) => {
       const topic = WORDS.topics[(ci * 3 + i) % WORDS.topics.length];
       const it = item(r, ++order, `Rust 入门 ${ci + 1}-${i + 1}：${topic}`, {
-        lib: ci === 0 && i < 3 ? "complete" : ci === 0 && i === 3 ? "downloading" : "none",
-        libNote: ci === 0 && i < 3 ? "已下载" : ci === 0 && i === 3 ? "67%" : undefined,
+        lib: ci === 0 && i < 3 ? "complete" : ci === 0 && i === 3 ? "downloading" : ci === 0 && i === 4 ? "queued" : "none",
+        libNote: ci === 0 && i < 3 ? "已下载" : undefined,
+        progress: ci === 0 && i === 3 ? 0.67 : undefined,
         quality: ci === 0 && i < 3 ? "1080P" : undefined,
       });
       if (ci === 1 && i === 2) {
