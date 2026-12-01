@@ -14,6 +14,8 @@ export interface Task {
   id: string;
   title: string;
   sub: string;
+  /** 内容类型（下载页的筛选条件） */
+  kind: string;
   quality: string;
   size: number;
   progress: number; // 0..1
@@ -35,6 +37,8 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
   skipped: "已存在，已跳过",
   completed: "已完成",
 };
+
+export const TASK_KINDS = ["番剧", "合集", "多P视频", "收藏夹", "单个视频"] as const;
 
 const QUALITIES = ["1080P 高码率 · AVC", "1080P · HEVC", "4K · HEVC", "720P · AVC", "1080P60 · AV1"];
 const ERRORS = [
@@ -66,7 +70,10 @@ export function makeTasks(n = 1200): Task[] {
     tasks.push({
       id: `t${i}`,
       title: `${pick(r, WORDS.places)}${pick(r, WORDS.acts)}${i % 7 === 0 ? `（P${int(r, 1, 12)}）` : ""}`,
-      sub: `${pick(r, WORDS.ups)} · ${pick(r, ["多P视频", "合集", "番剧", "收藏夹", "单个视频"])}`,
+      ...(() => {
+        const kind = pick(r, TASK_KINDS);
+        return { sub: `${pick(r, WORDS.ups)} · ${kind}`, kind };
+      })(),
       quality: pick(r, QUALITIES),
       size,
       progress,

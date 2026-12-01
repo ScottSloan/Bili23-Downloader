@@ -12,6 +12,9 @@ import {
   CounterBadge,
   Input,
   Toaster,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
   Tooltip,
   makeStyles,
   mergeClasses,
@@ -27,6 +30,8 @@ import {
   Rename24Regular,
   Search24Filled,
   Search24Regular,
+  Star24Filled,
+  Star24Regular,
   Settings24Filled,
   Settings24Regular,
   Color20Regular,
@@ -45,6 +50,7 @@ import { LibraryPage } from "../pages/library/LibraryPage";
 import { NamingPage } from "../pages/naming/NamingPage";
 import { SettingsPage } from "../pages/settings/SettingsPage";
 import { DemoPanel } from "./DemoPanel";
+import { FavoritesPanel } from "./FavoritesPanel";
 import { LoginDialog } from "../dialogs/LoginDialog";
 import { FirstRunDialog } from "../dialogs/FirstRunDialog";
 import { AppMark } from "../components/AppMark";
@@ -206,6 +212,7 @@ export function AppShell() {
   const pill = (navStyle === "auto" ? dir.nav === "expanded" : navStyle === "expanded") && wide;
   const sidebar = dir.layout === "sidebar";
   const [link, setLink] = useState("");
+  const [favOpen, setFavOpen] = useState(false);
   const linkRef = useRef<HTMLInputElement>(null);
 
   // 模拟下载进度推进
@@ -281,6 +288,28 @@ export function AppShell() {
     );
   };
 
+  // "收藏"不是页面，是弹出面板：列出账号自己的收藏夹等，点一项在新标签中解析（延续 2.x 的 Flyout）
+  const favButton = (
+    <Popover open={favOpen} onOpenChange={(_, d) => setFavOpen(d.open)} positioning={{ position: "after", align: "top", offset: 10 }}>
+      <PopoverTrigger disableButtonEnhancement>
+        <button
+          className={mergeClasses(s.navItem, pill ? s.navItemPill : s.navItemRail, favOpen && s.navItemActive, !dir.navIndicator && s.navItemNeutral)}
+          aria-expanded={favOpen}
+          aria-haspopup="dialog"
+        >
+          {favOpen && <span className={s.navActiveBg} />}
+          <span style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: pill ? "row" : "column", alignItems: "center", gap: pill ? 12 : 2 }}>
+            {favOpen ? <Star24Filled /> : <Star24Regular />}
+            <span>收藏</span>
+          </span>
+        </button>
+      </PopoverTrigger>
+      <PopoverSurface style={{ padding: 12 }}>
+        <FavoritesPanel onDone={() => setFavOpen(false)} />
+      </PopoverSurface>
+    </Popover>
+  );
+
   const linkInput = (
     <Input
       ref={linkRef}
@@ -348,7 +377,9 @@ export function AppShell() {
         )}
         {sidebar && pill && linkInput}
         {sidebar && pill && <div className={s.sideLabel}>下载器</div>}
-        {NAV.map(navButton)}
+        {navButton(NAV[0])}
+        {favButton}
+        {NAV.slice(1).map(navButton)}
         <div className={s.spacer} />
         <button
           className={mergeClasses(s.navItem, pill ? s.navItemPill : s.navItemRail)}

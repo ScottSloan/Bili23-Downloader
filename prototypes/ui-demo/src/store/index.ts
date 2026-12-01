@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { CardStyle, ColorMode, DirectionId } from "../theme/directions";
-import { initialSessions, sessionFromUrl, suggestedSelection, type ParseSession } from "../mock/parse";
+import { initialSessions, sessionFromCollections, sessionFromUrl, suggestedSelection, type MyCollection, type ParseSession } from "../mock/parse";
 import { makeTasks, type Task } from "../mock/downloads";
 import { initialRules, type NamingRule } from "../mock/naming";
 
@@ -25,6 +25,8 @@ interface UiState {
   /** auto = 跟随主题风格 */
   cardStyle: CardStyle | "auto";
   navStyle: NavStyle;
+  /** 解析结果的默认视图（设置 → 解析）；新开的标签用它，页面上临时切换不影响默认值 */
+  defaultView: ViewMode;
   loggedIn: boolean;
   loginOpen: boolean;
   firstRunOpen: boolean;
@@ -38,6 +40,7 @@ interface UiState {
   setAccent: (a: string | null) => void;
   setCardStyle: (c: CardStyle | "auto") => void;
   setNavStyle: (n: NavStyle) => void;
+  setDefaultView: (v: ViewMode) => void;
   setLoginOpen: (v: boolean) => void;
   setLoggedIn: (v: boolean) => void;
   setFirstRunOpen: (v: boolean) => void;
@@ -61,6 +64,7 @@ export const useUi = create<UiState>()(
       accent: null,
       cardStyle: "auto",
       navStyle: "auto",
+      defaultView: "cards",
       loggedIn: true,
       loginOpen: false,
       firstRunOpen: false,
@@ -73,6 +77,7 @@ export const useUi = create<UiState>()(
       setAccent: (accent) => set({ accent }),
       setCardStyle: (cardStyle) => set({ cardStyle }),
       setNavStyle: (navStyle) => set({ navStyle }),
+      setDefaultView: (defaultView) => set({ defaultView }),
       setLoginOpen: (loginOpen) => set({ loginOpen }),
       setLoggedIn: (loggedIn) => set({ loggedIn }),
       setFirstRunOpen: (firstRunOpen) => set({ firstRunOpen }),
@@ -81,8 +86,8 @@ export const useUi = create<UiState>()(
     }),
     {
       name: "b23-ui-demo",
-      version: 4,
-      partialize: (s) => ({ direction: s.direction, mode: s.mode, motion: s.motion, accent: s.accent, cardStyle: s.cardStyle, navStyle: s.navStyle }),
+      version: 5,
+      partialize: (s) => ({ direction: s.direction, mode: s.mode, motion: s.motion, accent: s.accent, cardStyle: s.cardStyle, navStyle: s.navStyle, defaultView: s.defaultView }),
       // 旧版本的偏好（含已淘汰的"樱桃汽水"、没有"跟随主题风格"的导航栏）直接丢弃
       migrate: () => ({}),
     },
@@ -118,6 +123,7 @@ interface ParseState {
   setSelection: (id: string, sel: Set<string>) => void;
   toggle: (id: string, itemIds: string[], on: boolean) => void;
   openUrl: (url: string) => void;
+  openCollections: (list: MyCollection[]) => void;
 }
 
 const firstSessions = initialSessions();
@@ -125,7 +131,7 @@ const firstSessions = initialSessions();
 export const useParse = create<ParseState>((set, get) => ({
   sessions: firstSessions,
   activeId: params.get("tab") ?? firstSessions[0].id,
-  view: Object.fromEntries(firstSessions.map((s) => [s.id, (params.get("view") as ViewMode) ?? "cards"])),
+  view: Object.fromEntries(firstSessions.map((s) => [s.id, (params.get("view") as ViewMode) ?? useUi.getState().defaultView])),
   selection: Object.fromEntries(firstSessions.map((s) => [s.id, suggestedSelection(s)])),
   loadingIds: new Set(),
   setActive: (activeId) => set({ activeId }),
@@ -145,13 +151,23 @@ export const useParse = create<ParseState>((set, get) => ({
       itemIds.forEach((x) => (on ? next.add(x) : next.delete(x)));
       return { selection: { ...s.selection, [id]: next } };
     }),
+  openCollections: (list) => {
+    if (!list.length) return;
+    const sess = sessionFromCollections(list);
+    set((s) => ({
+      sessions: [...s.sessions, sess],
+      activeId: sess.id,
+      view: { ...s.view, [sess.id]: useUi.getState().defaultView },
+      selection: { ...s.selection, [sess.id]: suggestedSelection(sess) },
+    }));
+  },
   openUrl: (url) => {
     const n = get().sessions.length;
     const sess = sessionFromUrl(url, n);
     set((s) => ({
       sessions: [...s.sessions, sess],
       activeId: sess.id,
-      view: { ...s.view, [sess.id]: "cards" },
+      view: { ...s.view, [sess.id]: useUi.getState().defaultView },
       selection: { ...s.selection, [sess.id]: suggestedSelection(sess) },
       loadingIds: new Set([...s.loadingIds, sess.id]),
     }));
@@ -168,7 +184,7 @@ export const useParse = create<ParseState>((set, get) => ({
 
 interface DownloadState {
   tasks: Task[];
-  add: (titles: { title: string; sub: string; coverSeed: number }[]) => void;
+  add: (titles: { title: string; sub: string; kind: string; coverSeed: number }[]) => void;
   setStatus: (ids: string[], status: Task["status"]) => void;
   remove: (ids: string[]) => void;
   tick: () => void;
@@ -183,6 +199,7 @@ export const useDownloads = create<DownloadState>((set) => ({
           id: `new${Date.now()}-${i}`,
           title: it.title,
           sub: it.sub,
+          kind: it.kind,
           quality: "1080P 高码率 · AVC",
           size: (200 + i * 37) * 1024 * 1024,
           progress: 0,

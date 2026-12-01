@@ -20,6 +20,7 @@ import {
 } from "@fluentui/react-components";
 import {
   PaintBrush20Regular,
+  Search20Regular,
   ArrowDownload20Regular,
   Attach20Regular,
   Rename20Regular,
@@ -34,6 +35,7 @@ import {
 } from "@fluentui/react-icons";
 import { useUi } from "../../store";
 import { useSidebarLayout } from "../../theme/context";
+import { useDownloadOptions } from "../parse/DownloadOptionsDialog";
 import { AccentPicker, CardStylePicker, StylePicker } from "../../components/Appearance";
 
 const useStyles = makeStyles({
@@ -74,6 +76,7 @@ const useStyles = makeStyles({
 
 const SECTIONS = [
   { id: "appearance", title: "外观", icon: <PaintBrush20Regular /> },
+  { id: "parse", title: "解析", icon: <Search20Regular /> },
   { id: "download", title: "下载", icon: <ArrowDownload20Regular /> },
   { id: "extras", title: "附加内容", icon: <Attach20Regular /> },
   { id: "naming", title: "命名", icon: <Rename20Regular /> },
@@ -128,6 +131,10 @@ export function SettingsPage() {
   const mode = useUi((x) => x.mode);
   const setMode = useUi((x) => x.setMode);
   const navStyle = useUi((x) => x.navStyle);
+  const defaultView = useUi((x) => x.defaultView);
+  const setDefaultView = useUi((x) => x.setDefaultView);
+  const skipOptions = useDownloadOptions((x) => x.skipNextTime);
+  const setDlOpts = useDownloadOptions((x) => x.set);
   const setNavStyle = useUi((x) => x.setNavStyle);
   const motionPref = useUi((x) => x.motion);
   const setMotion = useUi((x) => x.setMotion);
@@ -211,6 +218,20 @@ export function SettingsPage() {
               <Radio value="reduce" label="开启" />
               <Radio value="full" label="关闭" />
             </RadioGroup>
+          </Item>
+        </Section>
+        <Section id="parse" title="解析">
+          <Item label="默认视图" desc="新开的解析标签用这个视图；在解析页上临时切换不会改变默认值">
+            <RadioGroup layout="horizontal" value={defaultView} onChange={(_, d) => setDefaultView(d.value as typeof defaultView)}>
+              <Radio value="cards" label="卡片" />
+              <Radio value="tree" label="列表（经典树形）" />
+            </RadioGroup>
+          </Item>
+          <Item label="默认勾选" desc="解析完成后自动勾选哪些条目">
+            <Dd options={["链接指向的条目（没有时全选）", "全部可用条目", "不勾选"]} />
+          </Item>
+          <Item label="下载前弹出下载选项" desc="关闭后直接使用上次的选项下载；在下载选项对话框中勾选“下次不再弹出”等同于关闭这里">
+            <Switch checked={!skipOptions} onChange={(_, d) => setDlOpts({ skipNextTime: !d.checked })} />
           </Item>
         </Section>
         <Section id="download" title="下载">

@@ -12,6 +12,8 @@ import {
   Link,
   Menu,
   MenuItem,
+  MenuDivider,
+  Divider,
   MenuList,
   MenuPopover,
   MenuTrigger,
@@ -38,9 +40,10 @@ import {
   Link24Regular,
   Location16Filled,
   Options20Regular,
+  ChevronDown12Regular,
+  Code20Regular,
   SelectAllOn20Regular,
   TextBulletListTree20Regular,
-  Sparkle16Regular,
 } from "@fluentui/react-icons";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { useDownloads, useParse, useUi, type ViewMode } from "../../store";
@@ -54,6 +57,7 @@ import { DownloadOptionsDialog, useDownloadOptions, useOptionChips } from "./Dow
 import { DuplicateDialog, buildCases, type DupCase } from "./DuplicateDialog";
 import { EXPR_HINTS, resolveExpr } from "./selectExpr";
 import { TOASTER_ID } from "../../components/toaster";
+import { ExpandBox } from "../../components/ExpandBox";
 import { flyToDownloads } from "../../components/fly";
 
 const useStyles = makeStyles({
@@ -258,6 +262,8 @@ export function ParsePage() {
   const [expr, setExpr] = useState("");
   const [exprMsg, setExprMsg] = useState<{ text: string; error?: boolean } | null>(null);
   const [query, setQuery] = useState("");
+  const [exprOpen, setExprOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [dup, setDup] = useState<{ cases: DupCase[]; items: ParseItem[] } | null>(null);
   const dlBtn = useRef<HTMLButtonElement>(null);
   const { dispatchToast } = useToastController(TOASTER_ID);
@@ -290,7 +296,7 @@ export function ParsePage() {
   const commit = (items: ParseItem[]) => {
     if (!items.length || !session) return;
     if (dlBtn.current && !reduce) flyToDownloads(dlBtn.current, items.slice(0, 5).map((i) => i.coverSeed));
-    addTasks(items.map((i) => ({ title: i.title, sub: session.title, coverSeed: i.coverSeed })));
+    addTasks(items.map((i) => ({ title: i.title, sub: session.title, kind: session.sources[0]?.kindLabel ?? "单个视频", coverSeed: i.coverSeed })));
     setTimeout(pulse, reduce ? 0 : 520);
     dispatchToast(
       <Toast>
@@ -404,69 +410,91 @@ export function ParsePage() {
                 列表
               </Tab>
             </TabList>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <Input
-                size="small"
-                style={{ width: 230 }}
-                value={expr}
-                onChange={(_, d) => {
-                  setExpr(d.value);
-                  setExprMsg(null);
-                }}
-                onKeyDown={(e) => e.key === "Enter" && applyExpr()}
-                contentBefore={<SelectAllOn20Regular />}
-                placeholder="选择表达式，如 1-12 !5"
-                aria-label="选择表达式"
-              />
-              <Menu>
-                <MenuTrigger disableButtonEnhancement>
-                  <Button size="small" appearance="subtle" icon={<Sparkle16Regular />}>
-                    快捷选择
-                  </Button>
-                </MenuTrigger>
-                <MenuPopover>
-                  <MenuList>
-                    {[{ expr: "available", desc: "全选（可用的）" }, ...EXPR_HINTS].map((h) => (
-                      <MenuItem
-                        key={h.expr}
-                        onClick={() => {
-                          setExpr(h.expr);
-                          const r = resolveExpr(session, h.expr);
-                          if (!r.error) {
-                            setSelection(session.id, r.ids);
-                            setExprMsg({ text: `已选中 ${r.ids.size} 项` });
-                          }
-                        }}
-                        secondaryContent={<code>{h.expr}</code>}
-                      >
-                        {h.desc}
-                      </MenuItem>
-                    ))}
-                    <MenuItem onClick={() => setSelection(session.id, new Set())}>全不选</MenuItem>
-                  </MenuList>
-                </MenuPopover>
-              </Menu>
-              <AnimatePresence>
-                {exprMsg && (
-                  <motion.span
-                    initial={{ opacity: 0, x: -4 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0 }}
-                    style={{ fontSize: 12, color: exprMsg.error ? tokens.colorStatusDangerForeground1 : tokens.colorNeutralForeground3 }}
+            <Divider vertical style={{ height: 20, flexGrow: 0 }} />
+            {/* 选择：快捷选择菜单；表达式输入框默认收起，从菜单最后一项展开 */}
+            <Menu>
+              <MenuTrigger disableButtonEnhancement>
+                <Button size="small" appearance="subtle" icon={<SelectAllOn20Regular />} iconPosition="before">
+                  选择 <ChevronDown12Regular style={{ marginLeft: 2 }} />
+                </Button>
+              </MenuTrigger>
+              <MenuPopover>
+                <MenuList>
+                  {[{ expr: "available", desc: "全选（可用的）" }, ...EXPR_HINTS.filter((h) => !/^[\d!]/.test(h.expr))].map((h) => (
+                    <MenuItem
+                      key={h.expr}
+                      onClick={() => {
+                        const r = resolveExpr(session, h.expr);
+                        if (!r.error) {
+                          setSelection(session.id, r.ids);
+                          setExprMsg({ text: `已选中 ${r.ids.size} 项` });
+                        }
+                      }}
+                      secondaryContent={<code>{h.expr}</code>}
+                    >
+                      {h.desc}
+                    </MenuItem>
+                  ))}
+                  <MenuItem
+                    onClick={() => {
+                      const ok = new Set([...leaves(session)].filter((i) => i.access === "ok" && !selection.has(i.id)).map((i) => i.id));
+                      setSelection(session.id, ok);
+                      setExprMsg({ text: `已选中 ${ok.size} 项` });
+                    }}
                   >
-                    {exprMsg.text}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </div>
+                    反选
+                  </MenuItem>
+                  <MenuItem onClick={() => setSelection(session.id, new Set())}>全不选</MenuItem>
+                  <MenuDivider />
+                  <MenuItem icon={<Code20Regular />} onClick={() => setExprOpen(true)} secondaryContent="如 1-12 !5">
+                    用表达式选择…
+                  </MenuItem>
+                </MenuList>
+              </MenuPopover>
+            </Menu>
+            <ExpandBox
+              open={exprOpen}
+              onOpenChange={(o) => {
+                setExprOpen(o);
+                if (!o) setExprMsg(null);
+              }}
+              value={expr}
+              onChange={(v) => {
+                setExpr(v);
+                setExprMsg(null);
+              }}
+              onEnter={applyExpr}
+              icon={<Code20Regular />}
+              label="表达式"
+              tooltip="用选择表达式选择，例如 1-12 !5、main、not-in-library；回车生效"
+              placeholder="如 1-12 !5，回车生效"
+              ariaLabel="选择表达式"
+              width={220}
+            />
+            <AnimatePresence>
+              {exprMsg && (
+                <motion.span
+                  initial={{ opacity: 0, x: -4 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0 }}
+                  style={{ fontSize: 12, color: exprMsg.error ? tokens.colorStatusDangerForeground1 : tokens.colorNeutralForeground3 }}
+                >
+                  {exprMsg.text}
+                </motion.span>
+              )}
+            </AnimatePresence>
             <div style={{ flex: 1 }} />
-            <Input
-              size="small"
-              style={{ width: 200 }}
+            <ExpandBox
+              open={filterOpen || !!query}
+              onOpenChange={setFilterOpen}
               value={query}
-              onChange={(_, d) => setQuery(d.value)}
-              contentBefore={<Filter20Regular />}
+              onChange={setQuery}
+              icon={<Filter20Regular />}
+              label="筛选"
+              tooltip="按标题或序号筛选当前标签中的条目"
               placeholder="筛选标题或序号"
+              ariaLabel="筛选标题或序号"
+              width={220}
             />
           </div>
           <div className={s.body}>

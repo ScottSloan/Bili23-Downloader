@@ -11,6 +11,11 @@ import {
   Input,
   Menu,
   MenuItem,
+  MenuItemCheckbox,
+  MenuItemRadio,
+  MenuGroup,
+  MenuGroupHeader,
+  MenuDivider,
   MenuList,
   MenuPopover,
   MenuTrigger,
@@ -31,6 +36,10 @@ import {
   Pause20Regular,
   Play20Regular,
   Search20Regular,
+  Filter20Regular,
+  ArrowSortDown20Regular,
+  ArrowSortUp20Regular,
+  Dismiss12Regular,
   ArrowDownload24Regular,
   ArrowDownload20Filled,
   CheckmarkCircle20Filled,
@@ -39,7 +48,7 @@ import {
 } from "@fluentui/react-icons";
 import { useDownloads, useUi } from "../../store";
 import { useSidebarLayout } from "../../theme/context";
-import { STATUS_LABEL, type Task, type TaskStatus } from "../../mock/downloads";
+import { STATUS_LABEL, TASK_KINDS, type Task, type TaskStatus } from "../../mock/downloads";
 import { fmtBytes } from "../../mock/rand";
 import { Cover } from "../../components/Cover";
 import { VirtualRows } from "../../components/VirtualRows";
@@ -59,6 +68,7 @@ const useStyles = makeStyles({
     border: "1px solid var(--b23-stroke)",
     boxShadow: "var(--b23-shadow)",
   },
+  chips: { display: "flex", alignItems: "center", gap: "6px", padding: "6px 16px", borderBottom: "1px solid var(--b23-stroke)", flexWrap: "wrap" },
   speedText: { display: "grid", lineHeight: "18px" },
   speedNum: { fontSize: tokens.fontSizeBase400, fontWeight: tokens.fontWeightSemibold, fontVariantNumeric: "tabular-nums" },
   speedSub: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, whiteSpace: "nowrap" },
@@ -121,6 +131,9 @@ function Sparkline({ values }: { values: number[] }) {
   );
 }
 
+type SortKey = "created" | "title" | "size" | "progress";
+const SORT_LABEL: Record<SortKey, string> = { created: "加入时间", title: "标题", size: "文件大小", progress: "下载进度" };
+
 type Row = { kind: "section"; key: string; title: string; count: number } | { kind: "task"; key: string; t: Task };
 
 function StatusCell({ t }: { t: Task }) {
@@ -177,6 +190,12 @@ export function DownloadsPage() {
   const sidebarLayout = useSidebarLayout();
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
+  // 2.x 的筛选与排序（top_widget.py）：类型、画质；加入时间 / 标题 / 文件大小 / 进度，升序或降序
+  const [kinds, setKinds] = useState<string[]>([]);
+  const [quals, setQuals] = useState<string[]>([]);
+  const [sortKey, setSortKey] = useState<SortKey>("created");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const filterCount = kinds.length + quals.length;
   const [sel, setSel] = useState<Set<string>>(new Set());
 
   const counts = useMemo(() => {
@@ -199,13 +218,31 @@ export function DownloadsPage() {
     const ql = q.toLowerCase();
     for (const sec of SECTIONS) {
       if (filter !== "all" && filter !== sec.key) continue;
-      const items = tasks.filter((t) => sec.match(t) && (!ql || t.title.toLowerCase().includes(ql)));
+      const items = tasks
+        .filter(
+          (t) =>
+            sec.match(t) &&
+            (!ql || t.title.toLowerCase().includes(ql)) &&
+            (!kinds.length || kinds.includes(t.kind)) &&
+            (!quals.length || quals.some((qq) => t.quality.startsWith(qq))),
+        )
+        .sort((a, b) => {
+          const d =
+            sortKey === "title"
+              ? a.title.localeCompare(b.title, "zh-CN")
+              : sortKey === "size"
+                ? a.size - b.size
+                : sortKey === "progress"
+                  ? a.progress - b.progress
+                  : a.createdAt - b.createdAt;
+          return sortDir === "asc" ? d : -d;
+        });
       if (!items.length) continue;
       out.push({ kind: "section", key: `sec-${sec.key}`, title: sec.title, count: items.length });
       items.forEach((t) => out.push({ kind: "task", key: t.id, t }));
     }
     return out;
-  }, [tasks, filter, q]);
+  }, [tasks, filter, q, kinds, quals, sortKey, sortDir]);
 
   // 最近 60 个采样（约 36 秒）的总速度，用于折线
   const [history, setHistory] = useState<number[]>([]);
@@ -285,8 +322,90 @@ export function DownloadsPage() {
             </Button>
           </>
         )}
+        <Menu
+          checkedValues={{ kind: kinds, quality: quals }}
+          onCheckedValueChange={(_, d) => (d.name === "kind" ? setKinds(d.checkedItems) : setQuals(d.checkedItems))}
+        >
+          <MenuTrigger disableButtonEnhancement>
+            <Button size="small" appearance={filterCount ? "secondary" : "subtle"} icon={<Filter20Regular />}>
+              筛选{filterCount ? ` · ${filterCount}` : ""}
+            </Button>
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              <MenuGroup>
+                <MenuGroupHeader>内容类型</MenuGroupHeader>
+                {TASK_KINDS.map((k) => (
+                  <MenuItemCheckbox key={k} name="kind" value={k}>
+                    {k}
+                  </MenuItemCheckbox>
+                ))}
+              </MenuGroup>
+              <MenuDivider />
+              <MenuGroup>
+                <MenuGroupHeader>画质</MenuGroupHeader>
+                {["4K", "1080P", "720P"].map((k) => (
+                  <MenuItemCheckbox key={k} name="quality" value={k}>
+                    {k}
+                  </MenuItemCheckbox>
+                ))}
+              </MenuGroup>
+            </MenuList>
+          </MenuPopover>
+        </Menu>
+        <Menu
+          checkedValues={{ sort: [sortKey], dir: [sortDir] }}
+          onCheckedValueChange={(_, d) => (d.name === "sort" ? setSortKey(d.checkedItems[0] as SortKey) : setSortDir(d.checkedItems[0] as "asc" | "desc"))}
+        >
+          <MenuTrigger disableButtonEnhancement>
+            <Button size="small" appearance="subtle" icon={sortDir === "asc" ? <ArrowSortUp20Regular /> : <ArrowSortDown20Regular />}>
+              {SORT_LABEL[sortKey]}
+            </Button>
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              <MenuGroup>
+                <MenuGroupHeader>排序依据</MenuGroupHeader>
+                {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
+                  <MenuItemRadio key={k} name="sort" value={k}>
+                    {SORT_LABEL[k]}
+                  </MenuItemRadio>
+                ))}
+              </MenuGroup>
+              <MenuDivider />
+              <MenuItemRadio name="dir" value="desc">
+                降序
+              </MenuItemRadio>
+              <MenuItemRadio name="dir" value="asc">
+                升序
+              </MenuItemRadio>
+            </MenuList>
+          </MenuPopover>
+        </Menu>
         <Input size="small" style={{ width: 180 }} value={q} onChange={(_, d) => setQ(d.value)} contentBefore={<Search20Regular />} placeholder="搜索任务" />
       </div>
+      {filterCount > 0 && (
+        <div className={s.chips}>
+          <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
+            筛选：
+          </Text>
+          {[...kinds.map((k) => ({ k, t: "kind" })), ...quals.map((k) => ({ k, t: "quality" }))].map(({ k, t }) => (
+            <Button
+              key={t + k}
+              size="small"
+              shape="circular"
+              icon={<Dismiss12Regular />}
+              iconPosition="after"
+              onClick={() => (t === "kind" ? setKinds(kinds.filter((x) => x !== k)) : setQuals(quals.filter((x) => x !== k)))}
+            >
+              {k}
+            </Button>
+          ))}
+          <Button size="small" appearance="transparent" onClick={() => (setKinds([]), setQuals([]))}>
+            清除筛选
+          </Button>
+        </div>
+      )}
       <div className={s.list}>
         {rows.length === 0 ? (
           <div className={s.empty}>

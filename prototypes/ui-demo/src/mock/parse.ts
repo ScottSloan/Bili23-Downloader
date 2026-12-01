@@ -308,6 +308,58 @@ export function sessionFromUrl(url: string, n: number): ParseSession {
   };
 }
 
+/** 账号自己的收藏内容（导航栏"收藏"面板的数据，全部虚构） */
+export interface MyCollection {
+  id: string;
+  title: string;
+  kind: "稍后再看" | "历史记录" | "收藏夹" | "订阅合集";
+  count: number;
+  private?: boolean;
+  coverSeed: number;
+}
+
+export const MY_COLLECTIONS: MyCollection[] = [
+  { id: "later", title: "稍后再看", kind: "稍后再看", count: 12, coverSeed: 11 },
+  { id: "history", title: "历史记录", kind: "历史记录", count: 86, coverSeed: 12 },
+  { id: "fav-default", title: "默认收藏夹", kind: "收藏夹", count: 132, coverSeed: 21 },
+  { id: "fav-1", title: "治愈系", kind: "收藏夹", count: 40, coverSeed: 22 },
+  { id: "fav-2", title: "编程学习", kind: "收藏夹", count: 57, coverSeed: 23 },
+  { id: "fav-3", title: "做饭教程", kind: "收藏夹", count: 18, private: true, coverSeed: 24 },
+  { id: "fav-4", title: "旅行 vlog", kind: "收藏夹", count: 23, coverSeed: 25 },
+  { id: "sub-1", title: "代码与咖啡 · Rust 入门", kind: "订阅合集", count: 41, coverSeed: 31 },
+  { id: "sub-2", title: "慢镜头日记 · 城市漫步", kind: "订阅合集", count: 12, coverSeed: 32 },
+];
+
+/** 从"收藏"面板打开：一项一个标签；多选时放进同一个批量标签，每项一个来源 */
+export function sessionFromCollections(list: MyCollection[]): ParseSession {
+  const sources: ParseSource[] = list.map((c, ci) => {
+    const r = rng(500 + ci + c.coverSeed);
+    let order = 0;
+    const n = Math.min(c.count, 40);
+    const items = Array.from({ length: n }, () =>
+      item(r, ++order, `【${pick(r, WORDS.ups)}】${pick(r, WORDS.places)}的${pick(r, WORDS.acts)}`),
+    );
+    const pages = Math.ceil(c.count / 40);
+    return {
+      id: nid("src"),
+      url: `bili23://my/${c.id}`,
+      title: c.title,
+      kindLabel: c.kind,
+      upName: "我",
+      coverSeed: c.coverSeed,
+      state: pages > 1 ? "partial" : "loaded",
+      pagesLoaded: 1,
+      pagesTotal: pages,
+      groups: [{ id: nid("g"), title: pages > 1 ? "第 1 页" : c.kind === "订阅合集" ? "合集" : "全部", kind: "page", items }],
+    };
+  });
+  return {
+    id: nid("s"),
+    title: list.length === 1 ? list[0].title : `批量解析（${list.length} 个收藏）`,
+    sources,
+  };
+}
+
 /** 遍历一个会话中可选的叶子条目（有分P时取分P） */
 export function* leaves(s: ParseSession): Generator<ParseItem> {
   for (const src of s.sources)
