@@ -321,8 +321,80 @@ async fn ask_conflicts(
     Ok(true)
 }
 
+/// 处理一个事件：更新本批任务的状态与进度，提示没有成功结束的任务与 sticky 通知。
+fn on_event(
+    ctx: &Ctx,
+    e: &bili23_app::Event,
+    tracker: &mut Tracker,
+    wanted: &HashSet<TaskId>,
+    titles: &HashMap<TaskId, String>,
+    bar: Option<&ProgressBar>,
+) {
+    ctx.event(e);
+    match e.kind {
+        EventKind::TasksCreated | EventKind::TaskStateChanged => {
+            let items: Vec<TaskTransition> =
+                serde_json::from_value(e.payload["items"].clone()).unwrap_or_default();
+            for t in items.iter().filter(|t| wanted.contains(&t.id)) {
+                tracker.apply(t);
+                // 过程中只提示没有成功的（成功的连同最终路径在结果中列出，避免重复）
+                let success = matches!(
+                    t.to,
+                    TaskState::Completed | TaskState::CompletedWithWarnings
+                );
+                if settled(t.to, t.detail.as_ref()) && !success && !ctx.g.machine() {
+                    let line = describe(&TaskOutcome {
+                        id: t.id,
+                        title: titles.get(&t.id).cloned().unwrap_or_default(),
+                        source_key: String::new(),
+                        state: t.to,
+                        final_path: None,
+                        detail: t.detail.clone(),
+                    });
+                    match bar {
+                        Some(b) => b.println(line),
+                        None => ctx.note(&line),
+                    }
+                }
+            }
+        }
+        EventKind::TaskProgress => {
+            for p in e.payload["items"].as_array().into_iter().flatten() {
+                if let Ok(p) = serde_json::from_value::<bili23_domain::TaskProgress>(p.clone())
+                    && wanted.contains(&p.id)
+                {
+                    tracker.bytes.insert(p.id, (p.done, p.total));
+                }
+            }
+            if let Some(b) = bar {
+                let (done, total) = tracker.bytes();
+                b.set_length(total.max(done));
+                b.set_position(done);
+                let finished = tracker
+                    .states
+                    .values()
+                    .filter(|(s, d)| settled(*s, d.as_ref()))
+                    .count();
+                b.set_message(format!("{finished}/{}", tracker.states.len()));
+            }
+        }
+        EventKind::Notice => {
+            if let Some(code) = e.payload["code"].as_str()
+                && let Some(code) = bili23_domain::ErrorCode::from_code(code)
+            {
+                let err = CoreError::new(code, String::new());
+                tracing::info!(%code, "notice");
+                if e.payload["sticky"] == Value::Bool(true) {
+                    ctx.note(&format!("提示：{}", msg::message(&err)));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// 跟踪 `ids` 直到结束；`ids` 为 `None` 时跟踪库中全部未结束的任务（`task run`）。
-#[allow(clippy::too_many_lines)] // 一个事件循环：状态、进度、通知、询问、风控暂停
+#[allow(clippy::too_many_lines)] // 一个事件循环：状态、进度、询问、风控暂停
 pub(crate) async fn follow(
     ctx: &Ctx,
     app: &App,
@@ -397,77 +469,25 @@ pub(crate) async fn follow(
                 break;
             }
         }
-        // 风控暂停：调度器不再派发新的取流，本批中没有运行中的任务时结束
+        // 风控暂停：调度器不再派发新的取流，本批中没有运行中的任务时结束。
+        // 调度器按 tick 攒批发出状态变化，风控标志却在 412 当时同步置上——这时事件里可能还看不到刚开始运行的任务。
+        // 所以先让调度器把已经发生的变化发出来（屏障）、读完，再判断一次
         if app.risk_paused() && !tracker.any_running() {
-            risk_paused = true;
-            break;
+            app.task_sync().await?;
+            for e in sub.drain() {
+                on_event(ctx, &e, &mut tracker, &wanted, &titles, bar.as_ref());
+            }
+            if !tracker.any_running() {
+                risk_paused = true;
+                break;
+            }
         }
         let e = match tokio::time::timeout(Duration::from_millis(500), sub.recv()).await {
             Ok(Some(e)) => e,
             Ok(None) => break,
             Err(_) => continue,
         };
-        ctx.event(&e);
-        match e.kind {
-            EventKind::TasksCreated | EventKind::TaskStateChanged => {
-                let items: Vec<TaskTransition> =
-                    serde_json::from_value(e.payload["items"].clone()).unwrap_or_default();
-                for t in items.iter().filter(|t| wanted.contains(&t.id)) {
-                    tracker.apply(t);
-                    // 过程中只提示没有成功的（成功的连同最终路径在结果中列出，避免重复）
-                    let success = matches!(
-                        t.to,
-                        TaskState::Completed | TaskState::CompletedWithWarnings
-                    );
-                    if settled(t.to, t.detail.as_ref()) && !success && !ctx.g.machine() {
-                        let line = describe(&TaskOutcome {
-                            id: t.id,
-                            title: titles.get(&t.id).cloned().unwrap_or_default(),
-                            source_key: String::new(),
-                            state: t.to,
-                            final_path: None,
-                            detail: t.detail.clone(),
-                        });
-                        match &bar {
-                            Some(b) => b.println(line),
-                            None => ctx.note(&line),
-                        }
-                    }
-                }
-            }
-            EventKind::TaskProgress => {
-                for p in e.payload["items"].as_array().into_iter().flatten() {
-                    if let Ok(p) = serde_json::from_value::<bili23_domain::TaskProgress>(p.clone())
-                        && wanted.contains(&p.id)
-                    {
-                        tracker.bytes.insert(p.id, (p.done, p.total));
-                    }
-                }
-                if let Some(b) = &bar {
-                    let (done, total) = tracker.bytes();
-                    b.set_length(total.max(done));
-                    b.set_position(done);
-                    let finished = tracker
-                        .states
-                        .values()
-                        .filter(|(s, d)| settled(*s, d.as_ref()))
-                        .count();
-                    b.set_message(format!("{finished}/{}", tracker.states.len()));
-                }
-            }
-            EventKind::Notice => {
-                if let Some(code) = e.payload["code"].as_str()
-                    && let Some(code) = bili23_domain::ErrorCode::from_code(code)
-                {
-                    let err = CoreError::new(code, String::new());
-                    tracing::info!(%code, "notice");
-                    if e.payload["sticky"] == Value::Bool(true) {
-                        ctx.note(&format!("提示：{}", msg::message(&err)));
-                    }
-                }
-            }
-            _ => {}
-        }
+        on_event(ctx, &e, &mut tracker, &wanted, &titles, bar.as_ref());
     }
     if let Some(b) = bar {
         b.finish_and_clear();

@@ -158,6 +158,7 @@ enum Cmd {
     Decide(Vec<Decision>, oneshot::Sender<Rejected>),
     SetLimits(Option<usize>, Option<usize>),
     SetHeld(bool),
+    Sync(oneshot::Sender<()>),
     Shutdown(Duration, oneshot::Sender<()>),
 }
 
@@ -457,6 +458,18 @@ impl Engine {
     /// 已经在运行的任务照常完成。用于"只管理、不运行"的模式与风控暂停。
     pub fn set_held(&self, held: bool) {
         let _ = self.tx.send(Cmd::SetHeld(held));
+    }
+
+    /// 屏障：把已经发生、还在攒批的状态变化立即写库并交给观察者（不等下一个 tick），然后返回。
+    ///
+    /// 状态变化按 tick 批量发出，而风控信号是 412 当时同步送达的；调用方据此判断"还有没有运行中的任务"之前先调用它，
+    /// 返回时此前的状态变化都已发出（观察者同步发布）。
+    ///
+    /// # Errors
+    ///
+    /// 调度器已关闭。
+    pub async fn sync(&self) -> Result<(), CoreError> {
+        self.call(Cmd::Sync).await
     }
 
     /// 退出协议：停止接收 → 取消所有工作者 → 最多等待 `budget` → 运行中的任务以 `queued` 落盘。
@@ -792,6 +805,10 @@ impl Actor {
             Cmd::SetHeld(held) => {
                 self.held = held;
                 self.schedule();
+            }
+            Cmd::Sync(reply) => {
+                self.flush().await;
+                let _ = reply.send(());
             }
             Cmd::Shutdown(budget, reply) => self.begin_shutdown(budget, Some(reply)),
         }

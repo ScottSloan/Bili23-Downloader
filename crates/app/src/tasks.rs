@@ -340,6 +340,16 @@ impl App {
         self.task_store().await?.counts().await
     }
 
+    /// 把调度器中还在攒批的状态变化立即写库并发出事件（[`bili23_download::Engine::sync`]）。
+    /// 前台跟踪任务的一方在风控暂停时据此确认"已经没有运行中的任务"，不会因为事件晚到一个 tick 而提前结束。
+    ///
+    /// # Errors
+    ///
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）；调度器已关闭。
+    pub async fn task_sync(&self) -> Result<(), CoreError> {
+        self.managed_service().await?.engine.sync().await
+    }
+
     /// `task.pause`。
     ///
     /// # Errors

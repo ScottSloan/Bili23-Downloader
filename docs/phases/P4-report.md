@@ -124,6 +124,7 @@
 | F3 | **P3 遗留缺陷**：番剧、课堂、会员购课程的 `episode_title` 变量没有派生（R1 E21 要求由条目标题派生），番剧默认规则 `{season_title}/{episode_title}` 把每一集都命名为番剧名（`犬夜叉.mp4`），多集会变成 `(1)`、`(2)` | `naming_ops` 按内容类型派生；`crates/app/tests/naming.rs` 断言 `episode_title`。P3 的端到端只覆盖了投稿 |
 | F4 | `check-endpoints` 把 CLI 集成测试中的链接当成端点字面量 | 见第 3 节第 6 条 |
 | F5 | `cargo xtask smoke --live` 需要 2.22 的对照副本（`.cache/` 在审计时清理过） | 先运行 `python -m golden_export prepare-oracle`（只读解包 2.x，见 `tools/golden-export/README.md`） |
+| F6 | 验收时发现 `exit_codes` 偶发失败（约三四次一次）：取流 412 时退出码正确为 5，但任务停在 `queued`。调度器按 tick（250 ms）攒批写库与发事件，风控标志却在 412 当时同步置上；前台跟踪先看到"风控暂停"、还没收到"开始运行"的事件，就提前结束 | 调度器加屏障 `Engine::sync`（立即 flush）与用例 `App::task_sync`；CLI 在风控暂停、看似没有运行中的任务时，先过屏障、读完事件再判断。连续运行 30 次全部通过 |
 
 ## 6. 工期
 
