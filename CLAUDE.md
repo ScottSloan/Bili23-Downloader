@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-本文件是 Bili23 Downloader 3.x（代号 Next）的工作约定。这个项目用 Rust + Tauri 2 + React 重写 2.x。规划与 P0～P4 已完成：core 的各个 crate 与 CLI alpha 已有实现，界面还没有。下一步是 UX 轨道 U0 → U1 → U2，U2 交付后再开始 P5（Tauri GUI，见 STATUS 第 6 节）。在每个会话中处理本项目之前，都要先读完本文件。
+本文件是 Bili23 Downloader 3.x（代号 Next）的工作约定。这个项目用 Rust + Tauri 2 + React 重写 2.x。规划与 P0～P4 已完成：core 的各个 crate 与 CLI alpha 已有实现，界面还没有正式实现：`prototypes/ui-demo` 是纯前端的 UI demo（模拟数据，定下样式、布局与配色，覆盖 UX 轨道的 U0、U1 与 U2 的视觉部分）。下一步是 U2 技术验证（Tauri spike），之后开始 P5（Tauri GUI，见 STATUS 第 6 节）。在每个会话中处理本项目之前，都要先读完本文件。
 
 ## 先读这两份
 
@@ -27,6 +27,7 @@
 |---|---|
 | `docs/adr/` | 架构决策 ADR-000～009。"已接受"的 ADR 不在原文上改结论；要改结论，就新开一份 ADR 来取代它；与实现的出入、W 项的结论记在各 ADR 文末的追加节（"落地的细节""文档核对注记""W 项的结论"等，规则见 ADR README） |
 | `docs/design/` | 设计草案：01 多解析会话、02 命名模板、03 媒体库 L1。01、03 文末有"与实现的差异"一节，02 在正文中用【实现状态】标注；与正文不一致时以它们和源码为准 |
+| `docs/ux/` | UX 轨道产出：01 2.x 与竞品界面调研，02 UI demo 设计说明（设计原则、信息架构、设计 token、动效规范、给 P5 的提示） |
 | `docs/research/` | 2.x 调研产出物 R1～R7（只读调研得到的事实材料；R7 为 2.22 性能基线及 3.x 对照） |
 | `docs/audits/` | 仓库审计报告（2026-11-30 半期审计） |
 | `docs/ffmpeg-components.md` | 随包 FFmpeg 的组件需求清单，被 `bili23-media` 用 `include_str!` 编译进程序，必须入库 |
@@ -34,6 +35,7 @@
 | `docs/cli.md` | 命令行（`bili23`）的使用说明：命令、选项、输出约定、退出码 |
 | `docs/deferred-items.md` | 推迟事项总表：按去向分组，逐条注明状态与出处；STATUS 第 4 节是它的摘要 |
 | `docs/phases/` | 各阶段的阶段报告（从 P0 开始） |
+| `prototypes/ui-demo/` | 纯前端 UI demo（Vite + React + Fluent UI v9，模拟数据，不接 Tauri，不进 Cargo workspace）；设计 token 的单一来源是其 `src/theme/`。不是 P5 前端工程的起点 |
 
 ## 硬约束
 
