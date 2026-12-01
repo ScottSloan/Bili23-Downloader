@@ -125,22 +125,47 @@ fn nav() -> Value {
         "sub_url": "https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"}}})
 }
 
-/// 一个合集：三个稿件，BVa 是两P的稿件；不同稿件的简介、UP 主不同（#498 的场景）。
+/// 测试中的稿件代号（`BVa`、`BVb`、`BVc`、`BVz`、列表中的 `BV<n>`）对应的合法 BV 号：解析之前会在本地校验
+/// BV 号的格式（ADR-006"CLI 易用性补丁第 2 轮"第 5 条），代号本身不是合法的 BV 号。标题、简介仍用代号。
+fn bv(name: &str) -> String {
+    let aid = match name {
+        "BVa" => 1,
+        "BVb" => 2,
+        "BVc" => 3,
+        "BVz" => 999,
+        n => 100 + n[2..].parse::<u64>().unwrap(),
+    };
+    bili23_api::bvid::aid_to_bvid(aid).unwrap()
+}
+
+/// [`bv`] 的反向：合法的 BV 号 → 代号。
+fn name_of(bvid: &str) -> String {
+    match bili23_api::bvid::bvid_to_aid(bvid).unwrap() {
+        1 => "BVa".into(),
+        2 => "BVb".into(),
+        3 => "BVc".into(),
+        999 => "BVz".into(),
+        aid => format!("BV{}", aid - 100),
+    }
+}
+
+/// 一个合集：三个稿件，BVa 是两P的稿件；不同稿件的简介、UP 主不同（#498 的场景）。`bvid` 是合法的 BV 号。
 fn view(bvid: &str) -> Value {
     let ep = |b: &str, aid: u64, pages: u64| {
         let ps: Vec<Value> = (1..=pages).map(|p| json!({"cid": aid * 10 + p, "page": p, "part": format!("{b}-P{p}"), "duration": 60})).collect();
-        json!({"bvid": b, "aid": aid, "cid": aid * 10 + 1, "title": b, "attribute": 0, "pages": ps, "arc": {"pic": "https://i0.hdslb.com/bfs/a.jpg", "pubdate": 1, "duration": 60}})
+        json!({"bvid": bv(b), "aid": aid, "cid": aid * 10 + 1, "title": b, "attribute": 0, "pages": ps, "arc": {"pic": "https://i0.hdslb.com/bfs/a.jpg", "pubdate": 1, "duration": 60}})
     };
-    let aid = match bvid {
+    let name = name_of(bvid);
+    let aid = match name.as_str() {
         "BVa" => 1,
         "BVb" => 2,
         _ => 3,
     };
-    let pages: Vec<Value> = (1..=if bvid == "BVa" { 2 } else { 1 }).map(|p| json!({"cid": aid * 10 + p, "page": p, "part": format!("P{p}"), "duration": 60, "ctime": 1})).collect();
+    let pages: Vec<Value> = (1..=if name == "BVa" { 2 } else { 1 }).map(|p| json!({"cid": aid * 10 + p, "page": p, "part": format!("P{p}"), "duration": 60, "ctime": 1})).collect();
     json!({"code": 0, "data": {
-        "bvid": bvid, "aid": aid, "cid": aid * 10 + 1, "title": bvid, "pic": "", "pubdate": 1, "duration": 60,
-        "desc": format!("简介 {bvid}"), "tid": 1, "tid_v2": 2,
-        "owner": {"name": format!("UP {bvid}"), "mid": aid, "face": ""},
+        "bvid": bvid, "aid": aid, "cid": aid * 10 + 1, "title": name, "pic": "", "pubdate": 1, "duration": 60,
+        "desc": format!("简介 {name}"), "tid": 1, "tid_v2": 2,
+        "owner": {"name": format!("UP {name}"), "mid": aid, "face": ""},
         "rights": {"is_stein_gate": 0}, "is_upower_exclusive": false, "pages": pages,
         "ugc_season": {"id": 7, "mid": 9, "title": "合集C", "sections": [
             {"title": "S1", "episodes": [ep("BVa", 1, 2), ep("BVb", 2, 1)]},
@@ -273,8 +298,8 @@ async fn batch_target_only_and_metadata_isolation() {
         .add_sources(
             s,
             vec![
-                "https://www.bilibili.com/video/BVa".into(),
-                "https://www.bilibili.com/video/BVb".into(),
+                format!("https://www.bilibili.com/video/{}", bv("BVa")),
+                format!("https://www.bilibili.com/video/{}", bv("BVb")),
             ],
         )
         .await
@@ -326,7 +351,10 @@ async fn single_link_locates_target() {
     // 不带 p=：合集中的多P稿件 → 定位到它的全部分P（#497 前半，BV1NhWk6xEgR 的形态）
     let s = app.open_session(None, ExpandPolicy::Natural).await;
     let (op, _) = app
-        .add_sources(s, vec!["https://www.bilibili.com/video/BVa".into()])
+        .add_sources(
+            s,
+            vec![format!("https://www.bilibili.com/video/{}", bv("BVa"))],
+        )
         .await
         .unwrap();
     finish(&app, op).await;
@@ -348,7 +376,10 @@ async fn single_link_locates_target() {
     assert_eq!(&snap.sources[0].suggested, node_ids);
     // 带 p=2：只有那一P
     let (op, _) = app
-        .add_sources(s, vec!["https://www.bilibili.com/video/BVa?p=2".into()])
+        .add_sources(
+            s,
+            vec![format!("https://www.bilibili.com/video/{}?p=2", bv("BVa"))],
+        )
         .await
         .unwrap();
     finish(&app, op).await;
@@ -362,7 +393,10 @@ async fn single_link_locates_target() {
     assert_eq!(node_ids.len(), 1);
     // 单P稿件（BV1XrHy6BERF 的形态）
     let (op, _) = app
-        .add_sources(s, vec!["https://www.bilibili.com/video/BVb".into()])
+        .add_sources(
+            s,
+            vec![format!("https://www.bilibili.com/video/{}", bv("BVb"))],
+        )
         .await
         .unwrap();
     finish(&app, op).await;
@@ -403,7 +437,7 @@ fn list_route(
             let archives: Vec<Value> = (0..30)
                 .map(|i| {
                     let n = (page - 1) * 30 + i;
-                    let b = if page == 3 && i == 5 { "BVz".to_owned() } else { format!("BV{n}") };
+                    let b = if page == 3 && i == 5 { bv("BVz") } else { bv(&format!("BV{n}")) };
                     json!({"aid": 100 + n, "bvid": b, "title": format!("t{n}"), "pic": "", "pubdate": 1, "duration": 1})
                 })
                 .collect();
@@ -425,7 +459,10 @@ async fn target_on_later_page_is_located_by_auto_loading() {
     let (op, _) = app
         .add_sources(
             s,
-            vec!["https://www.bilibili.com/list/9?sid=7&bvid=BVz".into()],
+            vec![format!(
+                "https://www.bilibili.com/list/9?sid=7&bvid={}",
+                bv("BVz")
+            )],
         )
         .await
         .unwrap();
@@ -494,7 +531,10 @@ async fn risk_control_pauses_automatic_loading_everywhere() {
     let (op, srcs) = app
         .add_sources(
             a,
-            vec!["https://www.bilibili.com/list/9?sid=7&bvid=BVz".into()],
+            vec![format!(
+                "https://www.bilibili.com/list/9?sid=7&bvid={}",
+                bv("BVz")
+            )],
         )
         .await
         .unwrap();
@@ -608,11 +648,11 @@ async fn dormant_refresh_and_restore_sessions() {
 async fn resolve_unresolved_items_keeps_node_ids() {
     let route = list_route(Arc::new(AtomicUsize::new(0)));
     let t = Fake::new(move |req| {
-        if req.endpoint == "P01" && q(req, "bvid") == Some("BV0") {
+        if req.endpoint == "P01" && q(req, "bvid") == Some(bv("BV0").as_str()) {
             // 两P的普通稿件（不属于合集）
-            let mut v = view("BVa");
+            let mut v = view(&bv("BVa"));
             v["data"]["ugc_season"] = Value::Null;
-            v["data"]["bvid"] = json!("BV0");
+            v["data"]["bvid"] = json!(bv("BV0"));
             return Some(v);
         }
         route(req)

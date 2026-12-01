@@ -18,6 +18,15 @@ pub const EXISTS: u8 = 9;
 /// 被中断
 pub const INTERRUPTED: u8 = 130;
 
+/// 单个错误的退出码：一般由错误码决定（`ErrorCode::exit_code`）；建任务前的输出目录检查失败（`context.field =
+/// "output_dir"`，例如 `-o` 指向不存在的盘符）是用户给的参数有问题，按用法错误 2（复测反馈：此前落到"未分类" 1）。
+pub fn for_error(e: &bili23_domain::CoreError) -> u8 {
+    if e.context.get("field").and_then(|v| v.as_str()) == Some("output_dir") {
+        return USAGE;
+    }
+    e.code.exit_code()
+}
+
 /// 一批任务的汇总（本次命令涉及的任务）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BatchOutcome {

@@ -3,7 +3,7 @@ source: apps/cli/tests/bin.rs
 expression: out
 ---
 ===== 
-Bili23 Downloader 3.x 命令行（alpha，只供内部试用）
+Bili23 Downloader 3.x 命令行（预览版：命令与输出格式在 3.0 前仍可能调整）
 
 Usage: bili23 [OPTIONS] [COMMAND]
 
@@ -21,6 +21,13 @@ Commands:
   help         Print this message or the help of the given subcommand(s)
 
 Options:
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+全局选项:
       --data-dir <DIR>
           数据根目录（优先于 BILI23_DATA_DIR）
 
@@ -45,38 +52,38 @@ Options:
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
-  -h, --help
-          Print help
+退出码：
+  0    成功
+  1    未分类错误（数据目录被另一个 bili23 占用、配置无效等）
+  2    用法错误（参数、选择表达式、链接或 BV 号格式、输出目录不可用）
+  3    网络错误
+  4    需要登录
+  5    被风控拦截（稍后 bili23 task run 继续）
+  6    一批任务中部分失败
+  7    FFmpeg 找不到或合并失败
+  8    资源不可用（下架、地区限制、付费、大会员专享）
+  9    库中已有、已跳过（--on-exists 指定怎么做）
+  130  被中断（重新运行同一条命令续传）
 
-  -V, --version
-          Print version
+完整说明见 docs/cli.md。
 
 ===== download
 解析并下载
 
-Usage: download [OPTIONS] <URL>...
+Usage: bili23 download [OPTIONS] <URL>...
 
 Arguments:
-  <URL>...
+  [URL]...
           链接；- 表示从标准输入读取（每行一个）
 
 Options:
-      --data-dir <DIR>
-          数据根目录（优先于 BILI23_DATA_DIR）
-
   -o, --dir <DIR>
           输出目录（不给时用配置 download.default_dir，没有设置时用系统的"下载"目录）
-
-      --json
-          输出一个 JSON 文档：{schema_version, result 或 error}
 
       --select <EXPR>
           选择表达式（语法同 parse --select）。默认 auto：链接指向某个条目时只下载它，列表类链接下载全部
           
           [default: auto]
-
-      --jsonl
-          逐行输出事件封套（JSON Lines），最后一行是结果或错误
 
       --max-pages <N>
           选择"全部"时，列表类来源至多加载多少页
@@ -86,29 +93,14 @@ Options:
       --limit <N>
           最多建多少个任务（按选择结果的顺序截取）
 
-      --non-interactive
-          不做任何交互：需要登录时返回 4，查重的"询问"按跳过处理
-
       --quality <QUALITY>
           画质（例如 1080p、1080p+、1080p60、4k、hdr、dolby_vision，不区分大小写，或 qn）；不给时按配置的优先级
-
-  -v, --verbose...
-          在标准错误输出更多日志（-v 为 info，-vv 为 debug）
 
       --codec <CODEC>
           视频编码：avc / hevc / av1 或 codecid；不给时按配置的优先级
 
-  -q, --quiet
-          不在标准错误输出日志与提示
-
       --audio <QUALITY>
           音质（例如 192k、132k、hi_res、dolby_atmos，或 id）；不给时按配置的优先级
-
-      --no-color
-          不使用颜色（同 NO_COLOR）
-
-      --proxy <URL>
-          本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
       --streams <STREAMS>
           下载哪几路流
@@ -120,7 +112,15 @@ Options:
           - none:       只下载附加内容
 
       --on-exists <ACTION>
-          库中已有时：skip、download_anyway / new_variant（保留两份）、overwrite / replace（新的完成后旧的移入回收站）。默认按配置 library.dedup：终端中询问，非交互时跳过
+          库中已有时怎么做（查重不分输出目录：换了 -o 也算已有）。不给时按配置 library.dedup：终端中询问，非交互时跳过
+
+          Possible values:
+          - skip:      跳过
+          - keep_both: 保留两份：相同版本另存为"名字 (1)"，其他版本下载为新版本
+          - replace:   用新的替换旧的：旧文件在新文件完成后移入回收站
+
+  -j, --jobs <N>
+          这次运行同时下载的任务数（1～10，不写入配置；默认按配置 download.max_concurrent_tasks，为 1）
 
       --dry-run
           只列出将要下载的条目，不建任务
@@ -148,34 +148,7 @@ Options:
   -h, --help
           Print help (see a summary with '-h')
 
-示例：
-  bili23 download https://www.bilibili.com/video/BV1GJ411x7h7
-  bili23 download <番剧链接> --select "1-12 main" --quality 1080p --codec hevc
-  bili23 download <合集链接> --select all --dry-run
-  bili23 download <链接> --danmaku ass --subtitles srt --cover png -o D:\Videos
-  bili23 download <链接> --streams none --danmaku ass     只下载弹幕，不下载音视频
-  bili23 download <链接> --on-exists download_anyway
-
-中断后重新运行同一条命令，或运行 bili23 task run，从断点继续。
-
-===== task
-管理下载任务
-
-Usage: task [OPTIONS] <COMMAND>
-
-Commands:
-  list     列出任务
-  get      查看任务详情
-  run      在前台运行全部排队的任务直到结束；解除风控暂停
-  pause    暂停
-  resume   继续（并在前台运行到结束）
-  cancel   取消
-  retry    重试失败的任务（并在前台运行到结束）
-  remove   删除任务记录（不删除任何文件）
-  resolve  回答查重问题（等待决定的任务）
-  help     Print this message or the help of the given subcommand(s)
-
-Options:
+全局选项:
       --data-dir <DIR>
           数据根目录（优先于 BILI23_DATA_DIR）
 
@@ -200,8 +173,64 @@ Options:
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
+示例：
+  bili23 download https://www.bilibili.com/video/BV1GJ411x7h7
+  bili23 download <番剧链接> --select "1-12 main" --quality 1080p --codec hevc
+  bili23 download <合集链接> --select all --dry-run
+  bili23 download <链接> --danmaku ass --subtitles srt --cover png -o D:\Videos
+  bili23 download <链接> --streams none --danmaku ass     只下载弹幕，不下载音视频
+  bili23 download <链接> --on-exists keep_both            库中已有时另存一份
+  bili23 download <合集链接> --select all -j 3            同时下载 3 个
+
+中断后重新运行同一条命令（选项相同时从断点继续，选项改了时按新选项重新下载），或运行 bili23 task run。
+
+退出码：0 成功；2 用法错误；3 网络；4 需要登录；5 风控；6 部分失败；7 FFmpeg；8 资源不可用；9 已跳过；130 中断（完整的表见 bili23 --help）
+
+===== task
+管理下载任务
+
+Usage: task [OPTIONS] <COMMAND>
+
+Commands:
+  list     列出任务（ID、状态、创建时间、进度或大小、标题；路径见 task get）
+  get      查看任务详情
+  run      在前台运行全部排队的任务直到结束；解除风控暂停
+  pause    暂停
+  resume   继续（并在前台运行到结束）
+  cancel   取消
+  retry    重试失败的任务（并在前台运行到结束）
+  remove   删除任务记录（不删除任何文件）
+  resolve  回答查重问题（等待决定的任务）
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
+
+全局选项:
+      --data-dir <DIR>
+          数据根目录（优先于 BILI23_DATA_DIR）
+
+      --json
+          输出一个 JSON 文档：{schema_version, result 或 error}
+
+      --jsonl
+          逐行输出事件封套（JSON Lines），最后一行是结果或错误
+
+      --non-interactive
+          不做任何交互：需要登录时返回 4，查重的"询问"按跳过处理
+
+  -v, --verbose...
+          在标准错误输出更多日志（-v 为 info，-vv 为 debug）
+
+  -q, --quiet
+          不在标准错误输出日志与提示
+
+      --no-color
+          不使用颜色（同 NO_COLOR）
+
+      --proxy <URL>
+          本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
 ===== library
 管理媒体库
@@ -226,6 +255,10 @@ Commands:
   help            Print this message or the help of the given subcommand(s)
 
 Options:
+  -h, --help
+          Print help (see a summary with '-h')
+
+全局选项:
       --data-dir <DIR>
           数据根目录（优先于 BILI23_DATA_DIR）
 
@@ -249,9 +282,6 @@ Options:
 
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
-
-  -h, --help
-          Print help
 
 ===== config
 查看与修改配置
@@ -268,6 +298,10 @@ Commands:
   help    Print this message or the help of the given subcommand(s)
 
 Options:
+  -h, --help
+          Print help (see a summary with '-h')
+
+全局选项:
       --data-dir <DIR>
           数据根目录（优先于 BILI23_DATA_DIR）
 
@@ -291,9 +325,6 @@ Options:
 
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
-
-  -h, --help
-          Print help
 
 ===== login
 登录与登录状态
@@ -307,6 +338,10 @@ Commands:
   help    Print this message or the help of the given subcommand(s)
 
 Options:
+  -h, --help
+          Print help (see a summary with '-h')
+
+全局选项:
       --data-dir <DIR>
           数据根目录（优先于 BILI23_DATA_DIR）
 
@@ -330,6 +365,3 @@ Options:
 
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
-
-  -h, --help
-          Print help

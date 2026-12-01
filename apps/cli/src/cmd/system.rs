@@ -87,6 +87,16 @@ pub async fn doctor(ctx: &mut Ctx, offline: bool) -> Result<u8, CoreError> {
             if let Some(x) = extra.filter(|x| !x.is_empty()) {
                 line.push_str(&format!("  {x}"));
             }
+            // 配置的来源找不到、退回了别的来源（例如 bili23 同目录没有随包的 FFmpeg，用了 PATH 上的）
+            if ch.id == "ffmpeg" && ch.status == CheckStatus::Warn {
+                let configured = d
+                    .get("configured")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                line.push_str(&format!(
+                    "\n      配置的来源（{configured}）找不到，用的是上面这个；随包的 FFmpeg 应与 bili23 放在同一目录"
+                ));
+            }
             if let Some(e) = &ch.error {
                 line.push_str(&format!("  {}", msg::message(e)));
                 if c.g.verbose > 0 {

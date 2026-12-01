@@ -129,9 +129,12 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
             ctx.result(&p, |c| {
                 for i in &p.items {
                     c.out(&format!(
-                        "{}  {:<11}  {}",
+                        "{}  {:<11}  {:<10}  {} 个版本  {}",
                         i.item_id,
                         i.status.as_str(),
+                        app.display_date(i.first_added_at_ms / 1000)
+                            .unwrap_or_default(),
+                        i.variant_count,
                         i.title
                     ));
                 }

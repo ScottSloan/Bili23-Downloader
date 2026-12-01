@@ -38,6 +38,9 @@ pub struct TaskOutcome {
     /// 失败的错误、警告、跳过的原因或待回答的问题
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<Value>,
+    /// 因库中已有而跳过时，已有的主文件（查重不分输出目录，告诉用户它在哪里）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub existing: Option<String>,
 }
 
 /// 一批任务的结果（CLI 契约）。
@@ -49,6 +52,9 @@ pub struct BatchReport {
     pub counts: BTreeMap<TaskState, usize>,
     /// 因风控暂停而停止（剩下的任务保持排队，之后用 `bili23 task run` 继续）
     pub risk_paused: bool,
+    /// 过程中已经逐条提示过的任务（汇总时不再重复）
+    #[serde(skip)]
+    pub shown: HashSet<TaskId>,
 }
 
 impl BatchReport {
@@ -178,6 +184,7 @@ fn describe(t: &TaskOutcome) -> String {
             if let Some(e) = failure(detail) {
                 line.push_str(&format!("：{}", msg::message(&e)));
             }
+            line.push_str(&format!("\n    任务 {}", t.id));
         }
         TaskState::Skipped => {
             if let Some(c) = detail
@@ -186,6 +193,9 @@ fn describe(t: &TaskOutcome) -> String {
                 .and_then(DedupCase::from_code)
             {
                 line.push_str(&format!("：{}", case_name(c)));
+            }
+            if let Some(p) = &t.existing {
+                line.push_str(&format!("\n    已有：{p}"));
             }
         }
         TaskState::CompletedWithWarnings => {
@@ -221,8 +231,26 @@ fn describe(t: &TaskOutcome) -> String {
             line.push_str(&format!("  {}", show::bytes(m.len())));
         }
         line.push_str(&format!("\n    {path}"));
+        for n in detail
+            .and_then(|d| d.get("notes"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            line.push_str(&format!("\n    注意：{}", note_text(n)));
+        }
     }
     line
+}
+
+/// 完成时的附带说明（`detail.notes`）。
+fn note_text(code: &str) -> String {
+    match code {
+        "no_subtitles" => "这个条目没有字幕，没有写出字幕文件".to_owned(),
+        "no_chapters" => "这个条目没有章节，没有嵌入章节".to_owned(),
+        other => other.to_owned(),
+    }
 }
 
 /// 取流之后各状态附带的 `selected`（实际选中的流）。
@@ -240,6 +268,8 @@ struct Tracker {
     started: HashSet<TaskId>,
     /// 最近进入运行状态的任务（进度条上显示它的标题）
     current: Option<TaskId>,
+    /// 过程中已经逐条提示过的任务
+    shown: HashSet<TaskId>,
 }
 
 impl Tracker {
@@ -383,7 +413,13 @@ fn on_event(
                     t.to,
                     TaskState::Completed | TaskState::CompletedWithWarnings
                 );
-                if settled(t.to, t.detail.as_ref()) && !success && !ctx.g.machine() {
+                // 跳过的不在这里提示：汇总时连同已有文件的位置列一次（复测反馈：同一行打印了两次）
+                if settled(t.to, t.detail.as_ref())
+                    && !success
+                    && t.to != TaskState::Skipped
+                    && !ctx.g.machine()
+                {
+                    tracker.shown.insert(t.id);
                     let line = describe(&TaskOutcome {
                         id: t.id,
                         title: titles.get(&t.id).cloned().unwrap_or_default(),
@@ -391,6 +427,7 @@ fn on_event(
                         state: t.to,
                         final_path: None,
                         detail: t.detail.clone(),
+                        existing: None,
                     });
                     match bar {
                         Some(b) => b.println(line),
@@ -491,6 +528,7 @@ pub(crate) async fn follow(
         bytes: HashMap::new(),
         started: HashSet::new(),
         current: None,
+        shown: HashSet::new(),
     };
     for id in &ids {
         if let Some(t) = app.task_get(*id).await? {
@@ -557,6 +595,11 @@ pub(crate) async fn follow(
     for id in ids {
         if let Some(t) = app.task_get(id).await? {
             *counts.entry(t.state).or_default() += 1;
+            let existing = if t.state == TaskState::Skipped && !t.source_key.is_empty() {
+                existing_main(app, &t.source_key, t.outcome.as_ref()).await
+            } else {
+                None
+            };
             tasks.push(TaskOutcome {
                 id,
                 title: t.title,
@@ -564,6 +607,7 @@ pub(crate) async fn follow(
                 state: t.state,
                 final_path: t.final_path,
                 detail: t.outcome,
+                existing,
             });
         }
     }
@@ -571,10 +615,34 @@ pub(crate) async fn follow(
         tasks,
         counts,
         risk_paused,
+        shown: tracker.shown,
     })
 }
 
-/// 人类可读的汇总。
+/// 因库中已有而跳过时，库中已有的主文件：跳过原因中实际变体的那一个，找不到时取第一个主文件。
+async fn existing_main(app: &App, source_key: &str, detail: Option<&Value>) -> Option<String> {
+    if detail.and_then(|d| d.get("kind")).and_then(Value::as_str) != Some("exists") {
+        return None;
+    }
+    let item = app.library_item(source_key).await.ok()?;
+    let wanted = detail
+        .and_then(|d| d.get("profile"))
+        .and_then(|p| serde_json::from_value::<bili23_domain::VariantProfile>(p.clone()).ok());
+    let main_of = |v: &bili23_domain::VariantView| {
+        v.files
+            .iter()
+            .find(|f| f.role == bili23_domain::FileRole::Main)
+            .map(|f| f.path.clone())
+    };
+    item.variants
+        .iter()
+        .filter(|v| wanted.as_ref().is_some_and(|w| *w == v.profile))
+        .find_map(main_of)
+        .or_else(|| item.variants.iter().find_map(main_of))
+}
+
+/// 人类可读的汇总。结果（各任务的结局与计数）都写标准输出，按顺序出现；出路与提示写标准错误。
+/// 此前计数写在标准错误，与标准输出的完成行分开缓冲、分开读取时顺序会颠倒（复测反馈）。
 pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
     for t in &r.tasks {
         if matches!(
@@ -584,12 +652,18 @@ pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
             ctx.out(&describe(t));
         }
     }
+    // 没有成功、过程中又没有提示过的（例如在开始跟踪之前就已经失败了）：这里补上原因
+    for t in &r.tasks {
+        if matches!(t.state, TaskState::Failed | TaskState::Skipped) && !r.shown.contains(&t.id) {
+            ctx.out(&describe(t));
+        }
+    }
     let parts: Vec<String> = r
         .counts
         .iter()
         .map(|(s, n)| format!("{} {n}", state_name(*s)))
         .collect();
-    ctx.note(&format!(
+    ctx.out(&format!(
         "共 {} 个任务：{}",
         r.tasks.len(),
         parts.join("，")
@@ -599,9 +673,13 @@ pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
         .iter()
         .filter(|t| t.state == TaskState::Failed)
         .collect();
-    // 失败的在过程中已经逐条提示过；这里只在有失败时给出重试的方法
+    // 失败的原因已经逐条列出；这里给出出路
     if !failed.is_empty() {
-        ctx.note("重试：bili23 task retry --all（含以前失败的任务）");
+        let ids: Vec<String> = failed.iter().map(|t| t.id.to_string()).collect();
+        let ids = ids.join(" ");
+        ctx.note(&format!(
+            "处理失败的任务：重试 bili23 task retry {ids}；放弃 bili23 task remove {ids}；改了选项（例如 -o、--quality）时直接重新运行 download，会按新选项重新下载"
+        ));
     }
     if r.risk_paused {
         ctx.note("风控暂停：其余任务保持排队（稍后 bili23 task run）");

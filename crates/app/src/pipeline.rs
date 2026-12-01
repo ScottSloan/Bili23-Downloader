@@ -133,6 +133,8 @@ struct Plan {
     embedded: Vec<String>,
     /// 查重选择了"覆盖"或"替换"时要退役的旧变体（P4 清单 Q5）
     retire: Option<Retire>,
+    /// 给用户的附带说明（例如要了字幕、但这个条目没有字幕），完成时写进 `detail.notes`
+    notes: Vec<String>,
 }
 
 /// 要退役的旧变体：覆盖时在新产物改名到位之前移入回收站（腾出原来的文件名），替换时在新产物就位之后。
@@ -781,6 +783,7 @@ impl TaskPipeline for AppPipeline {
                 extra_files: Vec::new(),
                 embedded: Vec::new(),
                 retire,
+                notes: Vec::new(),
             };
             self.plans
                 .lock()
@@ -823,10 +826,8 @@ impl TaskPipeline for AppPipeline {
                 .get(&ctx.record.id)
                 .cloned()
                 .ok_or_else(|| CoreError::new(ErrorCode::Internal, "missing plan for task"))?;
-            if files.files.is_empty() {
-                // 只下载附加内容（attachments_only），没有主文件
-                return Ok(Vec::new());
-            }
+            // 只下载附加内容（attachments_only）时没有主文件：附加内容照样取回、另存，不运行 FFmpeg
+            let attachments_only = files.files.is_empty();
             let part = |key: &str| {
                 files
                     .files
@@ -867,6 +868,40 @@ impl TaskPipeline for AppPipeline {
                 }
                 _ => None,
             };
+            let notes = fetched
+                .as_ref()
+                .map(|ex| absent_extras(&spec, ex, plan.has_video))
+                .unwrap_or_default();
+            if attachments_only {
+                // 没有主文件：附加内容按预留的基名另存（`write_extras` 只取路径的目录与文件名，扩展名是占位）
+                let mut extra_files = Vec::new();
+                if let Some(ex) = &fetched {
+                    let main = plan.stem.with_file_name(format!(
+                        "{}.none",
+                        plan.stem
+                            .file_name()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_default()
+                    ));
+                    if let Some(dir) = main.parent() {
+                        tokio::fs::create_dir_all(dir)
+                            .await
+                            .map_err(|e| bili23_download::fetch::io_error(&e, dir))?;
+                    }
+                    extra_files = write_extras(&app, &spec, ctx, &main, ex, &mut warnings).await;
+                }
+                if let Some(p) = self
+                    .plans
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .get_mut(&ctx.record.id)
+                {
+                    p.extra_files = extra_files;
+                    p.notes = notes;
+                }
+                remove_temp(&plan.temp).await;
+                return Ok(warnings);
+            }
             let mut embedded: Vec<String> = Vec::new();
             let mut extras = bili23_media::ffmpeg::Extras {
                 source_key: (!source_key.is_empty()).then(|| source_key.clone()),
@@ -1046,6 +1081,7 @@ impl TaskPipeline for AppPipeline {
                 p.main = Some(dest.clone());
                 p.extra_files = extra_files;
                 p.embedded = embedded;
+                p.notes = notes;
             }
             // 提示节流：同类警告 60 秒内只发一次通知；警告本身都随任务状态送达（`completed_with_warnings`）
             for w in &warnings {
@@ -1133,6 +1169,24 @@ impl TaskPipeline for AppPipeline {
                 .remove(&ctx.record.id);
             Ok(())
         })
+    }
+
+    fn finished(&self, id: TaskId) -> bili23_download::Finished {
+        let plans = self
+            .plans
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(p) = plans.get(&id) else {
+            return bili23_download::Finished::default();
+        };
+        bili23_download::Finished {
+            // 实际写出的主文件（覆盖时改用了旧文件的基名，与取流时预留的 `名字 (1)` 不同）
+            final_path: p
+                .main
+                .as_ref()
+                .map(|m| m.with_extension("").to_string_lossy().into_owned()),
+            notes: p.notes.clone(),
+        }
     }
 
     fn discard<'a>(&'a self, record: &'a TaskRecord) -> BoxFuture<'a, ()> {
@@ -1318,6 +1372,55 @@ async fn write_extras(
     out
 }
 
+/// 两份任务参数表达的是不是同一个意图：输出目录、流偏好、流选择、附加内容、后处理、查重策略都相同。
+/// 不比较命名快照（含建任务时间等变量）与是否交互。
+fn same_intent(a: &TaskSpec, b: &TaskSpec) -> bool {
+    a.output_dir == b.output_dir
+        && a.preference == b.preference
+        && a.streams == b.streams
+        && a.extras == b.extras
+        && a.postprocess == b.postprocess
+        && a.dedup == b.dedup
+}
+
+/// 预检输出目录：建出来（已经存在也行），再在里面建、删一次临时目录，确认能写。
+async fn check_output_dir(dir: &Path) -> Result<(), CoreError> {
+    let bad =
+        |e: &std::io::Error| bili23_download::fetch::io_error(e, dir).with("field", "output_dir");
+    tokio::fs::create_dir_all(dir).await.map_err(|e| bad(&e))?;
+    let probe = dir.join(TEMP_DIR);
+    tokio::fs::create_dir_all(&probe)
+        .await
+        .map_err(|e| bad(&e))?;
+    // 其他任务正在用临时目录时删不掉，忽略
+    let _ = tokio::fs::remove_dir(&probe).await;
+    Ok(())
+}
+
+/// 要了、但这个条目本来就没有的附加内容（取的过程没有出错）：字幕、章节。给用户的说明，不算警告。
+fn absent_extras(spec: &TaskSpec, ex: &bili23_api::extras::Extras, has_video: bool) -> Vec<String> {
+    let degraded = |names: &[&str]| {
+        ex.warnings.iter().any(|w| {
+            w.context
+                .get("extra")
+                .and_then(Json::as_str)
+                .is_some_and(|x| names.contains(&x))
+        })
+    };
+    let mut out = Vec::new();
+    if spec.extras.subtitles && ex.subtitles.is_empty() && !degraded(&["subtitle", "player_info"]) {
+        out.push("no_subtitles".to_owned());
+    }
+    if spec.extras.chapters
+        && has_video
+        && ex.view_points.as_ref().is_none_or(Vec::is_empty)
+        && !degraded(&["player_info"])
+    {
+        out.push("no_chapters".to_owned());
+    }
+    out
+}
+
 /// 删除任务的临时目录；`.bili23-tmp` 空了也一并删除（还有其他任务在用时删除会失败，忽略即可）。
 async fn remove_temp(task_temp: &Path) {
     let _ = tokio::fs::remove_dir_all(task_temp).await;
@@ -1387,10 +1490,14 @@ impl App {
     /// `ARG_INVALID`（整批都不建；W21-c：展开由调用方编排）。同一批中来源键相同的节点只建第一个，其余列在结果的
     /// `duplicates` 中（W21-c）。新任务的顺序与去重后的节点顺序相同。
     ///
+    /// 同一来源键已有没有结束的任务时：选项（输出目录、流偏好、流选择、附加内容、后处理、查重策略）相同就复用它，
+    /// 列在 `reused`；不同就删除旧任务、按这次的选项新建，旧任务列在 `replaced`（ADR-006"CLI 易用性补丁第 2 轮"）。
+    ///
     /// # Errors
     ///
-    /// 会话或节点无效（`ARG_INVALID`）；没有输出目录（`ARG_INVALID`）；命名规则无效（`ARG_INVALID_NAMING_RULE`）；
-    /// 查重策略中有不允许的取值（`ARG_INVALID`）；任务服务启动失败。
+    /// 会话或节点无效（`ARG_INVALID`）；没有输出目录（`ARG_INVALID`）；输出目录建不出来或不能写（`IO_*`，
+    /// `context.field = "output_dir"`）；要下载音视频却找不到 FFmpeg（`MEDIA_FFMPEG_MISSING`）；命名规则无效
+    /// （`ARG_INVALID_NAMING_RULE`）；查重策略中有不允许的取值（`ARG_INVALID`）；任务服务启动失败。
     #[allow(clippy::too_many_lines)] // 逐个节点：命名输入 → 去重 → 任务参数 → 查重第 1 检查点，是一条顺序流程
     pub async fn task_create(
         &self,
@@ -1422,9 +1529,17 @@ impl App {
             .with("value", action.as_str()));
         }
         let extras = apply_extras(&cfg, opts.extras.as_ref())?;
+        // 预检（联网下载之前报错，不建任务）：输出目录能建、能写；要音视频时找得到 FFmpeg
+        check_output_dir(&output_dir).await?;
+        if streams != StreamSelection::None {
+            self.ffmpeg()?;
+        }
         let unfinished = self.unfinished_by_source().await?;
+        let store = self.task_store().await?;
         let mut order = Vec::with_capacity(node_ids.len());
         let mut reused = Vec::new();
+        // 选项不同、要替换的旧任务：(旧任务, 新任务)
+        let mut replacing: Vec<(TaskId, TaskId)> = Vec::new();
         let now_ms = jiff::Timestamp::now().as_millisecond();
         let batch = crate::ids::task().to_string();
         let mut tasks = Vec::with_capacity(node_ids.len());
@@ -1442,14 +1557,6 @@ impl App {
                 && !seen_keys.insert(k.to_string())
             {
                 duplicates.push(*node);
-                continue;
-            }
-            // 同一来源键已有没有结束的任务：复用它（沿用当时的选项与断点），不新建
-            if let Some(k) = &item.source_key
-                && let Some((id, _)) = unfinished.get(&k.to_string())
-            {
-                order.push(*id);
-                reused.push(*id);
                 continue;
             }
             let i = tasks.len();
@@ -1495,6 +1602,22 @@ impl App {
                 dedup,
                 non_interactive: opts.non_interactive,
             };
+            // 同一来源键已有没有结束的任务：选项相同时复用它（沿用断点），不同时按这次的选项新建、替换掉旧任务
+            let mut replaces = None;
+            if let Some(k) = &item.source_key
+                && let Some((id, _)) = unfinished.get(&k.to_string())
+            {
+                let old = store
+                    .record(*id)
+                    .await?
+                    .and_then(|r| serde_json::from_value::<TaskSpec>(r.spec).ok());
+                if old.is_some_and(|o| same_intent(&o, &spec)) {
+                    order.push(*id);
+                    reused.push(*id);
+                    continue;
+                }
+                replaces = Some(*id);
+            }
             // 查重第 1 检查点（草案 03 §6.1）：按偏好初判。只有策略为"跳过"时在这里生效；
             // "询问"要等选定码流后按实际变体判断（第 2 检查点），避免按偏好误判
             let key = item
@@ -1512,6 +1635,9 @@ impl App {
                 }
             }
             let id = crate::ids::task();
+            if let Some(old) = replaces {
+                replacing.push((old, id));
+            }
             order.push(id);
             tasks.push(NewTask {
                 id,
@@ -1525,6 +1651,27 @@ impl App {
                 spec: serde_json::to_value(&spec)
                     .map_err(|e| CoreError::new(ErrorCode::Internal, e.to_string()))?,
             });
+        }
+        // 先删掉被替换的旧任务（清理它的临时文件、释放预留），再派发；删不掉的（正在运行）改为复用
+        let mut replaced = Vec::new();
+        if !replacing.is_empty() {
+            let rejected: std::collections::HashSet<TaskId> = self
+                .task_remove(replacing.iter().map(|(old, _)| *old).collect())
+                .await?
+                .into_iter()
+                .map(|r| r.id)
+                .collect();
+            for (old, new) in replacing {
+                if rejected.contains(&old) {
+                    tasks.retain(|t| t.id != new);
+                    if let Some(slot) = order.iter_mut().find(|x| **x == new) {
+                        *slot = old;
+                    }
+                    reused.push(old);
+                } else {
+                    replaced.push(old);
+                }
+            }
         }
         if !tasks.is_empty() || !reused.is_empty() {
             self.ensure_tasks().await?;
@@ -1551,6 +1698,7 @@ impl App {
             tasks: order,
             duplicates,
             reused,
+            replaced,
         })
     }
 

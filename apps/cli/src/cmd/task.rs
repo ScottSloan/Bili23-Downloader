@@ -2,14 +2,14 @@
 
 use bili23_app::{App, Filter};
 use bili23_domain::{
-    ConflictDecision, CoreError, DedupAction, ErrorCode, TaskId, TaskListQuery, TaskRejection,
-    TaskState,
+    ConflictDecision, CoreError, DedupAction, DedupCase, DedupPolicy, ErrorCode, TaskId,
+    TaskListQuery, TaskRejection, TaskState,
 };
 use serde_json::json;
 
 use crate::cli::{TaskCmd, TaskIds};
 use crate::ctx::Ctx;
-use crate::{exit, msg, wait};
+use crate::{exit, msg, show, wait};
 
 fn parse_id(s: &str) -> Result<TaskId, CoreError> {
     s.parse().map_err(|e: bili23_domain::IdParseError| {
@@ -71,6 +71,43 @@ fn report_rejections(ctx: &Ctx, op: &str, ids: usize, r: &[TaskRejection]) -> u8
     if r.is_empty() { exit::OK } else { exit::ERROR }
 }
 
+/// `task list` 的一行：ID、状态、创建日期、进度或大小、标题。
+fn list_line(app: &App, t: &bili23_domain::TaskSummary) -> String {
+    let date = app.display_date(t.created_at_ms / 1000).unwrap_or_default();
+    let size = match (t.state, t.total_bytes) {
+        (TaskState::Completed | TaskState::CompletedWithWarnings, Some(n)) => show::bytes(n),
+        (_, Some(n)) if n > 0 => {
+            #[allow(clippy::cast_precision_loss)]
+            let pct = t.done_bytes as f64 * 100.0 / n as f64;
+            format!("{pct:.0}% / {}", show::bytes(n))
+        }
+        _ => "-".to_owned(),
+    };
+    // 上次运行被强行结束、还没有进程接手的任务（`outcome.interrupted`）：标出来，`task run` 续传
+    let interrupted = t
+        .outcome
+        .as_ref()
+        .is_some_and(|o| o.get("interrupted") == Some(&json!(true)));
+    let state = if interrupted {
+        format!("{}（中断）", t.state.as_str())
+    } else {
+        t.state.as_str().to_owned()
+    };
+    format!("{}  {state:<22}  {date:<10}  {size:>18}  {}", t.id, t.title)
+}
+
+/// 意图（保留两份 / 替换）在某个查重情形下对应的动作（`DedupPolicy::on_exists` 的同一套映射）。
+fn intent_action(intent: DedupAction, case: Option<DedupCase>) -> DedupAction {
+    let Some(p) = DedupPolicy::default().on_exists(intent) else {
+        return intent;
+    };
+    match case {
+        Some(DedupCase::OtherVariant) => p.other_variant,
+        Some(DedupCase::Unreachable) => p.unreachable,
+        _ => p.same_variant,
+    }
+}
+
 /// 在前台运行：放开派发，跟踪 `ids`（`None` 为全部未结束的任务）到结束。
 async fn run_foreground(ctx: &Ctx, app: &App, ids: Option<Vec<TaskId>>) -> Result<u8, CoreError> {
     let mut sub = app.subscribe(Filter::default(), None);
@@ -83,6 +120,9 @@ async fn run_foreground(ctx: &Ctx, app: &App, ids: Option<Vec<TaskId>>) -> Resul
 
 #[allow(clippy::too_many_lines)] // 每个子命令一段
 pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
+    if let TaskCmd::Run { jobs } = &c {
+        ctx.set_jobs(*jobs);
+    }
     let app = ctx.app()?;
     match c {
         TaskCmd::List {
@@ -102,7 +142,7 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             let page = app.task_list(q).await?;
             ctx.result(&page, |c| {
                 for t in &page.items {
-                    c.out(&format!("{}  {:<22}  {}", t.id, t.state.as_str(), t.title));
+                    c.out(&list_line(&app, t));
                 }
                 if let Some(n) = &page.next {
                     c.note(&format!("还有更多：--after {n}"));
@@ -122,7 +162,7 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             });
             Ok(exit::OK)
         }
-        TaskCmd::Run => run_foreground(ctx, &app, None).await,
+        TaskCmd::Run { .. } => run_foreground(ctx, &app, None).await,
         TaskCmd::Pause(a) => {
             let ids = ids_of(
                 &app,
@@ -185,16 +225,43 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             run_foreground(ctx, &app, Some(ids)).await
         }
         TaskCmd::Resolve { ids, choice } => {
-            let choice = DedupAction::from_code(&choice).ok_or_else(|| {
+            let unknown = || {
                 CoreError::new(ErrorCode::ArgInvalid, "unknown choice")
                     .with("choice", choice.clone())
                     .with("reason", "unknown")
-            })?;
+            };
+            // keep_both / replace 是意图（与 download --on-exists 相同），按各任务的情形换成具体的动作
+            let intent = match choice.as_str() {
+                "keep_both" | "keep-both" => Some(DedupAction::DownloadAnyway),
+                "replace" => Some(DedupAction::Overwrite),
+                _ => None,
+            };
+            let explicit = if intent.is_some() {
+                None
+            } else {
+                Some(DedupAction::from_code(&choice).ok_or_else(unknown)?)
+            };
             let ids = ids_of(&app, &ids, &[TaskState::AwaitingDecision]).await?;
-            let decisions = ids
-                .iter()
-                .map(|id| ConflictDecision { id: *id, choice })
-                .collect();
+            let mut decisions = Vec::with_capacity(ids.len());
+            for id in &ids {
+                let choice = match (explicit, intent) {
+                    (Some(a), _) => a,
+                    (None, Some(a)) => {
+                        let case = app
+                            .task_get(*id)
+                            .await?
+                            .and_then(|t| t.outcome)
+                            .and_then(|o| {
+                                o.get("case")
+                                    .and_then(|c| c.as_str())
+                                    .and_then(DedupCase::from_code)
+                            });
+                        intent_action(a, case)
+                    }
+                    (None, None) => return Err(unknown()),
+                };
+                decisions.push(ConflictDecision { id: *id, choice });
+            }
             let r = app.task_resolve_conflicts(decisions).await?;
             Ok(report_rejections(ctx, "回答", ids.len(), &r))
         }

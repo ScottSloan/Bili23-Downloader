@@ -126,6 +126,19 @@ impl EngineObserver for HubObserver {
 }
 
 /// 由配置得到调度参数（`download.*`、`postprocess.max_concurrent_ffmpeg`）。
+/// 查询时校正残留的运行中状态（见 [`App::stale_running`]）：按启动恢复的结果显示为排队，`outcome.interrupted`
+/// 标明上次运行被中断（2026-12-01，CLI 易用性第 2 轮复测：强行结束进程后 `task list` 长期显示 `downloading`）。
+fn settle_stale(t: &mut TaskSummary) {
+    if bili23_download::state::is_running(t.state) {
+        t.state = TaskState::Queued;
+        let mut o = t.outcome.take().unwrap_or_else(|| serde_json::json!({}));
+        if let Some(m) = o.as_object_mut() {
+            m.insert("interrupted".into(), serde_json::Value::Bool(true));
+        }
+        t.outcome = Some(o);
+    }
+}
+
 pub(crate) fn engine_config(cfg: &bili23_store::Config) -> EngineConfig {
     EngineConfig {
         max_downloads: usize::from(cfg.download.max_concurrent_tasks.max(1)),
@@ -166,7 +179,7 @@ impl App {
     }
 
     /// 任务库（查询用）：任务服务已启动时用它的，否则只打开任务库，不取锁、不启动调度器（P4 清单 Q1）。
-    async fn task_store(&self) -> Result<TaskStore, CoreError> {
+    pub(crate) async fn task_store(&self) -> Result<TaskStore, CoreError> {
         if let Some(svc) = self.inner.task_service.get() {
             return Ok(svc.store.clone());
         }
@@ -287,6 +300,9 @@ impl App {
                     observer,
                     EngineConfig {
                         start_held: manage || risk,
+                        max_downloads: inner
+                            .jobs
+                            .unwrap_or_else(|| engine_config(&cfg).max_downloads),
                         ..engine_config(&cfg)
                     },
                 )
@@ -319,7 +335,32 @@ impl App {
     ///
     /// 参数无效（`ARG_INVALID`）、读库失败。
     pub async fn task_list(&self, query: TaskListQuery) -> Result<TaskPage, CoreError> {
-        self.task_store().await?.list(query).await
+        if !self.stale_running() {
+            return self.task_store().await?.list(query).await;
+        }
+        // 运行中的状态是残留：问"排队"时连同它们一起查，问运行中的状态时一个也没有
+        let wanted = query.states.clone();
+        let mut q = query;
+        if wanted.contains(&TaskState::Queued) {
+            q.states.extend(
+                [
+                    TaskState::Resolving,
+                    TaskState::Downloading,
+                    TaskState::PostProcessing,
+                    TaskState::Registering,
+                ]
+                .into_iter()
+                .filter(|s| !wanted.contains(s)),
+            );
+        }
+        let mut page = self.task_store().await?.list(q).await?;
+        for t in &mut page.items {
+            settle_stale(t);
+        }
+        if !wanted.is_empty() {
+            page.items.retain(|t| wanted.contains(&t.state));
+        }
+        Ok(page)
     }
 
     /// `task.get`。
@@ -328,7 +369,13 @@ impl App {
     ///
     /// 读库失败。
     pub async fn task_get(&self, id: TaskId) -> Result<Option<TaskSummary>, CoreError> {
-        self.task_store().await?.get(id).await
+        let mut t = self.task_store().await?.get(id).await?;
+        if self.stale_running()
+            && let Some(t) = t.as_mut()
+        {
+            settle_stale(t);
+        }
+        Ok(t)
     }
 
     /// `task.counts`：各状态的任务数（聚合值事件 `task.counts_changed` 的快照）。
@@ -337,7 +384,25 @@ impl App {
     ///
     /// 读库失败。
     pub async fn task_counts(&self) -> Result<BTreeMap<TaskState, u64>, CoreError> {
-        self.task_store().await?.counts().await
+        let mut c = self.task_store().await?.counts().await?;
+        if self.stale_running() {
+            let stale: u64 = c
+                .iter()
+                .filter(|(s, _)| bili23_download::state::is_running(**s))
+                .map(|(_, n)| *n)
+                .sum();
+            c.retain(|s, _| !bili23_download::state::is_running(*s));
+            if stale > 0 {
+                *c.entry(TaskState::Queued).or_default() += stale;
+            }
+        }
+        Ok(c)
+    }
+
+    /// 任务库中"运行中"的状态是不是残留：本进程没有任务服务，也没有别的进程持有引擎锁（例如上一个进程被强行结束）。
+    /// 这时任何任务都不可能在运行；下一次启动任务服务时，启动恢复会把它们改回排队（引擎的启动恢复）。
+    fn stale_running(&self) -> bool {
+        self.inner.task_service.get().is_none() && self.engine_holder().is_none()
     }
 
     /// 把调度器中还在攒批的状态变化立即写库并发出事件（[`bili23_download::Engine::sync`]）。
@@ -458,8 +523,10 @@ impl App {
         };
         let cfg = self.config();
         let ec = engine_config(&cfg);
-        svc.engine
-            .set_limits(Some(ec.max_downloads), Some(ec.max_post));
+        svc.engine.set_limits(
+            Some(self.inner.jobs.unwrap_or(ec.max_downloads)),
+            Some(ec.max_post),
+        );
         svc.limiter.set_rate(speed_limit(&cfg));
     }
 

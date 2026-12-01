@@ -361,3 +361,18 @@ CoreError {
 10. **封面嵌入的格式**："P4 合并后的补丁·封面格式"中"嵌入主文件总是用 jpg"：另存格式为 png 时嵌入的是同一份 png；只有另存格式为 webp / avif 时才按 jpg 再取一次（`crates/app/src/pipeline.rs` 的 `fetched_cover_ext` 与嵌入封面处）。3.x 因此不会把 avif 嵌入 MP4（推迟事项 DONE-33）。
 11. **`config.set` 的逗号分隔**："P4 合并后的补丁"中"数组类的键接受逗号分隔的字符串"：只在键当前已有数组值时生效；未设置的可选数组键（`download.cdn_mirrors_cn / _ov`）会被当作字符串而校验失败（P5-26）。
 12. **追加节的性质**："W21 的结论"b 实际修订了第 1 节"参数和返回值都带 `schema_version`"与第 3 节"对外 ID 都是带前缀的字符串"（媒体库行 ID 保持 `i64` 作为例外）。按 ADR README 的规则，W 项结论与本节一样以追加节记录，以追加节为准，不另开 ADR。
+
+## CLI 易用性补丁第 2 轮（2026-12-01，对照 BBDown 的实测）
+
+> 维护者让 AI 模拟真实用户，把 CLI 与 BBDown 对比后提出问题清单 B1～B24，执行清单经维护者确认（全部按建议）。本节记录其中改动 core 契约或行为的部分，细化上文"P4 合并后的补丁"与"文档核对注记（P4 之后）"第 3 条；以本节与源码为准。纯 CLI 的改动（帮助、文案、参数）见 `docs/cli.md`。
+
+1. **复用与替换**（取代"P4 合并后的补丁"中"同一来源键已有没有结束的任务时复用它"与"文档核对注记（P4 之后）"第 3 条）：`task.create` 遇到同一来源键的未结束任务时，先比较两份任务参数的意图——输出目录、流偏好、流选择、附加内容、后处理、查重策略（`pipeline.rs` 的 `same_intent`，不比较命名快照与是否交互）。相同时复用（不新建，暂停的继续、失败的重试，沿用断点）；不同时**删除旧任务**（`task.remove`：清理它的临时文件、释放预留），按这次的选项新建并经过第 1 检查点。旧任务正在运行、删除被拒绝时退回复用。`CreateReport` 新增 `replaced`（被删除的旧任务，只增字段，带默认值）；DTO 快照随之更新。起因：#564 之后，用户第一次用错 `-o` 失败，之后改了 `-o`、`--quality`、`--codec` 再运行，旧任务被复用，新选项一个都不生效，只能 `task remove` 才能脱身（B1）。
+2. **建任务前的预检**：`task.create` 在建任何任务之前检查输出目录（建出来，并在其中建、删一次 `.bili23-tmp` 确认能写；失败时报 `IO_*`，`context.field = "output_dir"`、`path` 为输出目录），流选择不是 `none` 时调用 `App::ffmpeg()`，找不到报 `MEDIA_FFMPEG_MISSING`（退出码 7）。此前两者都要到下载完成、合并之前才暴露，留下 `.part` 与一条排队的任务（B4、B5）。
+3. **合并之后的最终路径与附带说明**：`bili23_download::TaskPipeline` 新增带默认实现的 `finished(id) -> Finished { final_path, notes }`，引擎在合并之后、登记之前调用：`final_path` 不为空时写回任务库（覆盖时新产物改用旧文件的基名，与取流时预留的 `名字 (1)` 不同；此前 `TaskSummary.final_path` 仍是 `名字 (1)`，B8）；`notes` 不为空时写进完成时的 `detail.notes`（稳定代码，不算警告，状态仍是 `completed`）。目前的代码：`no_subtitles`（要了字幕、条目没有字幕、取的过程没有出错）、`no_chapters`（同理，章节），B9。
+4. **只下载附加内容**：流选择为 `none` 时，`post_process` 此前在取附加内容之前就返回，附加内容一项都不写（#564 的 `--streams none --danmaku ass` 实际没有产物；本轮读码发现）。现在照常取回、按预留的基名另存并登记，不运行 FFmpeg。
+5. **BV 号本地校验**：`bili23_api::parse::video` 在请求之前用 `bvid_to_aid` 校验 BV 号，不合法时报 `ARG_INVALID_URL`，`context.reason = "bad_bvid"`、`bvid`（退出码 2）。此前请求接口后只得到 `-400 请求错误`（退出码 3），B10。
+6. **FFmpeg 组件核对**：parser 没有运行期列表，只能从 configure 参数推断。此前只认 `--enable-parser=`，常规的完整构建（gyan essentials 等）不写这个参数，于是全部 parser 被报为缺失，`doctor` 显示"故障"而合并其实正常（B6）。现在只有带 `--disable-everything` 或 `--disable-parsers` 时才按 `--enable-parser=` 核对，否则视为默认全开、扣除 `--disable-parser=`（`bili23_media::components::missing_parsers`）。**更正**：P4 报告第 4 节第 8 条"系统 PATH 上的 FFmpeg 7.1.1 essentials 缺少组件"是这个误判，本机实测该构建具备清单中的全部组件。
+7. **本次运行的并发数**：`AppOptions::max_concurrent_tasks`（1～10，CLI `--jobs`），只在内存中覆盖 `download.max_concurrent_tasks` 用于调度器的下载名额，不进 `Config`、不写回配置文件；默认值仍是 1（推迟事项 DONE-15）。
+8. **临时覆盖不进配置文件**（P5-28 → DONE-34）："P4 落地的细节"中 `config.*` 读写的是内存中的配置，而 `AppOptions::proxy_override`（CLI `--proxy`）也覆盖在内存中的配置上，同一次运行里 `config set` 会把临时代理整份写回文件。现在 `App::start` 留下覆盖之前的代理配置，`config.get / set / reset / export` 都以去掉临时覆盖的配置（`App::saved_config`）为准，写回后再在内存中套上临时代理；`config get` 因此显示配置文件中的值，不显示 `--proxy`。
+9. **残留的运行中状态**（复测反馈）：进程被强行结束后，任务库中的 `resolving / downloading / post_processing / registering` 要等下一次启动任务服务时才由启动恢复改回排队，在那之前只读查询一直显示"下载中"。现在 `task.list / get / counts` 在本进程没有任务服务、也没有任何进程持有引擎锁时（`App::stale_running`），按启动恢复的结果把这些状态显示为 `queued`，并在 `outcome` 中加 `interrupted: true`；按状态筛选时也按校正后的状态（问 `queued` 时包括它们，问运行中的状态时不返回）。只是查询时的校正，不写库（只读查询不取锁）。有进程持有锁时按库中原样返回。
+10. **输出目录检查失败的退出码**：第 2 条的预检失败（`context.field = "output_dir"`）在 CLI 中按用法错误 2（`apps/cli/src/exit.rs` 的 `for_error`），不按 `IO_*` 的 1。

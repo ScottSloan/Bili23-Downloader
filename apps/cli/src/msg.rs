@@ -14,6 +14,12 @@ fn ctx_str<'a>(e: &'a CoreError, key: &str) -> Option<&'a str> {
 pub fn message(e: &CoreError) -> String {
     use ErrorCode as C;
     let s = match e.code {
+        C::ArgInvalidUrl if ctx_str(e, "reason") == Some("bad_bvid") => {
+            return format!(
+                "BV 号格式不对（应为 BV1 加 9 位字母或数字，共 12 位）：{}",
+                ctx_str(e, "bvid").unwrap_or_default()
+            );
+        }
         C::ArgInvalidUrl => "无法识别的链接",
         // CLI 自己构造的"没有选中任何条目"带 `select`；用例层的语法错误带 `expr`
         C::ArgBadSelection if e.context.contains_key("select") => "没有选中任何条目",
@@ -55,10 +61,12 @@ pub fn message(e: &CoreError) -> String {
         C::DlIntegrity => "下载的文件完整性校验失败",
         C::DlDiskFull => "磁盘空间不足",
         C::DlPartialFailure => "部分任务失败",
-        C::MediaFfmpegMissing => "找不到 FFmpeg（bili23 doctor）",
+        C::MediaFfmpegMissing => {
+            "找不到 FFmpeg：把 ffmpeg 放在 bili23 同一目录或加入 PATH，或者 bili23 config set postprocess.ffmpeg_source custom 并设置 postprocess.ffmpeg_dir"
+        }
         C::MediaFfmpegFailed => "FFmpeg 执行失败",
         C::MediaWatchdog => "FFmpeg 长时间没有进展，已终止",
-        C::MediaComponentMissing => "FFmpeg 缺少必需组件（bili23 doctor）",
+        C::MediaComponentMissing => "FFmpeg 缺少必需组件",
         C::MediaDanmakuDecode => "弹幕数据无法解码",
         C::MediaSubtitleFormat => "字幕格式不符",
         C::LibRootUnreachable => "媒体库根目录无法访问",
@@ -119,14 +127,42 @@ pub fn message(e: &CoreError) -> String {
                 out.push_str(&format!("：{m}"));
             }
         }
-        C::IoPermission | C::IoNotFound | C::IoOther => {
-            if let Some(p) = ctx_str(e, "path") {
-                out.push_str(&format!("：{p}"));
+        C::IoPermission | C::IoNotFound | C::IoOther | C::DlDiskFull => {
+            if ctx_str(e, "field") == Some("output_dir") {
+                out = format!("输出目录不可用（{out}）");
             }
+            if let Some(p) = ctx_str(e, "path") {
+                out.push_str(&format!("：{}", display_path(p)));
+            }
+        }
+        C::MediaComponentMissing => {
+            if let Some(m) = e.context.get("missing").and_then(Value::as_object) {
+                let list: Vec<String> = m
+                    .iter()
+                    .flat_map(|(kind, names)| {
+                        names
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_str)
+                            .map(move |n| format!("{kind} {n}"))
+                    })
+                    .collect();
+                if !list.is_empty() {
+                    out.push_str(&format!("：{}", list.join("、")));
+                }
+            }
+            out.push_str("（改用随包 FFmpeg：放在 bili23 同一目录，或 bili23 config set postprocess.ffmpeg_source bundled）");
         }
         _ => {}
     }
     out
+}
+
+/// 错误中的路径：任务临时目录（`<输出目录>/.bili23-tmp/tsk_…`）只显示到输出目录，用户不需要知道内部的临时目录。
+fn display_path(p: &str) -> &str {
+    p.find(".bili23-tmp")
+        .map_or(p, |i| p[..i].trim_end_matches(['\\', '/']))
 }
 
 /// `ARG_INVALID`：按结构化参数说明是哪个参数、什么值。
@@ -151,13 +187,14 @@ fn arg_invalid(e: &CoreError) -> String {
     }
     if let Some(c) = ctx_str(e, "choice") {
         return if reason == Some("unknown") {
-            format!("未知回答：{c}（skip / download_anyway / new_variant / replace / overwrite）")
+            format!("未知回答：{c}（skip / keep_both / replace）")
         } else {
             format!("不能作为回答：{c}")
         };
     }
     match reason {
         Some("no_url") => return "没有链接（标准输入为空）".to_owned(),
+        Some("missing_url") => return "缺少链接：bili23 download <链接…>".to_owned(),
         Some("permanent_delete") => return "永久删除需要 --yes".to_owned(),
         Some("relocate") => return "非交互时重新指定位置需要 --yes".to_owned(),
         _ => {}
@@ -173,7 +210,7 @@ fn arg_invalid(e: &CoreError) -> String {
         (
             Some(
                 f @ ("quality" | "codec" | "audio" | "on_exists" | "danmaku" | "subtitles"
-                | "cover"),
+                | "cover" | "jobs"),
             ),
             Some(v),
         ) => {

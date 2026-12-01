@@ -9,9 +9,8 @@ use bili23_domain::{
     NodeId, SessionId, StreamPreference, StreamSelection, TaskId, VideoCodec, VideoQuality,
 };
 use serde::Serialize;
-use serde_json::Value;
 
-use crate::cli::{DownloadArgs, StreamsArg};
+use crate::cli::{DownloadArgs, OnExists, StreamsArg};
 use crate::ctx::Ctx;
 use crate::exit;
 use crate::wait::{self, BatchReport};
@@ -35,8 +34,11 @@ pub struct PlannedItem {
 pub struct DownloadReport {
     /// 同一批中来源键重复、没有建任务的节点（W21-c）
     pub duplicates: Vec<NodeId>,
-    /// 复用的已有任务（同一来源键已有没有结束的任务）
+    /// 复用的已有任务（同一来源键已有没有结束的任务，且选项与这次相同）
     pub reused: Vec<TaskId>,
+    /// 被替换的已有任务（同一来源键已有没有结束的任务，但选项不同：旧任务已删除，按这次的选项新建）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub replaced: Vec<TaskId>,
     /// 各任务的结果
     #[serde(flatten)]
     pub batch: BatchReport,
@@ -149,10 +151,37 @@ pub(crate) fn extras_override(
 }
 
 /// `--on-exists`：套用到配置的查重策略上（草案 03 §6.2；P4 清单 Q5 ③）。
-pub(crate) fn on_exists_policy(base: DedupPolicy, s: &str) -> Result<DedupPolicy, CoreError> {
-    DedupAction::from_code(s)
-        .and_then(|a| base.on_exists(a))
-        .ok_or_else(|| bad("on_exists", s))
+pub(crate) fn on_exists_policy(base: DedupPolicy, o: OnExists) -> DedupPolicy {
+    let action = match o {
+        OnExists::Skip => DedupAction::Skip,
+        OnExists::KeepBoth => DedupAction::DownloadAnyway,
+        OnExists::Replace => DedupAction::Overwrite,
+    };
+    base.on_exists(action).unwrap_or(base)
+}
+
+/// 看起来像链接或编号（而不是附加内容的格式）：`--danmaku <链接>` 时 clap 会把链接当成格式（可选值的参数）。
+/// 格式只有字母，链接总带 `/` 或 `.`（不写域名字面量：端点只能定义在接口目录中，`check-endpoints`）。
+fn looks_like_link(v: &str) -> bool {
+    let l = v.trim().to_ascii_lowercase();
+    let id = |p: &str| {
+        l.strip_prefix(p)
+            .is_some_and(|r| r.chars().next().is_some_and(|c| c.is_ascii_digit()))
+    };
+    l.contains('/')
+        || l.contains('.')
+        || l.starts_with("bv1")
+        || ["av", "ep", "ss", "md"].iter().any(|p| id(p))
+}
+
+/// `--danmaku` / `--subtitles` / `--cover` 后面跟的是链接时，把它挪回链接列表，格式按配置（B16）。
+pub(crate) fn relocate_links(a: &mut DownloadArgs) {
+    for v in [&mut a.danmaku, &mut a.subtitles, &mut a.cover] {
+        if let Some(x) = v.as_deref().filter(|x| looks_like_link(x)) {
+            a.urls.push(x.to_owned());
+            *v = Some(String::new());
+        }
+    }
 }
 
 /// `--dry-run`：列出将要下载的条目（序号是来源内的序号，与 `--select` 一致），不建任务。
@@ -201,7 +230,44 @@ async fn select(
     Ok(app.prepare_selection(s, expr, max_pages).await?.node_ids)
 }
 
-pub async fn run(ctx: &mut Ctx, a: DownloadArgs) -> Result<u8, CoreError> {
+/// 建任务之后的提示：新建、替换、续传各几个（B7：新建 0 个时不说"保存到"）。
+fn announce(ctx: &Ctx, created: &bili23_domain::CreateReport, output_dir: &std::path::Path) {
+    if !created.duplicates.is_empty() {
+        ctx.note(&format!(
+            "{} 个条目重复，只下载一次",
+            created.duplicates.len()
+        ));
+    }
+    // 先说删掉了什么，再说新建了什么（复测反馈：反过来读不顺）
+    if !created.replaced.is_empty() {
+        ctx.note(&format!(
+            "{} 个条目原有没有结束的任务，但这次的选项（输出目录、画质、编码、附加内容等）不同：已删除旧任务",
+            created.replaced.len()
+        ));
+    }
+    let fresh = created.tasks.len() - created.reused.len();
+    if fresh > 0 {
+        ctx.note(&format!(
+            "新建 {fresh} 个任务，保存到 {}",
+            output_dir.display()
+        ));
+    }
+    if !created.reused.is_empty() {
+        ctx.note(&format!(
+            "接着运行 {} 个没有结束的任务（选项与这次相同，从断点继续）",
+            created.reused.len()
+        ));
+    }
+}
+
+pub async fn run(ctx: &mut Ctx, mut a: DownloadArgs) -> Result<u8, CoreError> {
+    relocate_links(&mut a);
+    if a.urls.is_empty() {
+        return Err(
+            CoreError::new(ErrorCode::ArgInvalid, "missing url").with("reason", "missing_url")
+        );
+    }
+    ctx.set_jobs(a.jobs);
     let app = ctx.app()?;
     // 参数先校验，再联网
     let video_quality = a.quality.as_deref().map(parse_quality).transpose()?;
@@ -220,12 +286,12 @@ pub async fn run(ctx: &mut Ctx, a: DownloadArgs) -> Result<u8, CoreError> {
         .clone()
         .or_else(|| app.default_output_dir())
         .ok_or_else(no_output_dir)?;
-    let dedup = match &a.on_exists {
-        Some(s) => {
+    let dedup = match a.on_exists {
+        Some(o) => {
             let base: DedupPolicy =
                 serde_json::from_value(app.config_get(Some("library.dedup")).await?)
                     .unwrap_or_default();
-            Some(on_exists_policy(base, s)?)
+            Some(on_exists_policy(base, o))
         }
         None => None,
     };
@@ -269,35 +335,21 @@ pub async fn run(ctx: &mut Ctx, a: DownloadArgs) -> Result<u8, CoreError> {
     // 先订阅再建任务，事件不会漏
     let mut sub = app.subscribe(Filter::default(), None);
     let created = app.task_create(s, nodes, opts).await?;
-    if !created.duplicates.is_empty() {
-        ctx.note(&format!(
-            "{} 个条目重复，只下载一次",
-            created.duplicates.len()
-        ));
-    }
-    let fresh = created.tasks.len() - created.reused.len();
-    ctx.note(&format!(
-        "已建 {fresh} 个任务，保存到 {}",
-        output_dir.display()
-    ));
-    if !created.reused.is_empty() {
-        ctx.note(&format!(
-            "{} 个条目已有没有结束的任务，接着运行（沿用当时的选项与断点）",
-            created.reused.len()
-        ));
-    }
+    announce(ctx, &created, &output_dir);
     let batch = wait::follow(ctx, &app, &mut sub, Some(created.tasks)).await?;
     let code = exit::for_batch(batch.outcome(), a.on_exists.is_some());
     let report = DownloadReport {
         duplicates: created.duplicates,
         reused: created.reused,
+        replaced: created.replaced,
         batch,
     };
     ctx.result(&report, |c| wait::print_report(c, &report.batch));
     if code == exit::EXISTS {
-        ctx.note("提示：重新下载用 --on-exists download_anyway");
+        ctx.note(
+            "提示：查重按条目、不分输出目录。另存一份：--on-exists keep_both；用新的替换旧的：--on-exists replace",
+        );
     }
-    let _ = Value::Null;
     Ok(code)
 }
 
@@ -314,13 +366,58 @@ mod tests {
         assert_eq!(parse_codec("hevc").unwrap(), 12);
         assert!(parse_codec("vp9").is_err());
         assert_eq!(parse_audio("192k").unwrap(), 30280);
-        let p = on_exists_policy(DedupPolicy::default(), "overwrite").unwrap();
+        let p = on_exists_policy(DedupPolicy::default(), OnExists::Replace);
         assert_eq!(p.other_variant, DedupAction::Replace);
+        assert_eq!(p.same_variant, DedupAction::Overwrite);
+        let p = on_exists_policy(DedupPolicy::default(), OnExists::KeepBoth);
+        assert_eq!(p.other_variant, DedupAction::NewVariant);
+        assert_eq!(p.same_variant, DedupAction::DownloadAnyway);
+    }
+
+    #[test]
+    fn link_after_optional_value_flag_and_on_exists_aliases() {
+        use clap::Parser;
+        let parse = |argv: &[&str]| match crate::cli::Cli::parse_from(argv).cmd {
+            Some(crate::cli::Cmd::Download(a)) => a,
+            _ => unreachable!(),
+        };
+        let url = "https://www.bilibili.com/video/BV1GJ411x7h7";
+        let mut d = parse(&["bili23", "download", "--danmaku", url]);
+        relocate_links(&mut d);
+        assert_eq!(d.urls, [url]);
+        assert_eq!(d.danmaku.as_deref(), Some(""));
+        let mut d = parse(&[
+            "bili23",
+            "download",
+            "--cover",
+            "BV1GJ411x7h7",
+            "--subtitles",
+            "srt",
+        ]);
+        relocate_links(&mut d);
+        assert_eq!(d.urls, ["BV1GJ411x7h7"]);
         assert_eq!(
-            on_exists_policy(DedupPolicy::default(), "ask")
-                .unwrap_err()
-                .code,
-            ErrorCode::ArgInvalid
+            (d.cover.as_deref(), d.subtitles.as_deref()),
+            (Some(""), Some("srt"))
+        );
+        let mut d = parse(&["bili23", "download", "ep289986", "--danmaku", "ass,xml"]);
+        relocate_links(&mut d);
+        assert_eq!(d.urls, ["ep289986"]);
+        assert_eq!(d.danmaku.as_deref(), Some("ass,xml"));
+        for (v, want) in [
+            ("skip", OnExists::Skip),
+            ("keep_both", OnExists::KeepBoth),
+            ("download_anyway", OnExists::KeepBoth),
+            ("new_variant", OnExists::KeepBoth),
+            ("replace", OnExists::Replace),
+            ("overwrite", OnExists::Replace),
+        ] {
+            let d = parse(&["bili23", "download", url, "--on-exists", v]);
+            assert_eq!(d.on_exists, Some(want), "{v}");
+        }
+        assert!(
+            crate::cli::Cli::try_parse_from(["bili23", "download", url, "--on-exists", "ask"])
+                .is_err()
         );
     }
 

@@ -1,6 +1,6 @@
 # `bili23` 命令行使用说明（CLI alpha）
 
-> 适用版本：3.0.0-alpha.0（P4）。CLI alpha **只供内部试用**，命令与输出格式在 3.0 正式版前仍可能调整；`--json` 的结构受契约快照守护（`apps/cli/tests/snapshots/`、`crates/domain/tests/snapshots/`），变化会在 PR 中说明。
+> 适用版本：3.0.0-alpha.0（P4 与之后的易用性补丁）。CLI 是**预览版**，命令与输出格式在 3.0 正式版前仍可能调整；`--json` 的结构受契约快照守护（`apps/cli/tests/snapshots/`、`crates/domain/tests/snapshots/`），变化会在 PR 中说明。
 > 实现见 `apps/cli/`；设计依据见 Plan 9.3、ADR-006 文末"W21 的结论"与"P4 落地的细节"、[P4 报告](phases/P4-report.md)。
 
 ## 1. 准备
@@ -10,13 +10,15 @@ cargo build -p bili23-cli --release
 ```
 
 - 可执行文件在 `target\release\bili23.exe`。
-- **FFmpeg**：默认使用"随包"FFmpeg，即与 `bili23.exe` 放在同一目录的 `ffmpeg.exe`、`ffprobe.exe`（与发布的 CLI 压缩包布局相同）。可以用 `cargo xtask ffmpeg fetch` 下载锁定版本（解压到 `.cache\ffmpeg\<tag>\<目标>\`），再复制过去。找不到随包的 FFmpeg 时退回系统 PATH；环境变量 `BILI23_FFMPEG_DIR` 优先于一切。`bili23 doctor` 会显示实际用的是哪一个。
-- **数据目录**：默认是系统目录（Windows 为 `%APPDATA%\com.scottsloan.bili23.next\` 等，ADR-002），与 2.x 完全分开。验收时建议用 `--data-dir <空目录>`（或环境变量 `BILI23_DATA_DIR`）指向一个新目录，配置、数据、缓存、日志都会放在它下面的 `config\ data\ cache\ logs\`。
-- **凭据**：登录凭据存在系统凭据库（Windows 凭据管理器），不在数据目录里；`bili23 logout` 删除。
+- **FFmpeg**：默认使用"随包"FFmpeg，即与 `bili23.exe` 放在同一目录的 `ffmpeg.exe`、`ffprobe.exe`（与发布的 CLI 压缩包布局相同）。可以用 `cargo xtask ffmpeg fetch` 下载锁定版本（解压到 `.cache\ffmpeg\<tag>\<目标>\`），再复制过去。找不到随包的 FFmpeg 时退回系统 PATH（`doctor` 中 FFmpeg 一项显示"注意"并说明原因）；环境变量 `BILI23_FFMPEG_DIR` 优先于一切。`bili23 doctor` 会显示实际用的是哪一个，并按组件清单核对（常规的完整构建，例如 gyan 的 essentials，也能通过）。要下载音视频时，`download` 在建任务之前就检查能否找到 FFmpeg，找不到时直接报错（退出码 7），不会先下完再失败。
+- **数据目录**：默认是系统目录（Windows 为 `%APPDATA%\com.scottsloan.bili23.next\` 等，ADR-002），与 2.x 完全分开。`bili23 config path` 列出配置文件与各目录的实际位置。想把一切放在一处时：
+  - **便携模式**（Windows）：在 `bili23.exe` 同目录放一个名为 `portable` 的空文件（便携版压缩包自带），配置、数据、缓存、日志都放在同目录的 `data\` 下，凭据用 DPAPI 加密后存进 `data\`，不写系统凭据管理器（ADR-002 §6）；
+  - 或者每次用 `--data-dir <目录>`（或环境变量 `BILI23_DATA_DIR`），四个目录放在它下面的 `config\ data\ cache\ logs\`。验收时建议用一个空目录。
+- **凭据**：非便携模式下，登录凭据存在系统凭据库（Windows 凭据管理器），不在数据目录里；`bili23 logout` 删除。
 
 ## 2. 全局选项
 
-可以放在子命令前后任意位置。
+可以放在子命令前后任意位置。`bili23 <命令> -h` 只显示这个命令自己的选项；`--help` 另外列出"全局选项"与退出码。不带任何参数运行 `bili23` 时显示帮助并以 2 退出。
 
 | 选项 | 作用 |
 |---|---|
@@ -27,9 +29,9 @@ cargo build -p bili23-cli --release
 | `-v` / `-vv` | 标准错误输出 info / debug 级日志（默认只输出 warn 及以上） |
 | `-q` | 标准错误不输出日志与提示 |
 | `--no-color` | 不用颜色（也认环境变量 `NO_COLOR`） |
-| `--proxy <URL>` | 本次运行使用的 HTTP 代理（只在内存中，不写配置；地址里不能带用户名密码） |
+| `--proxy <URL>` | 本次运行使用的 HTTP 代理（只在内存中，不写配置；地址里不能带用户名密码）。同一次运行中的 `config get / set / export` 看到的仍是配置文件中的代理 |
 
-输出约定：**结果写标准输出**，提示、进度条与日志写标准错误。给了 `--json` / `--jsonl` / `--non-interactive`，或标准输入、标准错误有一个不是终端时，视为非交互；给了 `--json` / `--jsonl` / `-q`，或标准错误不是终端时，不画进度条（从管道读链接时仍会画进度条）。
+输出约定：**结果写标准输出**（`download` / `task run` 结束时各任务的结局与"共 N 个任务"的计数都在标准输出，按顺序出现），提示、出路、进度条与日志写标准错误。给了 `--json` / `--jsonl` / `--non-interactive`，或标准输入、标准错误有一个不是终端时，视为非交互；给了 `--json` / `--jsonl` / `-q`，或标准错误不是终端时，不画进度条（从管道读链接时仍会画进度条）。
 
 ## 3. 命令
 
@@ -78,12 +80,20 @@ bili23 parse https://space.bilibili.com/<mid> --load-all 5 --json
 
 终端中能看到：
 
-- 建任务后：`已建 N 个任务，保存到 <目录>`；
+- 建任务后：`新建 N 个任务，保存到 <目录>`；有复用、替换的任务时另起一行说明（见下面"中断与续传"）；
 - 每个任务开始下载时：`开始  标题  1080P AVC 1920x1080@30 / 192K → mp4，约 312.4 MiB`——**实际选中**的画质、编码、分辨率、音质、容器与预计大小。指定的画质不可选（例如不是大会员时的 4K）、指定的编码这一档没有、指定的音质不存在、只能试看时，下面各有一行"注意：……"；
 - 进度条：当前任务的百分比、已下 / 总量、速度、剩余时间，后面是"已结束数 / 总数"、阶段（下载中、合并中、入库中）与标题；
-- 结束后每个完成的任务一行：实际画质与**文件大小**，下一行是带扩展名的完整路径；失败、跳过的在过程中逐条提示。
+- 结束后每个完成的任务一行：实际画质与**文件大小**，下一行是带扩展名的完整路径（覆盖时是实际写出的文件名，即原来的名字）；要了字幕或章节、但视频本来就没有时，下面有一行"注意：这个条目没有字幕"；
+- 失败的在过程中逐条提示（标准错误）；跳过的只在汇总中列一次。汇总时补上还没提示过的，失败的写出原因与任务 ID，并给出出路：`task retry <ID>`、`task remove <ID>`，或改了选项直接重新运行 `download`；因库中已有而跳过的写出已有文件的位置。
 
-**中断与续传**：Ctrl-C 后任务保持排队。**重新运行同一条命令**即可从断点继续——同一来源键已有没有结束的任务（排队、暂停、失败、等待决定）时不新建，直接复用它（暂停的继续、失败的重试，沿用当时的选项：这次给的画质、附加内容参数与 `--on-exists` 对它不生效，也不会再询问是否已存在）；也可以运行 `bili23 task run`。
+**中断与续传**：Ctrl-C 后任务保持排队。**重新运行同一条命令**即可从断点继续——同一来源键已有没有结束的任务（排队、暂停、失败、等待决定）时：
+
+- **这次的选项与它相同**（输出目录、画质 / 编码 / 音质、`--streams`、附加内容、后处理配置、查重策略）：不新建，直接复用它（暂停的继续、失败的重试，沿用断点），提示"接着运行 N 个没有结束的任务"；
+- **选项不同**（例如换了 `-o` 或 `--quality`）：删除旧任务（连同它的临时文件），按这次的选项新建，提示"已删除旧任务，按这次的选项重新下载"。`--json` 的结果中 `replaced` 列出被删除的旧任务。
+
+也可以运行 `bili23 task run` 续传全部排队的任务。
+
+**建任务之前的检查**：输出目录建不出来或不能写（例如盘符不存在）、要下载音视频却找不到 FFmpeg 时，直接报错，不建任务、不联网下载。
 
 | 选项 | 说明 |
 |---|---|
@@ -95,7 +105,8 @@ bili23 parse https://space.bilibili.com/<mid> --load-all 5 --json
 | `--codec <C>` | `avc` / `hevc` / `av1`，或 codecid 数字 |
 | `--audio <A>` | `64k` / `132k` / `192k` / `hi_res` / `dolby_atmos`，或 id 数字 |
 | `--streams <S>` | `av` / `video-only` / `audio-only` / `none`（只下附加内容）；不给时按配置 `download.streams`（默认 `av`） |
-| `--on-exists <A>` | 库中已有时怎么做，见下表 |
+| `--on-exists <A>` | 库中已有时怎么做：`skip` / `keep_both` / `replace`，见下表 |
+| `-j, --jobs <N>` | 这次运行同时下载的任务数（1～10），只对这次生效，不写入配置；默认按配置 `download.max_concurrent_tasks`（1） |
 | `--dry-run` | 只列出将要下载的条目（来源内的序号），不建任务 |
 | `--danmaku [FORMATS]` | 下载弹幕：`xml` / `json` / `ass`，逗号分隔；不写格式时按配置 `extras.danmaku_formats`（没有设置时为 `ass`） |
 | `--subtitles [FORMAT]`（别名 `--subtitle`） | 下载字幕：`srt` / `ass` / `lrc` / `txt` / `json`；不写格式时按配置 `extras.subtitle_format`（默认 `srt`） |
@@ -104,15 +115,19 @@ bili23 parse https://space.bilibili.com/<mid> --load-all 5 --json
 
 附加内容参数只对这一次生效，覆盖配置 `extras.*` 中的对应项，没给的沿用配置（默认都不下载）。**只要附加内容、不要音视频**时加 `--streams none`，例如只下载 ASS 弹幕：`bili23 download <链接> --streams none --danmaku ass`。
 
-格式写在参数后面（`--danmaku ass`）；链接写在前面，或者写成 `--danmaku=ass`——否则 `--danmaku <链接>` 会把链接当成格式而报错。
+格式写在参数后面（`--danmaku ass`）。`--danmaku`、`--subtitles`、`--cover` 后面紧跟的如果是链接或编号（`https://…`、`BV1…`、`ep…` 等），会被当作链接，格式按配置。
 
 `--on-exists` 表达三种意图，套到"会询问"的各情形上（草案 03 §6.2）：
 
 | 取值 | 已有相同版本 | 已有其他版本（画质、编码不同） | 已有的在无法访问的位置 |
 |---|---|---|---|
 | `skip` | 跳过 | 跳过 | 跳过 |
-| `download_anyway` / `new_variant` | 另存一份 `名字 (1)` | 下载为新版本 | 另存一份 |
-| `overwrite` / `replace` | 旧文件移入回收站，新文件用原名 | 新版本完成后旧版本移入回收站 | 另存一份 |
+| `keep_both` | 另存一份 `名字 (1)` | 下载为新版本 | 另存一份 |
+| `replace` | 旧文件移入回收站，新文件用原名 | 新版本完成后旧版本移入回收站 | 另存一份 |
+
+旧写法仍然接受：`download_anyway`、`new_variant` 等同 `keep_both`，`overwrite` 等同 `replace`。
+
+- **查重按条目，不分输出目录**（草案 03 §6：媒体库按来源键记录每个条目）：换一个 `-o` 再下载同一个视频，仍算"库中已有"。跳过时会写出已有文件的位置；确实要在新目录再要一份时用 `--on-exists keep_both`。
 
 - 不给 `--on-exists` 时按配置 `library.dedup`（默认"询问"）：交互终端中，队列只剩等待决定的任务时按情形分组问一次；非交互时按跳过处理，退出码 9。
 - 回收站失败时**不会**改为永久删除：任务以"完成（有警告）"结束，旧文件保留。
@@ -124,25 +139,26 @@ bili23 download https://www.bilibili.com/bangumi/play/ep289986 -o D:\Downloads -
 bili23 download https://www.bilibili.com/video/BV1HW1MzZERS -o D:\Downloads --select "1-3" --dry-run
 bili23 download <链接> --danmaku ass --subtitles srt --cover png
 bili23 download <链接> --streams none --danmaku ass
-bili23 download <链接> -o D:\Downloads --on-exists download_anyway
+bili23 download <链接> -o D:\Downloads --on-exists keep_both
+bili23 download <合集链接> --select all -j 3
 ```
 
 默认的文件名按内置规则（草案 02 §9）：普通稿件 `标题.mp4`，分P `稿件标题/P01-分P标题.mp4`，番剧 `番剧名/集标题.mp4`，课堂 `课程名/课时标题.mp4` 等。临时文件在输出目录下的 `.bili23-tmp\`，合并完成后删除。
 
 ### 3.4 任务：`bili23 task …`
 
-没有后台服务时，任务只在某个 `bili23` 进程前台运行期间推进；中断后任务保持"排队"，用 `task run` 续传，或重新运行同一条 `download` 命令（复用原来的任务）。
+没有后台服务时，任务只在某个 `bili23` 进程前台运行期间推进；中断后任务保持"排队"，用 `task run` 续传，或重新运行同一条 `download` 命令（选项相同时复用原来的任务，见 3.3 节"中断与续传"）。
 
 | 命令 | 说明 |
 |---|---|
-| `task list [--state <S>]… [--limit N] [--after <游标>]` | 列出任务（状态：`queued`、`downloading`、`awaiting_decision`、`completed`、`completed_with_warnings`、`failed`、`skipped`、`paused`、`cancelled` 等） |
+| `task list [--state <S>]… [--limit N] [--after <游标>]` | 列出任务：ID、状态、创建日期、进度或大小、标题；路径见 `task get`。上一个 `bili23` 被强行结束（没有经过 Ctrl-C 的落盘）时，残留的"下载中"等状态显示为 `queued（中断）`，用 `task run` 续传（状态：`queued`、`downloading`、`awaiting_decision`、`completed`、`completed_with_warnings`、`failed`、`skipped`、`paused`、`cancelled` 等） |
 | `task get <ID>` | 一个任务的详情（含最终路径、失败原因、跳过原因、待回答的问题） |
-| `task run` | 运行库中全部排队的任务直到结束；同时解除风控暂停 |
+| `task run [-j N]` | 运行库中全部排队的任务直到结束；同时解除风控暂停。`-j` 同 `download` |
 | `task resume <ID…> \| --all` | 继续已暂停的任务，并在前台运行到结束 |
 | `task retry <ID…> \| --all` | 重试失败的任务，并在前台运行到结束 |
 | `task pause / cancel <ID…> \| --all` | 暂停 / 取消（只改状态） |
 | `task remove <ID…> \| --all` | 删除任务记录，**不删除任何文件** |
-| `task resolve <ID…> \| --all --choice <A>` | 回答查重问题（`skip` / `download_anyway` / `new_variant` / `replace` / `overwrite`，需是该情形允许的取值）；回答后用 `task run` 运行 |
+| `task resolve <ID…> \| --all --choice <A>` | 回答查重问题：`skip` / `keep_both` / `replace`（按各任务的情形换成具体动作，同 `--on-exists`；也接受 `download_anyway` / `new_variant` / `overwrite`）；回答后用 `task run` 运行 |
 
 ### 3.5 配置：`bili23 config …`
 
@@ -160,7 +176,7 @@ bili23 download <链接> -o D:\Downloads --on-exists download_anyway
 | 键 | 说明 |
 |---|---|
 | `download.default_dir` | 默认输出目录 |
-| `download.max_concurrent_tasks` | 同时下载的任务数（1～10，默认 1） |
+| `download.max_concurrent_tasks` | 同时下载的任务数（1～10，默认 1：单个任务通常已能跑满带宽，P3 实测；批量时可以调大，或者只对一次运行用 `-j`） |
 | `download.speed_limit_mib_s` | 限速（MiB/s；`null` 不限） |
 | `postprocess.container` | `mp4` / `mkv` |
 | `postprocess.ffmpeg_source` / `postprocess.ffmpeg_dir` | `bundled` / `system` / `custom`（custom 时给目录） |
@@ -178,7 +194,7 @@ bili23 download <链接> -o D:\Downloads --on-exists download_anyway
 |---|---|
 | `library lookup <来源键…>` | 库内状态：`complete` / `partial` / `missing` / `unreachable` / 不在库中 |
 | `library item <条目 ID 或来源键>` | 条目详情：各版本与文件、文件状态 |
-| `library list [--limit N] [--after <游标>]` | 条目列表 |
+| `library list [--limit N] [--after <游标>]` | 条目列表：ID、状态、首次登记日期、版本数、标题 |
 | `library roots` | 根目录（下载时的输出目录会自动登记为根目录） |
 | `library check [--root <ID> \| --item <ID>…] [--force]` | 检查文件是否还在、能否访问 |
 | `library verify [--root … \| --item …]` | 完整校验（读全部内容，较慢） |
@@ -195,7 +211,7 @@ bili23 download <链接> -o D:\Downloads --on-exists download_anyway
 
 | 命令 | 说明 |
 |---|---|
-| `bili23 doctor [--offline]` | FFmpeg 来源与版本、组件清单核对、ffprobe、四个目录是否可写、凭据库、数据目录是否被占用、代理、网络连通、检查更新；有"故障"项时退出 1。`--offline` 跳过最后两项 |
+| `bili23 doctor [--offline]` | FFmpeg 来源与版本、组件清单核对（缺组件时列出缺的是哪些）、ffprobe、四个目录是否可写、凭据库、数据目录是否被占用、代理、网络连通、检查更新；有"故障"项时退出 1。`--offline` 跳过最后两项 |
 | `bili23 version [--check]` | 版本；`--check` 检查更新（只发版本号与语言，不带 Cookie） |
 | `bili23 completions <shell>` | 生成补全脚本（`bash` / `zsh` / `fish` / `powershell` / `elvish`），例如 `bili23 completions powershell >> $PROFILE` |
 
@@ -224,15 +240,17 @@ bili23 download <链接> -o D:\Downloads --on-exists download_anyway
 |---|---|
 | 0 | 成功 |
 | 1 | 未分类错误（含数据目录被另一个 `bili23` 进程占用 `IO_ENGINE_BUSY`、配置无效、媒体库中没有这条记录） |
-| 2 | 用法错误（参数、选择表达式、ID 格式） |
+| 2 | 用法错误（参数、选择表达式、ID 格式、链接或 BV 号格式、输出目录建不出来或不能写；不带任何参数运行） |
 | 3 | 网络错误 |
 | 4 | 需要登录 / 非交互时的扫码登录 |
 | 5 | 被风控拦截（412 等） |
 | 6 | 一批任务中部分失败 |
-| 7 | 后处理（FFmpeg）失败 |
+| 7 | 找不到 FFmpeg（建任务之前检查），或后处理（FFmpeg）失败 |
 | 8 | 资源不可用（下架、地区限制、付费、大会员专享） |
 | 9 | 库中已有、已跳过，且没有给 `--on-exists` |
 | 130 | 被中断（Ctrl-C） |
+
+`bili23 --help` 的末尾也列出这张表。BV 号在本地校验（`BV1` 加 9 位，共 12 位），格式不对时不请求接口，直接报"BV 号格式不对"（2）。
 
 一批任务的规则（W22）：有失败的任务为 6；但**全部**任务都失败、且错误的退出码相同时用那个退出码（例如唯一的任务合并失败为 7）。
 
@@ -262,4 +280,4 @@ bili23 --data-dir $d --json task list
 bili23 --data-dir $d logout
 ```
 
-第 3 步应看到每个分P的时长、日期与可选画质表；第 4 步每个分P开始时打印实际选中的画质与预计大小，结束后列出文件大小与完整路径。第 6 步应全部跳过并退出 9；第 7 步在终端中会按情形询问一次。下载中途按一次 Ctrl-C，再运行同一条命令应提示"接着运行"并从断点继续。
+第 3 步应看到每个分P的时长、日期与可选画质表；第 4 步每个分P开始时打印实际选中的画质与预计大小，结束后列出文件大小与完整路径。第 6 步应全部跳过并退出 9，并写出已有文件的位置；第 7 步在终端中会按情形询问一次。下载中途按一次 Ctrl-C，再运行同一条命令应提示"接着运行"并从断点继续；换一个 `-o` 再运行，应提示"已删除旧任务，按这次的选项重新下载"。

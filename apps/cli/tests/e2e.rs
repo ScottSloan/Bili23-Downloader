@@ -312,7 +312,35 @@ async fn download_dedup_and_contracts() {
     let r = o.result();
     assert_eq!(states(&r), ["skipped"], "{r}");
     assert_eq!(r["tasks"][0]["detail"]["kind"], "exists");
+    // 跳过时告诉用户已有的文件在哪里（B13：查重不分输出目录）
+    let first_name = first.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(
+        r["tasks"][0]["existing"]
+            .as_str()
+            .is_some_and(|p| p.ends_with(&first_name)),
+        "{r}"
+    );
     assert_eq!(mp4s(&out).len(), 1);
+    // 人类可读：跳过的只列一次（连同已有文件的位置），汇总在标准输出中按顺序出现，退出码 9（复测反馈）
+    let o = h
+        .run(&["--non-interactive", "download", URL, "-o", &out_s])
+        .await;
+    assert_eq!(
+        o.code, 9,
+        "{}
+{}",
+        o.stdout, o.stderr
+    );
+    let all = format!("{}{}", o.stdout, o.stderr);
+    assert_eq!(
+        all.lines().filter(|l| l.starts_with("已跳过")).count(),
+        1,
+        "{all}"
+    );
+    let skipped = o.stdout.find("已跳过").unwrap();
+    let total = o.stdout.find("共 1 个任务").unwrap();
+    assert!(skipped < total, "{}", o.stdout);
+    assert!(o.stdout.contains("已有："), "{}", o.stdout);
 
     // 两份都留：另存为 `(1)`，不覆盖（D4）
     let o = h
@@ -348,6 +376,13 @@ async fn download_dedup_and_contracts() {
     assert!(trashed.iter().any(|p| p == &first), "{trashed:?}");
     let files = mp4s(&out);
     assert_eq!(files, std::slice::from_ref(&first), "{files:?}");
+    // 结果中的最终路径是实际写出的文件（原来的名字），不是取流时预留的 `名字 (1)`（B8）
+    assert_eq!(
+        o.result()["tasks"][0]["final_path"].as_str(),
+        Some(first.with_extension("").to_string_lossy().as_ref()),
+        "{}",
+        o.stdout
+    );
     let o = h.run(&["--json", "library", "item", &key]).await;
     assert_eq!(
         o.result()["variants"].as_array().unwrap().len(),
@@ -360,7 +395,7 @@ async fn download_dedup_and_contracts() {
     let o = h.run(&["--json", "task", "list"]).await;
     assert_eq!(
         o.result()["items"].as_array().map(Vec::len),
-        Some(4),
+        Some(5),
         "{}
 {}",
         o.stdout,
@@ -394,8 +429,9 @@ async fn download_dedup_and_contracts() {
     assert!(o.stdout.contains("complete"), "{}", o.stdout);
 }
 
-/// 批量中部分失败（6）、全部失败且同一类错误（用那个错误的退出码）。
+/// 批量中部分失败（6）、全部失败且同一类错误（用那个错误的退出码）；失败之后的复用、替换、预检与只下载附加内容。
 #[tokio::test(flavor = "multi_thread")]
+#[allow(clippy::too_many_lines)] // 同一个失败场景上的连续几步，按顺序写更好读
 async fn partial_and_total_failures() {
     bili23_testkit::require_fixtures!("api/anon");
     if !ffmpeg_available() {
@@ -448,6 +484,68 @@ async fn partial_and_total_failures() {
         o.stdout, o.stderr
     );
     assert_eq!(states(&o.result()), ["failed"]);
+    let same_dir = tmp2.path().join("out").to_string_lossy().into_owned();
+
+    // 同一条命令再运行一次：选项相同，复用失败的任务（重试），汇总中写出失败原因与出路（B2、B3）
+    let o = h.run(&["download", URL, "-o", &same_dir]).await;
+    assert_eq!(o.code, 7, "{}\n{}", o.stdout, o.stderr);
+    assert!(o.stderr.contains("接着运行 1 个"), "{}", o.stderr);
+    // 失败的原因在汇总（标准输出）中，出路在标准错误
+    assert!(o.stdout.contains("FFmpeg 执行失败"), "{}", o.stdout);
+    assert!(o.stderr.contains("bili23 task remove tsk_"), "{}", o.stderr);
+    assert!(!o.stderr.contains("新建"), "{}", o.stderr);
+
+    // 换了输出目录：旧任务被替换（删除），按新选项新建（B1）
+    let moved_dir = tmp2.path().join("out3").to_string_lossy().into_owned();
+    let o = h.run(&["--json", "download", URL, "-o", &moved_dir]).await;
+    assert_eq!(o.code, 7, "{}\n{}", o.stdout, o.stderr);
+    let r = o.result();
+    assert_eq!(r["replaced"].as_array().map(Vec::len), Some(1), "{r}");
+    assert_eq!(r["reused"], json!([]), "{r}");
+    let new_id = r["tasks"][0]["id"].as_str().unwrap().to_owned();
+    assert_ne!(Some(new_id.as_str()), r["replaced"][0].as_str());
+    let o = h.run(&["--json", "task", "list"]).await;
+    let items = o.result()["items"].as_array().cloned().unwrap();
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["id"], json!(new_id));
+
+    // 输出目录建不出来：联网之前报错，不建任务（B5）
+    let blocker = tmp2.path().join("blocker");
+    std::fs::write(&blocker, b"x").unwrap();
+    let bad_dir = blocker.join("sub").to_string_lossy().into_owned();
+    let o = h.run(&["download", URL, "-o", &bad_dir]).await;
+    assert_eq!(o.code, 2, "输出目录不可用按用法错误：{}", o.stderr);
+    assert!(o.stderr.contains("输出目录不可用"), "{}", o.stderr);
+    assert!(!o.stderr.contains("新建"), "{}", o.stderr);
+    let o = h.run(&["--json", "task", "list"]).await;
+    assert_eq!(o.result()["items"].as_array().map(Vec::len), Some(1));
+
+    // 只下载附加内容（--streams none）：不经过 CDN 与 FFmpeg，弹幕照样写出并登记（此前 post_process 提前返回，什么都不写）
+    let attach = tmp2.path().join("attach");
+    let attach_s = attach.to_string_lossy().into_owned();
+    let o = h
+        .run(&[
+            "--json",
+            "download",
+            URL,
+            "-o",
+            &attach_s,
+            "--streams",
+            "none",
+            "--danmaku",
+            "xml",
+        ])
+        .await;
+    assert_eq!(o.code, 0, "{}\n{}", o.stdout, o.stderr);
+    assert_eq!(states(&o.result()), ["completed"], "{}", o.stdout);
+    let xml: Vec<PathBuf> = std::fs::read_dir(&attach)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "xml"))
+        .collect();
+    assert_eq!(xml.len(), 1, "{xml:?}");
+    assert!(mp4s(&attach).is_empty());
 }
 
 /// 单个错误的退出码：风控 5、资源 8、网络 3、选择表达式 2、需要登录 4、数据目录被占用 1、中断 130。

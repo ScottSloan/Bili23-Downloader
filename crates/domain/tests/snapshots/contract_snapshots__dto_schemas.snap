@@ -993,9 +993,17 @@ expression: "sorted(serde_json::Value::Object(all))"
         },
         "type": "array"
       },
+      "replaced": {
+        "default": [],
+        "description": "被替换掉的已有任务：同一来源键已有没有结束的任务、但这次的选项不同，旧任务的记录与临时文件已删除，\n按这次的选项新建（新任务在 `tasks` 中）",
+        "items": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "type": "array"
+      },
       "reused": {
         "default": [],
-        "description": "`tasks` 中复用的已有任务：同一来源键已有没有结束的任务（排队、暂停、失败、等待决定）时不新建，\n暂停的继续、失败的重试，沿用当时的选项与断点",
+        "description": "`tasks` 中复用的已有任务：同一来源键已有没有结束的任务（排队、暂停、失败、等待决定），且这次的选项\n（输出目录、流偏好、流选择、附加内容、后处理、查重策略）与它相同时不新建，暂停的继续、失败的重试，沿用断点",
         "items": {
           "$ref": "#/$defs/TaskId"
         },
