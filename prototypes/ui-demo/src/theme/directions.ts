@@ -1,9 +1,9 @@
 /**
- * 三套视觉方向（demo 阶段供维护者挑选，选定后只保留一套深化）。
+ * 主题风格（【已定·2026-12-01】保留"晴空"与"放映厅"两套，用户可在设置中切换；"樱桃汽水"已淘汰）。
  *
- * 每套方向 = Fluent 品牌色色阶（BrandVariants）+ 对 Fluent 主题 token 的少量覆盖
- * + 几个 Fluent 没有的扩展变量（`--b23-*`，例如应用背景、导航栏背景、卡片圆角）。
- * 明暗两版由同一套参数生成。
+ * 每套风格 = 默认强调色 + 表面色（明 / 暗）+ 圆角 + 阴影；强调色可以由用户自定义（预设色板或取色）。
+ * 自定义颜色只取色相与饱和度，亮度由 16 级色阶统一决定，保证任何颜色在明暗主题下的对比度都可控。
+ * 主题 = Fluent 品牌色色阶（BrandVariants）+ 对 Fluent token 的少量覆盖 + Fluent 没有的扩展变量（`--b23-*`）。
  */
 import {
   createDarkTheme,
@@ -12,7 +12,8 @@ import {
   type Theme,
 } from "@fluentui/react-components";
 
-export type DirectionId = "fluent" | "soda" | "cinema";
+export type DirectionId = "fluent" | "cinema";
+export type CardStyle = "overlay" | "below";
 export type ColorMode = "light" | "dark";
 
 export interface Direction {
@@ -24,14 +25,10 @@ export interface Direction {
   /** 第二强调色（用于徽标、图表、少量点缀） */
   accent2: string;
   radius: { s: number; m: number; l: number; xl: number };
-  /** 导航栏样式：rail = 图标在上文字在下的窄栏；pill = 带文字的胶囊列表 */
-  nav: "rail" | "pill";
   /** 背景色调（light / dark） */
   surfaces: Record<ColorMode, SurfaceSet>;
   /** 卡片阴影 */
   shadow: Record<ColorMode, string>;
-  /** 封面卡片标题是否叠在封面上（放映厅风格） */
-  overlayTitles: boolean;
 }
 
 interface SurfaceSet {
@@ -57,7 +54,6 @@ export const DIRECTIONS: Direction[] = [
     brand: { hue: 205, sat: 88 },
     accent2: "#7A5AF8",
     radius: { s: 4, m: 6, l: 8, xl: 12 },
-    nav: "rail",
     surfaces: {
       light: {
         app: "#EEF1F5",
@@ -80,48 +76,14 @@ export const DIRECTIONS: Direction[] = [
       light: "0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08)",
       dark: "0 1px 2px rgba(0,0,0,.4)",
     },
-    overlayTitles: false,
-  },
-  {
-    id: "soda",
-    name: "樱桃汽水",
-    tagline: "暖调粉蓝：樱粉为主、天蓝点缀，大圆角与柔和彩色阴影，更活泼",
-    brand: { hue: 340, sat: 78 },
-    accent2: "#2BA3F0",
-    radius: { s: 6, m: 10, l: 14, xl: 20 },
-    nav: "pill",
-    surfaces: {
-      light: {
-        app: "#FBEFF3",
-        canvas: "#FFF8FA",
-        card: "#FFFFFF",
-        cardHover: "#FFF2F6",
-        nav: "rgba(251,239,243,0.9)",
-        stroke: "#F3DCE4",
-      },
-      dark: {
-        app: "#1F1A1D",
-        canvas: "#251F23",
-        card: "#2F282C",
-        cardHover: "#382F34",
-        nav: "rgba(31,26,29,0.9)",
-        stroke: "#41363C",
-      },
-    },
-    shadow: {
-      light: "0 2px 6px rgba(232,87,138,.10), 0 8px 24px rgba(232,87,138,.08)",
-      dark: "0 2px 8px rgba(0,0,0,.45)",
-    },
-    overlayTitles: false,
   },
   {
     id: "cinema",
     name: "放映厅",
-    tagline: "沉浸媒体中心：深色优先、海报墙为主角，青绿强调，标题叠在封面上",
+    tagline: "沉浸媒体中心：深色优先、海报墙为主角，青绿强调，表面更深、对比更强",
     brand: { hue: 172, sat: 70 },
     accent2: "#F5A524",
     radius: { s: 4, m: 8, l: 10, xl: 14 },
-    nav: "rail",
     surfaces: {
       light: {
         app: "#E9ECEF",
@@ -144,7 +106,6 @@ export const DIRECTIONS: Direction[] = [
       light: "0 2px 4px rgba(15,23,42,.08), 0 6px 16px rgba(15,23,42,.06)",
       dark: "0 4px 18px rgba(0,0,0,.55)",
     },
-    overlayTitles: true,
   },
 ];
 
@@ -183,8 +144,44 @@ export function brandRamp(hue: number, sat: number): BrandVariants {
 const FONT_BASE =
   '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif';
 
-export function buildTheme(dir: Direction, mode: ColorMode): Theme {
-  const ramp = brandRamp(dir.brand.hue, dir.brand.sat);
+/** 强调色预设（色相、饱和度）；色板上显示的是 80 档的颜色 */
+export const ACCENT_PRESETS: { name: string; hue: number; sat: number }[] = [
+  { name: "天蓝", hue: 205, sat: 88 },
+  { name: "青绿", hue: 172, sat: 70 },
+  { name: "樱粉", hue: 340, sat: 78 },
+  { name: "堇紫", hue: 262, sat: 68 },
+  { name: "琥珀", hue: 32, sat: 90 },
+  { name: "竹青", hue: 142, sat: 55 },
+];
+
+/** #RRGGBB → 色相与饱和度 */
+export function hexToHueSat(hex: string): { hue: number; sat: number } {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return { hue: 205, sat: 88 };
+  const n = parseInt(m[1], 16);
+  const r = ((n >> 16) & 255) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return { hue: 0, sat: 0 };
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = Math.round(h * 60);
+  if (h < 0) h += 360;
+  // 饱和度太低的颜色做品牌色会发灰，下限 35
+  return { hue: h, sat: Math.max(35, Math.min(95, Math.round(s * 100))) };
+}
+
+export function accentHueSat(dir: Direction, accent: string | null) {
+  return accent ? hexToHueSat(accent) : dir.brand;
+}
+
+export function buildTheme(dir: Direction, mode: ColorMode, accent: string | null = null): Theme {
+  const a = accentHueSat(dir, accent);
+  const ramp = brandRamp(a.hue, a.sat);
   const base = mode === "light" ? createLightTheme(ramp) : createDarkTheme(ramp);
   const s = dir.surfaces[mode];
   const theme: Theme = {
@@ -209,9 +206,10 @@ export function buildTheme(dir: Direction, mode: ColorMode): Theme {
 }
 
 /** Fluent 主题以外的扩展变量，挂在根节点上 */
-export function extraVars(dir: Direction, mode: ColorMode): Record<string, string> {
+export function extraVars(dir: Direction, mode: ColorMode, accent: string | null = null): Record<string, string> {
   const s = dir.surfaces[mode];
-  const ramp = brandRamp(dir.brand.hue, dir.brand.sat);
+  const a = accentHueSat(dir, accent);
+  const ramp = brandRamp(a.hue, a.sat);
   return {
     "--b23-app": s.app,
     "--b23-canvas": s.canvas,

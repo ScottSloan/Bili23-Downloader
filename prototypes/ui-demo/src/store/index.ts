@@ -3,7 +3,8 @@
  * demo 里的"业务结果"（解析、建任务、查重、命名渲染）全是模拟，P5 中改为调用 core。
  */
 import { create } from "zustand";
-import type { ColorMode, DirectionId } from "../theme/directions";
+import { persist } from "zustand/middleware";
+import type { CardStyle, ColorMode, DirectionId } from "../theme/directions";
 import { initialSessions, sessionFromUrl, suggestedSelection, type ParseSession } from "../mock/parse";
 import { makeTasks, type Task } from "../mock/downloads";
 import { initialRules, type NamingRule } from "../mock/naming";
@@ -11,12 +12,17 @@ import { initialRules, type NamingRule } from "../mock/naming";
 export type Page = "parse" | "downloads" | "library" | "naming" | "settings";
 export type ViewMode = "cards" | "tree";
 export type MotionPref = "system" | "reduce" | "full";
+export type NavStyle = "rail" | "expanded";
 
 interface UiState {
   page: Page;
   direction: DirectionId;
   mode: ColorMode | "system";
   motion: MotionPref;
+  /** 自定义强调色（#RRGGBB）；null 表示用主题风格的默认色 */
+  accent: string | null;
+  cardStyle: CardStyle;
+  navStyle: NavStyle;
   loggedIn: boolean;
   loginOpen: boolean;
   firstRunOpen: boolean;
@@ -27,6 +33,9 @@ interface UiState {
   setDirection: (d: DirectionId) => void;
   setMode: (m: ColorMode | "system") => void;
   setMotion: (m: MotionPref) => void;
+  setAccent: (a: string | null) => void;
+  setCardStyle: (c: CardStyle) => void;
+  setNavStyle: (n: NavStyle) => void;
   setLoginOpen: (v: boolean) => void;
   setLoggedIn: (v: boolean) => void;
   setFirstRunOpen: (v: boolean) => void;
@@ -36,26 +45,63 @@ interface UiState {
 
 const params = new URLSearchParams(location.search);
 
-export const useUi = create<UiState>((set) => ({
-  page: (params.get("page") as Page) ?? "parse",
-  direction: (params.get("dir") as DirectionId) ?? "fluent",
-  mode: (params.get("mode") as ColorMode) ?? "system",
-  motion: "system",
-  loggedIn: params.get("login") !== "0",
-  loginOpen: params.get("dialog") === "login",
-  firstRunOpen: params.get("dialog") === "firstrun",
-  demoPanelOpen: false,
-  downloadPulse: 0,
-  setPage: (page) => set({ page }),
-  setDirection: (direction) => set({ direction }),
-  setMode: (mode) => set({ mode }),
-  setMotion: (motion) => set({ motion }),
-  setLoginOpen: (loginOpen) => set({ loginOpen }),
-  setLoggedIn: (loggedIn) => set({ loggedIn }),
-  setFirstRunOpen: (firstRunOpen) => set({ firstRunOpen }),
-  setDemoPanelOpen: (demoPanelOpen) => set({ demoPanelOpen }),
-  pulseDownload: () => set((s) => ({ downloadPulse: s.downloadPulse + 1 })),
-}));
+/**
+ * 纯界面偏好（主题风格、明暗、强调色、卡片样式、导航栏样式、动效）持久化到本地。
+ * demo 用 localStorage；P5 按 ADR-008 写入数据目录下 GUI 专用的 `ui.json`（Tauri store 插件），不进 core 配置。
+ */
+export const useUi = create<UiState>()(
+  persist(
+    (set) => ({
+      page: "parse",
+      direction: "cinema",
+      mode: "system",
+      motion: "system",
+      accent: null,
+      cardStyle: "overlay",
+      navStyle: "rail",
+      loggedIn: true,
+      loginOpen: false,
+      firstRunOpen: false,
+      demoPanelOpen: false,
+      downloadPulse: 0,
+      setPage: (page) => set({ page }),
+      setDirection: (direction) => set({ direction }),
+      setMode: (mode) => set({ mode }),
+      setMotion: (motion) => set({ motion }),
+      setAccent: (accent) => set({ accent }),
+      setCardStyle: (cardStyle) => set({ cardStyle }),
+      setNavStyle: (navStyle) => set({ navStyle }),
+      setLoginOpen: (loginOpen) => set({ loginOpen }),
+      setLoggedIn: (loggedIn) => set({ loggedIn }),
+      setFirstRunOpen: (firstRunOpen) => set({ firstRunOpen }),
+      setDemoPanelOpen: (demoPanelOpen) => set({ demoPanelOpen }),
+      pulseDownload: () => set((s) => ({ downloadPulse: s.downloadPulse + 1 })),
+    }),
+    {
+      name: "b23-ui-demo",
+      version: 2,
+      partialize: (s) => ({ direction: s.direction, mode: s.mode, motion: s.motion, accent: s.accent, cardStyle: s.cardStyle, navStyle: s.navStyle }),
+      // 旧版本（含已淘汰的"樱桃汽水"）的偏好直接丢弃
+      migrate: () => ({}),
+    },
+  ),
+);
+
+// 链接参数优先（用于截图与分享特定界面），例如 ?dir=fluent&mode=dark&page=library&card=below
+{
+  const p = Object.fromEntries(params.entries());
+  const patch: Partial<UiState> = {};
+  if (p.page) patch.page = p.page as Page;
+  if (p.dir === "fluent" || p.dir === "cinema") patch.direction = p.dir;
+  if (p.mode === "light" || p.mode === "dark" || p.mode === "system") patch.mode = p.mode;
+  if (p.card === "overlay" || p.card === "below") patch.cardStyle = p.card;
+  if (p.nav === "rail" || p.nav === "expanded") patch.navStyle = p.nav;
+  if (p.accent) patch.accent = `#${p.accent.replace(/^#/, "")}`;
+  if (p.login === "0") patch.loggedIn = false;
+  if (p.dialog === "login") patch.loginOpen = true;
+  if (p.dialog === "firstrun") patch.firstRunOpen = true;
+  useUi.setState(patch);
+}
 
 interface ParseState {
   sessions: ParseSession[];

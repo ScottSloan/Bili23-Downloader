@@ -21,13 +21,14 @@ export function App() {
   const directionId = useUi((s) => s.direction);
   const modePref = useUi((s) => s.mode);
   const motionPref = useUi((s) => s.motion);
+  const accent = useUi((s) => s.accent);
   const sysDark = useMedia("(prefers-color-scheme: dark)");
   const sysReduce = useMedia("(prefers-reduced-motion: reduce)");
   const mode: ColorMode = modePref === "system" ? (sysDark ? "dark" : "light") : modePref;
   const reduce = motionPref === "system" ? sysReduce : motionPref === "reduce";
   const dir = getDirection(directionId);
-  const theme = useMemo(() => buildTheme(dir, mode), [dir, mode]);
-  const vars = useMemo(() => extraVars(dir, mode), [dir, mode]);
+  const theme = useMemo(() => buildTheme(dir, mode, accent), [dir, mode, accent]);
+  const vars = useMemo(() => extraVars(dir, mode, accent), [dir, mode, accent]);
 
   return (
     <FluentProvider

@@ -1,8 +1,8 @@
 /**
  * 主框架：自绘标题栏（全局链接框）+ 左侧导航 + 内容区。
  * - 链接框放在标题栏中央，任何页面都能粘贴解析（借鉴命令面板），解析结果总是新开标签，不覆盖旧结果；
- * - 导航：晴空 / 放映厅用"图标在上、文字在下"的窄栏（延续 2.x 的 MSFluentWindow 习惯），
- *   樱桃汽水用带文字的胶囊列表；窗口窄于 1100px 时一律收成窄栏（借鉴竞品 B）。
+ * - 导航：默认"图标在上、文字在下"的窄栏（延续 2.x 的 MSFluentWindow 习惯），可在设置中改为带文字的展开式；
+ *   窗口窄于 1100px 时一律收成窄栏（借鉴竞品 B）。
  */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -37,7 +37,6 @@ import {
 } from "@fluentui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
 import { useDownloads, useParse, useUi, type Page } from "../store";
-import { getDirection } from "../theme/directions";
 import { pageVariants } from "../theme/motion";
 import { ParsePage } from "../pages/parse/ParsePage";
 import { DownloadsPage } from "../pages/downloads/DownloadsPage";
@@ -164,7 +163,7 @@ export function AppShell() {
   const s = useStyles();
   const page = useUi((x) => x.page);
   const setPage = useUi((x) => x.setPage);
-  const directionId = useUi((x) => x.direction);
+  const navStyle = useUi((x) => x.navStyle);
   const setMode = useUi((x) => x.setMode);
   const loggedIn = useUi((x) => x.loggedIn);
   const setLoginOpen = useUi((x) => x.setLoginOpen);
@@ -174,8 +173,8 @@ export function AppShell() {
   const active = useDownloads((x) => x.tasks.filter((t) => t.status === "downloading" || t.status === "queued" || t.status === "merging").length);
   const tick = useDownloads((x) => x.tick);
   const wide = useWide();
-  const dir = getDirection(directionId);
-  const pill = dir.nav === "pill" && wide;
+  // 展开式导航只在窗口足够宽时生效，窄窗口一律收成窄栏（借鉴竞品 B）
+  const pill = navStyle === "expanded" && wide;
   const [link, setLink] = useState("");
   const linkRef = useRef<HTMLInputElement>(null);
 
@@ -272,7 +271,7 @@ export function AppShell() {
           size="medium"
         />
         <div className={s.titleRight}>
-          <Tooltip content="Demo 控制台：切换视觉方向、明暗、动效" relationship="label">
+          <Tooltip content="外观：主题风格、强调色、卡片样式（Demo 控制台）" relationship="label">
             <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setDemoPanelOpen(true)} />
           </Tooltip>
           <Tooltip content={isDark ? "切换为浅色" : "切换为深色"} relationship="label">

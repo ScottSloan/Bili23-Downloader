@@ -1,5 +1,5 @@
 /**
- * Demo 控制台：只存在于 demo 中，用来切换视觉方向、明暗与动效偏好，以及打开几个不常见的界面。
+ * Demo 控制台：外观设置的快捷入口（与"设置 → 外观"同步），以及只存在于 demo 的几个开关。
  */
 import {
   Button,
@@ -13,30 +13,13 @@ import {
   Switch,
   Text,
   makeStyles,
-  mergeClasses,
   tokens,
 } from "@fluentui/react-components";
 import { Dismiss24Regular } from "@fluentui/react-icons";
-import { DIRECTIONS, brandRamp } from "../theme/directions";
+import { AccentPicker, CardStylePicker, StylePicker } from "../components/Appearance";
 import { useUi } from "../store";
 
 const useStyles = makeStyles({
-  card: {
-    display: "grid",
-    gap: "6px",
-    padding: "12px",
-    border: `1px solid ${tokens.colorNeutralStroke2}`,
-    borderRadius: tokens.borderRadiusLarge,
-    cursor: "pointer",
-    textAlign: "left",
-    background: tokens.colorNeutralBackground1,
-    color: "inherit",
-    fontFamily: "inherit",
-    ":hover": { background: tokens.colorNeutralBackground1Hover },
-  },
-  cardOn: { outline: `2px solid ${tokens.colorBrandStroke1}`, outlineOffset: "-1px" },
-  swatches: { display: "flex", gap: "4px" },
-  sw: { width: "22px", height: "22px", borderRadius: "6px", border: "1px solid rgba(0,0,0,.08)" },
   section: { display: "grid", gap: "10px", marginBottom: "18px" },
 });
 
@@ -44,8 +27,6 @@ export function DemoPanel() {
   const s = useStyles();
   const open = useUi((x) => x.demoPanelOpen);
   const setOpen = useUi((x) => x.setDemoPanelOpen);
-  const direction = useUi((x) => x.direction);
-  const setDirection = useUi((x) => x.setDirection);
   const mode = useUi((x) => x.mode);
   const setMode = useUi((x) => x.setMode);
   const motionPref = useUi((x) => x.motion);
@@ -66,21 +47,16 @@ export function DemoPanel() {
       </DrawerHeader>
       <DrawerBody>
         <div className={s.section}>
-          <Text weight="semibold">视觉方向</Text>
-          {DIRECTIONS.map((d) => {
-            const r = brandRamp(d.brand.hue, d.brand.sat);
-            return (
-              <button key={d.id} className={mergeClasses(s.card, direction === d.id && s.cardOn)} onClick={() => setDirection(d.id)}>
-                <Text weight="semibold">{d.name}</Text>
-                <Text size={200}>{d.tagline}</Text>
-                <div className={s.swatches}>
-                  {[r[60], r[80], r[120], r[150], d.accent2, d.surfaces.light.canvas, d.surfaces.dark.canvas].map((c, i) => (
-                    <span key={i} className={s.sw} style={{ background: c }} />
-                  ))}
-                </div>
-              </button>
-            );
-          })}
+          <Text weight="semibold">主题风格</Text>
+          <StylePicker />
+        </div>
+        <div className={s.section}>
+          <Text weight="semibold">强调色</Text>
+          <AccentPicker />
+        </div>
+        <div className={s.section}>
+          <Text weight="semibold">卡片样式</Text>
+          <CardStylePicker />
         </div>
         <div className={s.section}>
           <Text weight="semibold">明暗</Text>
@@ -106,7 +82,7 @@ export function DemoPanel() {
           <Button onClick={() => { setOpen(false); setFirstRunOpen(true); }}>打开首次启动告知</Button>
         </div>
         <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-          以上开关只存在于 demo。所有数据均为虚构，封面为本地生成的占位图。
+          主题风格、强调色、卡片样式在正式版中位于"设置 → 外观"，这里是快捷入口；"其他界面"一栏只存在于 demo。所有数据均为虚构，封面为本地生成的占位图。
         </Text>
       </DrawerBody>
     </OverlayDrawer>

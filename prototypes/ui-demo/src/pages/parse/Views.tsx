@@ -1,5 +1,6 @@
 /**
- * 封面卡片视图与树视图。两个视图共用同一份会话数据；切换时，可见条目的封面以共享元素过渡（layoutId）
+ * 封面卡片视图与树视图。卡片有两种样式（设置 → 外观 → 卡片样式）：标题叠在封面上（默认，沉浸感强）/ 标题在封面下方（信息更清楚）。
+ * 两个视图共用同一份会话数据；切换时，可见条目的封面以共享元素过渡（layoutId）
  * 从一个视图"飞"到另一个视图的对应位置，帮助用户理解"这是同一批条目"（ADR-008 的布局动画）。
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -32,14 +33,29 @@ const useStyles = makeStyles({
     overflow: "hidden",
     display: "flex",
     flexDirection: "column",
-    outline: "2px solid transparent",
-    outlineOffset: "-2px",
-    transitionProperty: "outline-color, transform, background",
+    transitionProperty: "transform, background",
     transitionDuration: tokens.durationFast,
     ":hover": { background: "var(--b23-card-hover)" },
     ":hover .b23-check": { opacity: 1 },
+    // 选中描边画在最上层（封面之上），叠加样式下也能完整显示
+    "::after": {
+      content: '""',
+      position: "absolute",
+      inset: 0,
+      borderRadius: "inherit",
+      boxShadow: "inset 0 0 0 2px transparent",
+      pointerEvents: "none",
+      zIndex: 3,
+      transitionProperty: "box-shadow, background",
+      transitionDuration: tokens.durationFast,
+    },
   },
-  cardSel: { outlineColor: "var(--b23-brand)" },
+  cardSel: {
+    "::after": {
+      boxShadow: "inset 0 0 0 2px var(--b23-brand), inset 0 0 0 3px rgba(255,255,255,.35)",
+      background: "color-mix(in srgb, var(--b23-brand) 8%, transparent)",
+    },
+  },
   cardDisabled: { cursor: "not-allowed", opacity: 0.7 },
   coverWrap: { position: "relative", aspectRatio: "16 / 9", overflow: "hidden", borderRadius: "var(--b23-r-l) var(--b23-r-l) 0 0" },
   coverOnly: { borderRadius: "var(--b23-r-l)" },

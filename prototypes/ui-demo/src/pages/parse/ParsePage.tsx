@@ -48,7 +48,6 @@ import { useDownloads, useNaming, useParse, useUi, type ViewMode } from "../../s
 import { useEffective } from "../../theme/context";
 import { leaves, type ParseItem, type ParseSession } from "../../mock/parse";
 import { Cover } from "../../components/Cover";
-import { getDirection } from "../../theme/directions";
 import { enter, exit, layoutSpring } from "../../theme/motion";
 import { CardView, TreeView } from "./Views";
 import { OptionsPanel } from "./OptionsPanel";
@@ -244,7 +243,7 @@ export function ParsePage() {
   const addTasks = useDownloads((x) => x.add);
   const pulse = useUi((x) => x.pulseDownload);
   const setPage = useUi((x) => x.setPage);
-  const dir = getDirection(useUi((x) => x.direction));
+  const overlay = useUi((x) => x.cardStyle) === "overlay";
   const reduce = useEffective().reduceMotion;
   const rules = useNaming((x) => x.rules);
   const wide = useWide(1280);
@@ -472,11 +471,11 @@ export function ParsePage() {
               <LayoutGroup id={`views-${session.id}`}>
                 {view === "cards" ? (
                   <motion.div key="cards" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1 }}>
-                    <CardView session={session} selection={selection} onToggle={onToggle} morph={morph} overlayTitles={dir.overlayTitles} query={query} />
+                    <CardView session={session} selection={selection} onToggle={onToggle} morph={morph} overlayTitles={overlay} query={query} />
                   </motion.div>
                 ) : (
                   <motion.div key="tree" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1 }}>
-                    <TreeView session={session} selection={selection} onToggle={onToggle} morph={morph} overlayTitles={dir.overlayTitles} query={query} />
+                    <TreeView session={session} selection={selection} onToggle={onToggle} morph={morph} overlayTitles={overlay} query={query} />
                   </motion.div>
                 )}
               </LayoutGroup>
