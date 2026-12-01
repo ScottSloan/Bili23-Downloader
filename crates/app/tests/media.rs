@@ -84,7 +84,7 @@ fn nav() -> Value {
 
 fn view_two_parts() -> Value {
     json!({"code": 0, "data": {
-        "bvid": "BV1x", "aid": 1, "cid": 11, "title": "T", "pic": "", "pubdate": 1, "duration": 120,
+        "bvid": "BV1xx411c7mQ", "aid": 1, "cid": 11, "title": "T", "pic": "", "pubdate": 1, "duration": 120,
         "desc": "", "tid": 1, "tid_v2": 2, "owner": {"name": "U", "mid": 9, "face": ""},
         "rights": {"is_stein_gate": 0}, "is_upower_exclusive": false,
         "pages": [
@@ -130,7 +130,10 @@ async fn stream_options_cache_and_invalidation() {
     let app = start(fake.clone(), &dir);
     let s = app.open_session(None, ExpandPolicy::Natural).await;
     let (op, _) = app
-        .add_sources(s, vec!["https://www.bilibili.com/video/BV1x".into()])
+        .add_sources(
+            s,
+            vec!["https://www.bilibili.com/video/BV1xx411c7mQ".into()],
+        )
         .await
         .unwrap();
     finish(&app, op).await;

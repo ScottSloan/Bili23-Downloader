@@ -56,6 +56,13 @@ impl Ctx {
         Self { g, env, app: None }
     }
 
+    /// 这次运行同时下载的任务数（`--jobs`）：只在内存中覆盖配置。要在第一次 [`Ctx::app`] 之前调用。
+    pub fn set_jobs(&mut self, jobs: Option<u8>) {
+        if jobs.is_some() {
+            self.env.options.max_concurrent_tasks = jobs;
+        }
+    }
+
     /// 应用实例（第一次用到时启动）。
     pub fn app(&mut self) -> Result<App, CoreError> {
         if let Some(a) = &self.app {

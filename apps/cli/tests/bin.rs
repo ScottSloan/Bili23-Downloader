@@ -3,7 +3,7 @@
 
 mod common;
 
-use clap::CommandFactory;
+use clap::{CommandFactory, Parser};
 use common::bin;
 use serde_json::Value;
 
@@ -13,6 +13,24 @@ fn usage_errors_exit_2() {
     assert_eq!(bin(&["no-such-command"], tmp.path()).code, 2);
     assert_eq!(bin(&["download"], tmp.path()).code, 2);
     assert_eq!(bin(&["--json", "--jsonl", "version"], tmp.path()).code, 2);
+    // 不带任何参数：显示帮助，退出码 2（B12）；只给全局选项（`bin` 总会带 --data-dir）同样是用法错误
+    let e = bili23_cli::cli::Cli::try_parse_from(["bili23"]).unwrap_err();
+    assert_eq!(e.exit_code(), 2);
+    assert!(e.to_string().contains("Usage"), "{e}");
+    let o = bin(&[], tmp.path());
+    assert_eq!(o.code, 2, "{}", o.stderr);
+    assert!(o.stderr.contains("缺少命令"), "{}", o.stderr);
+    assert_eq!(bin(&["-v"], tmp.path()).code, 2);
+    // 链接改由命令自己检查（B16）：一个链接都没有时仍是用法错误
+    let o = bin(
+        &["--json", "download", "--danmaku", "--dry-run"],
+        tmp.path(),
+    );
+    assert_eq!(o.code, 2, "{}", o.stderr);
+    assert_eq!(
+        bin(&["download", "--on-exists", "ask", "x"], tmp.path()).code,
+        2
+    );
     // 参数在 clap 之后才能校验的：同样是 2，并且 `--json` 输出错误文档
     let o = bin(&["--json", "task", "get", "not-an-id"], tmp.path());
     assert_eq!(o.code, 2, "{}", o.stderr);

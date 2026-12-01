@@ -77,6 +77,8 @@ pub struct AppOptions {
     pub update_transport: Option<Arc<dyn Transport>>,
     /// 本次运行使用的手动 HTTP 代理（CLI `--proxy`），只在内存中覆盖配置，不写回配置文件
     pub proxy_override: Option<String>,
+    /// 本次运行同时下载的任务数（CLI `--jobs`，1～10），只在内存中覆盖 `download.max_concurrent_tasks`，不写回配置文件
+    pub max_concurrent_tasks: Option<u8>,
     /// 媒体库的平台端口（卷识别、回收站、打开文件位置）；测试注入假的回收站，默认用 `bili23-platform` 的实现。
     /// 不属于契约
     #[doc(hidden)]
@@ -122,6 +124,8 @@ pub(crate) struct Inner {
     /// 检查更新用的传输层（测试注入）
     pub update_transport: Option<Arc<dyn Transport>>,
     pub library: bili23_library::Library,
+    /// 本次运行同时下载的任务数（`AppOptions::max_concurrent_tasks`）
+    pub jobs: Option<usize>,
 }
 
 /// 对外的唯一入口。
@@ -188,6 +192,15 @@ impl App {
                     .with("key", i.key)
             })?;
         }
+        let jobs = match opts.max_concurrent_tasks {
+            Some(n @ 1..=10) => Some(usize::from(n)),
+            Some(n) => {
+                return Err(CoreError::new(ErrorCode::ArgInvalid, "jobs out of range")
+                    .with("field", "jobs")
+                    .with("value", n.to_string()));
+            }
+            None => None,
+        };
         // 非 Windows 平台上收紧配置与数据的权限（P4-03；Windows 上是空操作）
         bili23_platform::perm::harden_dir(&paths.config);
         bili23_platform::perm::harden_file(&store.path());
@@ -257,6 +270,7 @@ impl App {
             locale: opts.locale.clone(),
             update_transport: opts.update_transport,
             library,
+            jobs,
         });
         let app = Self { inner };
         if let Some(e) = backup_err {

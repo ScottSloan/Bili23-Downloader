@@ -7,13 +7,16 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
-/// Bili23 Downloader 3.x 命令行（alpha，只供内部试用）
+/// Bili23 Downloader 3.x 命令行（预览版）
 #[derive(Debug, Parser)]
 #[command(
     name = "bili23",
     version,
-    about = "Bili23 Downloader 3.x 命令行（alpha，只供内部试用）",
-    long_about = None
+    about = "Bili23 Downloader 3.x 命令行（预览版：命令与输出格式在 3.0 前仍可能调整）",
+    long_about = None,
+    arg_required_else_help = true,
+    after_help = "全局选项（--data-dir、--json 等）与退出码见 bili23 --help；完整说明见 docs/cli.md",
+    after_long_help = EXIT_CODES
 )]
 pub struct Cli {
     /// 全局选项
@@ -29,28 +32,53 @@ pub struct Cli {
 #[allow(clippy::struct_excessive_bools)] // 命令行开关
 pub struct Global {
     /// 数据根目录（优先于 BILI23_DATA_DIR）
-    #[arg(long, global = true, value_name = "DIR")]
+    #[arg(
+        long,
+        global = true,
+        value_name = "DIR",
+        help_heading = "全局选项",
+        hide_short_help = true
+    )]
     pub data_dir: Option<PathBuf>,
     /// 输出一个 JSON 文档：{schema_version, result 或 error}
-    #[arg(long, global = true, conflicts_with = "jsonl")]
+    #[arg(
+        long,
+        global = true,
+        conflicts_with = "jsonl",
+        help_heading = "全局选项",
+        hide_short_help = true
+    )]
     pub json: bool,
     /// 逐行输出事件封套（JSON Lines），最后一行是结果或错误
-    #[arg(long, global = true)]
+    #[arg(long, global = true, help_heading = "全局选项", hide_short_help = true)]
     pub jsonl: bool,
     /// 不做任何交互：需要登录时返回 4，查重的"询问"按跳过处理
-    #[arg(long, global = true)]
+    #[arg(long, global = true, help_heading = "全局选项", hide_short_help = true)]
     pub non_interactive: bool,
     /// 在标准错误输出更多日志（-v 为 info，-vv 为 debug）
-    #[arg(short, long, global = true, action = clap::ArgAction::Count)]
+    #[arg(short, long, global = true, action = clap::ArgAction::Count, help_heading = "全局选项", hide_short_help = true)]
     pub verbose: u8,
     /// 不在标准错误输出日志与提示
-    #[arg(short, long, global = true, conflicts_with = "verbose")]
+    #[arg(
+        short,
+        long,
+        global = true,
+        conflicts_with = "verbose",
+        help_heading = "全局选项",
+        hide_short_help = true
+    )]
     pub quiet: bool,
     /// 不使用颜色（同 NO_COLOR）
-    #[arg(long, global = true)]
+    #[arg(long, global = true, help_heading = "全局选项", hide_short_help = true)]
     pub no_color: bool,
     /// 本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
-    #[arg(long, global = true, value_name = "URL")]
+    #[arg(
+        long,
+        global = true,
+        value_name = "URL",
+        help_heading = "全局选项",
+        hide_short_help = true
+    )]
     pub proxy: Option<String>,
 }
 
@@ -74,7 +102,12 @@ pub enum Cmd {
     #[command(after_help = PARSE_EXAMPLES)]
     Parse(ParseArgs),
     /// 解析并下载
-    #[command(after_help = DOWNLOAD_EXAMPLES)]
+    #[command(
+        after_help = DOWNLOAD_EXAMPLES,
+        after_long_help = DOWNLOAD_LONG,
+        // 链接由命令自己检查"至少一个"（`--danmaku <链接>` 时要把链接挪回来，B16），用法里仍写成必填
+        override_usage = "bili23 download [OPTIONS] <URL>..."
+    )]
     Download(DownloadArgs),
     /// 管理下载任务
     #[command(subcommand)]
@@ -109,21 +142,70 @@ pub enum Cmd {
     Dev(crate::dev::DevCmd),
 }
 
+/// 退出码（docs/cli.md 第 5 节）。
+pub const EXIT_CODES: &str = "退出码：
+  0    成功
+  1    未分类错误（数据目录被另一个 bili23 占用、配置无效等）
+  2    用法错误（参数、选择表达式、链接或 BV 号格式）
+  3    网络错误
+  4    需要登录
+  5    被风控拦截（稍后 bili23 task run 继续）
+  6    一批任务中部分失败
+  7    FFmpeg 找不到或合并失败
+  8    资源不可用（下架、地区限制、付费、大会员专享）
+  9    库中已有、已跳过（--on-exists 指定怎么做）
+  130  被中断（重新运行同一条命令续传）
+
+完整说明见 docs/cli.md。";
+
 const PARSE_EXAMPLES: &str = "示例：
   bili23 parse https://www.bilibili.com/video/BV1GJ411x7h7
   bili23 parse https://www.bilibili.com/bangumi/play/ss28324 --select \"main available\"
   bili23 parse https://space.bilibili.com/<mid> --load-all 5
   bili23 parse <链接> --streams                 每个条目可选的画质、编码、分辨率与预计大小";
 
-const DOWNLOAD_EXAMPLES: &str = "示例：
+/// `download` 的示例（短帮助与长帮助共用）。
+macro_rules! download_examples {
+    () => {
+        "示例：
   bili23 download https://www.bilibili.com/video/BV1GJ411x7h7
   bili23 download <番剧链接> --select \"1-12 main\" --quality 1080p --codec hevc
   bili23 download <合集链接> --select all --dry-run
   bili23 download <链接> --danmaku ass --subtitles srt --cover png -o D:\\Videos
   bili23 download <链接> --streams none --danmaku ass     只下载弹幕，不下载音视频
-  bili23 download <链接> --on-exists download_anyway
+  bili23 download <链接> --on-exists keep_both            库中已有时另存一份
+  bili23 download <合集链接> --select all -j 3            同时下载 3 个
 
-中断后重新运行同一条命令，或运行 bili23 task run，从断点继续。";
+中断后重新运行同一条命令（选项相同时从断点继续，选项改了时按新选项重新下载），或运行 bili23 task run。"
+    };
+}
+
+const DOWNLOAD_EXAMPLES: &str = download_examples!();
+
+const DOWNLOAD_LONG: &str = concat!(
+    download_examples!(),
+    "
+
+退出码：0 成功；2 用法错误；3 网络；4 需要登录；5 风控；6 部分失败；7 FFmpeg；8 资源不可用；9 已跳过；130 中断（完整的表见 bili23 --help）"
+);
+
+/// 库中已有时怎么做（`--on-exists`；草案 03 §6.2 的三种意图，套到会询问的各情形上）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum OnExists {
+    /// 跳过
+    Skip,
+    /// 保留两份：相同版本另存为"名字 (1)"，其他版本下载为新版本
+    #[value(
+        name = "keep_both",
+        alias = "keep-both",
+        alias = "download_anyway",
+        alias = "new_variant"
+    )]
+    KeepBoth,
+    /// 用新的替换旧的：旧文件在新文件完成后移入回收站
+    #[value(alias = "overwrite")]
+    Replace,
+}
 
 /// `login` 子命令。
 #[derive(Debug, Subcommand)]
@@ -176,7 +258,7 @@ pub enum StreamsArg {
 #[allow(clippy::struct_excessive_bools)] // 命令行开关
 pub struct DownloadArgs {
     /// 链接；- 表示从标准输入读取（每行一个）
-    #[arg(required = true, value_name = "URL")]
+    #[arg(value_name = "URL")]
     pub urls: Vec<String>,
     /// 输出目录（不给时用配置 download.default_dir，没有设置时用系统的"下载"目录）
     #[arg(short = 'o', long = "dir", value_name = "DIR")]
@@ -202,9 +284,12 @@ pub struct DownloadArgs {
     /// 下载哪几路流
     #[arg(long, value_enum)]
     pub streams: Option<StreamsArg>,
-    /// 库中已有时：skip、download_anyway / new_variant（保留两份）、overwrite / replace（新的完成后旧的移入回收站）。默认按配置 library.dedup：终端中询问，非交互时跳过
-    #[arg(long, value_name = "ACTION")]
-    pub on_exists: Option<String>,
+    /// 库中已有时怎么做（查重不分输出目录：换了 -o 也算已有）。不给时按配置 library.dedup：终端中询问，非交互时跳过
+    #[arg(long, value_enum, value_name = "ACTION")]
+    pub on_exists: Option<OnExists>,
+    /// 这次运行同时下载的任务数（1～10，不写入配置；默认按配置 download.max_concurrent_tasks，为 1）
+    #[arg(short = 'j', long, value_name = "N", value_parser = clap::value_parser!(u8).range(1..=10))]
+    pub jobs: Option<u8>,
     /// 只列出将要下载的条目，不建任务
     #[arg(long)]
     pub dry_run: bool,
@@ -231,7 +316,7 @@ pub struct DownloadArgs {
 /// `task` 子命令。
 #[derive(Debug, Subcommand)]
 pub enum TaskCmd {
-    /// 列出任务
+    /// 列出任务（ID、状态、创建时间、进度或大小、标题；路径见 task get）
     List {
         /// 只列出这些状态（可以重复），例如 failed、awaiting_decision
         #[arg(long = "state", value_name = "STATE")]
@@ -249,7 +334,11 @@ pub enum TaskCmd {
         id: String,
     },
     /// 在前台运行全部排队的任务直到结束；解除风控暂停
-    Run,
+    Run {
+        /// 这次运行同时下载的任务数（1～10，不写入配置）
+        #[arg(short = 'j', long, value_name = "N", value_parser = clap::value_parser!(u8).range(1..=10))]
+        jobs: Option<u8>,
+    },
     /// 暂停
     Pause(TaskIds),
     /// 继续（并在前台运行到结束）
@@ -265,7 +354,7 @@ pub enum TaskCmd {
         /// 任务
         #[command(flatten)]
         ids: TaskIds,
-        /// 回答：skip / download_anyway / new_variant / replace / overwrite
+        /// 回答：skip / keep_both / replace（也接受 download_anyway / new_variant / overwrite）
         #[arg(long, value_name = "ACTION")]
         choice: String,
     },

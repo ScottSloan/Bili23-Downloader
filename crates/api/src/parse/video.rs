@@ -57,6 +57,13 @@ pub async fn parse(
     opts: &ParseOptions,
 ) -> Result<Outcome, CoreError> {
     let bvid = match video {
+        // 能在本地判断的先在本地判断：格式不对的 BV 号（不是 `BV1` 加 9 个编码字符）不发请求，
+        // 否则接口只回 `-400 请求错误`，看不出是编号写错了（B10）
+        VideoRef::Bvid(b) if crate::bvid::bvid_to_aid(b).is_none() => {
+            return Err(super::build::invalid_link(url, "malformed bvid")
+                .with("reason", "bad_bvid")
+                .with("bvid", b.as_str()));
+        }
         VideoRef::Bvid(b) => b.clone(),
         VideoRef::Aid(a) => crate::bvid::aid_to_bvid(*a)
             .ok_or_else(|| super::build::invalid_link(url, "aid out of range"))?,
@@ -341,5 +348,29 @@ mod tests {
         assert_eq!(only.root.items().len(), 1);
         assert_eq!(only.root.items()[0].order, 1);
         assert!(build(&json!({}), None, None).is_err());
+    }
+
+    /// 格式不对的 BV 号在本地报错，不发请求（B10）。
+    #[tokio::test]
+    async fn malformed_bvid_fails_locally() {
+        use crate::net::client::tests::Scripted;
+        use crate::net::{CookieStore, ProxyMode};
+        use bili23_domain::ErrorCode;
+        let t = Scripted::new(Vec::new());
+        let api = ApiClient::new(
+            t.clone(),
+            std::sync::Arc::new(CookieStore::new()),
+            ProxyMode::Disabled,
+        );
+        let opts = ParseOptions::default();
+        for bad in ["BV1xxINVALIDxx", "BV1GJ411x7h", "BV1GJ411x7h0"] {
+            let e = parse(&api, "u", &VideoRef::Bvid(bad.into()), &opts)
+                .await
+                .unwrap_err();
+            assert_eq!(e.code, ErrorCode::ArgInvalidUrl, "{bad}");
+            assert_eq!(e.context["reason"], "bad_bvid");
+            assert_eq!(e.context["bvid"], bad);
+        }
+        assert_eq!(t.count(), 0);
     }
 }

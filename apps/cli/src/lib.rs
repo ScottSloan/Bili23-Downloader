@@ -37,8 +37,9 @@ pub async fn run(cli: Cli, env: Env) -> u8 {
     let mut ctx = Ctx::new(cli.global, env);
     let code = match cli.cmd {
         None => {
-            ctx.note("缺少命令（bili23 --help）");
-            0
+            // 只给了全局选项（不带任何参数时 clap 已经显示帮助并以 2 退出）：用法错误
+            ctx.note("缺少命令：bili23 <命令> …（命令列表见 bili23 --help）");
+            exit::USAGE
         }
         Some(cmd) => {
             tokio::select! {

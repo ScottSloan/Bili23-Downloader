@@ -166,7 +166,7 @@ impl App {
     }
 
     /// 任务库（查询用）：任务服务已启动时用它的，否则只打开任务库，不取锁、不启动调度器（P4 清单 Q1）。
-    async fn task_store(&self) -> Result<TaskStore, CoreError> {
+    pub(crate) async fn task_store(&self) -> Result<TaskStore, CoreError> {
         if let Some(svc) = self.inner.task_service.get() {
             return Ok(svc.store.clone());
         }
@@ -287,6 +287,9 @@ impl App {
                     observer,
                     EngineConfig {
                         start_held: manage || risk,
+                        max_downloads: inner
+                            .jobs
+                            .unwrap_or_else(|| engine_config(&cfg).max_downloads),
                         ..engine_config(&cfg)
                     },
                 )
@@ -458,8 +461,10 @@ impl App {
         };
         let cfg = self.config();
         let ec = engine_config(&cfg);
-        svc.engine
-            .set_limits(Some(ec.max_downloads), Some(ec.max_post));
+        svc.engine.set_limits(
+            Some(self.inner.jobs.unwrap_or(ec.max_downloads)),
+            Some(ec.max_post),
+        );
         svc.limiter.set_rate(speed_limit(&cfg));
     }
 

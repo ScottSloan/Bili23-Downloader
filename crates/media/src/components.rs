@@ -95,8 +95,8 @@ pub fn parse_simple_list(text: &str, column: usize) -> Vec<String> {
         .collect()
 }
 
-/// parser 没有运行期列表，从 `-version` 的 `configuration:` 中的 `--enable-parser=` 取（值可能带引号）。
-pub fn parsers_from_configuration(version_output: &str) -> Vec<String> {
+/// `-version` 的 `configuration:` 一行中某个参数（例如 `--enable-parser=`）列出的名字（值可能带引号、逗号分隔）。
+fn configured_list(version_output: &str, flag: &str) -> Vec<String> {
     let Some(conf) = version_output
         .lines()
         .find_map(|l| l.strip_prefix("configuration:"))
@@ -104,10 +104,43 @@ pub fn parsers_from_configuration(version_output: &str) -> Vec<String> {
         return Vec::new();
     };
     conf.split_whitespace()
-        .filter_map(|a| a.strip_prefix("--enable-parser="))
+        .filter_map(|a| a.strip_prefix(flag))
         .flat_map(|v| v.trim_matches(|c| c == '\'' || c == '"').split(','))
         .map(str::to_owned)
         .collect()
+}
+
+/// parser 没有运行期列表，从 `-version` 的 `configuration:` 中的 `--enable-parser=` 取（值可能带引号）。
+pub fn parsers_from_configuration(version_output: &str) -> Vec<String> {
+    configured_list(version_output, "--enable-parser=")
+}
+
+/// 清单中缺少的 parser。parser 只能从 configure 参数推断：带 `--disable-everything` 或 `--disable-parsers` 时
+/// （随包 FFmpeg 那样的精简构建）只有 `--enable-parser=` 列出的可用；否则按 FFmpeg 的默认——全部启用，只扣除
+/// `--disable-parser=` 列出的。常规的完整构建（例如 gyan 的 essentials / full）不写 `--enable-parser=`，
+/// 只按前一种规则会把全部 parser 误报为缺失。
+pub fn missing_parsers(version_output: &str, wanted: &[String]) -> Vec<String> {
+    let minimal = version_output
+        .lines()
+        .find_map(|l| l.strip_prefix("configuration:"))
+        .unwrap_or_default()
+        .split_whitespace()
+        .any(|a| a == "--disable-everything" || a == "--disable-parsers");
+    if minimal {
+        let enabled = parsers_from_configuration(version_output);
+        wanted
+            .iter()
+            .filter(|n| !enabled.contains(n))
+            .cloned()
+            .collect()
+    } else {
+        let disabled = configured_list(version_output, "--disable-parser=");
+        wanted
+            .iter()
+            .filter(|n| disabled.contains(n))
+            .cloned()
+            .collect()
+    }
 }
 
 /// 某一类缺少的组件。
@@ -123,8 +156,17 @@ pub struct Missing {
 pub fn find_missing(reqs: &[Requirement], mut query: impl FnMut(&str) -> String) -> Vec<Missing> {
     let mut out = Vec::new();
     for req in reqs {
+        if req.kind == "parser" {
+            let names = missing_parsers(&query("-version"), &req.names);
+            if !names.is_empty() {
+                out.push(Missing {
+                    kind: req.kind.clone(),
+                    names,
+                });
+            }
+            continue;
+        }
         let available = match req.kind.as_str() {
-            "parser" => parsers_from_configuration(&query("-version")),
             "filter" => parse_simple_list(&query("-filters"), 1),
             "bsf" => parse_simple_list(&query("-bsfs"), 0),
             "protocol" => parse_simple_list(&query("-protocols"), 0),
@@ -206,6 +248,21 @@ mod tests {
             ["h264", "hevc", "aac", "ac3"]
         );
         assert!(parsers_from_configuration("x").is_empty());
+    }
+
+    /// 常规的完整构建不写 `--enable-parser=`，parser 默认全开，不能误报（B6：gyan essentials 被报"缺少必需组件"）。
+    #[test]
+    fn parsers_default_enabled_in_full_builds() {
+        let want: Vec<String> = ["h264", "hevc", "aac"].map(str::to_owned).to_vec();
+        let full =
+            "ffmpeg version 7.1.1-essentials_build\nconfiguration: --enable-gpl --enable-libx264\n";
+        assert!(missing_parsers(full, &want).is_empty());
+        let disabled = "configuration: --enable-gpl --disable-parser=hevc\n";
+        assert_eq!(missing_parsers(disabled, &want), ["hevc"]);
+        let minimal = "configuration: --disable-everything --enable-parser=h264,aac\n";
+        assert_eq!(missing_parsers(minimal, &want), ["hevc"]);
+        let no_parsers = "configuration: --disable-parsers --enable-parser='h264'\n";
+        assert_eq!(missing_parsers(no_parsers, &want), ["hevc", "aac"]);
     }
 
     #[test]

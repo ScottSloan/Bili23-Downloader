@@ -23,7 +23,8 @@ pub mod tasks_db;
 
 pub use cdn::{Candidate, FailureClass, HostHealth, NodeFailure, Tier};
 pub use engine::{
-    Decision, Engine, EngineConfig, EngineObserver, ResolveOutcome, TaskContext, TaskPipeline,
+    Decision, Engine, EngineConfig, EngineObserver, Finished, ResolveOutcome, TaskContext,
+    TaskPipeline,
 };
 pub use fetch::{
     FetchConfig, FetchError, Fetcher, FileOutcome, FileSpec, ProgressSink, ResumeState,

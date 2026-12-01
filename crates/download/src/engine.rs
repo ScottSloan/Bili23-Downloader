@@ -122,6 +122,20 @@ pub trait TaskPipeline: Send + Sync {
     fn register<'a>(&'a self, ctx: &'a TaskContext) -> BoxFuture<'a, Result<(), CoreError>>;
     /// 任务被取消或删除：清理临时文件、释放最终路径的预留。**不删除任何成品**（有意差异 D2）。
     fn discard<'a>(&'a self, record: &'a TaskRecord) -> BoxFuture<'a, ()>;
+    /// 合并之后、登记之前取一次：实际的最终路径（与取流时定下的不同时，例如覆盖时改用旧文件的基名）
+    /// 与给用户的附带说明（例如"没有字幕"）。默认没有。
+    fn finished(&self, _id: TaskId) -> Finished {
+        Finished::default()
+    }
+}
+
+/// [`TaskPipeline::finished`] 的结果。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Finished {
+    /// 实际的最终路径（不含扩展名的基名）；`None` 表示与取流时定下的相同
+    pub final_path: Option<String>,
+    /// 附带说明的稳定代码（例如 `no_subtitles`），写进完成时的 `detail.notes`；不算警告
+    pub notes: Vec<String>,
 }
 
 /// 事件的去处（`bili23-app` 转成事件封套发布）。
@@ -165,7 +179,7 @@ enum Cmd {
 }
 
 enum Outcome {
-    Completed(Vec<CoreError>),
+    Completed(Vec<CoreError>, Vec<String>),
     Failed(CoreError),
     Ask(Value),
     Skip(Value),
@@ -966,8 +980,14 @@ impl Actor {
 
     fn finish(&mut self, id: TaskId, outcome: Outcome) {
         match outcome {
-            Outcome::Completed(warnings) => {
+            Outcome::Completed(warnings, notes) => {
                 let mut detail = self.selected_detail(id);
+                if !notes.is_empty() {
+                    detail
+                        .get_or_insert_with(|| json!({}))
+                        .as_object_mut()
+                        .map(|o| o.insert("notes".into(), json!(notes)));
+                }
                 let to = if warnings.is_empty() {
                     TaskState::Completed
                 } else {
@@ -1190,8 +1210,12 @@ async fn work(
     if cancel.is_cancelled() {
         return Ok(Outcome::Cancelled);
     }
+    let fin = deps.pipeline.finished(id);
+    if let Some(p) = fin.final_path {
+        deps.store.set_final_path(id, p).await?;
+    }
     let _ = mtx.send(Msg::Stage(id, epoch, TaskState::Registering));
     deps.pipeline.register(ctx).await?;
     deps.store.mark_registered(id).await?;
-    Ok(Outcome::Completed(warnings))
+    Ok(Outcome::Completed(warnings, fin.notes))
 }
