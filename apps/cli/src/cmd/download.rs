@@ -88,9 +88,15 @@ fn no_output_dir() -> CoreError {
     CoreError::new(ErrorCode::ArgInvalid, "no output directory").with("field", "output_dir")
 }
 
-/// 附加内容参数：只覆盖给出的项（`--danmaku` 的格式在这里先校验，联网之前报错）。
-pub(crate) fn extras_override(a: &DownloadArgs) -> Result<Option<ExtrasOverride>, CoreError> {
-    let danmaku = match &a.danmaku {
+/// 附加内容参数：只覆盖给出的项，格式在这里先校验（联网之前报错）。`--danmaku` / `--subtitles` / `--cover`
+/// 不写格式时按配置的格式；`--danmaku` 不写格式且配置中没有弹幕格式时用 ass（2.x 的默认值）。
+pub(crate) fn extras_override(
+    a: &DownloadArgs,
+    config_danmaku: &[String],
+) -> Result<Option<ExtrasOverride>, CoreError> {
+    let danmaku = match a.danmaku.as_deref() {
+        Some("") if config_danmaku.is_empty() => Some(vec!["ass".to_owned()]),
+        Some("") => Some(config_danmaku.to_vec()),
         Some(s) => {
             let f: Vec<String> = s
                 .split(',')
@@ -107,11 +113,34 @@ pub(crate) fn extras_override(a: &DownloadArgs) -> Result<Option<ExtrasOverride>
         }
         None => None,
     };
+    // 不写格式（""）时只打开，格式沿用配置
+    let format =
+        |field: &str, v: Option<&str>, allowed: &[&str]| -> Result<Option<String>, CoreError> {
+            match v {
+                None | Some("") => Ok(None),
+                Some(s) => {
+                    let f = s.trim().to_ascii_lowercase();
+                    if allowed.contains(&f.as_str()) {
+                        Ok(Some(f))
+                    } else {
+                        Err(bad(field, s))
+                    }
+                }
+            }
+        };
+    let subtitle_format = format(
+        "subtitles",
+        a.subtitles.as_deref(),
+        &["srt", "ass", "lrc", "txt", "json"],
+    )?;
+    let cover_format = format("cover", a.cover.as_deref(), &["jpg", "png", "webp", "avif"])?;
     let on = |b: bool| b.then_some(true);
     let o = ExtrasOverride {
         danmaku_formats: danmaku,
-        subtitles: on(a.subtitles),
-        cover: on(a.cover),
+        subtitles: on(a.subtitles.is_some()),
+        subtitle_format,
+        cover: on(a.cover.is_some()),
+        cover_format,
         nfo: on(a.nfo),
         json_metadata: on(a.metadata),
         chapters: on(a.chapters),
@@ -178,7 +207,13 @@ pub async fn run(ctx: &mut Ctx, a: DownloadArgs) -> Result<u8, CoreError> {
     let video_quality = a.quality.as_deref().map(parse_quality).transpose()?;
     let video_codec = a.codec.as_deref().map(parse_codec).transpose()?;
     let audio_quality = a.audio.as_deref().map(parse_audio).transpose()?;
-    let extras = extras_override(&a)?;
+    let config_danmaku: Vec<String> = if a.danmaku.as_deref() == Some("") {
+        serde_json::from_value(app.config_get(Some("extras.danmaku_formats")).await?)
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let extras = extras_override(&a, &config_danmaku)?;
     // 输出目录在联网之前定下：参数、配置 `download.default_dir`、系统的"下载"目录
     let output_dir = a
         .dir
@@ -296,21 +331,48 @@ mod tests {
             let mut argv = vec!["bili23", "download", "https://b23.tv/x"];
             argv.extend_from_slice(extra);
             match crate::cli::Cli::parse_from(argv).cmd {
-                Some(crate::cli::Cmd::Download(a)) => extras_override(&a),
+                Some(crate::cli::Cmd::Download(a)) => extras_override(&a, &["xml".to_owned()]),
                 _ => unreachable!(),
             }
         };
         assert_eq!(parse(&[]).unwrap(), None);
-        let o = parse(&["--danmaku", "ASS, xml", "--cover", "--nfo"])
-            .unwrap()
-            .unwrap();
+        // 写了格式：按参数
+        let o = parse(&[
+            "--danmaku",
+            "ASS, xml",
+            "--cover",
+            "png",
+            "--subtitle",
+            "srt",
+            "--nfo",
+        ])
+        .unwrap()
+        .unwrap();
         assert_eq!(o.danmaku_formats, Some(vec!["ass".into(), "xml".into()]));
         assert_eq!(
-            (o.cover, o.nfo, o.subtitles),
-            (Some(true), Some(true), None)
+            (o.cover, o.cover_format.as_deref()),
+            (Some(true), Some("png"))
         );
-        let e = parse(&["--danmaku", "srt"]).unwrap_err();
-        assert_eq!(e.code, ErrorCode::ArgInvalid);
-        assert_eq!(crate::msg::message(&e), "参数无效：--danmaku srt");
+        assert_eq!(
+            (o.subtitles, o.subtitle_format.as_deref()),
+            (Some(true), Some("srt"))
+        );
+        assert_eq!(o.nfo, Some(true));
+        // 不写格式：只打开，格式按配置（弹幕取配置中的格式）
+        let o = parse(&["--danmaku", "--subtitles", "--cover"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(o.danmaku_formats, Some(vec!["xml".into()]));
+        assert_eq!((o.subtitles, o.subtitle_format), (Some(true), None));
+        assert_eq!((o.cover, o.cover_format), (Some(true), None));
+        for (flag, v) in [
+            ("--danmaku", "srt"),
+            ("--subtitles", "vtt"),
+            ("--cover", "bmp"),
+        ] {
+            let e = parse(&[flag, v]).unwrap_err();
+            assert_eq!(e.code, ErrorCode::ArgInvalid);
+            assert_eq!(crate::msg::message(&e), format!("参数无效：{flag} {v}"));
+        }
     }
 }

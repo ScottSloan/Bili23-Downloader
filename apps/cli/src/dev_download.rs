@@ -169,8 +169,8 @@ pub async fn download(a: DownloadArgs) -> ExitCode {
         dry_run: a.dry_run,
         // 附加内容沿用临时配置（`dev download` 自己写入）
         danmaku: None,
-        subtitles: false,
-        cover: false,
+        subtitles: None,
+        cover: None,
         nfo: false,
         metadata: false,
         chapters: false,

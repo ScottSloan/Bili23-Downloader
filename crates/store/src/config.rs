@@ -210,8 +210,10 @@ pub struct Extras {
     pub embed_subtitles: bool,
     /// 章节：嵌入主文件（视频有章节时）
     pub chapters: bool,
-    /// 封面：另存为 `stem.jpg`
+    /// 封面：另存为图片（`stem.<cover_format>`）
     pub cover: bool,
+    /// 另存的封面格式：`jpg` / `png` / `webp` / `avif`（由图片服务器转换，与 2.x 相同；嵌入主文件时总是用 jpg）
+    pub cover_format: String,
     /// 封面：嵌入主文件（MKV 为附件，MP4 为 `attached_pic`）
     pub embed_cover: bool,
     /// NFO（Kodi / Jellyfin）
@@ -229,6 +231,7 @@ impl Default for Extras {
             embed_subtitles: false,
             chapters: false,
             cover: false,
+            cover_format: "jpg".into(),
             embed_cover: false,
             nfo: false,
             json_metadata: false,
@@ -517,6 +520,15 @@ impl Config {
             return Err(Invalid {
                 key: "extras.danmaku_formats",
                 reason: "must be xml, json or ass",
+            });
+        }
+        if !matches!(
+            self.extras.cover_format.as_str(),
+            "jpg" | "png" | "webp" | "avif"
+        ) {
+            return Err(Invalid {
+                key: "extras.cover_format",
+                reason: "must be jpg, png, webp or avif",
             });
         }
         if !matches!(

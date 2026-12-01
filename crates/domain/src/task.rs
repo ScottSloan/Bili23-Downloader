@@ -236,9 +236,15 @@ pub struct ExtrasOverride {
     /// 字幕
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitles: Option<bool>,
+    /// 字幕文件格式（`srt` / `ass` / `lrc` / `txt` / `json`）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle_format: Option<String>,
     /// 封面（另存为图片）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover: Option<bool>,
+    /// 另存的封面格式（`jpg` / `png` / `webp` / `avif`）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_format: Option<String>,
     /// NFO
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nfo: Option<bool>,

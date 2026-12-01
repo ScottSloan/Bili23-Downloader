@@ -63,6 +63,7 @@ impl Global {
 
 /// 子命令。
 #[derive(Debug, Subcommand)]
+#[allow(clippy::large_enum_variant)] // 只在解析命令行时构造一次，体积差别无关紧要
 pub enum Cmd {
     /// 登录与登录状态
     #[command(subcommand)]
@@ -118,7 +119,8 @@ const DOWNLOAD_EXAMPLES: &str = "示例：
   bili23 download https://www.bilibili.com/video/BV1GJ411x7h7
   bili23 download <番剧链接> --select \"1-12 main\" --quality 1080p --codec hevc
   bili23 download <合集链接> --select all --dry-run
-  bili23 download <链接> --danmaku ass --subtitles --cover -o D:\\Videos
+  bili23 download <链接> --danmaku ass --subtitles srt --cover png -o D:\\Videos
+  bili23 download <链接> --streams none --danmaku ass     只下载弹幕，不下载音视频
   bili23 download <链接> --on-exists download_anyway
 
 中断后重新运行同一条命令，或运行 bili23 task run，从断点继续。";
@@ -206,15 +208,15 @@ pub struct DownloadArgs {
     /// 只列出将要下载的条目，不建任务
     #[arg(long)]
     pub dry_run: bool,
-    /// 弹幕格式：xml、json、ass，逗号分隔（覆盖配置 extras.danmaku_formats）
-    #[arg(long, value_name = "FORMATS")]
+    /// 下载弹幕：xml、json、ass，逗号分隔；不写格式时按配置 extras.danmaku_formats（没有设置时为 ass）
+    #[arg(long, value_name = "FORMATS", num_args = 0..=1, default_missing_value = "")]
     pub danmaku: Option<String>,
-    /// 下载字幕
-    #[arg(long)]
-    pub subtitles: bool,
-    /// 另存封面
-    #[arg(long)]
-    pub cover: bool,
+    /// 下载字幕：srt、ass、lrc、txt、json；不写格式时按配置 extras.subtitle_format
+    #[arg(long, visible_alias = "subtitle", value_name = "FORMAT", num_args = 0..=1, default_missing_value = "")]
+    pub subtitles: Option<String>,
+    /// 另存封面：jpg、png、webp、avif；不写格式时按配置 extras.cover_format
+    #[arg(long, value_name = "FORMAT", num_args = 0..=1, default_missing_value = "")]
+    pub cover: Option<String>,
     /// 写 NFO（Kodi / Jellyfin）
     #[arg(long)]
     pub nfo: bool,

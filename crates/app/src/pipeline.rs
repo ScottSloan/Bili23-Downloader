@@ -196,7 +196,7 @@ fn reserved_suffix(q: &bili23_store::config::Qualifiers) -> String {
     };
     let mut arts = vec![
         Artifact::Main { ext: "flac".into() },
-        Artifact::Cover { ext: "jpg".into() },
+        Artifact::Cover { ext: "webp".into() },
         Artifact::Nfo,
         Artifact::Metadata,
         Artifact::Subtitle {
@@ -253,7 +253,7 @@ fn container_ext(c: Container) -> &'static str {
 }
 
 /// 产物组中各产物相对基名的后缀（草案 02 §6），预留时据此判断冲突。字幕的语言要下载时才知道，不在其中。
-fn group_suffixes(ext: &str, q: &bili23_store::config::Qualifiers) -> Vec<String> {
+fn group_suffixes(ext: &str, cover: &str, q: &bili23_store::config::Qualifiers) -> Vec<String> {
     use bili23_naming::group::{Artifact, Qualifiers, file_name};
     let q = Qualifiers {
         danmaku: q.danmaku.clone(),
@@ -261,7 +261,7 @@ fn group_suffixes(ext: &str, q: &bili23_store::config::Qualifiers) -> Vec<String
         metadata: q.metadata.clone(),
     };
     let mut arts = vec![
-        Artifact::Cover { ext: "jpg".into() },
+        Artifact::Cover { ext: cover.into() },
         Artifact::Nfo,
         Artifact::Metadata,
     ];
@@ -757,7 +757,7 @@ impl TaskPipeline for AppPipeline {
                     &source_key,
                     &dir,
                     &base,
-                    group_suffixes(ext, &cfg.naming.qualifiers),
+                    group_suffixes(ext, &spec.extras.cover_format, &cfg.naming.qualifiers),
                 )
                 .await?;
             let stem = dir.join(reserved);
@@ -858,7 +858,7 @@ impl TaskPipeline for AppPipeline {
                         subtitle_languages: None,
                         chapters: spec.extras.chapters && plan.has_video,
                         cover: (spec.extras.cover || spec.extras.embed_cover)
-                            .then(|| "jpg".to_owned()),
+                            .then(|| fetched_cover_ext(&spec.extras).to_owned()),
                         metadata: spec.extras.nfo || spec.extras.json_metadata,
                     };
                     let ex = bili23_api::extras::fetch(&app.inner.api, &target, &xplan).await?;
@@ -873,10 +873,27 @@ impl TaskPipeline for AppPipeline {
                 ..bili23_media::ffmpeg::Extras::default()
             };
             if let (Some(ex), true) = (&fetched, plan.has_video) {
-                if spec.extras.embed_cover
-                    && let Some(bytes) = &ex.cover
-                {
-                    let f = plan.temp.join("cover.jpg");
+                let embed_bytes = if !spec.extras.embed_cover {
+                    None
+                } else if matches!(fetched_cover_ext(&spec.extras), "jpg" | "png") {
+                    ex.cover.clone()
+                } else {
+                    // 另存的格式（webp / avif）不能嵌入：按 jpg 再取一次
+                    match bili23_api::extras::fetch_cover(&app.inner.api, &spec.cover, "jpg").await
+                    {
+                        Ok(b) => Some(b),
+                        Err(e) => {
+                            warnings.push(e.with("extra", "cover"));
+                            None
+                        }
+                    }
+                };
+                if let Some(bytes) = &embed_bytes {
+                    let ext = match fetched_cover_ext(&spec.extras) {
+                        "png" => "png",
+                        _ => "jpg",
+                    };
+                    let f = plan.temp.join(format!("cover.{ext}"));
                     match tokio::fs::write(&f, bytes).await {
                         Ok(()) => {
                             extras.cover = Some(f);
@@ -1238,7 +1255,8 @@ async fn write_extras(
     if spec.extras.cover
         && let Some(bytes) = &ex.cover
     {
-        let name = file_name(&stem, &Artifact::Cover { ext: "jpg".into() }, &q);
+        let ext = fetched_cover_ext(&spec.extras);
+        let name = file_name(&stem, &Artifact::Cover { ext: ext.into() }, &q);
         pending.push(write(name, bytes.clone(), FileRole::Cover, None));
     }
     // NFO 与 JSON 元数据
@@ -1589,6 +1607,15 @@ impl App {
     }
 }
 
+/// 取封面用的格式：要另存时用配置的格式；只嵌入主文件时用 jpg。
+fn fetched_cover_ext(e: &bili23_store::config::Extras) -> &str {
+    if e.cover {
+        e.cover_format.as_str()
+    } else {
+        "jpg"
+    }
+}
+
 /// 附加内容：配置 `extras.*` 加上建任务时的覆盖，按配置的规则校验。
 fn apply_extras(
     cfg: &bili23_store::Config,
@@ -1606,24 +1633,67 @@ fn apply_extras(
     };
     set(&mut e.subtitles, o.subtitles);
     set(&mut e.cover, o.cover);
+    if let Some(f) = &o.subtitle_format {
+        e.subtitle_format.clone_from(f);
+    }
+    if let Some(f) = &o.cover_format {
+        e.cover_format.clone_from(f);
+    }
     set(&mut e.nfo, o.nfo);
     set(&mut e.json_metadata, o.json_metadata);
     set(&mut e.chapters, o.chapters);
     let mut check = cfg.clone();
     check.extras = e.clone();
     check.validate().map_err(|i| {
+        let value = match i.key {
+            "extras.cover_format" => e.cover_format.clone(),
+            "extras.subtitle_format" => e.subtitle_format.clone(),
+            _ => e.danmaku_formats.join(","),
+        };
         CoreError::new(ErrorCode::ArgInvalid, i.reason)
             .with("field", i.key)
-            .with(
-                "value",
-                serde_json::to_string(&e.danmaku_formats).unwrap_or_default(),
-            )
+            .with("value", value)
     })?;
     Ok(e)
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn extras_override_and_cover_format() {
+        let cfg = bili23_store::Config::default();
+        // 不覆盖：沿用配置
+        assert_eq!(super::apply_extras(&cfg, None).unwrap(), cfg.extras);
+        let o = bili23_domain::ExtrasOverride {
+            danmaku_formats: Some(vec!["ass".into()]),
+            cover: Some(true),
+            cover_format: Some("webp".into()),
+            subtitles: Some(true),
+            ..Default::default()
+        };
+        let e = super::apply_extras(&cfg, Some(&o)).unwrap();
+        assert_eq!(e.danmaku_formats, ["ass"]);
+        assert!(e.cover && e.subtitles);
+        assert_eq!(e.subtitle_format, cfg.extras.subtitle_format);
+        assert_eq!(super::fetched_cover_ext(&e), "webp");
+        // 只嵌入：按 jpg 取
+        let embed_only = bili23_store::config::Extras {
+            embed_cover: true,
+            cover_format: "avif".into(),
+            ..Default::default()
+        };
+        assert_eq!(super::fetched_cover_ext(&embed_only), "jpg");
+        // 不允许的格式按配置规则报错
+        let bad = bili23_domain::ExtrasOverride {
+            cover_format: Some("bmp".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            super::apply_extras(&cfg, Some(&bad)).unwrap_err().code,
+            bili23_domain::ErrorCode::ArgInvalid
+        );
+    }
+
     #[test]
     fn reserved_suffix_follows_qualifiers() {
         let mut q = bili23_store::config::Qualifiers::for_locale("zh-CN");

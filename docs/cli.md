@@ -97,10 +97,14 @@ bili23 parse https://space.bilibili.com/<mid> --load-all 5 --json
 | `--streams <S>` | `av`（默认）/ `video-only` / `audio-only` / `none`（只下附加内容） |
 | `--on-exists <A>` | 库中已有时怎么做，见下表 |
 | `--dry-run` | 只列出将要下载的条目（来源内的序号），不建任务 |
-| `--danmaku <FORMATS>` | 弹幕格式 `xml` / `json` / `ass`，逗号分隔 |
-| `--subtitles`、`--cover`、`--nfo`、`--metadata`、`--chapters` | 字幕、另存封面、NFO、JSON 元数据、嵌入章节 |
+| `--danmaku [FORMATS]` | 下载弹幕：`xml` / `json` / `ass`，逗号分隔；不写格式时按配置 `extras.danmaku_formats`（没有设置时为 `ass`） |
+| `--subtitles [FORMAT]`（别名 `--subtitle`） | 下载字幕：`srt` / `ass` / `lrc` / `txt` / `json`；不写格式时按配置 `extras.subtitle_format`（默认 `srt`） |
+| `--cover [FORMAT]` | 另存封面：`jpg` / `png` / `webp` / `avif`（由图片服务器转换）；不写格式时按配置 `extras.cover_format`（默认 `jpg`） |
+| `--nfo`、`--metadata`、`--chapters` | NFO、JSON 元数据、嵌入章节 |
 
-附加内容参数只对这一次生效，覆盖配置 `extras.*` 中的对应项，没给的沿用配置（默认都不下载）。
+附加内容参数只对这一次生效，覆盖配置 `extras.*` 中的对应项，没给的沿用配置（默认都不下载）。**只要附加内容、不要音视频**时加 `--streams none`，例如只下载 ASS 弹幕：`bili23 download <链接> --streams none --danmaku ass`。
+
+格式写在参数后面（`--danmaku ass`）；链接写在前面，或者写成 `--danmaku=ass`——否则 `--danmaku <链接>` 会把链接当成格式而报错。
 
 `--on-exists` 表达三种意图，套到"会询问"的各情形上（草案 03 §6.2）：
 
@@ -118,7 +122,8 @@ bili23 parse https://space.bilibili.com/<mid> --load-all 5 --json
 bili23 download https://www.bilibili.com/video/BV1GJ411x7h7 -o D:\Downloads
 bili23 download https://www.bilibili.com/bangumi/play/ep289986 -o D:\Downloads --quality 1080p --codec hevc
 bili23 download https://www.bilibili.com/video/BV1HW1MzZERS -o D:\Downloads --select "1-3" --dry-run
-bili23 download <链接> --danmaku ass --subtitles --cover
+bili23 download <链接> --danmaku ass --subtitles srt --cover png
+bili23 download <链接> --streams none --danmaku ass
 bili23 download <链接> -o D:\Downloads --on-exists download_anyway
 ```
 
@@ -159,7 +164,7 @@ bili23 download <链接> -o D:\Downloads --on-exists download_anyway
 | `download.speed_limit_mib_s` | 限速（MiB/s；`null` 不限） |
 | `postprocess.container` | `mp4` / `mkv` |
 | `postprocess.ffmpeg_source` / `postprocess.ffmpeg_dir` | `bundled` / `system` / `custom`（custom 时给目录） |
-| `extras.danmaku_formats`、`extras.subtitles`、`extras.cover`、`extras.nfo`、`extras.json_metadata` | 附加内容 |
+| `extras.danmaku_formats`、`extras.subtitles`、`extras.subtitle_format`、`extras.cover`、`extras.cover_format`、`extras.nfo`、`extras.json_metadata` | 附加内容与默认格式 |
 | `network.proxy.mode` / `network.proxy.url` | `system` / `disabled` / `manual`；manual 时先设 url 再设 mode |
 | `library.dedup.same_variant` / `other_variant` / `missing` / `unreachable` | 查重的默认策略 |
 

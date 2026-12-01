@@ -339,7 +339,8 @@ CoreError {
 以 2.x 老用户的视角复查 CLI 后补上（只增不改，DTO 快照随之更新）：
 
 - **实际选中的流**：`ResolveOutcome::Ready` 增加 `selected`，取流阶段写入 domain 的 `SelectedStreams`（画质、编码、分辨率与帧率、音质、容器、预计大小；指定的画质 / 编码 / 音质没有被满足时给出 `wanted_*`；`preview_only`）。调度器把它带进此后各状态与完成时的 `TaskSummary.outcome.selected` 与 `TaskTransition.detail.selected`；完成有警告时与 `warnings` 并列。不另外请求取流接口。
-- **`task.create`**：`CreateOptions.extras`（`ExtrasOverride`，只覆盖给出的项，按配置规则校验）；`CreateReport.reused`：同一来源键已有没有结束的任务（排队、运行中、暂停、失败、等待决定）时不新建，复用它（暂停的继续、失败的重试，沿用当时的选项与断点）。
+- **`task.create`**：`CreateOptions.extras`（`ExtrasOverride`：弹幕格式、字幕与字幕格式、封面与封面格式、NFO、JSON 元数据、章节，只覆盖给出的项，按配置规则校验）；`CreateReport.reused`：同一来源键已有没有结束的任务（排队、运行中、暂停、失败、等待决定）时不新建，复用它（暂停的继续、失败的重试，沿用当时的选项与断点）。
 - **输出目录**：`App::default_output_dir()`——配置 `download.default_dir`，没有设置时用系统的"下载"目录（`bili23_platform::paths::system_download_dir`），与配置说明一致。
 - **`config.set`**：数组类的键接受逗号分隔的字符串。
+- **封面格式**：新配置键 `extras.cover_format`（`jpg` / `png` / `webp` / `avif`，默认 `jpg`，与 2.x 的 `cover_type` 相同，经图片服务器的 `@.<格式>` 转换）。嵌入主文件总是用 jpg：另存的格式是 webp / avif 又要嵌入时，再取一次 jpg（`bili23_api::extras::fetch_cover`）。
 - **展示辅助**：`App::display_date(ts)` 按 `naming.timezone` 显示日期（前端不能直接取本机时区，ADR-004 D6）。

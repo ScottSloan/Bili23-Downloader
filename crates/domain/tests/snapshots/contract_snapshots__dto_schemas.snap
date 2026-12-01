@@ -759,6 +759,13 @@ expression: "sorted(serde_json::Value::Object(all))"
               "null"
             ]
           },
+          "cover_format": {
+            "description": "另存的封面格式（`jpg` / `png` / `webp` / `avif`）",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "danmaku_formats": {
             "description": "弹幕格式（`xml` / `json` / `ass`，可以多选；空表示不下载）",
             "items": {
@@ -780,6 +787,13 @@ expression: "sorted(serde_json::Value::Object(all))"
             "description": "NFO",
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "subtitle_format": {
+            "description": "字幕文件格式（`srt` / `ass` / `lrc` / `txt` / `json`）",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -1850,6 +1864,13 @@ expression: "sorted(serde_json::Value::Object(all))"
           "null"
         ]
       },
+      "cover_format": {
+        "description": "另存的封面格式（`jpg` / `png` / `webp` / `avif`）",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "danmaku_formats": {
         "description": "弹幕格式（`xml` / `json` / `ass`，可以多选；空表示不下载）",
         "items": {
@@ -1871,6 +1892,13 @@ expression: "sorted(serde_json::Value::Object(all))"
         "description": "NFO",
         "type": [
           "boolean",
+          "null"
+        ]
+      },
+      "subtitle_format": {
+        "description": "字幕文件格式（`srt` / `ass` / `lrc` / `txt` / `json`）",
+        "type": [
+          "string",
           "null"
         ]
       },
