@@ -195,6 +195,11 @@ pub fn resolve(data_dir_arg: Option<PathBuf>) -> Result<AppPaths, NoBaseDirs> {
     Ok(compute(Os::current(), &base, &ov))
 }
 
+/// 系统的"下载"目录（`download.default_dir` 没有设置时的输出目录）；取不到时为 `None`。
+pub fn system_download_dir() -> Option<PathBuf> {
+    dirs::download_dir()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

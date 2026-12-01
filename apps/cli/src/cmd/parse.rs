@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::cli::ParseArgs;
 use crate::ctx::Ctx;
-use crate::exit;
+use crate::{exit, show};
 
 /// `parse` 的结果（CLI 契约）。
 #[derive(Debug, Serialize)]
@@ -97,6 +97,13 @@ pub async fn run(ctx: &mut Ctx, a: ParseArgs) -> Result<u8, CoreError> {
     let urls = ctx.urls(&a.urls);
     let s = open_and_parse(ctx, &app, urls, a.load_all).await?;
     let snap = app.session_snapshot(s, Projection::Items, None).await?;
+    // 章节标题（根分组是来源本身，不单独列出）
+    let groups: std::collections::HashMap<NodeId, String> = snap
+        .nodes
+        .iter()
+        .filter(|n| n.kind != NodeKind::Item && n.depth > 0)
+        .map(|n| (n.node_id, n.title.clone()))
+        .collect();
     let mut items: Vec<NodeView> = snap
         .nodes
         .into_iter()
@@ -119,44 +126,127 @@ pub async fn run(ctx: &mut Ctx, a: ParseArgs) -> Result<u8, CoreError> {
         items,
         streams,
     };
-    ctx.result(&report, |c| {
+    // UP 主：条目自带的（空间、收藏夹等），否则取来源第一个条目的元数据快照（单个稿件）
+    let mut uploaders = std::collections::HashMap::new();
+    if !ctx.g.machine() {
         for src in &report.sources {
-            c.out(&format!(
-                "{}  [{}] {} 个条目{}",
-                if src.title.is_empty() {
-                    &src.input
-                } else {
-                    &src.title
-                },
-                src.category,
-                src.item_count,
-                if src.exhausted {
-                    String::new()
-                } else {
-                    format!(
-                        "（已加载 {} 页，还有更多：--load-all）",
-                        src.loaded_pages.len()
-                    )
-                }
-            ));
-        }
-        for (i, n) in report.items.iter().enumerate() {
-            let (key, avail) = n.item.as_ref().map_or((String::new(), ""), |it| {
-                (
-                    it.source_key
-                        .as_ref()
-                        .map(ToString::to_string)
-                        .unwrap_or_default(),
-                    availability_note(it.availability),
-                )
-            });
-            c.out(&format!("{:>4}. {}{}  {}", i + 1, n.title, avail, key));
-        }
-        if let Some(st) = &report.streams {
-            for o in st {
-                c.out(&serde_json::to_string(o).unwrap_or_default().clone());
+            let mine = report.items.iter().filter(|n| n.source_id == src.source_id);
+            let own = mine
+                .clone()
+                .filter_map(|n| n.item.as_ref()?.item.uploader.as_ref())
+                .map(|u| u.name.clone())
+                .find(|n| !n.is_empty());
+            let name = match (own, mine.clone().next()) {
+                (Some(n), _) => Some(n),
+                (None, Some(first)) => app
+                    .node_detail(s, first.node_id)
+                    .await
+                    .ok()
+                    .and_then(|(_, meta)| meta?.get("uploader")?.as_str().map(ToOwned::to_owned))
+                    .filter(|n| !n.is_empty()),
+                (None, None) => None,
+            };
+            if let Some(n) = name {
+                uploaders.insert(src.source_id, n);
             }
         }
+    }
+    let pref = app.stream_preference();
+    ctx.result(&report, |c| {
+        print_human(c, &app, &report, &groups, &uploaders, &pref);
     });
     Ok(exit::OK)
+}
+
+/// 人类可读的列表：来源一行（标题、类别、UP 主、条目数），条目按章节分组，每条一行
+/// （来源内的序号——与 `--select` 的序号一致、标题、时长、日期、可用性或角标、来源键）；`--streams` 时每个条目下列出可选流。
+fn print_human(
+    c: &Ctx,
+    app: &App,
+    report: &ParseReport,
+    groups: &std::collections::HashMap<NodeId, String>,
+    uploaders: &std::collections::HashMap<bili23_domain::SourceId, String>,
+    pref: &bili23_domain::StreamPreference,
+) {
+    let multi = report.sources.len() > 1;
+    for (i, src) in report.sources.iter().enumerate() {
+        let uploader = uploaders.get(&src.source_id);
+        c.out(&format!(
+            "{}{}  [{}]{}  {} 个条目{}",
+            if multi {
+                format!("[来源 {}] ", i + 1)
+            } else {
+                String::new()
+            },
+            if src.title.is_empty() {
+                &src.input
+            } else {
+                &src.title
+            },
+            show::category(&src.category),
+            uploader
+                .map(|u| format!("  UP 主：{u}"))
+                .unwrap_or_default(),
+            src.item_count,
+            if src.exhausted {
+                String::new()
+            } else {
+                format!(
+                    "（已加载 {} 页，还有更多：--load-all）",
+                    src.loaded_pages.len()
+                )
+            }
+        ));
+        print_items(c, app, report, src.source_id, groups, pref);
+    }
+}
+
+/// 一个来源的条目。
+fn print_items(
+    c: &Ctx,
+    app: &App,
+    report: &ParseReport,
+    source: bili23_domain::SourceId,
+    groups: &std::collections::HashMap<NodeId, String>,
+    pref: &bili23_domain::StreamPreference,
+) {
+    let streams: std::collections::HashMap<NodeId, &StreamOptions> = report
+        .streams
+        .iter()
+        .flatten()
+        .map(|o| (o.node_id, o))
+        .collect();
+    let mut last_group = None;
+    for n in report.items.iter().filter(|n| n.source_id == source) {
+        let Some(it) = n.item.as_ref() else { continue };
+        if let Some(g) = n.parent_id.and_then(|p| groups.get(&p))
+            && last_group != n.parent_id
+        {
+            c.out(&format!("  【{g}】"));
+        }
+        last_group = n.parent_id;
+        let mut cols = vec![format!("{:>4}. {}", it.item.order, n.title)];
+        let d = show::duration(it.item.duration);
+        if !d.is_empty() {
+            cols.push(d);
+        }
+        if let Some(date) = app.display_date(it.item.pubtime) {
+            cols.push(date);
+        }
+        let note = availability_note(it.availability);
+        if !note.is_empty() {
+            cols.push(note.to_owned());
+        } else if !it.item.badge.is_empty() {
+            cols.push(format!("（{}）", it.item.badge));
+        }
+        if let Some(k) = &it.source_key {
+            cols.push(k.to_string());
+        }
+        c.out(&cols.join("  "));
+        if let Some(o) = streams.get(&n.node_id) {
+            for line in show::stream_table(o, pref) {
+                c.out(&line);
+            }
+        }
+    }
 }

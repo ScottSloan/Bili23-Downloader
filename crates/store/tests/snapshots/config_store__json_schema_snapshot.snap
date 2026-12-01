@@ -195,8 +195,13 @@ expression: config_schema()
         },
         "cover": {
           "default": false,
-          "description": "封面：另存为 `stem.jpg`",
+          "description": "封面：另存为图片（`stem.<cover_format>`）",
           "type": "boolean"
+        },
+        "cover_format": {
+          "default": "jpg",
+          "description": "另存的封面格式：`jpg` / `png` / `webp` / `avif`（由图片服务器转换，与 2.x 相同；嵌入主文件时总是用 jpg）",
+          "type": "string"
         },
         "danmaku_formats": {
           "default": [],
@@ -638,6 +643,7 @@ expression: config_schema()
       "default": {
         "chapters": false,
         "cover": false,
+        "cover_format": "jpg",
         "danmaku_formats": [],
         "embed_cover": false,
         "embed_subtitles": false,

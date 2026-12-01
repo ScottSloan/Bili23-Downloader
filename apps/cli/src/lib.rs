@@ -19,6 +19,7 @@ pub mod dev;
 mod dev_download;
 pub mod exit;
 mod msg;
+mod show;
 mod wait;
 
 pub use ctx::{Env, Shared};
@@ -32,6 +33,7 @@ pub const CLI_SCHEMA_VERSION: u32 = 1;
 /// 运行一条命令，返回退出码。中断（`env.interrupt`）时按退出协议落盘后返回 130。
 pub async fn run(cli: Cli, env: Env) -> u8 {
     let interrupt = env.interrupt.clone();
+    let resumable = matches!(cli.cmd, Some(Cmd::Download(_) | Cmd::Task(_)));
     let mut ctx = Ctx::new(cli.global, env);
     let code = match cli.cmd {
         None => {
@@ -49,6 +51,9 @@ pub async fn run(cli: Cli, env: Env) -> u8 {
         }
     };
     ctx.shutdown().await;
+    if code == exit::INTERRUPTED && resumable {
+        ctx.note("续传：重新运行同一条命令，或 bili23 task run");
+    }
     code
 }
 

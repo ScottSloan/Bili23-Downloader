@@ -89,6 +89,8 @@ pub enum ResolveOutcome {
         resolver: Arc<dyn StreamResolver>,
         /// 最终路径（主文件的基名，草案 02 §7.2）
         final_path: Option<String>,
+        /// 实际选中的流（结构化，前端展示用）：此后各状态与完成时的附带信息中以 `selected` 给出
+        selected: Option<Value>,
     },
     /// 需要用户回答（查重第 2 检查点，草案 03 §6.1）
     Ask {
@@ -172,6 +174,7 @@ enum Outcome {
 
 enum Msg {
     Stage(TaskId, i64, TaskState),
+    Selected(TaskId, i64, Value),
     Done(TaskId, i64, Outcome),
     RetryDue(TaskId, i64),
 }
@@ -189,6 +192,8 @@ struct Rt {
     worker: Option<Slot>,
     attempts: u32,
     done_at_fail: u64,
+    /// 本次尝试中取流阶段给出的 `selected`（每次开始时清空）
+    selected: Option<Value>,
 }
 
 #[derive(Default)]
@@ -329,6 +334,7 @@ impl Engine {
                     worker: None,
                     attempts: 0,
                     done_at_fail: 0,
+                    selected: None,
                 },
             );
         }
@@ -620,6 +626,7 @@ impl Actor {
                                 worker: None,
                                 attempts: 0,
                                 done_at_fail: 0,
+                                selected: None,
                             },
                         );
                     }
@@ -691,6 +698,7 @@ impl Actor {
                                         worker: None,
                                         attempts: 0,
                                         done_at_fail: 0,
+                                        selected: None,
                                     },
                                 );
                             }
@@ -860,6 +868,9 @@ impl Actor {
 
     fn start(&mut self, id: TaskId) {
         self.bump(id);
+        if let Some(rt) = self.tasks.get_mut(&id) {
+            rt.selected = None;
+        }
         if !self.transition(id, TaskState::Resolving, None) {
             return;
         }
@@ -916,8 +927,16 @@ impl Actor {
                     rt.worker = Some(Slot::Post);
                     self.downloads = self.downloads.saturating_sub(1);
                 }
-                self.transition(id, to, None);
+                let detail = self.selected_detail(id);
+                self.transition(id, to, detail);
                 self.schedule();
+            }
+            Msg::Selected(id, epoch, selected) => {
+                if self.current(id, epoch)
+                    && let Some(rt) = self.tasks.get_mut(&id)
+                {
+                    rt.selected = Some(selected);
+                }
             }
             Msg::Done(id, epoch, outcome) => {
                 let current = self.current(id, epoch);
@@ -937,16 +956,26 @@ impl Actor {
         }
     }
 
+    /// 取流之后各状态的附带信息：`{"selected": …}`（取流阶段没有给出时为 `None`）。
+    fn selected_detail(&self, id: TaskId) -> Option<Value> {
+        self.tasks
+            .get(&id)
+            .and_then(|rt| rt.selected.clone())
+            .map(|s| json!({ "selected": s }))
+    }
+
     fn finish(&mut self, id: TaskId, outcome: Outcome) {
         match outcome {
             Outcome::Completed(warnings) => {
-                let (to, detail) = if warnings.is_empty() {
-                    (TaskState::Completed, None)
+                let mut detail = self.selected_detail(id);
+                let to = if warnings.is_empty() {
+                    TaskState::Completed
                 } else {
-                    (
-                        TaskState::CompletedWithWarnings,
-                        Some(json!({ "warnings": warnings })),
-                    )
+                    detail
+                        .get_or_insert_with(|| json!({}))
+                        .as_object_mut()
+                        .map(|o| o.insert("warnings".into(), json!(warnings)));
+                    TaskState::CompletedWithWarnings
                 };
                 self.transition(id, to, detail);
                 self.tasks.remove(&id);
@@ -1113,9 +1142,13 @@ async fn work(
         ResolveOutcome::Ready {
             resolver,
             final_path,
+            selected,
         } => {
             if let Some(p) = final_path {
                 deps.store.set_final_path(id, p).await?;
+            }
+            if let Some(s) = selected {
+                let _ = mtx.send(Msg::Selected(id, epoch, s));
             }
             resolver
         }

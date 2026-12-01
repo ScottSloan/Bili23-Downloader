@@ -247,12 +247,22 @@ async fn download_dedup_and_contracts() {
     let out = tmp.path().join("out");
     let out_s = out.to_string_lossy().into_owned();
 
+    // 人类可读的 parse：来源一行（中文类别），条目一行（来源内的序号、时长、来源键）
+    let o = h.run(&["parse", URL]).await;
+    assert_eq!(o.code, 0, "{}", o.stderr);
+    assert!(o.stdout.contains("[投稿]"), "{}", o.stdout);
+    assert!(o.stdout.contains("UP 主："), "{}", o.stdout);
+    let line = o.stdout.lines().find(|l| l.contains("bili:ugc:")).unwrap();
+    assert!(line.trim_start().starts_with("1. "), "{line}");
+    assert!(line.contains(':'), "时长：{line}");
+
     // dry-run 只列出条目
     let o = h
         .run(&["--json", "download", URL, "-o", &out_s, "--dry-run"])
         .await;
     assert_eq!(o.code, 0, "{}", o.stderr);
     assert_eq!(o.result().as_array().unwrap().len(), 1);
+    assert_eq!(o.result()[0]["order"], 1);
     assert!(mp4s(&out).is_empty());
 
     // 第一次：下载、合并、入库
@@ -568,12 +578,27 @@ async fn exit_codes() {
             .await;
         assert_eq!(o.code, 130, "{}\n{}", o.stdout, o.stderr);
         let o = h.run(&["--json", "task", "list"]).await;
+        let first = o.result()["items"][0]["id"].clone();
         let st = o.result()["items"][0]["state"].as_str().unwrap().to_owned();
         assert!(
             TaskState::from_code(&st)
                 .is_some_and(|s| s == TaskState::Queued || s == TaskState::Downloading),
             "{st}"
         );
+        // 重新运行同一条命令：复用没有结束的任务（不新建），再中断一次
+        let token = CancellationToken::new();
+        let t2 = token.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            t2.cancel();
+        });
+        let o = h.run_with(&["download", URL, "-o", &out], token, "").await;
+        assert_eq!(o.code, 130, "{}\n{}", o.stdout, o.stderr);
+        assert!(o.stderr.contains("接着运行"), "{}", o.stderr);
+        assert!(o.stderr.contains("续传："), "{}", o.stderr);
+        let o = h.run(&["--json", "task", "list"]).await;
+        assert_eq!(o.result()["items"].as_array().unwrap().len(), 1);
+        assert_eq!(o.result()["items"][0]["id"], first);
         for node in ["a", "b"] {
             slow.set(node, "v.m4s", Behavior::Ok);
         }

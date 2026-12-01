@@ -151,6 +151,8 @@ fn dto_schemas() {
         d::StreamOptions,
         d::CreateOptions,
         d::CreateReport,
+        d::ExtrasOverride,
+        d::SelectedStreams,
         d::ConflictDecision,
         d::TaskRejection,
         d::TaskListQuery,

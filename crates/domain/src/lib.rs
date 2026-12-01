@@ -77,13 +77,13 @@ pub use session::{
 };
 pub use source_key::{SourceKey, SourceKeyParseError};
 pub use stream::{
-    AudioQualityOption, AudioStream, DeclaredQuality, MediaForm, StreamInfo, StreamOptions,
-    StreamSelection, StreamTarget, VideoQualityOption, VideoStream,
+    AudioQualityOption, AudioStream, DeclaredQuality, MediaForm, SelectedStreams, StreamInfo,
+    StreamOptions, StreamSelection, StreamTarget, VideoQualityOption, VideoStream,
 };
 pub use system::{
     CheckStatus, ConfigChange, DoctorCheck, DoctorReport, PathsView, UpdateInfo, VersionInfo,
 };
 pub use task::{
-    ConflictDecision, CreateOptions, CreateReport, TaskListQuery, TaskPage, TaskProgress,
-    TaskRejection, TaskSort, TaskState, TaskSummary, TaskTransition,
+    ConflictDecision, CreateOptions, CreateReport, ExtrasOverride, TaskListQuery, TaskPage,
+    TaskProgress, TaskRejection, TaskSort, TaskState, TaskSummary, TaskTransition,
 };

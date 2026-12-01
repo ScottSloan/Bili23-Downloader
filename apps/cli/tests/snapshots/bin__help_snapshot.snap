@@ -65,7 +65,7 @@ Options:
           数据根目录（优先于 BILI23_DATA_DIR）
 
   -o, --dir <DIR>
-          输出目录（不给时用配置 download.default_dir）
+          输出目录（不给时用配置 download.default_dir，没有设置时用系统的"下载"目录）
 
       --json
           输出一个 JSON 文档：{schema_version, result 或 error}
@@ -125,8 +125,38 @@ Options:
       --dry-run
           只列出将要下载的条目，不建任务
 
+      --danmaku [<FORMATS>]
+          下载弹幕：xml、json、ass，逗号分隔；不写格式时按配置 extras.danmaku_formats（没有设置时为 ass）
+
+      --subtitles [<FORMAT>]
+          下载字幕：srt、ass、lrc、txt、json；不写格式时按配置 extras.subtitle_format
+          
+          [alias: --subtitle]
+
+      --cover [<FORMAT>]
+          另存封面：jpg、png、webp、avif；不写格式时按配置 extras.cover_format
+
+      --nfo
+          写 NFO（Kodi / Jellyfin）
+
+      --metadata
+          写 JSON 元数据
+
+      --chapters
+          嵌入章节
+
   -h, --help
           Print help (see a summary with '-h')
+
+示例：
+  bili23 download https://www.bilibili.com/video/BV1GJ411x7h7
+  bili23 download <番剧链接> --select "1-12 main" --quality 1080p --codec hevc
+  bili23 download <合集链接> --select all --dry-run
+  bili23 download <链接> --danmaku ass --subtitles srt --cover png -o D:\Videos
+  bili23 download <链接> --streams none --danmaku ass     只下载弹幕，不下载音视频
+  bili23 download <链接> --on-exists download_anyway
+
+中断后重新运行同一条命令，或运行 bili23 task run，从断点继续。
 
 ===== task
 管理下载任务

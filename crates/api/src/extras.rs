@@ -206,6 +206,15 @@ async fn subtitle(api: &ApiClient, url: &str) -> Result<Value, CoreError> {
     api.json(&req).await
 }
 
+/// 按指定格式取一次封面（图片服务器的 `@.<ext>` 转换）。另存与嵌入要不同格式时，由调用方再取一次。
+///
+/// # Errors
+///
+/// 网络错误；地址不是图片服务器的地址或返回为空（`PARSE_SCHEMA_CHANGED`）。
+pub async fn fetch_cover(api: &ApiClient, url: &str, ext: &str) -> Result<Vec<u8>, CoreError> {
+    cover(api, url, ext).await
+}
+
 async fn cover(api: &ApiClient, url: &str, ext: &str) -> Result<Vec<u8>, CoreError> {
     let base = if url.starts_with("//") {
         format!("https:{url}")

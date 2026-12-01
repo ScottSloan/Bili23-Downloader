@@ -324,7 +324,7 @@ CoreError {
 
 - 单个错误：`ErrorCode::exit_code`（只有 `LIB_DUPLICATE` 为 9，其余 `LIB_*` 为 1）。
 - 批量（`download`、`task run / resume / retry`）：有失败的任务为 6——**但全部任务都失败、且各自错误的退出码相同时，用那个退出码**（例如唯一的任务合并失败为 7，取流被风控拦截为 5；这时并不是"部分失败"）；没有失败、但有任务因风控暂停没有运行为 5；都没有、但有任务因查重被跳过且没有指定 `--on-exists` 为 9；否则为 0。130 由中断得出。
-- 【提议】这一条细化在 P4 报告中请维护者确认；如果坚持"有失败即 6"，只需改 `apps/cli/src/exit.rs` 的 `for_batch`。
+- 【已定·2026-12-01】维护者确认按上述实现（W22）。规则在 `apps/cli/src/exit.rs` 的 `for_batch`，`apps/cli/tests/e2e.rs` 覆盖 6（部分失败）与 7、5（唯一的任务失败）。
 
 ### 检查更新（ADR-005 §4）
 
@@ -333,3 +333,14 @@ CoreError {
 ### 日志（Plan 10.3，P4-12）
 
 - `bili23_app::logging`：`tracing` 输出到 stderr 与 `AppPaths::logs` 下按天滚动的文件（`<前缀>.YYYY-MM-DD.log`，保留 14 个），写出前统一脱敏（Cookie 与认证头、`SESSDATA` / `bili_jct` / `refresh_token` / `access_key` / `w_rid` / `upsig` 等键值、地址中的用户名密码）；崩溃报告 `crash-<时间>.txt` 保留 10 份。环境变量 `BILI23_LOG` 覆盖级别。
+
+### P4 合并后的补丁：CLI 易用性（2026-12-01）
+
+以 2.x 老用户的视角复查 CLI 后补上（只增不改，DTO 快照随之更新）：
+
+- **实际选中的流**：`ResolveOutcome::Ready` 增加 `selected`，取流阶段写入 domain 的 `SelectedStreams`（画质、编码、分辨率与帧率、音质、容器、预计大小；指定的画质 / 编码 / 音质没有被满足时给出 `wanted_*`；`preview_only`）。调度器把它带进此后各状态与完成时的 `TaskSummary.outcome.selected` 与 `TaskTransition.detail.selected`；完成有警告时与 `warnings` 并列。不另外请求取流接口。
+- **`task.create`**：`CreateOptions.extras`（`ExtrasOverride`：弹幕格式、字幕与字幕格式、封面与封面格式、NFO、JSON 元数据、章节，只覆盖给出的项，按配置规则校验）；`CreateReport.reused`：同一来源键已有没有结束的任务（排队、运行中、暂停、失败、等待决定）时不新建，复用它（暂停的继续、失败的重试，沿用当时的选项与断点）。
+- **输出目录**：`App::default_output_dir()`——配置 `download.default_dir`，没有设置时用系统的"下载"目录（`bili23_platform::paths::system_download_dir`），与配置说明一致。
+- **`config.set`**：数组类的键接受逗号分隔的字符串。
+- **封面格式**：新配置键 `extras.cover_format`（`jpg` / `png` / `webp` / `avif`，默认 `jpg`，与 2.x 的 `cover_type` 相同，经图片服务器的 `@.<格式>` 转换）。嵌入主文件总是用 jpg：另存的格式是 webp / avif 又要嵌入时，再取一次 jpg（`bili23_api::extras::fetch_cover`）。
+- **展示辅助**：`App::display_date(ts)` 按 `naming.timezone` 显示日期（前端不能直接取本机时区，ADR-004 D6）。

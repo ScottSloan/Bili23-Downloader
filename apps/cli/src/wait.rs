@@ -19,7 +19,7 @@ use serde_json::Value;
 
 use crate::ctx::Ctx;
 use crate::exit::BatchOutcome;
-use crate::msg;
+use crate::{msg, show};
 
 /// 一个任务的结果（`--json` 输出的一部分，CLI 契约）。
 #[derive(Debug, Clone, Serialize)]
@@ -209,15 +209,37 @@ fn describe(t: &TaskOutcome) -> String {
             TaskState::Completed | TaskState::CompletedWithWarnings
         )
     {
-        line.push_str(&format!("\n    {p}"));
+        let sel = selected_of(detail);
+        let path = match sel.as_ref().and_then(|s| s.container.as_deref()) {
+            Some(ext) => format!("{p}.{ext}"),
+            None => p.clone(),
+        };
+        if let Some(s) = &sel {
+            line.push_str(&format!("  {}", show::profile(s)));
+        }
+        if let Ok(m) = std::fs::metadata(&path) {
+            line.push_str(&format!("  {}", show::bytes(m.len())));
+        }
+        line.push_str(&format!("\n    {path}"));
     }
     line
+}
+
+/// 取流之后各状态附带的 `selected`（实际选中的流）。
+fn selected_of(detail: Option<&Value>) -> Option<bili23_domain::SelectedStreams> {
+    detail
+        .and_then(|d| d.get("selected"))
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
 }
 
 /// 本批任务的当前状态。
 struct Tracker {
     states: HashMap<TaskId, (TaskState, Option<Value>)>,
     bytes: HashMap<TaskId, (u64, u64)>,
+    /// 已经提示过"开始"的任务（重试时不重复提示）
+    started: HashSet<TaskId>,
+    /// 最近进入运行状态的任务（进度条上显示它的标题）
+    current: Option<TaskId>,
 }
 
 impl Tracker {
@@ -243,12 +265,6 @@ impl Tracker {
 
     fn any_running(&self) -> bool {
         self.states.values().any(|(s, _)| running(*s))
-    }
-
-    fn bytes(&self) -> (u64, u64) {
-        self.bytes
-            .values()
-            .fold((0, 0), |(d, t), (a, b)| (d + a, t + b))
     }
 }
 
@@ -337,6 +353,31 @@ fn on_event(
                 serde_json::from_value(e.payload["items"].clone()).unwrap_or_default();
             for t in items.iter().filter(|t| wanted.contains(&t.id)) {
                 tracker.apply(t);
+                if running(t.to) {
+                    tracker.current = Some(t.id);
+                }
+                if t.to == TaskState::Downloading
+                    && !ctx.g.machine()
+                    && tracker.started.insert(t.id)
+                    && let Some(s) = selected_of(t.detail.as_ref())
+                {
+                    let mut lines = vec![format!(
+                        "开始  {}  {}",
+                        titles.get(&t.id).map_or("", String::as_str),
+                        show::selected(&s)
+                    )];
+                    lines.extend(
+                        show::selected_warnings(&s)
+                            .into_iter()
+                            .map(|w| format!("    {w}")),
+                    );
+                    for line in lines {
+                        match bar {
+                            Some(b) => b.println(line),
+                            None => ctx.note(&line),
+                        }
+                    }
+                }
                 // 过程中只提示没有成功的（成功的连同最终路径在结果中列出，避免重复）
                 let success = matches!(
                     t.to,
@@ -366,17 +407,6 @@ fn on_event(
                     tracker.bytes.insert(p.id, (p.done, p.total));
                 }
             }
-            if let Some(b) = bar {
-                let (done, total) = tracker.bytes();
-                b.set_length(total.max(done));
-                b.set_position(done);
-                let finished = tracker
-                    .states
-                    .values()
-                    .filter(|(s, d)| settled(*s, d.as_ref()))
-                    .count();
-                b.set_message(format!("{finished}/{}", tracker.states.len()));
-            }
         }
         EventKind::Notice => {
             if let Some(code) = e.payload["code"].as_str()
@@ -391,6 +421,34 @@ fn on_event(
         }
         _ => {}
     }
+    if let Some(b) = bar {
+        refresh_bar(b, tracker, titles);
+    }
+}
+
+/// 进度条：百分比、速度与剩余时间只按运行中的任务计算（一个一个下载时就是当前任务的进度），
+/// 后面写"已结束数/总数"、阶段与当前任务的标题。
+fn refresh_bar(b: &ProgressBar, tracker: &Tracker, titles: &HashMap<TaskId, String>) {
+    let (done, total) = tracker
+        .states
+        .iter()
+        .filter(|(_, (s, _))| running(*s))
+        .filter_map(|(id, _)| tracker.bytes.get(id))
+        .fold((0, 0), |(d, t), (a, b)| (d + a, t + b));
+    b.set_length(total.max(done));
+    b.set_position(done);
+    let finished = tracker
+        .states
+        .values()
+        .filter(|(s, d)| settled(*s, d.as_ref()))
+        .count();
+    let current = tracker
+        .current
+        .and_then(|id| Some((tracker.states.get(&id)?.0, titles.get(&id)?)))
+        .filter(|(s, _)| running(*s))
+        .map(|(s, title)| format!("  {} {title}", state_name(s)))
+        .unwrap_or_default();
+    b.set_message(format!("{finished}/{}{current}", tracker.states.len()));
 }
 
 /// 跟踪 `ids` 直到结束；`ids` 为 `None` 时跟踪库中全部未结束的任务（`task run`）。
@@ -431,6 +489,8 @@ pub(crate) async fn follow(
     let mut tracker = Tracker {
         states: HashMap::new(),
         bytes: HashMap::new(),
+        started: HashSet::new(),
+        current: None,
     };
     for id in &ids {
         if let Some(t) = app.task_get(*id).await? {
@@ -446,7 +506,7 @@ pub(crate) async fn follow(
         let b = ProgressBar::new(0);
         b.set_style(
             ProgressStyle::with_template(
-                "{spinner} {msg} [{bar:30}] {bytes}/{total_bytes} {binary_bytes_per_sec}",
+                "{spinner} [{bar:24}] {percent:>3}% {bytes}/{total_bytes} {binary_bytes_per_sec} 剩余 {eta}  {wide_msg}",
             )
             .unwrap_or_else(|_| ProgressStyle::default_bar())
             .progress_chars("=> "),

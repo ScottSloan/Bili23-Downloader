@@ -4,13 +4,27 @@ expression: norm
 ---
 {
   "duplicates": [],
+  "reused": [],
   "tasks": [
     {
       "id": "<task_id>",
       "title": "【官方 MV】Never Gonna Give You Up - Rick Astley",
       "source_key": "bili:ugc:80433022:137649199",
       "state": "completed",
-      "final_path": "<final_path>"
+      "final_path": "<final_path>",
+      "detail": {
+        "selected": {
+          "video_quality": "480P",
+          "video_codec": "AVC",
+          "width": 852,
+          "height": 480,
+          "frame_rate": "25",
+          "audio_quality": "192K",
+          "container": "mp4",
+          "estimated_bytes": 26298287,
+          "preview_only": false
+        }
+      }
     }
   ],
   "counts": {

@@ -21,13 +21,13 @@ use bili23_api::cdn::{Area, CandidateKind, CdnOptions};
 use bili23_api::net::BoxFuture;
 use bili23_api::playurl::urls::StreamUrls;
 use bili23_domain::select::{
-    StreamPreference, VideoChoice, merge_video_streams, pick_after_supplement, select_audio,
-    select_video,
+    StreamPreference, VideoChoice, estimate_bytes, merge_video_streams, pick_after_supplement,
+    select_audio, select_video,
 };
 use bili23_domain::{
     AudioCodec, AudioQuality, CoreError, DedupAction, DedupPolicy, ErrorCode, FileRole, MediaForm,
-    NamingContext, NodeId, ParsedItem, SessionId, StreamInfo, StreamTarget, TaskId, TaskState,
-    VariantKind, VariantProfile, VideoCodec, VideoQuality,
+    NamingContext, NodeId, ParsedItem, SelectedStreams, SessionId, StreamInfo, StreamTarget,
+    TaskId, TaskListQuery, TaskState, VariantKind, VariantProfile, VideoCodec, VideoQuality,
 };
 use bili23_download::fallback::{FallbackOutcome, ResolveStep, StreamResolver};
 use bili23_download::{
@@ -196,7 +196,7 @@ fn reserved_suffix(q: &bili23_store::config::Qualifiers) -> String {
     };
     let mut arts = vec![
         Artifact::Main { ext: "flac".into() },
-        Artifact::Cover { ext: "jpg".into() },
+        Artifact::Cover { ext: "webp".into() },
         Artifact::Nfo,
         Artifact::Metadata,
         Artifact::Subtitle {
@@ -253,7 +253,7 @@ fn container_ext(c: Container) -> &'static str {
 }
 
 /// 产物组中各产物相对基名的后缀（草案 02 §6），预留时据此判断冲突。字幕的语言要下载时才知道，不在其中。
-fn group_suffixes(ext: &str, q: &bili23_store::config::Qualifiers) -> Vec<String> {
+fn group_suffixes(ext: &str, cover: &str, q: &bili23_store::config::Qualifiers) -> Vec<String> {
     use bili23_naming::group::{Artifact, Qualifiers, file_name};
     let q = Qualifiers {
         danmaku: q.danmaku.clone(),
@@ -261,7 +261,7 @@ fn group_suffixes(ext: &str, q: &bili23_store::config::Qualifiers) -> Vec<String
         metadata: q.metadata.clone(),
     };
     let mut arts = vec![
-        Artifact::Cover { ext: "jpg".into() },
+        Artifact::Cover { ext: cover.into() },
         Artifact::Nfo,
         Artifact::Metadata,
     ];
@@ -456,6 +456,56 @@ async fn choose(
         None
     };
     Ok((video, audio))
+}
+
+/// 实际选中的流（任务 `outcome.selected`），以及偏好没有被满足的项。
+fn selected_streams(
+    spec: &TaskSpec,
+    info: &StreamInfo,
+    video: Option<VideoChoice>,
+    audio: Option<u32>,
+    ext: &str,
+) -> SelectedStreams {
+    let q =
+        |qn: u32| VideoQuality::from_qn(qn).map_or_else(|| qn.to_string(), |x| x.as_str().into());
+    let c = |id: u32| {
+        VideoCodec::from_codecid(id).map_or_else(|| id.to_string(), |x| x.as_str().into())
+    };
+    let a =
+        |id: u32| AudioQuality::from_id(id).map_or_else(|| id.to_string(), |x| x.as_str().into());
+    let stream = video.and_then(|v| {
+        info.video
+            .iter()
+            .find(|s| s.qn == v.qn && s.codecid == v.codecid)
+    });
+    let want_audio = matches!(
+        spec.streams,
+        StreamSelection::Av | StreamSelection::AudioOnly
+    );
+    let pref = &spec.preference;
+    SelectedStreams {
+        video_quality: video.map(|v| q(v.qn)),
+        video_codec: video.map(|v| c(v.codecid)),
+        width: stream.map_or(0, |s| s.width),
+        height: stream.map_or(0, |s| s.height),
+        frame_rate: stream.map(|s| s.frame_rate.clone()).unwrap_or_default(),
+        audio_quality: audio.map(a),
+        container: (!ext.is_empty()).then(|| ext.to_owned()),
+        estimated_bytes: estimate_bytes(info, video, audio),
+        wanted_video_quality: pref
+            .video_quality
+            .filter(|w| video.is_some_and(|v| v.qn != *w))
+            .map(q),
+        wanted_video_codec: pref
+            .video_codec
+            .filter(|w| video.is_some_and(|v| v.codecid != *w))
+            .map(c),
+        wanted_audio_quality: pref
+            .audio_quality
+            .filter(|_| want_audio && audio.is_none())
+            .map(a),
+        preview_only: info.preview_only,
+    }
 }
 
 /// 回退链用的解析器（P3 清单 Q5）。
@@ -707,7 +757,7 @@ impl TaskPipeline for AppPipeline {
                     &source_key,
                     &dir,
                     &base,
-                    group_suffixes(ext, &cfg.naming.qualifiers),
+                    group_suffixes(ext, &spec.extras.cover_format, &cfg.naming.qualifiers),
                 )
                 .await?;
             let stem = dir.join(reserved);
@@ -736,6 +786,8 @@ impl TaskPipeline for AppPipeline {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .insert(ctx.record.id, plan);
+            let selected = serde_json::to_value(selected_streams(&spec, &info, video, audio, ext))
+                .unwrap_or_default();
             let resolver = AppResolver {
                 inner: self.inner.clone(),
                 temp,
@@ -749,6 +801,7 @@ impl TaskPipeline for AppPipeline {
             Ok(ResolveOutcome::Ready {
                 resolver: Arc::new(resolver),
                 final_path: Some(stem.to_string_lossy().into_owned()),
+                selected: Some(selected),
             })
         })
     }
@@ -805,7 +858,7 @@ impl TaskPipeline for AppPipeline {
                         subtitle_languages: None,
                         chapters: spec.extras.chapters && plan.has_video,
                         cover: (spec.extras.cover || spec.extras.embed_cover)
-                            .then(|| "jpg".to_owned()),
+                            .then(|| fetched_cover_ext(&spec.extras).to_owned()),
                         metadata: spec.extras.nfo || spec.extras.json_metadata,
                     };
                     let ex = bili23_api::extras::fetch(&app.inner.api, &target, &xplan).await?;
@@ -820,10 +873,27 @@ impl TaskPipeline for AppPipeline {
                 ..bili23_media::ffmpeg::Extras::default()
             };
             if let (Some(ex), true) = (&fetched, plan.has_video) {
-                if spec.extras.embed_cover
-                    && let Some(bytes) = &ex.cover
-                {
-                    let f = plan.temp.join("cover.jpg");
+                let embed_bytes = if !spec.extras.embed_cover {
+                    None
+                } else if matches!(fetched_cover_ext(&spec.extras), "jpg" | "png") {
+                    ex.cover.clone()
+                } else {
+                    // 另存的格式（webp / avif）不能嵌入：按 jpg 再取一次
+                    match bili23_api::extras::fetch_cover(&app.inner.api, &spec.cover, "jpg").await
+                    {
+                        Ok(b) => Some(b),
+                        Err(e) => {
+                            warnings.push(e.with("extra", "cover"));
+                            None
+                        }
+                    }
+                };
+                if let Some(bytes) = &embed_bytes {
+                    let ext = match fetched_cover_ext(&spec.extras) {
+                        "png" => "png",
+                        _ => "jpg",
+                    };
+                    let f = plan.temp.join(format!("cover.{ext}"));
                     match tokio::fs::write(&f, bytes).await {
                         Ok(()) => {
                             extras.cover = Some(f);
@@ -1185,7 +1255,8 @@ async fn write_extras(
     if spec.extras.cover
         && let Some(bytes) = &ex.cover
     {
-        let name = file_name(&stem, &Artifact::Cover { ext: "jpg".into() }, &q);
+        let ext = fetched_cover_ext(&spec.extras);
+        let name = file_name(&stem, &Artifact::Cover { ext: ext.into() }, &q);
         pending.push(write(name, bytes.clone(), FileRole::Cover, None));
     }
     // NFO 与 JSON 元数据
@@ -1331,7 +1402,7 @@ impl App {
         let output_dir = opts
             .output_dir
             .clone()
-            .or_else(|| cfg.download.default_dir.clone())
+            .or_else(|| self.default_output_dir())
             .ok_or_else(|| {
                 CoreError::new(ErrorCode::ArgInvalid, "no output directory")
                     .with("field", "output_dir")
@@ -1350,6 +1421,10 @@ impl App {
             .with("field", format!("dedup.{key}"))
             .with("value", action.as_str()));
         }
+        let extras = apply_extras(&cfg, opts.extras.as_ref())?;
+        let unfinished = self.unfinished_by_source().await?;
+        let mut order = Vec::with_capacity(node_ids.len());
+        let mut reused = Vec::new();
         let now_ms = jiff::Timestamp::now().as_millisecond();
         let batch = crate::ids::task().to_string();
         let mut tasks = Vec::with_capacity(node_ids.len());
@@ -1367,6 +1442,14 @@ impl App {
                 && !seen_keys.insert(k.to_string())
             {
                 duplicates.push(*node);
+                continue;
+            }
+            // 同一来源键已有没有结束的任务：复用它（沿用当时的选项与断点），不新建
+            if let Some(k) = &item.source_key
+                && let Some((id, _)) = unfinished.get(&k.to_string())
+            {
+                order.push(*id);
+                reused.push(*id);
                 continue;
             }
             let i = tasks.len();
@@ -1407,7 +1490,7 @@ impl App {
                 naming,
                 meta: input.meta.clone(),
                 cover: item.item.cover.clone(),
-                extras: cfg.extras.clone(),
+                extras: extras.clone(),
                 item: Some(item.item.clone()),
                 dedup,
                 non_interactive: opts.non_interactive,
@@ -1428,8 +1511,10 @@ impl App {
                     state = TaskState::Skipped;
                 }
             }
+            let id = crate::ids::task();
+            order.push(id);
             tasks.push(NewTask {
-                id: crate::ids::task(),
+                id,
                 state,
                 title: item.item.title.clone(),
                 content_kind: item.item.content,
@@ -1441,20 +1526,174 @@ impl App {
                     .map_err(|e| CoreError::new(ErrorCode::Internal, e.to_string()))?,
             });
         }
-        let ids: Vec<TaskId> = tasks.iter().map(|t| t.id).collect();
-        if !tasks.is_empty() {
+        if !tasks.is_empty() || !reused.is_empty() {
             self.ensure_tasks().await?;
+        }
+        if !tasks.is_empty() {
             self.create_tasks(tasks).await?;
         }
+        // 复用的任务：暂停的继续、失败的重试；排队与等待决定的照旧
+        let of = |s: TaskState| -> Vec<TaskId> {
+            reused
+                .iter()
+                .filter(|id| unfinished.values().any(|(u, st)| u == *id && *st == s))
+                .copied()
+                .collect()
+        };
+        let (paused, failed) = (of(TaskState::Paused), of(TaskState::Failed));
+        if !paused.is_empty() {
+            self.task_resume(paused).await?;
+        }
+        if !failed.is_empty() {
+            self.task_retry(failed).await?;
+        }
         Ok(CreateReport {
-            tasks: ids,
+            tasks: order,
             duplicates,
+            reused,
         })
     }
+
+    /// 把 Unix 时间戳（秒）显示为日期 `YYYY-MM-DD`，时区按配置 `naming.timezone`（默认本机时区）；`ts <= 0` 时为 `None`。
+    pub fn display_date(&self, ts: i64) -> Option<String> {
+        if ts <= 0 {
+            return None;
+        }
+        let tz = time_zone(&self.config().naming.timezone);
+        let t = jiff::Timestamp::from_second(ts).ok()?;
+        Some(tz.to_datetime(t).date().to_string())
+    }
+
+    /// 默认输出目录：配置 `download.default_dir`，没有设置时用系统的"下载"目录。
+    pub fn default_output_dir(&self) -> Option<PathBuf> {
+        self.config()
+            .download
+            .default_dir
+            .or_else(bili23_platform::paths::system_download_dir)
+    }
+
+    /// 没有结束的任务（排队、运行中、暂停、失败、等待决定），按来源键。
+    async fn unfinished_by_source(
+        &self,
+    ) -> Result<HashMap<String, (TaskId, TaskState)>, CoreError> {
+        let mut out = HashMap::new();
+        let mut q = TaskListQuery {
+            states: vec![
+                TaskState::Queued,
+                TaskState::Resolving,
+                TaskState::Downloading,
+                TaskState::PostProcessing,
+                TaskState::Registering,
+                TaskState::Paused,
+                TaskState::Failed,
+                TaskState::AwaitingDecision,
+            ],
+            limit: 1000,
+            ..TaskListQuery::default()
+        };
+        loop {
+            let page = self.task_list(q.clone()).await?;
+            for t in page.items {
+                if !t.source_key.is_empty() {
+                    out.entry(t.source_key).or_insert((t.id, t.state));
+                }
+            }
+            match page.next {
+                Some(n) => q.after = Some(n),
+                None => break,
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// 取封面用的格式：要另存时用配置的格式；只嵌入主文件时用 jpg。
+fn fetched_cover_ext(e: &bili23_store::config::Extras) -> &str {
+    if e.cover {
+        e.cover_format.as_str()
+    } else {
+        "jpg"
+    }
+}
+
+/// 附加内容：配置 `extras.*` 加上建任务时的覆盖，按配置的规则校验。
+fn apply_extras(
+    cfg: &bili23_store::Config,
+    o: Option<&bili23_domain::ExtrasOverride>,
+) -> Result<bili23_store::config::Extras, CoreError> {
+    let mut e = cfg.extras.clone();
+    let Some(o) = o else { return Ok(e) };
+    if let Some(f) = &o.danmaku_formats {
+        e.danmaku_formats.clone_from(f);
+    }
+    let set = |dst: &mut bool, v: Option<bool>| {
+        if let Some(v) = v {
+            *dst = v;
+        }
+    };
+    set(&mut e.subtitles, o.subtitles);
+    set(&mut e.cover, o.cover);
+    if let Some(f) = &o.subtitle_format {
+        e.subtitle_format.clone_from(f);
+    }
+    if let Some(f) = &o.cover_format {
+        e.cover_format.clone_from(f);
+    }
+    set(&mut e.nfo, o.nfo);
+    set(&mut e.json_metadata, o.json_metadata);
+    set(&mut e.chapters, o.chapters);
+    let mut check = cfg.clone();
+    check.extras = e.clone();
+    check.validate().map_err(|i| {
+        let value = match i.key {
+            "extras.cover_format" => e.cover_format.clone(),
+            "extras.subtitle_format" => e.subtitle_format.clone(),
+            _ => e.danmaku_formats.join(","),
+        };
+        CoreError::new(ErrorCode::ArgInvalid, i.reason)
+            .with("field", i.key)
+            .with("value", value)
+    })?;
+    Ok(e)
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn extras_override_and_cover_format() {
+        let cfg = bili23_store::Config::default();
+        // 不覆盖：沿用配置
+        assert_eq!(super::apply_extras(&cfg, None).unwrap(), cfg.extras);
+        let o = bili23_domain::ExtrasOverride {
+            danmaku_formats: Some(vec!["ass".into()]),
+            cover: Some(true),
+            cover_format: Some("webp".into()),
+            subtitles: Some(true),
+            ..Default::default()
+        };
+        let e = super::apply_extras(&cfg, Some(&o)).unwrap();
+        assert_eq!(e.danmaku_formats, ["ass"]);
+        assert!(e.cover && e.subtitles);
+        assert_eq!(e.subtitle_format, cfg.extras.subtitle_format);
+        assert_eq!(super::fetched_cover_ext(&e), "webp");
+        // 只嵌入：按 jpg 取
+        let embed_only = bili23_store::config::Extras {
+            embed_cover: true,
+            cover_format: "avif".into(),
+            ..Default::default()
+        };
+        assert_eq!(super::fetched_cover_ext(&embed_only), "jpg");
+        // 不允许的格式按配置规则报错
+        let bad = bili23_domain::ExtrasOverride {
+            cover_format: Some("bmp".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            super::apply_extras(&cfg, Some(&bad)).unwrap_err().code,
+            bili23_domain::ErrorCode::ArgInvalid
+        );
+    }
+
     #[test]
     fn reserved_suffix_follows_qualifiers() {
         let mut q = bili23_store::config::Qualifiers::for_locale("zh-CN");
