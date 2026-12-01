@@ -22,9 +22,9 @@ pnpm --dir prototypes/ui-demo dev
 
 ## 怎么看
 
-- 标题栏右侧的调色板图标打开"Demo 控制台"：主题风格（晴空 / 放映厅）、强调色、卡片样式、明暗、动态效果，以及登录、首次启动告知等不常见的界面。同样的外观设置也在"设置 → 外观"中。
+- 标题栏右侧的调色板图标打开"Demo 控制台"：主题风格（晴空 / 放映厅 / 简约）、强调色、卡片样式、明暗、动态效果，以及登录、首次启动告知等不常见的界面。同样的外观设置也在"设置 → 外观"中。
 - 链接参数可以直达某个状态（便于截图与讨论），例如：
-  - `?dir=cinema&mode=dark&page=library`
+  - `?dir=cinema&mode=dark&page=library`、`?dir=minimal&mode=light`
   - `?dir=fluent&mode=light&tab=s-batch&view=tree`
   - `?card=below&nav=expanded&accent=E08A1E`
   - `?dialog=login`、`?dialog=firstrun`、`?login=0`

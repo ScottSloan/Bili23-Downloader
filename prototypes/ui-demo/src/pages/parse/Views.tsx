@@ -83,6 +83,18 @@ const useStyles = makeStyles({
   },
   checkOn: { opacity: 1 },
   cardText: { padding: "8px 10px 10px", display: "grid", gap: "4px", minHeight: 0 },
+  // 无底框卡片（简约）：只有封面与文字，选中时封面外圈描边
+  cardFlat: {
+    background: "transparent",
+    boxShadow: "none",
+    overflow: "visible",
+    ":hover": { background: "transparent" },
+    ":hover .b23-cover": { filter: "brightness(.96)" },
+    "::after": { display: "none" },
+  },
+  coverFlat: { borderRadius: "var(--b23-r-l)", boxShadow: "var(--b23-shadow)", transitionProperty: "box-shadow, filter", transitionDuration: tokens.durationFast },
+  coverFlatSel: { boxShadow: "0 0 0 2px var(--b23-canvas), 0 0 0 4px var(--b23-brand)" },
+  cardTextFlat: { padding: "8px 2px 0" },
   title: {
     fontSize: tokens.fontSizeBase300,
     lineHeight: "18px",
@@ -164,6 +176,8 @@ interface ViewProps {
   /** 只在视图切换的那一刻开启 layoutId，避免滚动时触发布局动画 */
   morph: boolean;
   overlayTitles: boolean;
+  /** 无底框卡片（只在标题位于封面下方时生效） */
+  flat?: boolean;
   query: string;
 }
 
@@ -183,18 +197,20 @@ const ItemCard = memo(function ItemCard({
   onToggle,
   morph,
   overlay,
+  flat,
 }: {
   it: ParseItem;
   selected: boolean;
   onToggle: (ids: string[], on: boolean) => void;
   morph: boolean;
   overlay: boolean;
+  flat: boolean;
 }) {
   const s = useStyles();
   const disabled = it.access !== "ok";
   return (
     <div
-      className={mergeClasses(s.card, selected && s.cardSel, disabled && s.cardDisabled)}
+      className={mergeClasses(s.card, selected && s.cardSel, disabled && s.cardDisabled, flat && s.cardFlat)}
       onClick={() => !disabled && onToggle([it.id], !selected)}
       role="checkbox"
       aria-checked={selected}
@@ -202,7 +218,7 @@ const ItemCard = memo(function ItemCard({
       tabIndex={0}
       onKeyDown={(e) => (e.key === " " || e.key === "Enter") && !disabled && (e.preventDefault(), onToggle([it.id], !selected))}
     >
-      <div className={mergeClasses(s.coverWrap, overlay && s.coverOnly)}>
+      <div className={mergeClasses("b23-cover", s.coverWrap, overlay && s.coverOnly, flat && s.coverFlat, flat && selected && s.coverFlatSel)}>
         <Morph id={it.id} morph={morph} className={s.coverFill}>
           <Cover seed={it.coverSeed} dim={disabled} />
         </Morph>
@@ -231,7 +247,7 @@ const ItemCard = memo(function ItemCard({
         )}
       </div>
       {!overlay && (
-        <div className={s.cardText}>
+        <div className={mergeClasses(s.cardText, flat && s.cardTextFlat)}>
           <div className={s.title} title={it.title}>{it.title}</div>
           <div className={s.badges}>
             <LibBadge status={it.lib} note={it.libNote} />
@@ -335,7 +351,7 @@ function useWidth(ref: React.RefObject<HTMLDivElement | null>) {
   return w;
 }
 
-export function CardView({ session, selection, onToggle, morph, overlayTitles, query }: ViewProps) {
+export function CardView({ session, selection, onToggle, morph, overlayTitles, flat = false, query }: ViewProps) {
   const s = useStyles();
   const wrap = useRef<HTMLDivElement>(null);
   const width = useWidth(wrap);
@@ -384,7 +400,7 @@ export function CardView({ session, selection, onToggle, morph, overlayTitles, q
               return (
                 <div className={s.cardsRow} style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
                   {r.items.map((it) => (
-                    <ItemCard key={it.id} it={it} selected={selection.has(it.id)} onToggle={onToggle} morph={morph} overlay={overlayTitles} />
+                    <ItemCard key={it.id} it={it} selected={selection.has(it.id)} onToggle={onToggle} morph={morph} overlay={overlayTitles} flat={flat && !overlayTitles} />
                   ))}
                 </div>
               );

@@ -9,7 +9,7 @@ export function flyToDownloads(from: HTMLElement, seeds: number[]) {
   const b = target.getBoundingClientRect();
   seeds.forEach((seed, i) => {
     const el = document.createElement("div");
-    const h1 = (seed * 47) % 360;
+    void seed;
     Object.assign(el.style, {
       position: "fixed",
       left: `${a.left + a.width / 2 - 24}px`,
@@ -17,7 +17,8 @@ export function flyToDownloads(from: HTMLElement, seeds: number[]) {
       width: "48px",
       height: "27px",
       borderRadius: "6px",
-      background: `linear-gradient(135deg, hsl(${h1} 70% 62%), hsl(${(h1 + 30) % 360} 58% 42%))`,
+      background: "var(--b23-ph-bg)",
+      border: "1.5px solid var(--b23-ph-fg)",
       boxShadow: "0 4px 12px rgba(0,0,0,.25)",
       zIndex: "9999",
       pointerEvents: "none",

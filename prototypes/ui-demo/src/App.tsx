@@ -29,6 +29,12 @@ export function App() {
   const dir = getDirection(directionId);
   const theme = useMemo(() => buildTheme(dir, mode, accent), [dir, mode, accent]);
   const vars = useMemo(() => extraVars(dir, mode, accent), [dir, mode, accent]);
+  // 对话框、抽屉、弹出层渲染在 Fluent 的 portal 里，不在下面这个 FluentProvider 的 DOM 子树中，
+  // 所以扩展变量（--b23-*）同时写到 <html> 上，portal 里也能取到
+  useEffect(() => {
+    const root = document.documentElement;
+    Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
+  }, [vars]);
 
   return (
     <FluentProvider

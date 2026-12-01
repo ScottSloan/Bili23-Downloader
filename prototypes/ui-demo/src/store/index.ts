@@ -22,7 +22,8 @@ interface UiState {
   motion: MotionPref;
   /** 自定义强调色（#RRGGBB）；null 表示用主题风格的默认色 */
   accent: string | null;
-  cardStyle: CardStyle;
+  /** auto = 跟随主题风格 */
+  cardStyle: CardStyle | "auto";
   navStyle: NavStyle;
   loggedIn: boolean;
   loginOpen: boolean;
@@ -35,7 +36,7 @@ interface UiState {
   setMode: (m: ColorMode | "system") => void;
   setMotion: (m: MotionPref) => void;
   setAccent: (a: string | null) => void;
-  setCardStyle: (c: CardStyle) => void;
+  setCardStyle: (c: CardStyle | "auto") => void;
   setNavStyle: (n: NavStyle) => void;
   setLoginOpen: (v: boolean) => void;
   setLoggedIn: (v: boolean) => void;
@@ -58,7 +59,7 @@ export const useUi = create<UiState>()(
       mode: "system",
       motion: "system",
       accent: null,
-      cardStyle: "overlay",
+      cardStyle: "auto",
       navStyle: "auto",
       loggedIn: true,
       loginOpen: false,
@@ -80,7 +81,7 @@ export const useUi = create<UiState>()(
     }),
     {
       name: "b23-ui-demo",
-      version: 3,
+      version: 4,
       partialize: (s) => ({ direction: s.direction, mode: s.mode, motion: s.motion, accent: s.accent, cardStyle: s.cardStyle, navStyle: s.navStyle }),
       // 旧版本的偏好（含已淘汰的"樱桃汽水"、没有"跟随主题风格"的导航栏）直接丢弃
       migrate: () => ({}),
@@ -93,9 +94,9 @@ export const useUi = create<UiState>()(
   const p = Object.fromEntries(params.entries());
   const patch: Partial<UiState> = {};
   if (p.page) patch.page = p.page as Page;
-  if (p.dir === "fluent" || p.dir === "cinema") patch.direction = p.dir;
+  if (p.dir === "fluent" || p.dir === "cinema" || p.dir === "minimal") patch.direction = p.dir;
   if (p.mode === "light" || p.mode === "dark" || p.mode === "system") patch.mode = p.mode;
-  if (p.card === "overlay" || p.card === "below") patch.cardStyle = p.card;
+  if (p.card === "auto" || p.card === "overlay" || p.card === "below") patch.cardStyle = p.card;
   if (p.nav === "auto" || p.nav === "rail" || p.nav === "expanded") patch.navStyle = p.nav;
   if (p.accent) patch.accent = `#${p.accent.replace(/^#/, "")}`;
   if (p.login === "0") patch.loggedIn = false;

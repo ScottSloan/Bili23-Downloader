@@ -33,6 +33,7 @@ import {
   Folder20Regular,
 } from "@fluentui/react-icons";
 import { useUi } from "../../store";
+import { useSidebarLayout } from "../../theme/context";
 import { AccentPicker, CardStylePicker, StylePicker } from "../../components/Appearance";
 
 const useStyles = makeStyles({
@@ -121,6 +122,7 @@ function Dd({ options, value }: { options: string[]; value?: string }) {
 
 export function SettingsPage() {
   const s = useStyles();
+  const sidebarLayout = useSidebarLayout();
   const [active, setActive] = useState("appearance");
   const scroller = useRef<HTMLDivElement>(null);
   const mode = useUi((x) => x.mode);
@@ -152,9 +154,11 @@ export function SettingsPage() {
   return (
     <div className={s.root}>
       <nav className={s.nav} aria-label="设置分组">
-        <Text size={500} weight="semibold" style={{ padding: "0 12px 12px" }}>
-          设置
-        </Text>
+        {!sidebarLayout && (
+          <Text size={500} weight="semibold" style={{ padding: "0 12px 12px" }}>
+            设置
+          </Text>
+        )}
         {SECTIONS.map((x) => (
           <button
             key={x.id}
@@ -172,7 +176,7 @@ export function SettingsPage() {
       </nav>
       <div ref={scroller} className={s.scroll}>
         <Section id="appearance" title="外观">
-          <Item label="主题风格" desc="晴空明亮通透、导航展开、表面随强调色染色；放映厅深色优先、窄栏导航、更有沉浸感" stacked>
+          <Item label="主题风格" desc="晴空明亮通透、表面随强调色染色；放映厅深色优先、窄栏导航、更有沉浸感；简约是 macOS 式的简洁窗口" stacked>
             <StylePicker />
           </Item>
           <Item label="明暗" desc="跟随系统时，随系统的浅色 / 深色自动切换">
@@ -185,10 +189,10 @@ export function SettingsPage() {
           <Item label="强调色" desc="用于按钮、选中状态和进度条；自定义颜色会自动调整明暗，保证文字清晰" stacked>
             <AccentPicker />
           </Item>
-          <Item label="卡片样式" desc="解析结果的封面卡片" stacked>
+          <Item label="卡片样式" desc="解析结果的封面卡片；跟随主题风格时，晴空和放映厅叠在封面上，简约在封面下方且没有底框" stacked>
             <CardStylePicker />
           </Item>
-          <Item label="导航栏" desc="晴空默认展开、放映厅默认窄栏；展开式在窗口较窄时会自动收起">
+          <Item label="导航栏" desc="晴空、简约默认展开，放映厅默认窄栏；展开式在窗口较窄时会自动收起">
             <RadioGroup layout="horizontal" value={navStyle} onChange={(_, d) => setNavStyle(d.value as typeof navStyle)}>
               <Radio value="auto" label="跟随主题风格" />
               <Radio value="rail" label="窄栏" />

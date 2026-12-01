@@ -38,6 +38,7 @@ import {
   Info20Regular,
 } from "@fluentui/react-icons";
 import { useDownloads, useUi } from "../../store";
+import { useSidebarLayout } from "../../theme/context";
 import { STATUS_LABEL, type Task, type TaskStatus } from "../../mock/downloads";
 import { fmtBytes } from "../../mock/rand";
 import { Cover } from "../../components/Cover";
@@ -173,6 +174,7 @@ export function DownloadsPage() {
   const setStatus = useDownloads((x) => x.setStatus);
   const remove = useDownloads((x) => x.remove);
   const setPage = useUi((x) => x.setPage);
+  const sidebarLayout = useSidebarLayout();
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -227,9 +229,11 @@ export function DownloadsPage() {
   return (
     <div className={s.root}>
       <div className={s.head}>
-        <Text size={500} weight="semibold">
-          下载
-        </Text>
+        {!sidebarLayout && (
+          <Text size={500} weight="semibold">
+            下载
+          </Text>
+        )}
         <div className={s.speedBox} aria-live="polite">
           <ArrowDownload20Filled color="var(--b23-brand)" />
           <div className={s.speedText}>

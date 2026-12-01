@@ -82,7 +82,15 @@ const useStyles = makeStyles({
     ":hover": { background: tokens.colorSubtleBackgroundHover },
   },
   winClose: { ":hover": { background: "#C42B1C", color: "#fff" } },
-  linkBox: { width: "100%" },
+  // 解析栏：比标题栏深一层的底色 + 细描边，一眼能看出是输入框
+  linkBox: {
+    width: "100%",
+    backgroundColor: "var(--b23-inset)",
+    border: "1px solid var(--b23-stroke)",
+    borderRadius: "var(--b23-r-m)",
+    ":hover": { backgroundColor: "var(--b23-inset-hover)" },
+    ":focus-within": { backgroundColor: "var(--b23-card)" },
+  },
   nav: {
     gridArea: "nav",
     display: "flex",
@@ -142,7 +150,24 @@ const useStyles = makeStyles({
     position: "relative",
   },
   page: { position: "absolute", inset: 0, display: "flex", flexDirection: "column" },
+  // ---- 侧栏贯通布局（简约，macOS 风格）----
+  rootSidebar: { gridTemplateRows: "52px 1fr", gridTemplateAreas: `"nav title" "nav main"` },
+  navSidebar: { background: "var(--b23-app)", borderRight: "1px solid var(--b23-stroke)", padding: "0 10px 10px", gap: "2px" },
+  sideBrand: { height: "52px", display: "flex", alignItems: "center", gap: "10px", padding: "0 6px", fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold, flexShrink: 0 },
+  sideLink: { marginBottom: "10px" },
+  sideLabel: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, padding: "4px 10px 4px", fontWeight: tokens.fontWeightSemibold },
+  titleSidebar: {
+    gridTemplateColumns: "minmax(0,1fr) auto",
+    background: "var(--b23-canvas)",
+    borderBottom: "1px solid var(--b23-stroke)",
+    paddingLeft: "20px",
+  },
+  pageTitle: { fontSize: tokens.fontSizeBase400, fontWeight: tokens.fontWeightSemibold, display: "flex", alignItems: "center", gap: "16px", minWidth: 0 },
+  mainSidebar: { borderTopLeftRadius: 0, borderTop: "none", borderLeft: "none" },
+  navItemNeutral: { ":hover": { background: "rgba(127,127,127,.12)" } },
 });
+
+const PAGE_TITLE: Record<Page, string> = { parse: "解析", downloads: "下载", library: "媒体库", naming: "命名规则", settings: "设置" };
 
 const NAV: { id: Page; label: string; icon: React.ReactElement; iconOn: React.ReactElement }[] = [
   { id: "parse", label: "解析", icon: <Search24Regular />, iconOn: <Search24Filled /> },
@@ -179,6 +204,7 @@ export function AppShell() {
   const wide = useWide();
   // 展开式导航只在窗口足够宽时生效，窄窗口一律收成窄栏（借鉴竞品 B）
   const pill = (navStyle === "auto" ? dir.nav === "expanded" : navStyle === "expanded") && wide;
+  const sidebar = dir.layout === "sidebar";
   const [link, setLink] = useState("");
   const linkRef = useRef<HTMLInputElement>(null);
 
@@ -215,17 +241,19 @@ export function AppShell() {
     return (
       <button
         key={n.id}
-        className={mergeClasses(s.navItem, pill ? s.navItemPill : s.navItemRail, on && s.navItemActive)}
+        className={mergeClasses(s.navItem, pill ? s.navItemPill : s.navItemRail, on && s.navItemActive, !dir.navIndicator && s.navItemNeutral)}
         onClick={() => setPage(n.id)}
         data-nav={n.id}
         aria-current={on ? "page" : undefined}
       >
         {on && (
           <motion.span layoutId="nav-active" className={s.navActiveBg} transition={{ type: "spring", stiffness: 500, damping: 40 }}>
-            <span
-              className={s.navIndicator}
-              style={pill ? { left: 0, top: "25%", bottom: "25%", width: 3 } : { left: 0, top: "30%", bottom: "30%", width: 3 }}
-            />
+            {dir.navIndicator && (
+              <span
+                className={s.navIndicator}
+                style={pill ? { left: 0, top: "25%", bottom: "25%", width: 3 } : { left: 0, top: "30%", bottom: "30%", width: 3 }}
+              />
+            )}
           </motion.span>
         )}
         <span style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: pill ? "row" : "column", alignItems: "center", gap: pill ? 12 : 2 }}>
@@ -253,53 +281,73 @@ export function AppShell() {
     );
   };
 
-  return (
-    <div className={s.root}>
-      <header className={s.title}>
-        <div className={s.brand}>
-          <AppMark size={22} />
-          Bili23 Downloader
-        </div>
-        <Input
-          ref={linkRef}
-          className={s.linkBox}
-          value={link}
-          onChange={(_, d) => setLink(d.value)}
-          onKeyDown={(e) => e.key === "Enter" && submit()}
-          contentBefore={<Link20Regular />}
-          contentAfter={
-            <span style={{ fontSize: 11, opacity: 0.6, whiteSpace: "nowrap" }}>{link ? "回车解析" : "Ctrl+L"}</span>
-          }
-          placeholder="粘贴链接、BV 号、ep 号、收藏夹或 UP 主空间，回车在新标签解析"
-          appearance="filled-darker"
-          size="medium"
-        />
-        <div className={s.titleRight}>
-          <Tooltip content="外观：主题风格、强调色、卡片样式（Demo 控制台）" relationship="label">
-            <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setDemoPanelOpen(true)} />
-          </Tooltip>
-          <Tooltip content={isDark ? "切换为浅色" : "切换为深色"} relationship="label">
-            <Button
-              appearance="subtle"
-              icon={isDark ? <WeatherSunny20Regular /> : <WeatherMoon20Regular />}
-              onClick={() => setMode(isDark ? "light" : "dark")}
-            />
-          </Tooltip>
-          <span style={{ width: 8 }} />
-          {/* 窗口按钮只是示意：P5 中由 Tauri 自绘标题栏实现（Windows），macOS 用系统红绿灯 */}
-          <span className={s.winBtn} title="最小化（示意）">
-            <Subtract16Regular />
-          </span>
-          <span className={s.winBtn} title="最大化（示意）">
-            <Square16Regular />
-          </span>
-          <span className={mergeClasses(s.winBtn, s.winClose)} title="关闭（示意）">
-            <Dismiss16Regular />
-          </span>
-        </div>
-      </header>
+  const linkInput = (
+    <Input
+      ref={linkRef}
+      className={mergeClasses(s.linkBox, sidebar && pill && s.sideLink)}
+      value={link}
+      onChange={(_, d) => setLink(d.value)}
+      onKeyDown={(e) => e.key === "Enter" && submit()}
+      contentBefore={<Link20Regular />}
+      contentAfter={<span style={{ fontSize: 11, opacity: 0.6, whiteSpace: "nowrap" }}>{link ? "回车解析" : "Ctrl+L"}</span>}
+      placeholder={sidebar && pill ? "粘贴链接解析" : "粘贴链接、BV 号、ep 号、收藏夹或 UP 主空间，回车在新标签解析"}
+      appearance="filled-darker"
+      size="medium"
+    />
+  );
 
-      <nav className={mergeClasses(s.nav, pill ? s.navPill : s.navRail)} aria-label="主导航">
+  const controls = (
+    <div className={s.titleRight}>
+      <Tooltip content="外观：主题风格、强调色、卡片样式（Demo 控制台）" relationship="label">
+        <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setDemoPanelOpen(true)} />
+      </Tooltip>
+      <Tooltip content={isDark ? "切换为浅色" : "切换为深色"} relationship="label">
+        <Button appearance="subtle" icon={isDark ? <WeatherSunny20Regular /> : <WeatherMoon20Regular />} onClick={() => setMode(isDark ? "light" : "dark")} />
+      </Tooltip>
+      <span style={{ width: 8 }} />
+      {/* 窗口按钮只是示意，跟随平台而不是主题：Windows 在右上角（Tauri 自绘），macOS 用系统红绿灯（侧栏左上角） */}
+      <span className={s.winBtn} title="最小化（示意）">
+        <Subtract16Regular />
+      </span>
+      <span className={s.winBtn} title="最大化（示意）">
+        <Square16Regular />
+      </span>
+      <span className={mergeClasses(s.winBtn, s.winClose)} title="关闭（示意）">
+        <Dismiss16Regular />
+      </span>
+    </div>
+  );
+
+  return (
+    <div className={mergeClasses(s.root, sidebar && s.rootSidebar)}>
+      {sidebar ? (
+        <header className={mergeClasses(s.title, s.titleSidebar)}>
+          <div className={s.pageTitle}>
+            {PAGE_TITLE[page]}
+            {!pill && <div style={{ width: "min(520px, 100%)", fontWeight: 400 }}>{linkInput}</div>}
+          </div>
+          {controls}
+        </header>
+      ) : (
+        <header className={s.title}>
+          <div className={s.brand}>
+            <AppMark size={22} />
+            Bili23 Downloader
+          </div>
+          {linkInput}
+          {controls}
+        </header>
+      )}
+
+      <nav className={mergeClasses(s.nav, pill ? s.navPill : s.navRail, sidebar && s.navSidebar)} aria-label="主导航">
+        {sidebar && (
+          <div className={s.sideBrand} style={pill ? undefined : { justifyContent: "center", padding: 0 }}>
+            <AppMark size={22} />
+            {pill && "Bili23 Downloader"}
+          </div>
+        )}
+        {sidebar && pill && linkInput}
+        {sidebar && pill && <div className={s.sideLabel}>下载器</div>}
         {NAV.map(navButton)}
         <div className={s.spacer} />
         <button
@@ -318,7 +366,7 @@ export function AppShell() {
         {navButton({ id: "settings", label: "设置", icon: <Settings24Regular />, iconOn: <Settings24Filled /> })}
       </nav>
 
-      <main className={s.main}>
+      <main className={mergeClasses(s.main, sidebar && s.mainSidebar)}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={page} className={s.page} variants={pageVariants} initial="initial" animate="animate" exit="exit">
             {page === "parse" && <ParsePage />}

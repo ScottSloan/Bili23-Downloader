@@ -133,7 +133,9 @@ export function CardStylePicker() {
   const s = useStyles();
   const cardStyle = useUi((x) => x.cardStyle);
   const setCardStyle = useUi((x) => x.setCardStyle);
+  const dir = getDirection(useUi((x) => x.direction));
   const opts = [
+    { id: "auto" as const, name: `跟随主题风格（${dir.card === "overlay" ? "叠在封面上" : "封面下方"}）` },
     { id: "overlay" as const, name: "标题叠在封面上" },
     { id: "below" as const, name: "标题在封面下方" },
   ];
@@ -143,12 +145,12 @@ export function CardStylePicker() {
         <button key={o.id} className={mergeClasses(s.tile, cardStyle === o.id && s.tileOn)} onClick={() => setCardStyle(o.id)} aria-pressed={cardStyle === o.id}>
           <span style={{ width: 112, height: 70, display: "grid", placeItems: "center" }}>
             <span style={{ width: 72, borderRadius: 6, overflow: "hidden", background: "var(--b23-card)", boxShadow: "var(--b23-shadow)" }}>
-              <span style={{ display: "block", height: 40, position: "relative", background: "linear-gradient(135deg, hsl(200 70% 65%), hsl(225 58% 42%))" }}>
-                {o.id === "overlay" && (
+              <span style={{ display: "block", height: 40, position: "relative", background: "linear-gradient(160deg, #c7cbd1, #8e949c)" }}>
+                {(o.id === "overlay" || (o.id === "auto" && dir.card === "overlay")) && (
                   <span style={{ position: "absolute", left: 6, right: 14, bottom: 6, height: 5, borderRadius: 3, background: "rgba(255,255,255,.9)" }} />
                 )}
               </span>
-              {o.id === "below" && (
+              {(o.id === "below" || (o.id === "auto" && dir.card === "below")) && (
                 <span style={{ display: "block", padding: 5 }}>
                   <span style={{ display: "block", height: 5, width: "80%", borderRadius: 3, background: tokens.colorNeutralForeground3 }} />
                 </span>

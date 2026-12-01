@@ -37,6 +37,7 @@ import { FILE_STATE_LABEL, ROOTS, makeLibrary, workState, type FileState, type L
 import { fmtBytes } from "../../mock/rand";
 import { Cover } from "../../components/Cover";
 import { enter } from "../../theme/motion";
+import { useSidebarLayout } from "../../theme/context";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", height: "100%" },
@@ -74,6 +75,7 @@ function StateBadge({ state }: { state: FileState }) {
 export function LibraryPage() {
   const s = useStyles();
   const works = useMemo(makeLibrary, []);
+  const sidebarLayout = useSidebarLayout();
   const [view, setView] = useState<"wall" | "list">("wall");
   const [filter, setFilter] = useState<"all" | FileState>("all");
   const [q, setQ] = useState("");
@@ -86,9 +88,11 @@ export function LibraryPage() {
   return (
     <div className={s.root}>
       <div className={s.head}>
-        <Text size={600} weight="semibold">
-          媒体库
-        </Text>
+        {!sidebarLayout && (
+          <Text size={600} weight="semibold">
+            媒体库
+          </Text>
+        )}
         <span className={s.muted}>
           {works.length} 个作品 · {works.reduce((n, w) => n + w.entries.length, 0)} 个条目 · {fmtBytes(totalSize)}
         </span>

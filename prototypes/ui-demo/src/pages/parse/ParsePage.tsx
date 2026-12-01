@@ -37,20 +37,20 @@ import {
   Grid20Regular,
   Link24Regular,
   Location16Filled,
-  PanelRightContract20Regular,
-  PanelRightExpand20Regular,
+  Options20Regular,
   SelectAllOn20Regular,
   TextBulletListTree20Regular,
   Sparkle16Regular,
 } from "@fluentui/react-icons";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { useDownloads, useNaming, useParse, useUi, type ViewMode } from "../../store";
+import { useDownloads, useParse, useUi, type ViewMode } from "../../store";
 import { useEffective } from "../../theme/context";
+import { getDirection } from "../../theme/directions";
 import { leaves, type ParseItem, type ParseSession } from "../../mock/parse";
 import { Cover } from "../../components/Cover";
 import { enter, exit, layoutSpring } from "../../theme/motion";
 import { CardView, TreeView } from "./Views";
-import { OptionsPanel } from "./OptionsPanel";
+import { DownloadOptionsDialog, useDownloadOptions, useOptionChips } from "./DownloadOptionsDialog";
 import { DuplicateDialog, buildCases, type DupCase } from "./DuplicateDialog";
 import { EXPR_HINTS, resolveExpr } from "./selectExpr";
 import { TOASTER_ID } from "../../components/toaster";
@@ -98,7 +98,6 @@ const useStyles = makeStyles({
   body: { flex: 1, minHeight: 0, display: "flex" },
   results: { flex: 1, minWidth: 0, position: "relative" },
   viewLayer: { position: "absolute", inset: 0 },
-  side: { width: "340px", flexShrink: 0, borderLeft: "1px solid var(--b23-stroke)", overflowY: "auto", overflowX: "hidden", background: "var(--b23-canvas)" },
   dock: {
     display: "flex",
     alignItems: "center",
@@ -108,21 +107,26 @@ const useStyles = makeStyles({
     background: "var(--b23-card)",
     flexShrink: 0,
   },
-  chips: { display: "flex", gap: "6px", flex: 1, minWidth: 0, overflow: "hidden" },
+  chips: {
+    display: "flex",
+    gap: "6px",
+    flex: 1,
+    minWidth: 0,
+    overflow: "hidden",
+    alignItems: "center",
+    border: "none",
+    background: "transparent",
+    padding: "4px 6px",
+    borderRadius: "var(--b23-r-m)",
+    cursor: "pointer",
+    color: "inherit",
+    fontFamily: "inherit",
+    ":hover": { background: tokens.colorSubtleBackgroundHover },
+  },
   empty: { flex: 1, display: "grid", placeItems: "center", padding: "24px" },
   emptyBox: { width: "min(640px, 100%)", display: "grid", gap: "18px", justifyItems: "center", textAlign: "center" },
   kbd: { fontSize: "11px", opacity: 0.75, marginLeft: "6px", fontWeight: 400 },
 });
-
-function useWide(min: number) {
-  const [wide, setWide] = useState(() => innerWidth >= min);
-  useEffect(() => {
-    const on = () => setWide(innerWidth >= min);
-    addEventListener("resize", on);
-    return () => removeEventListener("resize", on);
-  }, [min]);
-  return wide;
-}
 
 function EmptyState() {
   const s = useStyles();
@@ -243,12 +247,13 @@ export function ParsePage() {
   const addTasks = useDownloads((x) => x.add);
   const pulse = useUi((x) => x.pulseDownload);
   const setPage = useUi((x) => x.setPage);
-  const overlay = useUi((x) => x.cardStyle) === "overlay";
+  const cardPref = useUi((x) => x.cardStyle);
+  const dir = getDirection(useUi((x) => x.direction));
+  // 卡片样式"跟随主题风格"时用主题的默认样式
+  const overlay = (cardPref === "auto" ? dir.card : cardPref) === "overlay";
   const reduce = useEffective().reduceMotion;
-  const rules = useNaming((x) => x.rules);
-  const wide = useWide(1280);
-  const [sideOpen, setSideOpen] = useState<boolean | null>(null);
-  const showSide = sideOpen ?? wide;
+  const [optsOpen, setOptsOpen] = useState(false);
+  const skipOptions = useDownloadOptions((x) => x.skipNextTime);
   const [morph, setMorph] = useState(false);
   const [expr, setExpr] = useState("");
   const [exprMsg, setExprMsg] = useState<{ text: string; error?: boolean } | null>(null);
@@ -303,7 +308,14 @@ export function ParsePage() {
     );
   };
 
+  // 点"下载"：先弹出下载选项（2.x 的习惯；可以设为不再弹出），确认后再查重
   const download = () => {
+    if (!selectedItems.length) return;
+    if (skipOptions) afterOptions();
+    else setOptsOpen(true);
+  };
+  const afterOptions = () => {
+    setOptsOpen(false);
     const cases = buildCases(selectedItems);
     if (cases.length) setDup({ cases, items: selectedItems });
     else commit(selectedItems);
@@ -321,6 +333,7 @@ export function ParsePage() {
     return () => removeEventListener("keydown", on);
   });
 
+  const chips = useOptionChips(session?.sources[0]?.kindLabel ?? "");
   const size = selectedItems.reduce((n, i) => n + i.duration * 0.42, 0); // MB 粗估
 
   return (
@@ -455,23 +468,13 @@ export function ParsePage() {
               contentBefore={<Filter20Regular />}
               placeholder="筛选标题或序号"
             />
-            <Tooltip content={showSide ? "收起下载选项" : "展开下载选项"} relationship="label">
-              <Button
-                size="small"
-                appearance={showSide ? "subtle" : "secondary"}
-                icon={showSide ? <PanelRightContract20Regular /> : <PanelRightExpand20Regular />}
-                onClick={() => setSideOpen(!showSide)}
-              >
-                {showSide ? null : "下载选项"}
-              </Button>
-            </Tooltip>
           </div>
           <div className={s.body}>
             <div className={s.results}>
               <LayoutGroup id={`views-${session.id}`}>
                 {view === "cards" ? (
                   <motion.div key="cards" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1 }}>
-                    <CardView session={session} selection={selection} onToggle={onToggle} morph={morph} overlayTitles={overlay} query={query} />
+                    <CardView session={session} selection={selection} onToggle={onToggle} morph={morph} overlayTitles={overlay} flat={dir.flatCards} query={query} />
                   </motion.div>
                 ) : (
                   <motion.div key="tree" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1 }}>
@@ -480,21 +483,6 @@ export function ParsePage() {
                 )}
               </LayoutGroup>
             </div>
-            <AnimatePresence initial={false}>
-              {showSide && (
-                <motion.aside
-                  className={s.side}
-                  initial={{ width: 0, opacity: 0 }}
-                  animate={{ width: 340, opacity: 1, transition: enter }}
-                  exit={{ width: 0, opacity: 0, transition: exit }}
-                  aria-label="下载选项"
-                >
-                  <div style={{ width: 339 }}>
-                    <OptionsPanel key={session.id} kind={session.sources[0]?.kindLabel ?? ""} />
-                  </div>
-                </motion.aside>
-              )}
-            </AnimatePresence>
           </div>
           <div className={s.dock}>
             <div style={{ minWidth: 150 }}>
@@ -509,17 +497,28 @@ export function ParsePage() {
                 共 {all.length} 项{selectedItems.length ? ` · 约 ${(size / 1024).toFixed(1)} GB` : ""}
               </Text>
             </div>
-            <div className={s.chips}>
-              {["最高可用画质", "弹幕", "字幕", "NFO", (rules.find((r) => r.appliesTo === session.sources[0]?.kindLabel) ?? rules[rules.length - 1]).name].map((c) => (
-                <Badge key={c} appearance="tint" color="informative" shape="rounded">
-                  {c}
-                </Badge>
-              ))}
-            </div>
+            <Tooltip content="下载选项（点击修改）" relationship="label">
+              <button className={s.chips} onClick={() => selectedItems.length && setOptsOpen(true)}>
+                <Options20Regular style={{ flexShrink: 0, color: tokens.colorNeutralForeground3 }} />
+                {chips.map((c) => (
+                  <Badge key={c} appearance="tint" color="informative" shape="rounded">
+                    {c}
+                  </Badge>
+                ))}
+              </button>
+            </Tooltip>
             <Button ref={dlBtn} appearance="primary" size="large" icon={<ArrowDownload20Filled />} disabled={!selectedItems.length} onClick={download}>
               下载 {selectedItems.length || ""} 项<span className={s.kbd}>Ctrl+Enter</span>
             </Button>
           </div>
+          <DownloadOptionsDialog
+            open={optsOpen}
+            items={selectedItems}
+            kind={session.sources[0]?.kindLabel ?? ""}
+            sessionTitle={session.title}
+            onCancel={() => setOptsOpen(false)}
+            onConfirm={afterOptions}
+          />
           {dup && (
             <DuplicateDialog
               open

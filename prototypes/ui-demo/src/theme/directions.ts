@@ -1,5 +1,5 @@
 /**
- * 主题风格（【已定·2026-12-01】保留"晴空"与"放映厅"两套，用户可在设置中切换；"樱桃汽水"已淘汰）。
+ * 主题风格（【已定·2026-12-01】"晴空""放映厅""简约"三套，用户可在设置中切换；初稿的"樱桃汽水"已并入晴空）。
  *
  * 每套风格 = 默认强调色 + 表面色（明 / 暗）+ 圆角 + 阴影；强调色可以由用户自定义（预设色板或取色）。
  * 自定义颜色只取色相与饱和度，亮度由 16 级色阶统一决定，保证任何颜色在明暗主题下的对比度都可控。
@@ -12,7 +12,7 @@ import {
   type Theme,
 } from "@fluentui/react-components";
 
-export type DirectionId = "fluent" | "cinema";
+export type DirectionId = "fluent" | "cinema" | "minimal";
 export type CardStyle = "overlay" | "below";
 export type ColorMode = "light" | "dark";
 
@@ -27,8 +27,16 @@ export interface Direction {
   radius: { s: number; m: number; l: number; xl: number };
   /** 默认导航栏：expanded = 带文字的展开式（可在设置中改） / rail = 图标在上文字在下的窄栏 */
   nav: "expanded" | "rail";
-  /** 表面是否随强调色轻微染色（晴空：是，明亮通透；放映厅：否，中性深色） */
+  /** 表面是否随强调色轻微染色（晴空：是，明亮通透；放映厅、简约：否） */
   tint: boolean;
+  /** 窗口布局：titlebar = 顶部整条标题栏 + 下方导航与内容（Windows 风格）；sidebar = 侧栏贯通到窗口顶部（macOS 风格） */
+  layout: "titlebar" | "sidebar";
+  /** 默认卡片样式（卡片样式设为"跟随主题风格"时使用） */
+  card: CardStyle;
+  /** "标题在封面下方"时卡片不画底框与阴影，只有封面和文字（简约） */
+  flatCards: boolean;
+  /** 导航选中项是否带品牌色指示条（简约只用中性灰底） */
+  navIndicator: boolean;
   /** 背景色调（light / dark）；tint 为 true 时只作为兜底，实际按强调色色相生成 */
   surfaces: Record<ColorMode, SurfaceSet>;
   /** 卡片阴影 */
@@ -60,6 +68,10 @@ export const DIRECTIONS: Direction[] = [
     radius: { s: 6, m: 10, l: 14, xl: 20 },
     nav: "expanded",
     tint: true,
+    layout: "titlebar",
+    card: "overlay",
+    flatCards: false,
+    navIndicator: true,
     surfaces: {
       light: {
         app: "#EEF1F5",
@@ -92,6 +104,10 @@ export const DIRECTIONS: Direction[] = [
     radius: { s: 4, m: 8, l: 10, xl: 14 },
     nav: "rail",
     tint: false,
+    layout: "titlebar",
+    card: "overlay",
+    flatCards: false,
+    navIndicator: true,
     surfaces: {
       light: {
         app: "#E9ECEF",
@@ -113,6 +129,42 @@ export const DIRECTIONS: Direction[] = [
     shadow: {
       light: "0 2px 4px rgba(15,23,42,.08), 0 6px 16px rgba(15,23,42,.06)",
       dark: "0 4px 18px rgba(0,0,0,.55)",
+    },
+  },
+  {
+    id: "minimal",
+    name: "简约",
+    tagline: "macOS 式的简洁窗口：侧栏贯通到顶部，白色内容区，封面卡片没有底框，强调色只作点缀",
+    brand: { hue: 211, sat: 100 },
+    accent2: "#FF9F0A",
+    radius: { s: 6, m: 8, l: 10, xl: 12 },
+    nav: "expanded",
+    tint: false,
+    layout: "sidebar",
+    card: "below",
+    flatCards: true,
+    navIndicator: false,
+    surfaces: {
+      light: {
+        app: "#ECECEF",
+        canvas: "#FFFFFF",
+        card: "#FFFFFF",
+        cardHover: "#F5F5F7",
+        nav: "#ECECEF",
+        stroke: "#E2E2E6",
+      },
+      dark: {
+        app: "#2A2A2D",
+        canvas: "#1E1E20",
+        card: "#262628",
+        cardHover: "#2E2E31",
+        nav: "#2A2A2D",
+        stroke: "#38383C",
+      },
+    },
+    shadow: {
+      light: "0 1px 3px rgba(0,0,0,.14)",
+      dark: "0 1px 3px rgba(0,0,0,.55)",
     },
   },
 ];
@@ -259,6 +311,11 @@ export function extraVars(dir: Direction, mode: ColorMode, accent: string | null
     "--b23-brand": mode === "light" ? ramp[80] : ramp[110],
     "--b23-brand-soft": mode === "light" ? ramp[150] : ramp[30],
     "--b23-brand-softer": mode === "light" ? ramp[160] : ramp[20],
+    // 封面占位（灰）与内嵌输入框底色（比所在表面深一层）
+    "--b23-ph-bg": mode === "light" ? "#F1F2F4" : "#2A2D32",
+    "--b23-ph-fg": mode === "light" ? "#D3D6DB" : "#454A52",
+    "--b23-inset": mode === "light" ? "rgba(0,0,0,.055)" : "rgba(255,255,255,.07)",
+    "--b23-inset-hover": mode === "light" ? "rgba(0,0,0,.08)" : "rgba(255,255,255,.1)",
     "--b23-r-s": `${dir.radius.s}px`,
     "--b23-r-m": `${dir.radius.m}px`,
     "--b23-r-l": `${dir.radius.l}px`,
