@@ -52,10 +52,10 @@ export function makeTasks(n = 1200): Task[] {
     let status: TaskStatus = "completed";
     if (i < 4) status = "downloading";
     else if (i < 5) status = "merging";
-    else if (i < 30) status = "queued";
-    else if (i < 36) status = "paused";
-    else if (i < 41) status = "failed";
-    else if (i < 44) status = "skipped";
+    else if (i < 160) status = "queued";
+    else if (i < 166) status = "paused";
+    else if (i < 171) status = "failed";
+    else if (i < 174) status = "skipped";
     const size = int(r, 40, 2400) * 1024 * 1024;
     const progress =
       status === "completed" || status === "skipped" || status === "merging"

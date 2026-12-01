@@ -3,7 +3,7 @@
  */
 import { Button, Tooltip, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Checkmark16Filled, Eyedropper20Regular, ArrowReset20Regular } from "@fluentui/react-icons";
-import { ACCENT_PRESETS, DIRECTIONS, brandRamp, getDirection, hexToHueSat } from "../theme/directions";
+import { ACCENT_PRESETS, DIRECTIONS, brandRamp, getDirection, hexToHueSat, shadowFor, surfacesFor } from "../theme/directions";
 import { useUi } from "../store";
 import { useEffective } from "../theme/context";
 
@@ -24,7 +24,7 @@ const useStyles = makeStyles({
     ":hover": { background: tokens.colorSubtleBackgroundHover },
   },
   tileOn: { border: "1px solid var(--b23-brand)", boxShadow: "0 0 0 1px var(--b23-brand)" },
-  mini: { width: "112px", height: "70px", borderRadius: "6px", overflow: "hidden", position: "relative", display: "grid", gridTemplateColumns: "18px 1fr" },
+  mini: { width: "112px", height: "70px", borderRadius: "6px", overflow: "hidden", position: "relative", display: "grid" },
   swatch: {
     width: "28px",
     height: "28px",
@@ -52,16 +52,27 @@ export function StylePicker() {
   return (
     <div className={s.row}>
       {DIRECTIONS.map((d) => {
-        const sf = d.surfaces[mode];
+        const sf = surfacesFor(d, mode, d.brand.hue);
         const r = brandRamp(d.brand.hue, d.brand.sat);
+        const brand = r[mode === "light" ? 80 : 110];
+        const expanded = d.nav === "expanded";
         return (
           <Tooltip key={d.id} content={d.tagline} relationship="description">
             <button className={mergeClasses(s.tile, direction === d.id && s.tileOn)} onClick={() => setDirection(d.id)} aria-pressed={direction === d.id}>
-              <span className={s.mini} style={{ background: sf.app }}>
-                <span />
+              <span className={s.mini} style={{ background: sf.app, gridTemplateColumns: expanded ? "34px 1fr" : "16px 1fr" }}>
+                {/* 导航栏示意：展开式是几条"图标 + 文字"，窄栏是几个小方块 */}
+                <span style={{ display: "grid", gap: 4, alignContent: "start", padding: expanded ? "8px 4px" : "8px 4px" }}>
+                  {[0, 1, 2].map((i) =>
+                    expanded ? (
+                      <span key={i} style={{ height: 5, borderRadius: 3, background: i === 0 ? brand : "rgba(127,127,127,.35)", width: i === 0 ? "100%" : "80%" }} />
+                    ) : (
+                      <span key={i} style={{ height: 6, width: 6, borderRadius: 2, background: i === 0 ? brand : "rgba(127,127,127,.35)" }} />
+                    ),
+                  )}
+                </span>
                 <span style={{ background: sf.canvas, borderTopLeftRadius: 6, padding: 6, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, alignContent: "start" }}>
                   {[0, 1, 2, 3].map((i) => (
-                    <span key={i} style={{ height: 22, borderRadius: d.radius.s, background: i === 0 ? r[mode === "light" ? 80 : 110] : sf.card, boxShadow: d.shadow[mode] }} />
+                    <span key={i} style={{ height: 22, borderRadius: d.radius.s, background: i === 0 ? brand : sf.card, boxShadow: shadowFor(d, mode, d.brand.hue) }} />
                   ))}
                 </span>
               </span>

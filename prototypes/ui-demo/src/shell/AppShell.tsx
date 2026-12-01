@@ -1,7 +1,8 @@
 /**
  * 主框架：自绘标题栏（全局链接框）+ 左侧导航 + 内容区。
  * - 链接框放在标题栏中央，任何页面都能粘贴解析（借鉴命令面板），解析结果总是新开标签，不覆盖旧结果；
- * - 导航：默认"图标在上、文字在下"的窄栏（延续 2.x 的 MSFluentWindow 习惯），可在设置中改为带文字的展开式；
+ * - 导航：默认跟随主题风格——晴空用带文字的展开式（取自"樱桃汽水"初稿），放映厅用"图标在上、文字在下"的窄栏
+ *   （延续 2.x 的 MSFluentWindow 习惯）；可在设置中固定为其中一种；
  *   窗口窄于 1100px 时一律收成窄栏（借鉴竞品 B）。
  */
 import { useEffect, useRef, useState } from "react";
@@ -48,6 +49,7 @@ import { LoginDialog } from "../dialogs/LoginDialog";
 import { FirstRunDialog } from "../dialogs/FirstRunDialog";
 import { AppMark } from "../components/AppMark";
 import { TOASTER_ID } from "../components/toaster";
+import { getDirection } from "../theme/directions";
 import { useEffective } from "../theme/context";
 
 const useStyles = makeStyles({
@@ -164,17 +166,19 @@ export function AppShell() {
   const page = useUi((x) => x.page);
   const setPage = useUi((x) => x.setPage);
   const navStyle = useUi((x) => x.navStyle);
+  const dir = getDirection(useUi((x) => x.direction));
   const setMode = useUi((x) => x.setMode);
   const loggedIn = useUi((x) => x.loggedIn);
   const setLoginOpen = useUi((x) => x.setLoginOpen);
   const setDemoPanelOpen = useUi((x) => x.setDemoPanelOpen);
   const pulse = useUi((x) => x.downloadPulse);
   const openUrl = useParse((x) => x.openUrl);
-  const active = useDownloads((x) => x.tasks.filter((t) => t.status === "downloading" || t.status === "queued" || t.status === "merging").length);
+  // 徽标只数"正在下载 / 合并中"的任务，排队的不算，避免长期显示 99+
+  const active = useDownloads((x) => x.tasks.filter((t) => t.status === "downloading" || t.status === "merging").length);
   const tick = useDownloads((x) => x.tick);
   const wide = useWide();
   // 展开式导航只在窗口足够宽时生效，窄窗口一律收成窄栏（借鉴竞品 B）
-  const pill = navStyle === "expanded" && wide;
+  const pill = (navStyle === "auto" ? dir.nav === "expanded" : navStyle === "expanded") && wide;
   const [link, setLink] = useState("");
   const linkRef = useRef<HTMLInputElement>(null);
 

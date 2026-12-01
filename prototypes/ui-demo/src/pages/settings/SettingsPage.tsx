@@ -172,7 +172,7 @@ export function SettingsPage() {
       </nav>
       <div ref={scroller} className={s.scroll}>
         <Section id="appearance" title="外观">
-          <Item label="主题风格" desc="晴空贴近 Windows 11、信息密度高；放映厅深色优先、更有沉浸感" stacked>
+          <Item label="主题风格" desc="晴空明亮通透、导航展开、表面随强调色染色；放映厅深色优先、窄栏导航、更有沉浸感" stacked>
             <StylePicker />
           </Item>
           <Item label="明暗" desc="跟随系统时，随系统的浅色 / 深色自动切换">
@@ -188,8 +188,9 @@ export function SettingsPage() {
           <Item label="卡片样式" desc="解析结果的封面卡片" stacked>
             <CardStylePicker />
           </Item>
-          <Item label="导航栏" desc="展开式在窗口较窄时会自动收起">
+          <Item label="导航栏" desc="晴空默认展开、放映厅默认窄栏；展开式在窗口较窄时会自动收起">
             <RadioGroup layout="horizontal" value={navStyle} onChange={(_, d) => setNavStyle(d.value as typeof navStyle)}>
+              <Radio value="auto" label="跟随主题风格" />
               <Radio value="rail" label="窄栏" />
               <Radio value="expanded" label="展开（显示文字）" />
             </RadioGroup>

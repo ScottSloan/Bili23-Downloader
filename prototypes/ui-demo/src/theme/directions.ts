@@ -25,7 +25,11 @@ export interface Direction {
   /** 第二强调色（用于徽标、图表、少量点缀） */
   accent2: string;
   radius: { s: number; m: number; l: number; xl: number };
-  /** 背景色调（light / dark） */
+  /** 默认导航栏：expanded = 带文字的展开式（可在设置中改） / rail = 图标在上文字在下的窄栏 */
+  nav: "expanded" | "rail";
+  /** 表面是否随强调色轻微染色（晴空：是，明亮通透；放映厅：否，中性深色） */
+  tint: boolean;
+  /** 背景色调（light / dark）；tint 为 true 时只作为兜底，实际按强调色色相生成 */
   surfaces: Record<ColorMode, SurfaceSet>;
   /** 卡片阴影 */
   shadow: Record<ColorMode, string>;
@@ -50,10 +54,12 @@ export const DIRECTIONS: Direction[] = [
   {
     id: "fluent",
     name: "晴空",
-    tagline: "Fluent 原生：贴近 Windows 11，中性灰加天蓝，克制、信息密度高",
+    tagline: "明亮通透：带文字的展开式导航，表面随强调色轻轻染色，柔和的彩色阴影与较大圆角",
     brand: { hue: 205, sat: 88 },
     accent2: "#7A5AF8",
-    radius: { s: 4, m: 6, l: 8, xl: 12 },
+    radius: { s: 6, m: 10, l: 14, xl: 20 },
+    nav: "expanded",
+    tint: true,
     surfaces: {
       light: {
         app: "#EEF1F5",
@@ -80,10 +86,12 @@ export const DIRECTIONS: Direction[] = [
   {
     id: "cinema",
     name: "放映厅",
-    tagline: "沉浸媒体中心：深色优先、海报墙为主角，青绿强调，表面更深、对比更强",
+    tagline: "沉浸媒体中心：深色优先、窄栏导航把空间让给海报，中性深色表面，对比更强",
     brand: { hue: 172, sat: 70 },
     accent2: "#F5A524",
     radius: { s: 4, m: 8, l: 10, xl: 14 },
+    nav: "rail",
+    tint: false,
     surfaces: {
       light: {
         app: "#E9ECEF",
@@ -179,11 +187,40 @@ export function accentHueSat(dir: Direction, accent: string | null) {
   return accent ? hexToHueSat(accent) : dir.brand;
 }
 
+/** 表面色：tint 风格按强调色色相生成（借鉴"樱桃汽水"初稿的暖调表面，推广到任意强调色），否则用固定的中性色 */
+export function surfacesFor(dir: Direction, mode: ColorMode, hue: number): SurfaceSet {
+  if (!dir.tint) return dir.surfaces[mode];
+  return mode === "light"
+    ? {
+        app: hsl(hue, 60, 96),
+        canvas: hsl(hue, 90, 98.6),
+        card: "#FFFFFF",
+        cardHover: hsl(hue, 90, 97.4),
+        nav: hsl(hue, 60, 96),
+        stroke: hsl(hue, 50, 91),
+      }
+    : {
+        app: hsl(hue, 9, 11),
+        canvas: hsl(hue, 9, 13),
+        card: hsl(hue, 8, 17),
+        cardHover: hsl(hue, 8, 21),
+        nav: hsl(hue, 9, 11),
+        stroke: hsl(hue, 9, 24),
+      };
+}
+
+export function shadowFor(dir: Direction, mode: ColorMode, hue: number): string {
+  if (!dir.tint) return dir.shadow[mode];
+  return mode === "light"
+    ? `0 2px 6px hsla(${hue}, 70%, 50%, .10), 0 8px 24px hsla(${hue}, 70%, 50%, .08)`
+    : "0 2px 8px rgba(0,0,0,.45)";
+}
+
 export function buildTheme(dir: Direction, mode: ColorMode, accent: string | null = null): Theme {
   const a = accentHueSat(dir, accent);
   const ramp = brandRamp(a.hue, a.sat);
   const base = mode === "light" ? createLightTheme(ramp) : createDarkTheme(ramp);
-  const s = dir.surfaces[mode];
+  const s = surfacesFor(dir, mode, a.hue);
   const theme: Theme = {
     ...base,
     fontFamilyBase: FONT_BASE,
@@ -207,8 +244,8 @@ export function buildTheme(dir: Direction, mode: ColorMode, accent: string | nul
 
 /** Fluent 主题以外的扩展变量，挂在根节点上 */
 export function extraVars(dir: Direction, mode: ColorMode, accent: string | null = null): Record<string, string> {
-  const s = dir.surfaces[mode];
   const a = accentHueSat(dir, accent);
+  const s = surfacesFor(dir, mode, a.hue);
   const ramp = brandRamp(a.hue, a.sat);
   return {
     "--b23-app": s.app,
@@ -217,7 +254,7 @@ export function extraVars(dir: Direction, mode: ColorMode, accent: string | null
     "--b23-card-hover": s.cardHover,
     "--b23-nav": s.nav,
     "--b23-stroke": s.stroke,
-    "--b23-shadow": dir.shadow[mode],
+    "--b23-shadow": shadowFor(dir, mode, a.hue),
     "--b23-accent2": dir.accent2,
     "--b23-brand": mode === "light" ? ramp[80] : ramp[110],
     "--b23-brand-soft": mode === "light" ? ramp[150] : ramp[30],

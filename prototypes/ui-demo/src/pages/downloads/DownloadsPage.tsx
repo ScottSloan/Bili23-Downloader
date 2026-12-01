@@ -2,11 +2,12 @@
  * 下载列表：1200 条模拟任务的虚拟列表，按状态分段（分段标题吸顶），顶部是总览与筛选。
  * 进度条用 CSS 过渡平滑推进；P5 中进度来自 core 的节流事件（ADR-006），按 selector 订阅。
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Badge,
   Button,
   Checkbox,
+  CounterBadge,
   Input,
   Menu,
   MenuItem,
@@ -31,6 +32,7 @@ import {
   Play20Regular,
   Search20Regular,
   ArrowDownload24Regular,
+  ArrowDownload20Filled,
   CheckmarkCircle20Filled,
   ErrorCircle20Filled,
   Info20Regular,
@@ -43,10 +45,22 @@ import { VirtualRows } from "../../components/VirtualRows";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", height: "100%" },
-  head: { padding: "18px 20px 6px", display: "flex", alignItems: "center", gap: "24px", flexWrap: "wrap" },
-  stat: { display: "grid" },
-  statNum: { fontSize: tokens.fontSizeBase600, fontWeight: tokens.fontWeightSemibold, fontVariantNumeric: "tabular-nums", lineHeight: "32px" },
-  statLabel: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
+  head: { padding: "14px 16px 8px 20px", display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" },
+  // 当前速度：一块紧凑的卡片（速度 + 最近一分钟的速度折线 + 一行说明），不再平铺大号数字
+  speedBox: {
+    marginLeft: "auto",
+    display: "flex",
+    alignItems: "center",
+    gap: "12px",
+    padding: "6px 8px 6px 12px",
+    borderRadius: "var(--b23-r-l)",
+    background: "var(--b23-card)",
+    border: "1px solid var(--b23-stroke)",
+    boxShadow: "var(--b23-shadow)",
+  },
+  speedText: { display: "grid", lineHeight: "18px" },
+  speedNum: { fontSize: tokens.fontSizeBase400, fontWeight: tokens.fontWeightSemibold, fontVariantNumeric: "tabular-nums" },
+  speedSub: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, whiteSpace: "nowrap" },
   bar: { display: "flex", alignItems: "center", gap: "8px", padding: "6px 16px 8px", borderBottom: "1px solid var(--b23-stroke)", flexWrap: "wrap" },
   list: { flex: 1, minHeight: 0 },
   section: {
@@ -86,6 +100,25 @@ const SECTIONS: { key: string; title: string; match: (t: Task) => boolean }[] = 
   { key: "failed", title: "需要处理", match: (t) => t.status === "failed" },
   { key: "done", title: "已完成", match: (t) => t.status === "completed" || t.status === "skipped" },
 ];
+
+/** 速度折线：面积 + 线，纵轴按最近的最大值归一 */
+function Sparkline({ values }: { values: number[] }) {
+  const w = 120;
+  const h = 32;
+  // 纵轴上限留 30% 余量，折线落在中部；横轴按已有采样铺开（至少按 12 个算，刚打开时不会只有一个点）
+  const max = Math.max(1, ...values) * 1.3;
+  const n = Math.max(12, values.length);
+  const pts = values.map((v, i) => [w - (values.length - 1 - i) * (w / (n - 1)), h - 2 - (v / max) * (h - 4)] as const);
+  if (pts.length < 2) return <svg width={w} height={h} aria-hidden />;
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const area = `${line} L${w},${h} L${pts[0][0].toFixed(1)},${h} Z`;
+  return (
+    <svg width={w} height={h} aria-hidden style={{ display: "block" }}>
+      <path d={area} fill="var(--b23-brand)" opacity={0.14} />
+      <path d={line} fill="none" stroke="var(--b23-brand)" strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 type Row = { kind: "section"; key: string; title: string; count: number } | { kind: "task"; key: string; t: Task };
 
@@ -145,7 +178,7 @@ export function DownloadsPage() {
   const [sel, setSel] = useState<Set<string>>(new Set());
 
   const counts = useMemo(() => {
-    const c = { active: 0, failed: 0, done: 0, downloading: 0, speed: 0 };
+    const c = { active: 0, failed: 0, done: 0, downloading: 0, speed: 0, remaining: 0 };
     for (const t of tasks) {
       if (SECTIONS[0].match(t)) c.active++;
       if (SECTIONS[1].match(t)) c.failed++;
@@ -153,6 +186,7 @@ export function DownloadsPage() {
       if (t.status === "downloading") {
         c.downloading++;
         c.speed += t.speed;
+        c.remaining += (1 - t.progress) * t.size;
       }
     }
     return c;
@@ -171,6 +205,14 @@ export function DownloadsPage() {
     return out;
   }, [tasks, filter, q]);
 
+  // 最近 60 个采样（约 36 秒）的总速度，用于折线
+  const [history, setHistory] = useState<number[]>([]);
+  useEffect(() => {
+    setHistory((h) => [...h.slice(-59), counts.speed]);
+  }, [counts.speed]);
+  const etaSec = counts.speed ? counts.remaining / counts.speed : 0;
+  const eta = etaSec < 60 ? "不到 1 分钟" : etaSec < 3600 ? `约 ${Math.round(etaSec / 60)} 分钟` : `约 ${(etaSec / 3600).toFixed(1)} 小时`;
+
   const toggle = (id: string) =>
     setSel((x) => {
       const n = new Set(x);
@@ -185,33 +227,28 @@ export function DownloadsPage() {
   return (
     <div className={s.root}>
       <div className={s.head}>
-        <Text size={600} weight="semibold" style={{ marginRight: 8 }}>
+        <Text size={500} weight="semibold">
           下载
         </Text>
-        <div className={s.stat}>
-          <span className={s.statNum}>{counts.downloading}</span>
-          <span className={s.statLabel}>正在下载</span>
-        </div>
-        <div className={s.stat}>
-          <span className={s.statNum}>{fmtBytes(counts.speed)}/s</span>
-          <span className={s.statLabel}>总速度</span>
-        </div>
-        <div className={s.stat}>
-          <span className={s.statNum}>{counts.active - counts.downloading}</span>
-          <span className={s.statLabel}>排队 / 暂停</span>
-        </div>
-        <div className={s.stat}>
-          <span className={s.statNum} style={{ color: counts.failed ? tokens.colorStatusDangerForeground1 : undefined }}>
-            {counts.failed}
-          </span>
-          <span className={s.statLabel}>需要处理</span>
+        <div className={s.speedBox} aria-live="polite">
+          <ArrowDownload20Filled color="var(--b23-brand)" />
+          <div className={s.speedText}>
+            <span className={s.speedNum}>{counts.downloading ? `${fmtBytes(counts.speed)}/s` : "空闲"}</span>
+            <span className={s.speedSub}>
+              {counts.downloading ? `${counts.downloading} 个任务下载中 · ${eta}完成` : counts.active ? `${counts.active} 个任务排队或暂停` : "当前没有下载任务"}
+            </span>
+          </div>
+          <Sparkline values={history} />
         </div>
       </div>
       <div className={s.bar}>
         <TabList size="small" selectedValue={filter} onTabSelect={(_, d) => setFilter(d.value as Filter)}>
           <Tab value="all">全部 {tasks.length}</Tab>
           <Tab value="active">进行中 {counts.active}</Tab>
-          <Tab value="failed">需要处理 {counts.failed}</Tab>
+          <Tab value="failed">
+            需要处理{" "}
+            {counts.failed > 0 && <CounterBadge count={counts.failed} color="danger" size="small" style={{ marginLeft: 2 }} />}
+          </Tab>
           <Tab value="done">已完成 {counts.done}</Tab>
         </TabList>
         <div style={{ flex: 1 }} />

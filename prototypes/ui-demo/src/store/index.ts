@@ -12,7 +12,8 @@ import { initialRules, type NamingRule } from "../mock/naming";
 export type Page = "parse" | "downloads" | "library" | "naming" | "settings";
 export type ViewMode = "cards" | "tree";
 export type MotionPref = "system" | "reduce" | "full";
-export type NavStyle = "rail" | "expanded";
+/** auto = 跟随主题风格（晴空展开、放映厅窄栏） */
+export type NavStyle = "auto" | "rail" | "expanded";
 
 interface UiState {
   page: Page;
@@ -58,7 +59,7 @@ export const useUi = create<UiState>()(
       motion: "system",
       accent: null,
       cardStyle: "overlay",
-      navStyle: "rail",
+      navStyle: "auto",
       loggedIn: true,
       loginOpen: false,
       firstRunOpen: false,
@@ -79,9 +80,9 @@ export const useUi = create<UiState>()(
     }),
     {
       name: "b23-ui-demo",
-      version: 2,
+      version: 3,
       partialize: (s) => ({ direction: s.direction, mode: s.mode, motion: s.motion, accent: s.accent, cardStyle: s.cardStyle, navStyle: s.navStyle }),
-      // 旧版本（含已淘汰的"樱桃汽水"）的偏好直接丢弃
+      // 旧版本的偏好（含已淘汰的"樱桃汽水"、没有"跟随主题风格"的导航栏）直接丢弃
       migrate: () => ({}),
     },
   ),
@@ -95,7 +96,7 @@ export const useUi = create<UiState>()(
   if (p.dir === "fluent" || p.dir === "cinema") patch.direction = p.dir;
   if (p.mode === "light" || p.mode === "dark" || p.mode === "system") patch.mode = p.mode;
   if (p.card === "overlay" || p.card === "below") patch.cardStyle = p.card;
-  if (p.nav === "rail" || p.nav === "expanded") patch.navStyle = p.nav;
+  if (p.nav === "auto" || p.nav === "rail" || p.nav === "expanded") patch.navStyle = p.nav;
   if (p.accent) patch.accent = `#${p.accent.replace(/^#/, "")}`;
   if (p.login === "0") patch.loggedIn = false;
   if (p.dialog === "login") patch.loginOpen = true;
@@ -202,13 +203,14 @@ export const useDownloads = create<DownloadState>((set) => ({
       const idSet = new Set(ids);
       return { tasks: s.tasks.filter((t) => !idSet.has(t.id)) };
     }),
-  /** 模拟进度推进：同时最多 4 个下载中，完成后自动从排队中补位 */
+  /** 模拟进度推进：同时最多 4 个下载中，完成后自动从排队中补位（排队约 150 个，够 demo 长时间演示） */
   tick: () =>
     set((s) => {
       let active = 0;
       const tasks = s.tasks.map((t) => {
         if (t.status === "downloading") {
-          const p = Math.min(1, t.progress + (0.006 + Math.random() * 0.02));
+          // 每个任务约 2～4 分钟下完，demo 能长时间保持有任务在下载
+          const p = Math.min(1, t.progress + (0.002 + Math.random() * 0.006));
           active++;
           if (p >= 1) return { ...t, progress: 1, status: "merging" as const, speed: 0, stage: "合并音视频" };
           return { ...t, progress: p, speed: (4 + Math.random() * 12) * 1024 * 1024 };
