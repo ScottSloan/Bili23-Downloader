@@ -72,6 +72,13 @@ macro_rules! typed_id {
             }
         }
 
+        crate::string_schema!(
+            $name,
+            stringify!($name),
+            "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+            format!("^{}_[0-9a-f]{{32}}$", $prefix)
+        );
+
         impl<'de> Deserialize<'de> for $name {
             fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 let s = String::deserialize(deserializer)?;

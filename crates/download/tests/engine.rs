@@ -67,6 +67,7 @@ fn engine_cfg() -> EngineConfig {
         },
         other_codec: false,
         tick: Duration::from_millis(50),
+        start_held: false,
     }
 }
 
@@ -812,4 +813,46 @@ async fn random_operations_stay_consistent() {
         }
     }
     engine.shutdown(Duration::from_secs(1)).await;
+}
+
+/// 暂停派发（P4 清单 Q2、Q3）：`start_held` 时排队的任务不开始，放开后照常完成。
+#[tokio::test(flavor = "multi_thread")]
+async fn held_engine_does_not_dispatch_until_released() {
+    let e = env().await;
+    let b = body(20_000, 3);
+    e.cdn.put("o0", b.clone(), Some(md5_hex(&b)));
+    let engine = start(
+        &e,
+        EngineConfig {
+            start_held: true,
+            ..engine_cfg()
+        },
+    )
+    .await;
+    engine
+        .create(vec![new_task(0, json!({"object": "o0"}))])
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let id = TaskId::from_u128(1);
+    assert_eq!(e.observer.last_state().get(&id), Some(&TaskState::Queued));
+    engine.set_held(false);
+    let obs = e.observer.clone();
+    wait_until("放开后完成", Duration::from_secs(20), || {
+        obs.last_state().get(&id) == Some(&TaskState::Completed)
+    })
+    .await;
+    // 再次暂停派发：新建的任务保持排队
+    engine.set_held(true);
+    e.cdn.put("o1", b.clone(), Some(md5_hex(&b)));
+    engine
+        .create(vec![new_task(1, json!({"object": "o1"}))])
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(
+        e.observer.last_state().get(&TaskId::from_u128(2)),
+        Some(&TaskState::Queued)
+    );
+    engine.shutdown(Duration::from_secs(2)).await;
 }

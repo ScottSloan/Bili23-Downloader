@@ -151,6 +151,10 @@ fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<(TaskSummary, i64
         completed_at_ms: row.get("completed_at")?,
         total_bytes: total.and_then(|t| u64::try_from(t).ok()),
         done_bytes: u64::try_from(done).unwrap_or(0),
+        final_path: row.get("final_path")?,
+        outcome: row
+            .get::<_, Option<String>>("outcome")?
+            .and_then(|t| serde_json::from_str(&t).ok()),
     };
     let rid: i64 = row.get("rid")?;
     let key = match row.get_ref("sort_key")? {
@@ -737,7 +741,7 @@ fn list_blocking(conn: &rusqlite::Connection, q: &TaskListQuery) -> Result<TaskP
     };
     let sql = format!(
         "SELECT rid, task_id, state, title, content_kind, source_key, created_at, completed_at,
-                total_bytes, done_bytes, {key_col} AS sort_key
+                total_bytes, done_bytes, final_path, outcome, {key_col} AS sort_key
          FROM tasks {where_sql} ORDER BY {order} LIMIT {}",
         q.limit + 1
     );

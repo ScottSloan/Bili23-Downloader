@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-12-01（推迟事项整理）
+> 最后更新：2026-12-01（P4 完成）
 
 ---
 
@@ -11,11 +11,11 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P3 下载、后处理与媒体库 L1**：✅ 已完成（报告见 [P3-report](docs/phases/P3-report.md)）；**P4 CLI alpha**：⏳ 下一步 |
-| 最近一个阶段的会话 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672)（P3） |
-| 下一步 | 在新会话中开始 P4，先给出 P4 执行清单（见第 6 节） |
-| 是否有阻塞 | 没有。P3 有两项验收没有在 3.x 上实测（1600+ 任务经代理 2 小时长测、对应场景的峰值内存），改为 3.0 发布前在本机跑一次，记在第 4 节 |
-| 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；2026-11-30 起这四项都是静态检查，CI 与发布流程都不运行测试，测试在本机运行，发布前跑 `cargo xtask pre-release`，见 ADR-009）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。还没有正式的 CLI 命令（P4）与界面（P5） |
+| 当前阶段 | **P4 CLI alpha**：✅ 已完成（报告见 [P4-report](docs/phases/P4-report.md)）；**P5 Tauri GUI → 3.0 beta**：⏳ 下一步 |
+| 最近一个阶段的会话 | [P4：CLI alpha（Bili23 3.x）](claude://claude.ai/epitaxy/local_750ee273-a0b0-485a-9e9a-ca6518635bfc)（P4） |
+| 下一步 | 在新会话中开始 P5，先给出 P5 执行清单（见第 6 节）；UX 轨道 U0 需要你先列出痛点清单 |
+| 是否有阻塞 | 没有。W22（批量退出码的细化）等你确认，不影响 P5 开工。3.0 发布前要在本机跑一次 1600+ 任务长测（第 4 节） |
+| 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；2026-11-30 起这四项都是静态检查，CI 与发布流程都不运行测试，测试在本机运行，发布前跑 `cargo xtask pre-release`，见 ADR-009）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。P4 加入了：正式的 CLI（`login / parse / download / task / config / library / doctor / version / completions`，`--json` / `--jsonl` 契约，退出码）；契约 DTO 的 JSON Schema 快照；`config.*`、`system.*`、`selection.prepare`、`task.run` 用例；数据目录的引擎持有者锁；风控作用于下载队列；查重策略的配置键与覆盖 / 替换；`tracing` 日志、脱敏与崩溃报告。还没有界面（P5） |
 
 ---
 
@@ -32,8 +32,8 @@
 | P1 | core 基础：domain、naming、store、platform 和 media 中的纯函数部分 | ✅ 已完成 | [P1：core 基础（Bili23 3.x）](claude://claude.ai/epitaxy/local_19a0c215-544d-4f18-a832-0843fb11ee36) | 2026-11-29 | 2026-11-29 | [P1-report](docs/phases/P1-report.md)（清单：[P1-checklist](docs/phases/P1-checklist.md)） |
 | P2 | 网络与多会话解析 | ✅ 已完成 | [P2：网络与多会话解析（Bili23 3.x）](claude://claude.ai/epitaxy/local_3a33c0d3-cd50-483e-be84-fda593576de0) | 2026-11-29 | 2026-11-30 | [P2-report](docs/phases/P2-report.md)（清单：[P2-checklist](docs/phases/P2-checklist.md)） |
 | P3 | 下载、后处理与媒体库 L1 | ✅ 已完成 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672) | 2026-11-30 | 2026-11-30 | [P3-report](docs/phases/P3-report.md)（清单：[P3-checklist](docs/phases/P3-checklist.md)） |
-| P4 | CLI alpha | ⏳ 下一步 | — | — | — | — |
-| P5 | Tauri GUI，产出 3.0 beta | 未开始 | — | — | — | — |
+| P4 | CLI alpha | ✅ 已完成 | [P4：CLI alpha（Bili23 3.x）](claude://claude.ai/epitaxy/local_750ee273-a0b0-485a-9e9a-ca6518635bfc) | 2026-12-01 | 2026-12-01 | [P4-report](docs/phases/P4-report.md)（清单：[P4-checklist](docs/phases/P4-checklist.md)） |
+| P5 | Tauri GUI，产出 3.0 beta | ⏳ 下一步 | — | — | — | — |
 | P6 | 媒体库 L2，产出 **3.0 正式版** | 未开始 | — | — | — | — |
 | 3.1 | TMDB 刮削（L3）和第一批 backlog | 3.0 之后 | — | — | — | — |
 | P7 | daemon、Docker、MCP、订阅 | 3.0 之后 | — | — | — | — |
@@ -65,23 +65,23 @@
 | W17 | issue 标签 `next`、`v2`，里程碑 `3.0`、`3.1`（ADR-007 第 5 条）；issue 模板的"版本"下拉框（在 `main` 上，属于 2.x 内容） | ADR-007、P0 清单 X6 | 标签和里程碑随时可建；issue 模板留到 3.0 切换默认分支时 | 由你安排 |
 | W19 | CI 三平台作业是否改名（例如 `check (…)`）；改名要同步修改 `next` 分支保护的必需检查 | ADR-009"待定事项" | 不改也可以；要改时由你操作或授权 | 由你安排 |
 | W20 | 3.0 发布后，2.22.x 继续提供下载多少个月 | Plan 8.2"回滚策略" | 3.0 正式版发布前定 | P6 |
+| W22 | 批量下载的退出码：W21-a 定为"有失败的任务为 6"；P4 实现时细化为"全部任务都失败、且各自错误的退出码相同时用那个退出码（例如唯一的任务合并失败为 7），否则为 6" | P4 报告第 3 节第 1 条；ADR-006"P4 落地的细节" | 按实现 | P5 前 |
 
 ---
 
 ## 4. 已推迟或明确不做的事项
 
 > 详细内容（逐条的状态、出处、已结案的条目、同步修改过的文档）见 [docs/deferred-items.md](docs/deferred-items.md)，本节只列摘要。新增或关闭推迟项时，先改那份总表，再同步本节。
-> 2026-12-01 整理：仍需跟踪 70 条（其中 15 条来自同日的文档核对），已完成或已结案 17 条移出。
+> 2026-12-01 整理：仍需跟踪 70 条（其中 15 条来自同日的文档核对），已完成或已结案 17 条移出。P4 收尾（v1.2）：P4 组关闭（15 条完成移出，P4-06 转 MAN-05），新增 P5-22、P5-23、MAN-06；仍需跟踪 58 条，已结案 32 条。
 
 | 去向 | 条数 | 事项（编号见总表） |
 |---|---:|---|
-| **P4** | 16 | 媒体库三个返回类型移到 domain（P4-01）；App 与 CLI 两条路径的契约测试（P4-02）；配置文件 0600 权限、导出的配置不含凭据（P4-03，原定 P1）；`completions` 与 panic hook（P4-04）；修正 2.x 字幕 ASS 的换行缺陷，登记 D23（P4-05）；三平台干净环境验收只能覆盖本机平台，收尾时转入"本机操作"（P4-06）；退出码与非交互（P4-07，W21-a）；App 缺少的 `config.*`、`system.*`、`naming.*` 用例与通知收件箱（P4-08）；契约格式（P4-09，W21-b）；`task.create` 的编排与会话内去重（P4-10，W21-c）；查重策略的配置键、非交互开关与覆盖 / 替换语义（P4-11）；`tracing` 日志栈（P4-12）；数据目录跨进程锁（P4-13，待确认）；风控对下载队列的暂停与降速（P4-14）；`pre-release` 覆盖 CLI 测试（P4-15）；后缀预留与误导的代码注释（P4-16） |
-| **P5** | 21 | NSIS 卸载程序签名；Tauri 路径一致性断言；短信与扫码登录的真实流程；命名规则库与 `naming.import_v2` 入口；GUI 侧性能（列表渲染、冷启动、加 WebView 后的内存）；macOS / Linux 性能基线（有实机才测）；会话按内存预算休眠；账号侧列表用例；`cache.db`；ADR-002 的并存安装验收；macOS entitlements；`.gitignore` 补前端 `dist/`；#508 / #471 / macOS 全屏走查；ledger 第 2、4、12 行的界面收尾；首个 `v3.*` tag 前验证 #555 并完整运行 `pre-release`（P4 不发 tag）；前端测试在本机运行；`doctor --bundle` 与日志脱敏测试；解析列表的库内 / 任务状态（P5-18）；`task.queue_drained` 的事件类别（P5-19）；解析会话中未实现的设计（自动勾选、分组标题项、后台展开、`SourceStateChanged` 子状态，休眠与恢复由宿主调用，P5-20）；GUI 显示名与 Linux 包名（P5-21） |
+| **P5** | 23 | NSIS 卸载程序签名；Tauri 路径一致性断言；短信与扫码登录的真实流程；命名规则库与 `naming.import_v2` 入口；GUI 侧性能（列表渲染、冷启动、加 WebView 后的内存）；macOS / Linux 性能基线（有实机才测）；会话按内存预算休眠；账号侧列表用例；`cache.db`；ADR-002 的并存安装验收；macOS entitlements；`.gitignore` 补前端 `dist/`；#508 / #471 / macOS 全屏走查；ledger 第 2、4、12 行的界面收尾；首个 `v3.*` tag 前验证 #555 并完整运行 `pre-release`（P4 不发 tag）；前端测试在本机运行；`doctor --bundle`（日志脱敏已在 P4 完成）；解析列表的库内 / 任务状态（P5-18）；`task.queue_drained` 的事件类别（P5-19）；解析会话中未实现的设计（自动勾选、分组标题项、后台展开、`SourceStateChanged` 子状态，休眠与恢复由宿主调用，P5-20）；GUI 显示名与 Linux 包名（P5-21）；`naming.*` 用例与通知收件箱（P5-22）；`config import`（P5-23） |
 | **P6（3.0 正式版前）** | 7 | 媒体库 L2（文件监听、后台检查、盘符提示、ffprobe 媒体信息、一键刷新元数据）；SourceKey 标签的播放器与 Jellyfin / Kodi 兼容性核对；`must_use_candidate` 复审；过程文档停止跟踪；ledger 第 19 行在 3.0 前关闭（跑一次长测）；parser 重复代码的小重构（可选）；媒体库 L1 未完成的细节（只登记番剧季的组、课堂 `tvshow.nfo`、放弃合并的入口，P6-07） |
 | **3.1 及以后** | 4 | TMDB 刮削（L3）；动态 / 专栏 / 文集（#266 / #300）、收藏夹展开合集（#501）、多音轨（#419）；列表筛选与排序参数及 `parse.replace_source`；MP4 的 avif 封面（随包 FFmpeg 没有 AV1 软解） |
 | **3.0 之后** | 4 | 直播录制（含 HLS-TS 组件）；P7：daemon、Docker（#487）、MCP、订阅（#495）；多账号切换；Web 端 Cookie 自动刷新 |
 | **等素材再补录** | 6 | 课堂取流成功样例；会员购课程的解析与取流（顺带核实 P06 / S05）；系列 / 收藏夹第 2 页与大歌单；附加内容标签接口 D05（需你同意联网）；S02 `fnval` 抓包核实（可选）；#486 的真实回放（等 E4）。补录只能在主检出目录进行（ADR-009） |
-| **需要你在本机操作** | 4 | Linux Secret Service 往返测试；macOS / Linux 系统代理实测；3.x 的 1600+ 任务经代理 2 小时长测与峰值内存（**3.0 发布前跑一次**，P3 时你决定不跑）；macOS / Linux 的真实文件系统、回收站与移动盘核对（ADR-009 之后只覆盖本机平台） |
+| **需要你在本机操作** | 6 | Linux Secret Service 往返测试；macOS / Linux 系统代理实测；3.x 的 1600+ 任务经代理 2 小时长测与峰值内存（**3.0 发布前跑一次**，P3 时你决定不跑）；macOS / Linux 的真实文件系统、回收站与移动盘核对（ADR-009 之后只覆盖本机平台）；macOS / Linux 的干净环境全流程（MAN-05，原 P4-06）；Unix 上 0600 / 0700 的真机核对（MAN-06） |
 | **永久不做** | 8 | TV 端接口 / TV 源（#462，合规红线 R1）；SOCKS5；PAC 脚本；自动更新；CI 定时任务与 `main` 上的转发工作流；Win7、Windows arm64、Flatpak；迁移 2.x 数据（改为接管已有文件）；改写 Git 历史 |
 
 ---
@@ -97,23 +97,19 @@
 
 ---
 
-## 6. 下一步：P4 CLI alpha
+## 6. 下一步：P5 Tauri GUI → 3.0 beta
 
-**在新会话中进行。** P3 已完成（报告见 [P3-report](docs/phases/P3-report.md)）。P4 会话开始时，先给出 **P4 执行清单**，你确认后再动手。范围与验收标准以 Plan 8.1 的 P4 行为准，草案如下：
+**在新会话中进行。** P4 已完成（报告见 [P4-report](docs/phases/P4-report.md)）。P5 会话开始时，先给出 **P5 执行清单**，你确认后再动手。范围与验收标准以 Plan 8.1 的 P5 行为准（见附录 B-12：随包 FFmpeg 已在 P3 完成），草案如下：
 
 0. **开始前**：
-   - 半期审计与 ADR-009 已单独合入 `next`，P4 从最新的 `next` 开分支即可；
-   - 通读 P3 报告第 7 节"给 P4 的提示"；[推迟事项总表](docs/deferred-items.md)第 3.1 节的 P4 组（P4-01～P4-06，已并入下面各项）；
-   - 读 [ADR-009](docs/adr/ADR-009-local-tests-and-fixtures.md)：CI 不运行测试，黄金样例与接口录制只在主检出目录中，新测试读它们要加 `require_fixtures!`；
-   - 先读 ADR-006 文末的"文档核对注记"、草案 01 §13、草案 03 文末"与 P3 实现的差异"、Plan 附录 B：这些地方记录了文档与 P3 实现的出入，**以它们和源码为准**；
-   - W21 已定（ADR-006 文末"W21 的结论"）：退出码、契约格式、`task.create` 的编排照它实现。
-1. **命令**：`parse / download / task / login / config / library / doctor / completions`（Plan 9.3；`completions` 见 P4-04）。`download` 复用 `bili23 dev download` 的流程（会话 → 选择 → 加载剩余页、展开 → `task_create` → 订阅事件；`task_create` 只接受已展开的节点，P4-10），去掉测试身份与临时数据目录；`--non-interactive` 时查重的"询问"按跳过处理（草案 03 §6.2，W21-a）；查重的策略、非交互开关、覆盖 / 替换语义要先在 app 中补上（P4-11），`--on-exists` 的取值以 `DedupAction` 的代码为准；`library` 覆盖 `lookup / check / relocate / find-moved / reveal / adopt`。`config` 的导出不含任何凭据字段，非 Windows 平台上配置文件与数据文件权限收紧为 0600（P4-03，ledger 第 17 行的后半，原定 P1）；`config` 不涉及命名规则库（P5）。`config`、`doctor` 等命令依赖的 app 用例（`config.*`、`system.*`、组件核对）先补上（P4-08）。
-2. **JSON 契约**：`--json` 输出结果 DTO 或 `CoreError`，`--jsonl` 输出事件封套（ADR-006 §7）；用 `schemars` 导出 schema、`insta` 快照守护；`library.*` 的契约类型先移到 domain（P4-01：`RemoveReport`、`RevealOutcome`、参数 `RevealTarget`，以及 App 签名中其余实现层类型）；契约格式按 W21-b：`schemars` 加入 D1 白名单，`schema_version` 只在事件封套与顶层输出，媒体库行 ID 保持 `i64`（P4-09）；`task_create` 按 SourceKey 去重同一批中的重复条目（W21-c）；同一用例在 App 与 CLI 两条路径上跑契约测试（P4-02，Tauri 一路在 P5）。
-3. **退出码**（Plan 9.3、ADR-006 §6 与文末"W21 的结论" a）：只有 `LIB_DUPLICATE` 为 9，其余 `LIB_*` 改为 1；6 与 9 由 CLI 按任务汇总状态得出，130 由 CLI 捕获中断；逐项测试。
-4. **`doctor`**：FFmpeg 来源与组件核对（经 app 的用例调用 `bili23_media::components`，CLI 不能直接依赖 media，D4）、数据目录、凭据库、代理探测、检查更新（ADR-005 §4）。`doctor --bundle` 诊断包推迟到 P5（P5-17）。
-5. **顺带的修正**（P4-04、P4-05、P4-12～P4-16）：引入 `tracing`，日志写 stderr 与按天滚动的文件，并做脱敏；设置 panic hook，崩溃时写本地报告（Plan 10.3）；定下数据目录跨进程锁的做法；风控 412 / `-509` 对下载队列的作用；`pre-release` 运行 CLI 测试时开 `dev` 并设严格变量；文件基名的后缀预留接上 `longest_suffix`，修正误导的代码注释；2.x 字幕 ASS 把换行原样写进 `Dialogue` 行，改为 `\N` 并登记有意差异 D23（`crates/media/src/subtitle.rs`，黄金样例只登记受影响的条目）。
-6. **验收**（Plan 8.1）：端到端全绿；干净环境完成"登录 → 解析 → 下载 → 合并 → 入库"全流程（假 CDN 与录制回放、真实联网都在本机运行，ADR-009：CI 不运行测试；本机没有的平台记入推迟事项总表的"本机操作"组，P4-06）。**P4 不推 `v3.*` tag**（CLI alpha 只供内部试用），#555 的验证与首次完整运行 `pre-release` 留在 P5（P5-15）。
-7. **结束时**：写阶段报告 `docs/phases/P4-report.md`，更新本看板与推迟事项总表（关闭 P4 组，P4-06 按实际情况转组）。
+   - 通读 P4 报告第 7 节"给 P5 的提示"；[推迟事项总表](docs/deferred-items.md)第 3.2 节的 P5 组（P5-01～P5-23）；
+   - 先定 W22（批量退出码的细化，第 3 节）；W10（进度事件频率、`config.schema` 驱动设置页的程度）、W11（前端代码规范工具与 i18n 方案）在 P5 中定；
+   - UX 轨道：U0～U2 还没有开始，U0 需要你先列出"PySide6 下绕了远路的 UI 点"。P5 的界面实现依赖 U2 的原型与设计系统，开工前要先定 U 轨道与 P5 的先后与并行方式。
+1. **Tauri 宿主**：Rust 侧持有 `App`，每个用例一个 `#[tauri::command]` 薄封装，事件经 `emit` 转发；tauri-specta 生成 TS 类型，以 domain 的 `dto_schemas` 快照为对照（ADR-006 §7、ADR-008）；启动时 `ensure_tasks_mode(Run)` 取引擎持有者锁，CLI 同时运行时按 `engine_holder()` 提示；宿主负责会话的定时休眠清扫与启动恢复（P5-20）；日志 `logging::init`（前缀 `bili23-gui`）与 panic hook。
+2. **界面**（按 U2 的设计）：多标签解析页（封面视图与树视图）、下载列表（1000 条以上虚拟列表）、可视化命名编辑器与规则库（P5-04、P5-22 的 `naming.*`）、设置页（`config.schema`）、登录（扫码、WebView 中完成极验的短信登录，P5-03）、媒体清单界面（L1 的查询、检查、重定位）、查重对话框（`awaiting_decision` 按情形分组）、通知收件箱（P5-22）、i18n。
+3. **推迟到 P5 的其余事项**：解析列表的库内 / 任务状态（P5-18）、`task.queue_drained` 的事件类别（P5-19）、`cache.db`（P5-09）、`doctor --bundle`（P5-17）、`config import`（P5-23）、GUI 名称与 Linux 包名（P5-21）、前端测试在本机运行并纳入 `pre-release`（P5-16）、NSIS 卸载程序签名（P5-01）、Tauri 路径一致性断言（P5-02）。
+4. **验收**（Plan 8.1 P5 行）：能力对齐清单逐项打勾（不要求 UI 与 2.x 一致）；U3 可用性测试关键任务成功率达标；CLI 与 GUI 契约一致（P4-02 的 Tauri 一路）；冷启动快于 2.22；1000 集以上的列表滚动与动画流畅；与 2.x 并存安装互不影响（P5-10）；检测到 2.x 时提示可以卸载。首个 `v3.*` tag 前验证 #555 并完整运行 `pre-release`（P5-15）。
+5. **结束时**：写阶段报告 `docs/phases/P5-report.md`，更新本看板与推迟事项总表。
 
 ## 7. 阶段会话约定
 
@@ -164,3 +160,8 @@
 | 2026-12-01 | 推迟事项整理 | 新增 [docs/deferred-items.md](docs/deferred-items.md)：汇总 STATUS、P0～P3 报告与清单、半期审计、ADR、ledger、Plan、设计草案中的全部推迟项，逐条核对。仍需跟踪 55 条（P4 6、P5 17、P6 6、3.1 及以后 4、3.0 之后 4、等素材 6、本机操作 4、永久不做 8），其中 23 条原先未登记；已完成或已结案 17 条移出。第 4 节改为按去向分组的摘要。你按建议拍板 10 条：配置文件 0600 与导出不含凭据改到 P4（原定 P1）；`completions`、panic hook 进 P4，`doctor --bundle` 到 P5；字幕 ASS 换行缺陷在 P4 修正（D23，原定 P3 讨论）；命名规则库统一为 P5；macOS / Linux 性能基线改为有实机才测；P4 不推 tag，#555 验证留在 P5；SourceKey 标签兼容性核对并入 P6 验收（原定 P3）；3.x 的 1600+ 任务长测改为 3.0 发布前跑一次；Web 端 Cookie 自动刷新定为 3.0 之后；macOS / Linux 真实文件系统登记为本机操作。第 3 节新增 W19（CI 作业改名）、W20（2.22.x 继续提供下载的期限）。第 6 节 P4 草案并入 P4 组。按 ADR-009 同步修改过时说法：R7 §3、草案 01、草案 03 §13、ledger 第 1、16、17、19 行；ADR-002、ADR-006、Plan 10.3 / 10.4 只追加注记 |
 | 2026-12-01 | 文档核对 | 按你的要求对照 P3 结束时的源码，逐条核对 ADR、设计草案、Plan、porting-ledger 与约定文档（三组只读核对，约 80 条发现，逐条复核）。已接受的 ADR-001～007 文末追加"文档核对注记"，ADR README 补上"部分取代 / 追加注记"的规则；草案 01、03 在正文标注与实现不一致的段落，文末新增"与 P3 实现的差异"一节；草案 02 就地更正（`tz` 默认值、FirstOf、240 个 UTF-16 单元、冲突改名不看 SourceKey、`??` 可连写、`naming.bindings` 不生效）；Plan 新增附录 B（12 条）并在正文标注；ledger 第 8、17 行更正；CLAUDE.md、STATUS 第 7 节、`fixtures/README.md`、CONTRIBUTING、PR 模板、`docs/ffmpeg-components.md`、调研 README 中的测试做法与 CI 检查项对齐实际（阶段收尾用 `cargo xtask pre-release --skip-realfs`，只设 `BILI23_REQUIRE_FIXTURES=1` 不够）。推迟事项总表升 v1.1，新增 15 条（P4-07～P4-16、P5-18～P5-21、P6-07），更正 P4-01、P4-03；第 3 节新增 W21（P4 契约的前置决定）；第 6 节 P4 草案相应调整。代码没有改动 |
 | 2026-12-01 | 文档核对 | W21 已定（你按建议拍板）：a. 只有 `LIB_DUPLICATE` 映射为 9，其余 `LIB_*` 为 1，6 与 9 由 CLI 按任务汇总状态得出，130 由 CLI 捕获中断，非交互时查重询问按跳过处理，4 只用于登录类交互；b. `schema_version` 只放在事件封套与 CLI 顶层输出，`schemars` 加入 D1 白名单，媒体库行 ID 保持 `i64` 作为例外，`CoreError` 的 JSON 以代码为准；c. `task.create` 只接受已展开的 NodeId，由调用方编排展开，会话内重复按 SourceKey 去重。结论写入 ADR-006 文末"W21 的结论"，W21 移出第 3 节；推迟事项 P4-07、P4-09、P4-10 改为"已定，P4 实现"；第 6 节 P4 草案、Plan 附录 B 同步 |
+| 2026-12-01 | P4 | P4 开始，执行清单 [P4-checklist](docs/phases/P4-checklist.md) 经确认（Q1～Q15 全部按建议）：引擎持有者锁 `engine.lock` + `IO_ENGINE_BUSY`；CLI 前台运行任务（新增 `task run`）；412 停止派发新取流、`-509` 60 秒降速窗口；日志 `AppPaths::logs` 按天滚动保留 14 天；`[library.dedup]` 配置键与 `--on-exists`；短信登录、`naming.*` / `notice.*`、`config import` 移到 P5。本地分支 `feat/p4-cli-alpha` |
+| 2026-12-01 | P4 | 第 1 轮（core 前置）完成，本地提交 `de379ba1`、`6fddd0eb`：契约类型移到 domain 并派生 `JsonSchema`（`schemars` 加入 D1 白名单）；退出码按 W21-a（只有 `LIB_DUPLICATE` 为 9）；`task_create` 同批按 SourceKey 去重，返回 `CreateReport`；配置 `[library.dedup]`、`CreateOptions.dedup / non_interactive`，覆盖 / 替换经回收站退役旧变体（失败只警告）；引擎持有者锁 `engine.lock` 与新错误码 `IO_ENGINE_BUSY`，任务服务分"只管理 / 运行"，查询不取锁；412 停止派发新取流，`-509` 60 秒降速窗口；`config.*`、`system.version / doctor / check_update`（verhub，独立客户端不带 Cookie）；非 Windows 平台权限 0600 / 0700；导出配置不含凭据，代理地址不允许内嵌用户名密码。中途只跑了 check / clippy 与直接相关的单元测试 |
+| 2026-12-01 | P4 | 第 2、3 轮完成，本地提交 `1d5b88c6`、`39210db7`：`bili23-cli` 拆为库 + 可执行文件；正式命令 `login / logout / parse / download / task / config / library / doctor / version / completions`，全局 `--data-dir / --json / --jsonl / --non-interactive / -v / -q / --no-color / --proxy`，`--json` 顶层带 `schema_version`；`selection.prepare` 用例（求值 → 加载剩余页 → 展开）；`task run` 前台运行；交互终端中查重问题按情形分组询问；`tracing` 日志（`AppPaths::logs`，按天滚动保留 14 天，写出前脱敏）与崩溃报告（保留 10 份）；Ctrl-C 一次落盘退出 130、两次立即退出；`dev download` 改为调用正式编排；字幕 ASS 换行写成 `\N`（D23，ledger 登记）；后缀预留接上 `longest_suffix`；`pre-release` 跑 CLI 测试时开 `dev` 并设严格变量；`TaskSummary` 增加 `final_path`、`outcome` |
+| 2026-12-01 | P4 | P4 完成，报告见 [P4-report](docs/phases/P4-report.md)。一个 PR（本地分支 `feat/p4-cli-alpha`）：契约类型移到 domain 并有 JSON Schema 快照；正式 CLI 与 `--json` / `--jsonl` 契约、退出码；`config.*`、`system.*`、`selection.prepare`、`task.run`；引擎持有者锁 `IO_ENGINE_BUSY`；风控作用于下载队列（412 停止派发、`-509` 降速）；查重配置键、`--on-exists` 与覆盖 / 替换；`tracing` 日志、脱敏、崩溃报告；非 Windows 平台 0600；字幕 ASS 换行 `\N`（D23）。验收：CLI 端到端与退出码 0～9、130 全部有自动化用例；本机 Windows 干净环境完成"扫码登录 → 解析 → 下载 → 合并 → 入库"（测试账号）与重复下载退出 9；契约快照稳定；`cargo xtask pre-release --skip-realfs` 全部通过。验收中发现并修正 P3 遗留缺陷：番剧 / 课堂 / 课程的 `episode_title` 没有派生，番剧默认文件名错误。推迟事项总表 v1.2：P4 组关闭，新增 P5-22、P5-23、MAN-05（原 P4-06）、MAN-06。第 3 节新增 W22（批量退出码的细化）。第 6 节改写为 P5 的下一步 |
+| 2026-12-01 | P4 | 你自己验收 CLI，期间的改动（同一个 PR）：新增 [docs/cli.md](docs/cli.md) 使用说明；CLI 用户可见文案按 P0/P1/P2 审查修改（参数错误说清对象与取值，扫码登录区分过期 / 失败 / 非交互，"完成（有警告）"逐条列出警告，统一用"版本"，帮助文本去掉反引号）；修正 `exit_codes` 偶发失败（调度器加屏障 `Engine::sync`，风控暂停时先过屏障再判断，F6）；release 改为 `opt-level = "s"`，哈希 / TLS / SQLite 保留 3，CLI 18.3 → 14.2 MiB（F7）。与同类 Rust 项目比较体积后你决定不再继续压缩（差距主要在随包 FFmpeg 与 TLS 实现），以比 2.x 小、快为准。`pre-release --skip-realfs` 重跑全部通过 |

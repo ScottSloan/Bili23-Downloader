@@ -36,6 +36,8 @@ pub struct Config {
     pub parse: Parse,
     /// 更新检查
     pub update: Update,
+    /// 媒体库（P4：查重策略）
+    pub library: Library,
 }
 
 impl Default for Config {
@@ -50,6 +52,7 @@ impl Default for Config {
             network: Network::default(),
             parse: Parse::default(),
             update: Update::default(),
+            library: Library::default(),
         }
     }
 }
@@ -111,19 +114,7 @@ impl Default for Download {
     }
 }
 
-/// 下载哪几路流。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum StreamSelection {
-    /// 视频与音频
-    Av,
-    /// 只要视频
-    VideoOnly,
-    /// 只要音频
-    AudioOnly,
-    /// 都不要（只下载附加内容）
-    None,
-}
+pub use bili23_domain::StreamSelection;
 
 /// 画质 / 音质 / 编码优先级，取值是 `bili23-domain::quality` 的稳定代码。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -445,6 +436,14 @@ pub struct Update {
     pub skipped_version: Option<String>,
 }
 
+/// 媒体库（草案 03 §11）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Library {
+    /// 下载前查重的策略（草案 03 §6.2；取值为 `DedupAction` 的代码，各情形允许的取值见 `DedupCase::allowed_actions`）
+    pub dedup: bili23_domain::DedupPolicy,
+}
+
 /// 配置的取值错误（键路径与原因）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invalid {
@@ -564,6 +563,30 @@ impl Config {
             return Err(Invalid {
                 key: "network.proxy.url",
                 reason: "manual proxy needs an http(s):// url",
+            });
+        }
+        if let Err((key, _)) = self.library.dedup.validate() {
+            return Err(Invalid {
+                key: match key {
+                    "same_variant" => "library.dedup.same_variant",
+                    "other_variant" => "library.dedup.other_variant",
+                    "missing" => "library.dedup.missing",
+                    _ => "library.dedup.unreachable",
+                },
+                reason: "action not allowed for this case",
+            });
+        }
+        if self.network.proxy.url.as_deref().is_some_and(|u| {
+            u.split_once("://")
+                .map_or(u, |(_, rest)| rest)
+                .split('/')
+                .next()
+                .is_some_and(|authority| authority.contains('@'))
+        }) {
+            // 用户名放 `network.proxy.username`，密码在凭据库（R1 §4 第 10 条）
+            return Err(Invalid {
+                key: "network.proxy.url",
+                reason: "credentials must not be embedded in the url",
             });
         }
         check_codes(&self.stream)

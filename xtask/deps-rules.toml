@@ -7,7 +7,8 @@
 # jiff 只允许开启不做 IO 的 feature（`std`）；系统时区由 bili23-platform 读取后传入（D2、W2）。
 # 注意 cargo 的 feature 统一化：platform 打开的 tz-system 在同一次构建中也会出现在 naming 链接的 jiff 上，
 # naming 不调用它，这一点靠代码评审保证（P1 执行清单第 1 项"风险"）。
-pure_data = ["serde", "serde_json", "bitflags", "thiserror", "uuid", "jiff", "unicode-normalization"]
+# schemars：只用 derive 为契约 DTO 导出 JSON Schema（W21-b，ADR-006 文末"W21 的结论"；P4 清单第 1 项）
+pure_data = ["serde", "serde_json", "bitflags", "thiserror", "uuid", "jiff", "unicode-normalization", "schemars"]
 forbidden_transitive = [
   "tokio", "tokio-*", "async-std", "smol", "mio",
   "reqwest", "hyper", "hyper-*", "ureq",

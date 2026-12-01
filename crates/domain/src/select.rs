@@ -17,7 +17,7 @@ use crate::quality::{AudioQuality, VideoCodec, VideoQuality};
 use crate::stream::{StreamInfo, VideoStream};
 
 /// 选流偏好。`None` 表示"自动"（2.x 的 200 / 20 / 30300）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct StreamPreference {
     /// 画质 `qn`
     pub video_quality: Option<u32>,
@@ -48,7 +48,7 @@ impl Default for StreamPreference {
 }
 
 /// 选中的视频流。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct VideoChoice {
     /// 画质 `qn`
     pub qn: u32,

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use bili23_domain::{
     CheckScope, CoreError, ErrorCode, FileState, MediaItemId, RelocateReport, RemoveFiles,
 };
+pub use bili23_domain::{FindMovedReport, RemoveReport, RevealOutcome, RevealTarget};
 use bili23_store::sqlite::rusqlite::{OptionalExtension, params};
-use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use crate::check::{FileRec, Progress, items_of_files, load_files};
@@ -15,60 +15,6 @@ use crate::{
     Changes, Library, PathHistory, err, i64_of, io_err, join_err, join_rel, load_roots, mtime_ms,
     not_found, rel_of, root_containing,
 };
-
-/// `library.find_moved` 的结果。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FindMovedReport {
-    /// 找回的文件：文件 ID 与新路径
-    pub found: Vec<(i64, String)>,
-    /// 仍然缺失的文件数
-    pub still_missing: u32,
-}
-
-/// `library.remove_records` 的结果。
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct RemoveReport {
-    /// 删除了记录的条目
-    pub removed: Vec<MediaItemId>,
-    /// 删除（或移入回收站）的文件
-    pub deleted_files: Vec<String>,
-    /// 因为还被其他条目或组使用而保留的共享文件
-    pub kept_shared: Vec<String>,
-    /// 删除文件失败、因此保留了记录的条目与原因
-    pub failed: Vec<(MediaItemId, CoreError)>,
-}
-
-/// 打开文件位置的对象。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "target", rename_all = "snake_case")]
-pub enum RevealTarget {
-    /// 条目：按角色优先级选出第一个存在的文件
-    Item {
-        /// 条目
-        item_id: MediaItemId,
-    },
-    /// 一个文件
-    File {
-        /// 文件
-        file_id: i64,
-    },
-}
-
-/// 打开文件位置的结果。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "outcome", rename_all = "snake_case")]
-pub enum RevealOutcome {
-    /// 选中了文件
-    Revealed {
-        /// 文件路径
-        path: String,
-    },
-    /// 文件都不在了，打开了所在目录
-    OpenedDir {
-        /// 目录
-        path: String,
-    },
-}
 
 /// 均匀抽样：从 `n` 个中取不超过 `k` 个下标。
 fn sample_indices(n: usize, k: usize) -> Vec<usize> {
@@ -520,6 +466,111 @@ impl Library {
             ..Changes::default()
         };
         Ok((report, changes))
+    }
+
+    /// 退役变体（查重的"覆盖""替换"，草案 03 §6.2；P4 清单 Q5）：把这些变体**独占**的文件移入回收站，
+    /// 全部成功后删除变体记录（以及不再被引用的文件记录）。还被其他变体或组使用的文件保留。
+    ///
+    /// 回收站失败时**不降级为永久删除**（W8-2）：停在失败的那个文件，已经移走的文件保持移走，变体记录保留
+    /// （下次检查时那些文件会显示为缺失），返回错误。已经不在磁盘上的文件视为已移走。
+    ///
+    /// # Errors
+    ///
+    /// 移入回收站失败（`IO_TRASH_UNSUPPORTED` 等，`context.path`）、读写库失败。
+    pub async fn retire_variants(
+        &self,
+        variant_ids: Vec<i64>,
+    ) -> Result<(Vec<PathBuf>, Changes), CoreError> {
+        if variant_ids.is_empty() {
+            return Ok((Vec::new(), Changes::default()));
+        }
+        let ids = variant_ids.clone();
+        let (own, items): (Vec<PathBuf>, Vec<MediaItemId>) = self
+            .db
+            .read(move |c| {
+                let roots = load_roots(c)?;
+                let wanted: BTreeSet<i64> = ids.iter().copied().collect();
+                let mut own = Vec::new();
+                let mut items = BTreeSet::new();
+                for vid in &ids {
+                    let item: Option<String> = c
+                        .query_row("SELECT item_id FROM variants WHERE variant_id = ?1", [vid], |r| {
+                            r.get(0)
+                        })
+                        .optional()
+                        .map_err(|e| err(&e))?;
+                    let Some(item) = item else { continue };
+                    if let Ok(id) = item.parse::<MediaItemId>() {
+                        items.insert(id);
+                    }
+                    let mut stmt = c
+                        .prepare_cached(
+                            "SELECT f.file_id, f.root_id, f.rel_path FROM files f
+                             JOIN file_links l ON l.file_id = f.file_id WHERE l.variant_id = ?1",
+                        )
+                        .map_err(|e| err(&e))?;
+                    let files: Vec<(i64, i64, String)> = stmt
+                        .query_map([vid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                        .map_err(|e| err(&e))?
+                        .collect::<Result<_, _>>()
+                        .map_err(|e| err(&e))?;
+                    for (fid, root_id, rel) in files {
+                        // 这个文件的其他使用者：别的变体、组
+                        let others: i64 = c
+                            .query_row(
+                                "SELECT COUNT(*) FROM file_links WHERE file_id = ?1
+                                 AND (group_id IS NOT NULL OR variant_id NOT IN (SELECT value FROM json_each(?2)))",
+                                params![fid, serde_json::to_string(&wanted).unwrap_or_default()],
+                                |r| r.get(0),
+                            )
+                            .map_err(|e| err(&e))?;
+                        if others > 0 {
+                            continue;
+                        }
+                        if let Some(r) = roots.iter().find(|r| r.root_id == root_id) {
+                            own.push(join_rel(&r.path, &rel));
+                        }
+                    }
+                }
+                own.sort();
+                own.dedup();
+                Ok((own, items.into_iter().collect()))
+            })
+            .await?;
+        let trash = self.ports.trash.clone();
+        let targets = own.clone();
+        tokio::task::spawn_blocking(move || {
+            for p in &targets {
+                if p.symlink_metadata().is_err() {
+                    continue; // 已经不在了
+                }
+                trash.trash(p)?;
+            }
+            Ok::<_, CoreError>(())
+        })
+        .await
+        .map_err(|e| join_err(&e))??;
+        self.db
+            .write_tx(move |tx| {
+                for vid in &variant_ids {
+                    tx.execute("DELETE FROM variants WHERE variant_id = ?1", [vid])
+                        .map_err(|e| err(&e))?;
+                }
+                tx.execute(
+                    "DELETE FROM files WHERE file_id NOT IN (SELECT file_id FROM file_links)",
+                    [],
+                )
+                .map_err(|e| err(&e))?;
+                Ok(())
+            })
+            .await?;
+        Ok((
+            own,
+            Changes {
+                items,
+                ..Changes::default()
+            },
+        ))
     }
 
     /// 打开文件位置（`library.reveal`，#507）：按角色优先级 `Main` > 原始流 > 封面 > 其他（同角色时新的变体优先），

@@ -88,8 +88,15 @@ proptest = "1"
 base64 = "0.23"
 tempfile = "3"
 
+# 日志（P4 清单 Q4、Q10；Plan 10.3）：core 各适配器只用 `tracing` 的宏，输出与滚动由 app 的 `logging` 模块统一初始化
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std", "ansi"] }
+tracing-appender = "0.2"
+
 # bili23-cli
 clap = { version = "4", features = ["derive"] }
+clap_complete = "4"
+indicatif = "0.18"
 qrcode = { version = "0.15", default-features = false }
 
 # GUI 空壳
@@ -118,7 +125,20 @@ pedantic = { level = "warn", priority = -1 }
 # must_use_candidate 继续放行：P1 中命中 81 处，几乎都是简单的纯函数与构造器，逐个加 #[must_use] 收益很低
 must_use_candidate = "allow"
 
+# 体积优先（2026-12-01 实测：CLI 18.3 MiB → 约 13 MiB，-29%；"z" 只再省 0.9 MiB、fat LTO 只省 2%）。
+# 体积分散在约 15000 个函数里（异步状态机、泛型实例化），没有单个大头依赖，所以调优化级别而不是删依赖。
+# 下载与解析受网络与 FFmpeg 限制，降级不明显；计算密集的几个保留 3：完整校验的哈希、TLS 加解密、SQLite
 [profile.release]
+opt-level = "s"
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+[profile.release.package.blake3]
+opt-level = 3
+
+[profile.release.package.aws-lc-sys]
+opt-level = 3
+
+[profile.release.package.libsqlite3-sys]
+opt-level = 3

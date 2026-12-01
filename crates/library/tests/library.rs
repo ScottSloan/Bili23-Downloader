@@ -1066,3 +1066,74 @@ async fn lookup_scale() {
     println!("lookup 1000 个键（1 万条目 / 5 万文件）：{best:?}");
     assert!(best < Duration::from_millis(50));
 }
+
+/// 退役变体（查重的覆盖 / 替换，P4 清单 Q5）：独占文件进回收站、变体记录删除；共享文件与其他变体保留；
+/// 回收站失败时不降级为永久删除，记录保留。
+#[tokio::test]
+async fn retire_variants_trash_then_drop_records() {
+    let e = env();
+    let root = e.base.join("dl");
+    let key = "bili:ugc:9:1";
+    let v1 = root.join("a.mp4");
+    let d1 = root.join("a.danmaku.ass");
+    let v2 = root.join("a (1).mp4");
+    write(&v1, b"one");
+    write(&d1, b"dm");
+    write(&v2, b"two");
+    e.lib
+        .register(reg(
+            1,
+            key,
+            &root,
+            vec![
+                (v1.clone(), FileRole::Main),
+                (
+                    d1.clone(),
+                    FileRole::Danmaku {
+                        format: "ass".into(),
+                    },
+                ),
+            ],
+            profile("1080p"),
+        ))
+        .await
+        .unwrap();
+    e.lib
+        .register(reg(
+            2,
+            key,
+            &root,
+            vec![(v2.clone(), FileRole::Main)],
+            profile("4k"),
+        ))
+        .await
+        .unwrap();
+    let detail = e.lib.item(key).await.unwrap();
+    let old: Vec<i64> = detail
+        .variants
+        .iter()
+        .filter(|v| v.profile.video_quality.as_deref() == Some("1080p"))
+        .map(|v| v.variant_id)
+        .collect();
+
+    // 回收站不可用：什么都不删
+    *e.trash.unsupported.lock().unwrap() = true;
+    let err = e.lib.retire_variants(old.clone()).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::IoTrashUnsupported);
+    assert!(v1.exists() && d1.exists());
+    assert_eq!(e.lib.item(key).await.unwrap().variants.len(), 2);
+
+    *e.trash.unsupported.lock().unwrap() = false;
+    let (trashed, ch) = e.lib.retire_variants(old).await.unwrap();
+    assert_eq!(trashed.len(), 2);
+    assert!(!v1.exists() && !d1.exists() && v2.exists());
+    assert_eq!(ch.items.len(), 1);
+    let after = e.lib.item(key).await.unwrap();
+    assert_eq!(after.variants.len(), 1);
+    assert_eq!(
+        after.variants[0].profile.video_quality.as_deref(),
+        Some("4k")
+    );
+    // 空列表什么也不做
+    assert!(e.lib.retire_variants(vec![]).await.unwrap().0.is_empty());
+}

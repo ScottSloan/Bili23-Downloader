@@ -25,7 +25,7 @@ mod smoke;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str = "用法：cargo xtask <check-deps | check-compliance | check-endpoints | diff <2.x 目录> <3.x 目录> [--report <文件>] | smoke --live | artifacts-manifest <目录> [--verification <文件>] | coverage-gate <llvm-cov.json> | ffmpeg <fetch | check | dir> | probe-diff <2.x 目录> <3.x 目录> --pairs <文件> | pre-release [--skip-realfs]>";
+const USAGE: &str = "用法：cargo xtask <check-deps | check-compliance | check-endpoints | diff <2.x 目录> <3.x 目录> [--report <文件>] | smoke --live | artifacts-manifest <目录> [--verification <文件>] [--require <检查项>]… | coverage-gate <llvm-cov.json> | ffmpeg <fetch [--target <三元组>] | dir [--target <三元组>] | check [--dir <目录>] | stage --target <三元组> --out <目录> [--sidecar] | notices --out <目录> | verify --target <三元组> <目录> [--signed]> | probe-diff <2.x 目录> <3.x 目录> --pairs <文件> | pre-release [--skip-realfs]>";
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -1,6 +1,7 @@
 //! Application Service（ADR-004、ADR-006）：对外只有一个入口 [`App`]。
 //!
-//! `App` 是可以廉价克隆的句柄（内部是 `Arc`），所有方法都是 `async`。它把各适配器组合起来：
+//! `App` 是可以廉价克隆的句柄（内部是 `Arc`）。用例方法基本都是 `async`；`start`、`subscribe`、`risk_paused`、
+//! `paths`、`acquire_engine` 等不需要等待的是同步的（ADR-006 文档核对注记第 5 条）。它把各适配器组合起来：
 //! - `bili23-platform`：路径（`paths::resolve`）、凭据库（`secret`）、本地时区（`tz`）；
 //! - `bili23-store`：配置（`ConfigStore`）、状态文件（`state`）；
 //! - `bili23-api`：网络层、风控、登录、parser、取流；
@@ -9,10 +10,11 @@
 //!
 //! 前端（CLI、GUI）只依赖本 crate 与 `bili23-domain`（ADR-004 D4）。
 
-// ADR-006 §1：`App` 的方法一律是 async（同一套接口要经 Tauri command、JSON-RPC 暴露），
+// ADR-006 §1：用例方法一律是 async（同一套接口要经 Tauri command、JSON-RPC 暴露），
 // 有的方法眼下不需要等待，这是有意的
 #![allow(clippy::unused_async, clippy::unused_async_trait_impl)]
 
+pub mod config_ops;
 pub mod cover_cache;
 #[cfg(feature = "dev")]
 pub mod dev;
@@ -20,6 +22,7 @@ pub mod events;
 pub mod ids;
 pub mod interactive_ops;
 pub mod library_ops;
+pub mod logging;
 pub mod login;
 pub mod media_ops;
 pub mod naming_ops;
@@ -28,6 +31,7 @@ pub mod persist;
 pub mod pipeline;
 pub mod selection;
 pub mod session;
+pub mod system_ops;
 pub mod tasks;
 pub mod vault;
 
@@ -47,14 +51,14 @@ use bili23_platform::secret::SecretStore;
 use bili23_store::Config;
 use tokio_util::sync::CancellationToken;
 
-pub use bili23_api::auth::{Captcha, GeetestResult};
-pub use bili23_api::cover::SizeClass;
-/// 传输层（`AppOptions::transport` 的类型；测试与 `dev` 回放用）。
+/// 传输层（`AppOptions::transport` 的类型；测试与 `dev` 回放用，不属于契约）。
+#[doc(hidden)]
 pub use bili23_api::net::Transport as DevTransport;
-/// 内存中的凭据库（测试与 `bili23 dev` 用，不写系统凭据库）。
+pub use bili23_domain::{AuthStatus, Captcha, GeetestResult, QrStart, SizeClass, SmsSent};
+/// 内存中的凭据库（测试与 `bili23 dev` 用，不写系统凭据库；不属于契约）。
+#[doc(hidden)]
 pub use bili23_platform::secret::MemoryStore as MemorySecrets;
 pub use events::{Event, EventHub, Filter, Subscription};
-pub use login::{AuthStatus, QrStart, SmsSent};
 
 /// 启动选项。
 #[derive(Default)]
@@ -67,6 +71,16 @@ pub struct AppOptions {
     pub secrets: Option<Arc<dyn SecretStore>>,
     /// 传输层（测试与 `bili23 dev parse --replay` 用；默认按配置建立真实的 HTTP 客户端）
     pub transport: Option<Arc<dyn Transport>>,
+    /// 程序名，写进引擎持有者锁的诊断信息（`bili23`、`bili23-gui`）；空时为 `bili23`
+    pub program: String,
+    /// 检查更新用的传输层（测试注入；默认按代理配置新建一个不带 B 站 Cookie 的客户端）
+    pub update_transport: Option<Arc<dyn Transport>>,
+    /// 本次运行使用的手动 HTTP 代理（CLI `--proxy`），只在内存中覆盖配置，不写回配置文件
+    pub proxy_override: Option<String>,
+    /// 媒体库的平台端口（卷识别、回收站、打开文件位置）；测试注入假的回收站，默认用 `bili23-platform` 的实现。
+    /// 不属于契约
+    #[doc(hidden)]
+    pub library_ports: Option<bili23_library::Ports>,
 }
 
 impl std::fmt::Debug for AppOptions {
@@ -97,6 +111,16 @@ pub(crate) struct Inner {
     pub tasks: tokio_util::task::TaskTracker,
     /// 下载任务服务（第一次使用时启动，见 [`tasks`]）
     pub task_service: tokio::sync::OnceCell<tasks::TaskService>,
+    /// 只用于查询的任务库（任务服务没有启动时，P4 清单 Q1）
+    pub task_store: tokio::sync::OnceCell<bili23_download::TaskStore>,
+    /// 引擎持有者锁（P4 清单 Q1）
+    pub engine_lock: Mutex<Option<bili23_platform::lock::EngineLock>>,
+    /// 程序名（锁的诊断信息）
+    pub program: String,
+    /// 界面语言（检查更新时的语言偏好）
+    pub locale: String,
+    /// 检查更新用的传输层（测试注入）
+    pub update_transport: Option<Arc<dyn Transport>>,
     pub library: bili23_library::Library,
 }
 
@@ -130,6 +154,9 @@ fn proxy_config(cfg: &Config, password: Option<String>) -> ProxyConfig {
 /// 代理密码在凭据库中的条目名。
 pub const PROXY_SECRET: &str = "proxy";
 
+/// 收到 `-509` / `-799` 之后的降速窗口（P4 清单 Q3）。
+pub const THROTTLE_WINDOW: Duration = Duration::from_secs(60);
+
 impl App {
     /// 启动：解析路径、读取（或创建）配置、恢复设备状态与登录凭据、建立 HTTP 客户端。
     /// 不发任何网络请求；风控参数的初始化见 [`App::bootstrap`]。
@@ -138,6 +165,7 @@ impl App {
     ///
     /// 取不到用户目录（`IO_NOT_FOUND`）、配置无效或版本过新（`CFG_*`）、凭据库不可用（`IO_SECRET_UNAVAILABLE`，
     /// 只在需要读凭据时）、HTTP 客户端初始化失败。
+    #[allow(clippy::too_many_lines)] // 按顺序组装各适配器
     pub fn start(opts: AppOptions) -> Result<Self, CoreError> {
         let paths = bili23_platform::paths::resolve(opts.data_dir.clone())
             .map_err(|e| CoreError::new(ErrorCode::IoNotFound, e.to_string()))?;
@@ -147,7 +175,23 @@ impl App {
         } else {
             &opts.locale
         })?;
-        let config = loaded.config;
+        let mut config = loaded.config;
+        if let Some(url) = &opts.proxy_override {
+            config.network.proxy = bili23_store::config::Proxy {
+                mode: bili23_store::config::ProxyMode::Manual,
+                url: Some(url.clone()),
+                username: None,
+            };
+            config.validate().map_err(|i| {
+                CoreError::new(ErrorCode::ArgInvalid, i.reason)
+                    .with("field", "proxy")
+                    .with("key", i.key)
+            })?;
+        }
+        // 非 Windows 平台上收紧配置与数据的权限（P4-03；Windows 上是空操作）
+        bili23_platform::perm::harden_dir(&paths.config);
+        bili23_platform::perm::harden_file(&store.path());
+        bili23_platform::perm::harden_dir(&paths.data);
         let secrets: Arc<dyn SecretStore> = match opts.secrets {
             Some(s) => s,
             None => default_secrets(&paths)?,
@@ -178,7 +222,11 @@ impl App {
                 .with_next_day(move |now| next_local_midnight(now, &tz)),
         );
         api.set_hooks(risk.clone());
-        let (library, backup_err) = library_ops::open_library(&paths.data)?;
+        let (library, backup_err) = library_ops::open_library(
+            &paths.data,
+            opts.library_ports
+                .unwrap_or_else(library_ops::platform_ports),
+        )?;
         let covers = cover_cache::CoverCache::new(
             paths.cache.join("covers"),
             cover_cache::DEFAULT_CAP_BYTES,
@@ -199,6 +247,15 @@ impl App {
             shutdown: CancellationToken::new(),
             tasks: tokio_util::task::TaskTracker::new(),
             task_service: tokio::sync::OnceCell::new(),
+            task_store: tokio::sync::OnceCell::new(),
+            engine_lock: Mutex::new(None),
+            program: if opts.program.is_empty() {
+                "bili23".to_owned()
+            } else {
+                opts.program
+            },
+            locale: opts.locale.clone(),
+            update_transport: opts.update_transport,
             library,
         });
         let app = Self { inner };
@@ -219,28 +276,43 @@ impl App {
         let weak = Arc::downgrade(&self.inner);
         self.inner.risk.set_sink(move |sig| {
             let Some(inner) = weak.upgrade() else { return };
-            if let RiskSignal::Blocked { endpoint, code } = sig
-                && !inner.risk_paused.swap(true, Ordering::SeqCst)
-            {
-                // sticky 通知：启动、重连时可以从收件箱取回（ADR-006 §4）
-                inner.events.publish(
-                    Scope::default(),
-                    EventKind::Notice,
-                    serde_json::json!({"code": code.as_str(), "sticky": true, "context": {"endpoint": endpoint}}),
-                );
+            match sig {
+                RiskSignal::Blocked { endpoint, code } => {
+                    tracing::warn!(endpoint, code = %code, "risk blocked: auto loading and task dispatch paused");
+                    if !inner.risk_paused.swap(true, Ordering::SeqCst) {
+                        // sticky 通知（ADR-006 §4）。通知收件箱 `notice.pending` 还没有实现（P5），目前只能经事件流收到
+                        inner.events.publish(
+                            Scope::default(),
+                            EventKind::Notice,
+                            serde_json::json!({"code": code.as_str(), "sticky": true, "context": {"endpoint": endpoint}}),
+                        );
+                    }
+                    // 下载队列停止派发新的取流，运行中的任务照常完成（P4 清单 Q3）
+                    App { inner }.apply_hold();
+                }
+                RiskSignal::Throttled { endpoint } => {
+                    tracing::info!(endpoint, "throttled: slowing down api requests");
+                    // -509 / -799：60 秒降速窗口，窗口内再次收到则顺延（P4 清单 Q3）
+                    inner.api.slow_down(THROTTLE_WINDOW);
+                }
             }
         });
     }
 
     /// 风控参数初始化（spi → GenWebTicket → ExClimbWuzhi，见 `bili23_api::risk`），完成后保存设备状态。
-    pub async fn bootstrap(&self) -> bili23_api::risk::BootstrapReport {
+    /// 返回失败的步骤的错误码（失败不阻止后续请求，风控参数在需要时会再次初始化）。
+    pub async fn bootstrap(&self) -> Vec<ErrorCode> {
         let r = self.inner.risk.bootstrap(&self.inner.api, false).await;
         persist::save_device(self);
-        r
+        [r.spi, r.ticket, r.exclimbwuzhi]
+            .into_iter()
+            .flatten()
+            .filter_map(Result::err)
+            .collect()
     }
 
-    /// 当前配置的副本。
-    pub fn config(&self) -> Config {
+    /// 当前配置的副本（app 内部使用；对外经 `config.*` 用例，P4-01）。
+    pub(crate) fn config(&self) -> Config {
         self.inner
             .config
             .read()
@@ -248,19 +320,42 @@ impl App {
             .clone()
     }
 
-    /// 路径。
-    pub fn paths(&self) -> &AppPaths {
-        &self.inner.paths
-    }
-
     /// 订阅事件（ADR-006 §4；P2 清单 Q16）。
     pub fn subscribe(&self, filter: Filter, from_seq: Option<u64>) -> Subscription {
         self.inner.events.subscribe(filter, from_seq)
     }
 
-    /// 是否处于风控暂停状态（P2 清单 Q5）。
+    /// 是否处于风控暂停状态（P2 清单 Q5）。暂停期间解析的自动加载与下载队列的派发都停止（P4 清单 Q3）。
     pub fn risk_paused(&self) -> bool {
         self.inner.risk_paused.load(Ordering::SeqCst)
+    }
+
+    /// 取得数据目录的引擎持有者锁（P4 清单 Q1；Plan 9.2），持有到 [`App::shutdown`]。已经持有时什么也不做。
+    /// 启动调度器、修改任务或媒体库之前调用；只读查询不需要。
+    ///
+    /// # Errors
+    ///
+    /// 锁被另一个进程持有（`IO_ENGINE_BUSY`，`context` 带对方的 `pid`、`program`、`since_ms`）、建不了锁文件（`IO_*`）。
+    pub fn acquire_engine(&self) -> Result<(), CoreError> {
+        let mut g = self
+            .inner
+            .engine_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if g.is_none() {
+            *g = Some(bili23_platform::lock::EngineLock::try_acquire(
+                &self.inner.paths.data,
+                &self.inner.program,
+                jiff::Timestamp::now().as_millisecond(),
+            )?);
+        }
+        Ok(())
+    }
+
+    /// 数据目录当前的引擎持有者（诊断用，`doctor`）：`(pid, program, since_ms)`；没有持有者时为 `None`。
+    pub fn engine_holder(&self) -> Option<(u32, String, i64)> {
+        bili23_platform::lock::holder(&self.inner.paths.data)
+            .map(|h| (h.pid, h.program, h.since_ms))
     }
 
     /// 封面缩略图的本地路径（`cover.thumbnail`），没有缓存时下载。
@@ -314,6 +409,12 @@ impl App {
         persist::save_device(self);
         persist::save_sessions(self);
         self.inner.library.db().close();
+        // 最后释放引擎持有者锁
+        self.inner
+            .engine_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
     }
 
     pub(crate) fn spawn<F>(&self, fut: F)
@@ -324,7 +425,7 @@ impl App {
     }
 }
 
-fn proxy_mode(cfg: &Config) -> bili23_api::net::ProxyMode {
+pub(crate) fn proxy_mode(cfg: &Config) -> bili23_api::net::ProxyMode {
     use bili23_store::config::ProxyMode as M;
     match cfg.network.proxy.mode {
         M::Disabled => bili23_api::net::ProxyMode::Disabled,

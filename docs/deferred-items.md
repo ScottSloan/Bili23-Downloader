@@ -1,6 +1,6 @@
 # 推迟事项总表
 
-> 状态：**v1.1（2026-12-01）**。v1.1 加入文档核对新增的 15 条（第 1 节）。维护者确认第 2 节的 10 条全部按建议处理；STATUS 第 4 节已改为按去向分组的精简版，第 5 节的过时说法已同步修改。
+> 状态：**v1.2（2026-12-01，P4 收尾）**。v1.2 关闭 P4 组（第 3.1 节；15 条完成，移入第 4 节 DONE-18～DONE-32），P4-06 转为 MAN-05，新增 P5-22、P5-23、MAN-06。v1.1 加入文档核对新增的 15 条（第 1 节）。维护者确认第 2 节的 10 条全部按建议处理；STATUS 第 4 节已改为按去向分组的精简版，第 5 节的过时说法已同步修改。
 > 维护：新增或关闭推迟项时，先改本文对应分组，再同步 STATUS 第 4 节的计数与一句话摘要；每个阶段收尾时核对一遍本组。
 > 用途：把散落在 STATUS 第 4 节、P0～P3 的报告与清单、半期审计、ADR、porting-ledger、Plan、设计草案中的"推迟 / 延后 / 暂不 / 留到某阶段 / 待补录"条目汇总到一处，逐条核对现状，并按去向重新分组。STATUS 第 4 节只保留按去向分组的摘要，详细内容以本文为准。
 
@@ -21,16 +21,18 @@
 
 | 去向 | 条数 | 其中 ☆ 原先未登记 | 其中经拍板 |
 |---|---:|---:|---:|
-| P4（CLI alpha） | 16 | 15 | 3 |
-| P5（GUI，3.0 beta） | 21 | 14 | 3 |
+| P4（CLI alpha） | 0 | 0 | 0 |
+| P5（GUI，3.0 beta） | 23 | 14 | 5 |
 | P6（3.0 正式版之前） | 7 | 3 | 2 |
 | 3.1 及以后 | 4 | 1 | 0 |
 | 3.0 之后（P7、直播、其他 backlog） | 4 | 0 | 1 |
 | 等素材再补录 | 6 | 2 | 0 |
-| 需要你在本机手动操作 | 4 | 1 | 1 |
+| 需要你在本机手动操作 | 6 | 1 | 3 |
 | 永久不做 | 8 | 2 | 0 |
-| **合计（仍需跟踪）** | **70** | **38** | **10** |
-| 已完成或已结案（第 4 节，移出跟踪） | 17 | — | — |
+| **合计（仍需跟踪）** | **58** | **23** | **11** |
+| 已完成或已结案（第 4 节，移出跟踪） | 32 | — | — |
+
+**2026-12-01 P4 收尾**：P4 组 16 条中 15 条完成（DONE-18～DONE-32），P4-06 按实际情况转为 MAN-05；P4 清单确认时移出的两项登记为 P5-22（`naming.*` 用例与通知收件箱）、P5-23（`config import`），Unix 0600 的真机核对登记为 MAN-06。
 
 另有第 5 节列出的 **13 处过时说法**，已按确认结果处理（11 处修改，2 处按建议不改）。P5 的第 17 条（P5-17）由拍板 #2 从 P4-04 中拆出。
 
@@ -64,24 +66,7 @@
 
 ### 3.1 P4（CLI alpha）
 
-| 编号 | 事项 | 状态 | 出处 | 备注 |
-|---|---|---|---|---|
-| P4-01 | 契约类型移到 domain：`RemoveReport`、`RevealOutcome` 与 `library_reveal` 的**参数** `RevealTarget`（apps 只能依赖 app 与 domain，D4）；`library_adopt` 返回的是 `OperationId`，`AdoptReport` 是 `operation.finished` 的载荷，是否纳入契约随 W21-b 定；App 公开签名中其余实现层类型（`BootstrapReport`、`bili23_store::Config`、`AppPaths`、`TaskPipeline` / `NewTask`、登录的 `AuthStatus` / `QrStart` / `SmsSent`、`TaskRejection`、`CreateOptions`，以及 `lib.rs` 重新导出的 api / platform 类型）逐个决定迁移或包装 | 仍有效；**描述已更正**（2026-12-01 文档核对） | STATUS §4；P3 报告 §4、§7；ADR-006"P3 落地的细节"；`crates/app/src/library_ops.rs:19,326,331`；`crates/app/src/lib.rs:50-55,236-252` | 原描述只列了三个返回类型 |
-| P4-02 ☆ | 契约测试：同一用例在 App 与 CLI 两条路径上跑（Tauri 一路在 P5） | 仍有效 | ADR-006"验证方式"（P4/P5）；Plan 10.2"契约测试" | 写进 P4 清单的"JSON 契约"一项 |
-| P4-03 ☆ | 非 Windows 平台上配置文件与数据文件（`config.toml`、`tasks.db`、`library.db` 等）权限收紧为 0600，由 `bili23-platform` 提供实现（平台相关的 `cfg` 只能在 platform，D6）；导出的配置不含任何凭据字段 | 已过期 → **改到 P4**（拍板 #1） | ledger 第 17 行 | 随 `config` 命令一起做；ledger 第 17 行已拆出这部分。【事实】`crates/platform`、`crates/store` 中没有设置文件权限的代码，也没有配置导出 |
-| P4-04 ☆ | `bili23 completions`；panic hook 写本地崩溃报告 | 仍有效（拍板 #2） | Plan 9.3（子命令表）、10.3"可观测性" | 已写进 STATUS 第 6 节；`doctor --bundle` 拆到 P5-17 |
-| P4-05 ☆ | 2.x 字幕 ASS 把含换行的内容原样写进 `Dialogue` 行 | 已过期 → **P4 修正**（拍板 #3） | P1 报告 §5；`crates/media/src/subtitle.rs:185` | 换行写成 `\N`，登记为有意差异 D23，黄金样例只登记受影响的条目 |
-| P4-06 ☆ | P4 验收"三平台干净环境完成全流程"：ADR-009 之后测试只在本机运行，没有实机的平台验不了 | 仍有效（预登记） | Plan 8.1 P4 行；STATUS 第 6 节第 5 项；ADR-009"后果" | P4 收尾时按实际情况转入 MAN 组 |
-| P4-07 ☆ | 退出码与非交互：`ErrorCategory::Lib` 整类映射为 9（`LIB_NOT_FOUND`、`LIB_ROOT_UNREACHABLE` 也返回"已存在"）；代码中没有任何地方产生 `LIB_DUPLICATE`、`DL_PARTIAL_FAILURE`（查重命中只让任务进入 `skipped`）；130 没有错误码来源；Plan 9.3 写"`--non-interactive` 时需要交互的地方都返回 4"，草案 03 §6.2 写"询问按跳过处理并退出 9" | **已定**（W21-a，2026-12-01），P4 实现 | `crates/domain/src/error.rs:190-209`；ADR-006 §6；Plan 9.3；草案 03 §6.2 | 2026-12-01 文档核对新增 |
-| P4-08 ☆ | App 层缺少 ADR-006 §2 列出的用例：`config.get/set/reset/schema`、`system.doctor/version/check_update`（`doctor` 的组件核对要经 app 包装 `bili23_media::components`，CLI 不能直接依赖 media，D4）、`naming.variables/preview/validate`、`notice.pending/dismiss`（通知收件箱不存在，`lib.rs:225` 的注释却说可以取回） | 仍有效 | ADR-006 §2；`crates/app/src/`；`xtask/deps-rules.toml` D4 | 收件箱可以留到 P5，其余是 P4 命令的前提 |
-| P4-09 ☆ | 契约格式：`schema_version` 现在只在事件封套上，ADR-006 写"每个 DTO 都带"；用 `schemars` 导出 DTO 的 JSON Schema 需要把它加入 domain 的 D1 白名单（`pure_data` 里没有）；媒体库的 `file_id` / `root_id` / `variant_id` 是裸 `i64`，与"对外 ID 都是带前缀的字符串"不符；`CoreError` 序列化为 `code, category, retryable, context, dev_message`，没有 Plan 9.3 写的 `message` 与原因链 | **已定**（W21-b，2026-12-01），P4 实现 | ADR-006 §1、§3、§6；`crates/domain/src/event.rs:143`、`library.rs:217-309`、`error.rs:213-226`；`xtask/deps-rules.toml:10` | |
-| P4-10 ☆ | `task.create` 只接受**已展开**的 NodeId（未展开的报 `ARG_INVALID`），不接受选择表达式，也不会替调用方加载剩余页或展开；会话内重复的条目建任务时不去重，第二个会被另存为 `(1)` | **已定**（W21-c，2026-12-01），P4 实现 | 草案 01 §4.1、§6、§10；`crates/app/src/pipeline.rs:1201-1235` | `download --select` 直接受影响 |
-| P4-11 ☆ | 查重策略只有枚举与判定函数：没有 `library.*` 配置键，`DedupPolicy::default()` 与 `interactive = true` 写死；`CreateOptions` 没有策略与非交互开关；`Overwrite` / `Replace` / `NewVariant` / `DownloadAnyway` 一律继续下载并由预留改名为 `(1)`，从不调用回收站，"覆盖 / 替换"的语义没有落地；草案的 `--on-exists skip\|redownload\|new-variant\|replace` 与 `DedupAction` 的代码对不上 | 仍有效 | 草案 03 §6.2、§11；`crates/app/src/pipeline.rs:580-606`；`crates/domain/src/library.rs:446-463` | P4 的 `download` 必须先补 |
-| P4-12 ☆ | 日志栈没有落地：workspace 中没有 `tracing` 依赖，ADR-002 的日志目录没有写入方；CLI 约定"日志写 stderr"、日志脱敏（SESSDATA 等）的守护测试都要依赖它 | 仍有效 | ADR-003 §4；Plan 9.3、10.3 | 与 P4-04 的 panic hook 一起做；诊断包仍在 P5-17 |
-| P4-13 ☆ | 数据目录没有跨进程锁：Plan 9.2 写"默认用数据目录锁确定唯一的引擎持有者"，代码里只有进程内的单写者；两个 CLI 进程同时运行（例如 `download` 与 `task list`）时，是否会各自启动调度器、各自做启动恢复，要在 P4 定 | 待确认 | Plan 9.2；`crates/store/src/sqlite.rs:3` | |
-| P4-14 ☆ | 风控对下载队列的作用：HTTP 412 后的全局暂停（`risk_paused`）只拦解析的自动翻页，取流与下载不看它；`-509` 的 `RiskSignal::Throttled` 在 app 中被丢弃，没有降速；ADR-003 写"暂停该会话或队列"，ADR-006 写"所有会话" | 仍有效 | ADR-003 §3；ADR-006"P2 落地的细节"；`crates/app/src/lib.rs:220-230`；`crates/api/src/net/client.rs:373` | 批量下载时会碰到 |
-| P4-15 ☆ | `cargo xtask pre-release` 跑 `bili23-cli` 的测试时不开 `--features dev`、不设严格变量，`apps/cli/src/dev.rs` 中的测试在任何地方都不会运行；P4 的 CLI 端到端如果放在 `bili23-cli`，缺数据时会被静默跳过；Plan 10.2 写的 `assert_cmd` 不在依赖中 | 仍有效 | `xtask/src/pre_release.rs:63-93`；Plan 10.2 | |
-| P4-16 ☆ | 小修：文件基名的后缀预留写死为 `.danmaku.json`，没有接上 `bili23_naming::group::longest_suffix`（自定义长限定词与 ` (n)` 不在预算内）；误导的代码注释与用法说明——`crates/app/src/lib.rs:12-14`（"方法都是 async"）、`lib.rs:225`（通知收件箱）、`library_ops.rs:9`（"在第 B9 批接上"）、`crates/domain/src/event.rs:144`（seq"每个订阅内"，实际按流）、`xtask/src/main.rs` 的用法说明（漏了 `ffmpeg stage/notices/verify`、`artifacts-manifest --require`） | 仍有效 | 草案 02 §6；`crates/app/src/pipeline.rs:195`；各文件 | 本次只改文档，不改代码 |
+**已全部关闭（2026-12-01，P4 收尾）**：15 条完成，移入第 4 节 DONE-18～DONE-32；P4-06 转为 MAN-05。原表格见本文的 Git 历史（v1.1）。
 
 ### 3.2 P5（Tauri GUI，3.0 beta）
 
@@ -89,7 +74,7 @@
 |---|---|---|---|---|
 | P5-01 | NSIS 卸载程序签名（`bundle.windows.signCommand`） | 仍有效 | STATUS §4；ADR-005"P0 实测与回填"；P0 报告 §4 | |
 | P5-02 | "数据根目录与 Tauri path API 一致"的断言 | 仍有效 | STATUS §4；P1 清单第 8 项；P1 报告 §4 | |
-| P5-03 | 登录的真实流程：短信（WebView 中完成极验）；扫码真实走查；扫码与短信接口字段的人工核对 | 仍有效；**可合并** | STATUS §4（短信）；P2 清单 Q12、第 4 项"风险"；P2 报告 §4（扫码 U5 ☆） | 短信已登记，扫码与字段核对未登记，合成一条 |
+| P5-03 | 登录的真实流程：短信（WebView 中完成极验）；扫码真实走查；扫码与短信接口字段的人工核对 | 仍有效；**可合并** | STATUS §4（短信）；P2 清单 Q12、第 4 项"风险"；P2 报告 §4（扫码 U5 ☆） | 短信已登记，扫码与字段核对未登记，合成一条。P4：CLI 只做扫码与导入 Cookie（P4 清单 Q6），扫码已在干净环境验收中真实走过一次（P4 报告 §2） |
 | P5-04 | 自定义命名规则的存储（`naming.bindings` 指向的规则库）与 `naming.import_v2` 的入口 | 仍有效；统一为 P5（拍板 #4） | STATUS §4；P3 报告 §3、§7 | 规则库与编辑器一起做；P4 的 `config` 命令不涉及规则库 |
 | P5-05 | GUI 侧性能：解析列表渲染、冷启动、常驻内存，加上 WebView 后重测峰值内存 | 仍有效；**可合并** | STATUS §4（GUI 渲染）；R7 §3、§4；R7 §5.2；P3 清单 Q16③ ☆ | |
 | P5-06 | macOS / Linux 的性能基线 | 前提被取代 → **已改写**（拍板 #5） | STATUS §4；R7 §3 | 有实机时在本机测；没有就不做，3.0 发布清单注明只有 Windows 的基线 |
@@ -103,11 +88,14 @@
 | P5-14 ☆ | ledger 中留给 P5 的收尾：第 4 行界面性能预算复测、第 12 行"并行合并"的设置页说明、第 2 行 2.22 译文用语表作为 i18n 参考词表 | 仍有效 | ledger 第 2、4、12 行 | |
 | P5-15 | 首个 `v3.*` tag 前：验证 #555 的修复（macOS 两种架构、Linux AppImage 的 FFmpeg 核对）；`cargo xtask pre-release` 第一次完整运行 | 仍有效 | STATUS §4（#555）；P3 报告 §2.5、§4；审计 F 节"验证"☆ | 拍板 #6：P4 不发 tag，留在 P5；推 tag 前先在本机跑 `pre-release` |
 | P5-16 ☆ | 前端测试（Vitest、Playwright 视觉回归、tauri-driver）原计划在 CI 中运行，前端 lint 与类型检查"每次提交跑" | **前提被取代** | Plan 10.2、10.4；R4 第 206 行；ADR-008"测试" | 按 ADR-009：前端 lint 与类型检查可以进 CI（静态），组件测试与端到端在本机运行并纳入 `pre-release` |
-| P5-17 ☆ | `bili23 doctor --bundle` 导出脱敏诊断包，连同日志脱敏（SESSDATA、bili_jct、token、w_rid）的守护测试 | 仍有效（拍板 #2 从 P4-04 拆出） | Plan 10.3"可观测性" | |
+| P5-17 ☆ | `bili23 doctor --bundle` 导出脱敏诊断包 | 仍有效（拍板 #2 从 P4-04 拆出） | Plan 10.3"可观测性" | 日志脱敏与守护测试已在 P4 完成（`bili23_app::logging::redact`，DONE-29）；诊断包复用它 |
 | P5-18 ☆ | 解析列表的库内状态与任务状态：节点没有 `library_state` / `task_state` 字段，没有订阅 `library.item_changed` 去发 `NodesUpdated`；目前只有选择表达式 `not-in-library` 会查库 | 仍有效 | 草案 01 §3、§10；草案 03 §6.3、§10；`crates/domain/src/session.rs:109-121` | P4 的 `parse --json` 若要输出库内状态，需提前到 P4 |
 | P5-19 ☆ | `task.queue_drained` 的事件类别：ADR-006 写"通知"，代码是 `EventClass::State` | 仍有效 | ADR-006 §4；`crates/domain/src/event.rs:106` | 与 W10（进度事件频率）一起定 |
 | P5-20 ☆ | 解析会话中设计了、P2/P3 没有实现的部分：默认勾选策略（2.x 的 `auto_select_mode`，现在是"有目标取目标，否则全选"）；平铺投影中的分组标题项（现在只有条目）；`parse.background_resolve` 只有配置键、没有功能；`SourceStateChanged` 的"重定向""等待 wbi 密钥"子状态；休眠清扫 `sweep_dormant` 与启动恢复 `restore_sessions` 要由宿主主动调用 | 仍有效 | 草案 01 §4.1、§6、§7、§9、§10；`crates/app/src/session.rs:407-411`、`parse_ops.rs:496,796,948` | GUI 宿主负责定时清扫与启动恢复 |
 | P5-21 ☆ | GUI 的名称：`tauri.conf.json` 的 `productName` 与窗口标题是"Bili23 Downloader Next"，ADR-002 要求界面显示名为"Bili23 Downloader"；Linux 包名 `bili23`、desktop 文件与 WM_CLASS 用 `com.scottsloan.bili23.next` 没有配置覆盖，要实际构建核实 | 仍有效 | ADR-002 §1；`apps/gui/src-tauri/tauri.conf.json`；`tauri.release-linux.conf.json` | P0 空壳的遗留 |
+
+| P5-22 | App 的 `naming.variables / preview / validate` 用例与通知收件箱 `notice.pending / dismiss`（原 P4-08 的一部分） | 仍有效（P4 清单 Q7） | ADR-006 §2；P4-08 | 没有 CLI 命令使用，与命名编辑器、通知界面一起做；sticky 通知目前只经事件流送达 |
+| P5-23 | `bili23 config import` / 设置页导入配置：迁移与校验 | 仍有效（P4 清单 Q8） | P4-03；ledger 第 17 行 | P4 只做导出（不含凭据） |
 
 ### 3.3 P6（媒体库 L2，3.0 正式版之前）
 
@@ -160,6 +148,8 @@
 | MAN-02 | macOS / Linux 的系统代理实测（`bili23 dev net-probe` 对比 Python `getproxies()`） | 仍有效 | STATUS §4；P2 报告 §2.5（U2） | |
 | MAN-03 | 3.x 的 1600+ 任务经代理连续 2 小时、该场景的峰值内存不高于 457.6 MB | P3 时你决定不跑；拍板 #8 改为 **3.0 发布前跑一次** | STATUS §4；P3 报告 §2.4、§4；R7 §5.2 | 按 `tools/perf-baseline/README.md`"3.x 一侧"，先 `--dry-run`；P5 有了 GUI 后跑更合适；工具只在主检出目录中 |
 | MAN-04 ☆ | macOS / Linux 的真实文件系统与回收站（原 `library-realfs` 三平台 CI）、移动盘拔出的真机核对 | 新缺口（ADR-009 后果），已登记（拍板 #10） | ADR-009"后果"；P3 清单 U6 | 有实机时运行 `cargo xtask pre-release`；发布清单注明"macOS / Linux 的卷离线、回收站只在有实机时验证" |
+| MAN-05 | Plan 8.1 P4 验收"三平台干净环境完成登录 → 解析 → 下载 → 合并 → 入库"中的 macOS / Linux（原 P4-06） | P4 只在本机 Windows 完成（P4 报告 §2） | Plan 8.1 P4 行；P4 清单 Q12 | 有实机时按 P4 报告 §2 的步骤各走一次；3.0 发布前至少做一次 |
+| MAN-06 | 非 Windows 平台上数据文件 0600、目录 0700 的真机核对（`bili23_platform::perm`；单元测试 `unix_modes` 只在 Unix 上运行） | P4 实现，本机是 Windows 测不到 | P4-03；ledger 第 17 行 | 有实机时运行一次 `cargo xtask pre-release`，并用 `ls -l` 看一眼数据目录 |
 
 ### 3.8 永久不做
 
@@ -195,6 +185,21 @@
 | DONE-15 | `download.max_concurrent_tasks` 默认值（实测后给建议） | P3 清单 Q6 | 结案：保持 1 | P3 报告 §4 |
 | DONE-16 | FFmpeg 组件需求清单、锁定文件（E5 的后续事项） | E5 | 已完成 | `docs/ffmpeg-components.md`；`tools/ffmpeg.lock.toml` |
 | DONE-17 | ledger 第 1、16、17 行（凭据部分）已实现，状态仍写"待实现" | P0 / P1 | 已完成，只需改状态 | 第 1 行：`crates/naming/src/validate.rs`（时间变量缺少 `date` 时校验失败）；第 16 行：`.github/workflows/release.yml` 的"提交公证（不等待）""轮询公证结果"（PR #510）；第 17 行：`crates/platform/src/secret.rs` 的 `keyring_store_roundtrip`、`dpapi_file_roundtrip`（PR #517）。第 17 行的权限与导出部分拆到 P4-03 |
+| DONE-18 | P4-01 契约类型移到 domain（媒体库、登录、任务、`StreamSelection`），App 公开签名只用契约类型 | P4 | 已完成 | ADR-006"P4 落地的细节"；`crates/domain/src/{account,library,task,system}.rs` |
+| DONE-19 | P4-02 同一用例在 App 与 CLI 两条路径上的契约测试（Tauri 一路在 P5） | P4 | 已完成 | `apps/cli/tests/e2e.rs` 的 `download_dedup_and_contracts`（`library.lookup`、`task.get`、`config.get` 两路结果逐字段相同） |
+| DONE-20 | P4-03 非 Windows 平台权限 0600 / 0700、导出的配置不含凭据 | P1 → P4 | 已完成（真机核对见 MAN-06） | `crates/platform/src/perm.rs`；`bili23_store::export_toml`；ledger 第 17 行 |
+| DONE-21 | P4-04 `bili23 completions`、panic hook 写本地崩溃报告 | P4 | 已完成 | `apps/cli/src/cmd/system.rs`；`apps/cli/src/main.rs`；`bili23_app::logging::write_crash_report` |
+| DONE-22 | P4-05 字幕 ASS 的换行写成 `\N` | P1 → P4 | 已完成，有意差异 D23 | `crates/media/src/subtitle.rs` 的 `ass_text`；`crates/media/tests/golden.rs` 的 `D23_CASES` |
+| DONE-23 | P4-07 退出码与非交互（W21-a） | P4 | 已完成；批量"全部失败且退出码相同时用那个退出码"的细化待维护者确认 | `crates/domain/src/error.rs`；`apps/cli/src/exit.rs`；`apps/cli/tests/e2e.rs` 的 `exit_codes` |
+| DONE-24 | P4-08 App 的 `config.*`、`system.*`（含组件核对、检查更新） | P4 | 已完成；`naming.*` 与通知收件箱转 P5-22 | `crates/app/src/{config_ops,system_ops}.rs`；`crates/app/tests/system.rs` |
+| DONE-25 | P4-09 契约格式（W21-b）：`schemars` 进 D1 白名单、DTO 的 JSON Schema 快照、`schema_version` 只在封套与 CLI 顶层 | P4 | 已完成 | `xtask/deps-rules.toml`；`crates/domain/tests/snapshots/contract_snapshots__dto_schemas.snap` |
+| DONE-26 | P4-10 `task.create` 的编排与会话内去重（W21-c） | P4 | 已完成 | `App::prepare_selection`；`CreateReport.duplicates` |
+| DONE-27 | P4-11 查重策略的配置键、非交互开关、覆盖 / 替换语义 | P4 | 已完成 | 配置 `[library.dedup]`；`Library::retire_variants`；`--on-exists` |
+| DONE-28 | P4-12 `tracing` 日志栈 | P4 | 已完成 | `bili23_app::logging`（stderr + 按天滚动文件，保留 14 天，写出前脱敏） |
+| DONE-29 | 日志脱敏的守护测试（原在 P5-17 中） | P5 → P4 | 已完成 | `logging::tests::redacts_secrets`、`crash_report_redacted_and_pruned` |
+| DONE-30 | P4-13 数据目录跨进程锁 | P4 | 已完成 | `crates/platform/src/lock.rs`；`IO_ENGINE_BUSY`；`crates/app/tests/tasks.rs` 的 `engine_lock_and_manage_mode` |
+| DONE-31 | P4-14 风控对下载队列的暂停与降速 | P4 | 已完成 | `Engine::set_held`；`ApiClient::slow_down`；`slow_mode_serializes_and_spaces_requests`、`held_engine_does_not_dispatch_until_released` |
+| DONE-32 | P4-15 `pre-release` 跑 CLI 测试时开 `dev` 并设严格变量；P4-16 后缀预留接上 `longest_suffix`、误导的注释与 xtask 用法 | P4 | 已完成 | `xtask/src/pre_release.rs`；`crates/app/src/pipeline.rs` 的 `reserved_suffix` |
 
 ## 5. 已同步修改的过时说法（2026-12-01）
 

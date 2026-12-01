@@ -1,0 +1,554 @@
+//! 在前台跟踪一批任务直到结束（P4 清单 Q2、Q3、Q5 ⑥）：`download`、`task run / resume / retry` 共用。
+//!
+//! - 状态以事件为准（订阅在建任务之前开始，不会漏），结束时再逐个查询一次任务库，拿到最终路径与附带信息；
+//! - "结束"指本批任务都到了终态（完成、完成有警告、失败且不再自动重试、取消、跳过、暂停），或只剩等待决定的任务；
+//! - 交互终端中，只剩等待决定的任务时按查重情形分组询问一次（草案 03 §6.2"可以批量处理"）；
+//! - 风控暂停（412）期间调度器不派发新的取流：本批中没有运行中的任务时就结束，剩下的保持排队（退出码 5）。
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::Duration;
+
+use bili23_app::{App, Subscription};
+use bili23_domain::{
+    ConflictDecision, CoreError, DedupAction, DedupCase, EventKind, TaskId, TaskListQuery,
+    TaskState, TaskTransition,
+};
+use indicatif::{ProgressBar, ProgressStyle};
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::ctx::Ctx;
+use crate::exit::BatchOutcome;
+use crate::msg;
+
+/// 一个任务的结果（`--json` 输出的一部分，CLI 契约）。
+#[derive(Debug, Clone, Serialize)]
+pub struct TaskOutcome {
+    /// 任务
+    pub id: TaskId,
+    /// 标题
+    pub title: String,
+    /// 来源键
+    pub source_key: String,
+    /// 最终状态
+    pub state: TaskState,
+    /// 最终路径（不含扩展名的基名）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub final_path: Option<String>,
+    /// 失败的错误、警告、跳过的原因或待回答的问题
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<Value>,
+}
+
+/// 一批任务的结果（CLI 契约）。
+#[derive(Debug, Clone, Serialize)]
+pub struct BatchReport {
+    /// 各任务
+    pub tasks: Vec<TaskOutcome>,
+    /// 各状态的任务数
+    pub counts: BTreeMap<TaskState, usize>,
+    /// 因风控暂停而停止（剩下的任务保持排队，之后用 `bili23 task run` 继续）
+    pub risk_paused: bool,
+}
+
+impl BatchReport {
+    /// 汇总，用来算退出码。
+    pub fn outcome(&self) -> BatchOutcome {
+        let mut o = BatchOutcome {
+            total: self.tasks.len(),
+            ..BatchOutcome::default()
+        };
+        let mut codes = std::collections::BTreeSet::new();
+        for t in &self.tasks {
+            match t.state {
+                TaskState::Failed => {
+                    o.failed += 1;
+                    codes.insert(
+                        failure(t.detail.as_ref())
+                            .map_or(crate::exit::ERROR, |e| e.code.exit_code()),
+                    );
+                }
+                TaskState::Skipped
+                    if t.detail
+                        .as_ref()
+                        .and_then(|d| d.get("kind"))
+                        .and_then(Value::as_str)
+                        == Some("exists") =>
+                {
+                    o.skipped_exists += 1;
+                }
+                TaskState::Queued if self.risk_paused => o.held_by_risk += 1,
+                _ => {}
+            }
+        }
+        if codes.len() == 1 {
+            o.all_failed_code = codes.pop_first();
+        }
+        o
+    }
+}
+
+/// 失败任务附带的错误（`detail.error`，或者 `detail` 本身就是错误）。
+fn failure(detail: Option<&Value>) -> Option<CoreError> {
+    detail
+        .and_then(|d| d.get("error").or(Some(d)))
+        .and_then(|v| serde_json::from_value::<CoreError>(v.clone()).ok())
+}
+
+fn running(s: TaskState) -> bool {
+    matches!(
+        s,
+        TaskState::Resolving
+            | TaskState::Downloading
+            | TaskState::PostProcessing
+            | TaskState::Registering
+    )
+}
+
+/// 是否停在这里不会再动（自动重试排队中的失败不算）。
+fn settled(s: TaskState, detail: Option<&Value>) -> bool {
+    match s {
+        TaskState::Completed
+        | TaskState::CompletedWithWarnings
+        | TaskState::Cancelled
+        | TaskState::Skipped
+        | TaskState::Paused => true,
+        TaskState::Failed => detail.and_then(|d| d.get("auto_retry_in_secs")).is_none(),
+        _ => false,
+    }
+}
+
+fn state_name(s: TaskState) -> &'static str {
+    match s {
+        TaskState::Queued => "排队",
+        TaskState::Resolving => "取流",
+        TaskState::AwaitingDecision => "等待决定",
+        TaskState::Downloading => "下载中",
+        TaskState::PostProcessing => "合并中",
+        TaskState::Registering => "入库中",
+        TaskState::Completed => "完成",
+        TaskState::CompletedWithWarnings => "完成（有警告）",
+        TaskState::Paused => "已暂停",
+        TaskState::Failed => "失败",
+        TaskState::Cancelled => "已取消",
+        TaskState::Skipped => "已跳过",
+    }
+}
+
+fn action_name(a: DedupAction) -> &'static str {
+    match a {
+        DedupAction::Skip => "跳过",
+        DedupAction::DownloadAnyway => "仍然下载（另存一份）",
+        DedupAction::NewVariant => "下载为新版本",
+        DedupAction::Replace => "替换（新版本完成后旧版本移入回收站）",
+        DedupAction::Overwrite => "覆盖（旧文件移入回收站）",
+        DedupAction::FindFirst => "先查找移动过的文件",
+        DedupAction::Proceed => "直接下载",
+        DedupAction::Ask => "询问",
+    }
+}
+
+fn case_name(c: DedupCase) -> &'static str {
+    match c {
+        DedupCase::SameVariantPresent => "库中已有相同的版本",
+        DedupCase::OtherVariant => "库中已有其他版本（画质、编码等不同）",
+        DedupCase::Missing => "以前下载过，但文件已不在",
+        DedupCase::Unreachable => "已有的文件在无法访问的位置",
+        DedupCase::NotInLibrary => "库中没有",
+    }
+}
+
+/// 一条警告：附加内容没有取到，或者覆盖 / 替换时旧文件没有移入回收站（`context.dedup`，旧文件保留）。
+fn warning_text(w: &Value) -> String {
+    match serde_json::from_value::<CoreError>(w.clone()) {
+        Ok(e) if e.context.contains_key("dedup") => {
+            format!("旧文件未移入回收站：{}", msg::message(&e))
+        }
+        Ok(e) => msg::message(&e),
+        Err(_) => w.to_string(),
+    }
+}
+
+/// 一行结果的说明。
+fn describe(t: &TaskOutcome) -> String {
+    let mut line = format!("{}  {}", state_name(t.state), t.title);
+    let detail = t.detail.as_ref();
+    match t.state {
+        TaskState::Failed => {
+            if let Some(e) = failure(detail) {
+                line.push_str(&format!("：{}", msg::message(&e)));
+            }
+        }
+        TaskState::Skipped => {
+            if let Some(c) = detail
+                .and_then(|d| d.get("case"))
+                .and_then(Value::as_str)
+                .and_then(DedupCase::from_code)
+            {
+                line.push_str(&format!("：{}", case_name(c)));
+            }
+        }
+        TaskState::CompletedWithWarnings => {
+            let warnings = detail
+                .and_then(|d| d.get("warnings"))
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let texts: Vec<String> = warnings.iter().map(warning_text).collect();
+            line.push_str(&format!(
+                "：{} 个警告：{}",
+                warnings.len(),
+                texts.join("；")
+            ));
+        }
+        _ => {}
+    }
+    if let Some(p) = &t.final_path
+        && matches!(
+            t.state,
+            TaskState::Completed | TaskState::CompletedWithWarnings
+        )
+    {
+        line.push_str(&format!("\n    {p}"));
+    }
+    line
+}
+
+/// 本批任务的当前状态。
+struct Tracker {
+    states: HashMap<TaskId, (TaskState, Option<Value>)>,
+    bytes: HashMap<TaskId, (u64, u64)>,
+}
+
+impl Tracker {
+    fn apply(&mut self, t: &TaskTransition) {
+        if let Some(s) = self.states.get_mut(&t.id) {
+            *s = (t.to, t.detail.clone());
+        }
+    }
+
+    fn all_settled(&self) -> bool {
+        self.states
+            .values()
+            .all(|(s, d)| settled(*s, d.as_ref()) || *s == TaskState::AwaitingDecision)
+    }
+
+    fn awaiting(&self) -> Vec<(TaskId, Option<Value>)> {
+        self.states
+            .iter()
+            .filter(|(_, (s, _))| *s == TaskState::AwaitingDecision)
+            .map(|(id, (_, d))| (*id, d.clone()))
+            .collect()
+    }
+
+    fn any_running(&self) -> bool {
+        self.states.values().any(|(s, _)| running(*s))
+    }
+
+    fn bytes(&self) -> (u64, u64) {
+        self.bytes
+            .values()
+            .fold((0, 0), |(d, t), (a, b)| (d + a, t + b))
+    }
+}
+
+/// 交互终端中按查重情形分组询问（草案 03 §6.2）；返回是否回答了任何问题。
+async fn ask_conflicts(
+    ctx: &Ctx,
+    app: &App,
+    awaiting: Vec<(TaskId, Option<Value>)>,
+    titles: &HashMap<TaskId, String>,
+) -> Result<bool, CoreError> {
+    let mut groups: BTreeMap<DedupCase, Vec<TaskId>> = BTreeMap::new();
+    for (id, d) in awaiting {
+        let case = d
+            .as_ref()
+            .and_then(|d| d.get("case"))
+            .and_then(Value::as_str)
+            .and_then(DedupCase::from_code)
+            .unwrap_or(DedupCase::SameVariantPresent);
+        groups.entry(case).or_default().push(id);
+    }
+    let mut decisions = Vec::new();
+    for (case, ids) in groups {
+        let choices: Vec<DedupAction> = case
+            .allowed_actions()
+            .iter()
+            .copied()
+            .filter(|a| {
+                !matches!(
+                    a,
+                    DedupAction::Ask | DedupAction::FindFirst | DedupAction::Proceed
+                )
+            })
+            .collect();
+        ctx.note(&format!("\n{}：{} 个条目", case_name(case), ids.len()));
+        for id in ids.iter().take(10) {
+            ctx.note(&format!(
+                "  - {}",
+                titles.get(id).map_or("", String::as_str)
+            ));
+        }
+        if ids.len() > 10 {
+            ctx.note(&format!("  ……另有 {} 个", ids.len() - 10));
+        }
+        for (i, a) in choices.iter().enumerate() {
+            ctx.note(&format!("  {}) {}", i + 1, action_name(*a)));
+        }
+        let choice = loop {
+            let Some(ans) = ctx.ask(&format!("选择 [1-{}，回车=跳过]：", choices.len()))
+            else {
+                break DedupAction::Skip;
+            };
+            if ans.is_empty() {
+                break DedupAction::Skip;
+            }
+            match ans
+                .parse::<usize>()
+                .ok()
+                .and_then(|n| choices.get(n.wrapping_sub(1)))
+            {
+                Some(a) => break *a,
+                None => ctx.note("无效序号"),
+            }
+        };
+        decisions.extend(ids.into_iter().map(|id| ConflictDecision { id, choice }));
+    }
+    if decisions.is_empty() {
+        return Ok(false);
+    }
+    app.task_resolve_conflicts(decisions).await?;
+    Ok(true)
+}
+
+/// 处理一个事件：更新本批任务的状态与进度，提示没有成功结束的任务与 sticky 通知。
+fn on_event(
+    ctx: &Ctx,
+    e: &bili23_app::Event,
+    tracker: &mut Tracker,
+    wanted: &HashSet<TaskId>,
+    titles: &HashMap<TaskId, String>,
+    bar: Option<&ProgressBar>,
+) {
+    ctx.event(e);
+    match e.kind {
+        EventKind::TasksCreated | EventKind::TaskStateChanged => {
+            let items: Vec<TaskTransition> =
+                serde_json::from_value(e.payload["items"].clone()).unwrap_or_default();
+            for t in items.iter().filter(|t| wanted.contains(&t.id)) {
+                tracker.apply(t);
+                // 过程中只提示没有成功的（成功的连同最终路径在结果中列出，避免重复）
+                let success = matches!(
+                    t.to,
+                    TaskState::Completed | TaskState::CompletedWithWarnings
+                );
+                if settled(t.to, t.detail.as_ref()) && !success && !ctx.g.machine() {
+                    let line = describe(&TaskOutcome {
+                        id: t.id,
+                        title: titles.get(&t.id).cloned().unwrap_or_default(),
+                        source_key: String::new(),
+                        state: t.to,
+                        final_path: None,
+                        detail: t.detail.clone(),
+                    });
+                    match bar {
+                        Some(b) => b.println(line),
+                        None => ctx.note(&line),
+                    }
+                }
+            }
+        }
+        EventKind::TaskProgress => {
+            for p in e.payload["items"].as_array().into_iter().flatten() {
+                if let Ok(p) = serde_json::from_value::<bili23_domain::TaskProgress>(p.clone())
+                    && wanted.contains(&p.id)
+                {
+                    tracker.bytes.insert(p.id, (p.done, p.total));
+                }
+            }
+            if let Some(b) = bar {
+                let (done, total) = tracker.bytes();
+                b.set_length(total.max(done));
+                b.set_position(done);
+                let finished = tracker
+                    .states
+                    .values()
+                    .filter(|(s, d)| settled(*s, d.as_ref()))
+                    .count();
+                b.set_message(format!("{finished}/{}", tracker.states.len()));
+            }
+        }
+        EventKind::Notice => {
+            if let Some(code) = e.payload["code"].as_str()
+                && let Some(code) = bili23_domain::ErrorCode::from_code(code)
+            {
+                let err = CoreError::new(code, String::new());
+                tracing::info!(%code, "notice");
+                if e.payload["sticky"] == Value::Bool(true) {
+                    ctx.note(&format!("提示：{}", msg::message(&err)));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// 跟踪 `ids` 直到结束；`ids` 为 `None` 时跟踪库中全部未结束的任务（`task run`）。
+#[allow(clippy::too_many_lines)] // 一个事件循环：状态、进度、询问、风控暂停
+pub(crate) async fn follow(
+    ctx: &Ctx,
+    app: &App,
+    sub: &mut Subscription,
+    ids: Option<Vec<TaskId>>,
+) -> Result<BatchReport, CoreError> {
+    let ids = if let Some(ids) = ids {
+        ids
+    } else {
+        let mut out = Vec::new();
+        let mut q = TaskListQuery {
+            states: vec![
+                TaskState::Queued,
+                TaskState::Resolving,
+                TaskState::Downloading,
+                TaskState::PostProcessing,
+                TaskState::Registering,
+                TaskState::AwaitingDecision,
+            ],
+            limit: 1000,
+            ..TaskListQuery::default()
+        };
+        loop {
+            let page = app.task_list(q.clone()).await?;
+            out.extend(page.items.iter().map(|t| t.id));
+            match page.next {
+                Some(n) => q.after = Some(n),
+                None => break,
+            }
+        }
+        out
+    };
+    let mut titles = HashMap::new();
+    let mut tracker = Tracker {
+        states: HashMap::new(),
+        bytes: HashMap::new(),
+    };
+    for id in &ids {
+        if let Some(t) = app.task_get(*id).await? {
+            titles.insert(*id, t.title.clone());
+            tracker.states.insert(*id, (t.state, t.outcome.clone()));
+            tracker
+                .bytes
+                .insert(*id, (t.done_bytes, t.total_bytes.unwrap_or(0)));
+        }
+    }
+    let wanted: HashSet<TaskId> = tracker.states.keys().copied().collect();
+    let bar = ctx.progress().then(|| {
+        let b = ProgressBar::new(0);
+        b.set_style(
+            ProgressStyle::with_template(
+                "{spinner} {msg} [{bar:30}] {bytes}/{total_bytes} {binary_bytes_per_sec}",
+            )
+            .unwrap_or_else(|_| ProgressStyle::default_bar())
+            .progress_chars("=> "),
+        );
+        b
+    });
+    let mut risk_paused = false;
+    let mut asked_once = false;
+    loop {
+        if tracker.all_settled() {
+            let awaiting = tracker.awaiting();
+            if awaiting.is_empty() || !ctx.interactive() || asked_once {
+                break;
+            }
+            if let Some(b) = &bar {
+                b.suspend(|| ());
+            }
+            asked_once = true;
+            if !ask_conflicts(ctx, app, awaiting, &titles).await? {
+                break;
+            }
+        }
+        // 风控暂停：调度器不再派发新的取流，本批中没有运行中的任务时结束。
+        // 调度器按 tick 攒批发出状态变化，风控标志却在 412 当时同步置上——这时事件里可能还看不到刚开始运行的任务。
+        // 所以先让调度器把已经发生的变化发出来（屏障）、读完，再判断一次
+        if app.risk_paused() && !tracker.any_running() {
+            app.task_sync().await?;
+            for e in sub.drain() {
+                on_event(ctx, &e, &mut tracker, &wanted, &titles, bar.as_ref());
+            }
+            if !tracker.any_running() {
+                risk_paused = true;
+                break;
+            }
+        }
+        let e = match tokio::time::timeout(Duration::from_millis(500), sub.recv()).await {
+            Ok(Some(e)) => e,
+            Ok(None) => break,
+            Err(_) => continue,
+        };
+        on_event(ctx, &e, &mut tracker, &wanted, &titles, bar.as_ref());
+    }
+    if let Some(b) = bar {
+        b.finish_and_clear();
+    }
+    let mut tasks = Vec::with_capacity(ids.len());
+    let mut counts: BTreeMap<TaskState, usize> = BTreeMap::new();
+    for id in ids {
+        if let Some(t) = app.task_get(id).await? {
+            *counts.entry(t.state).or_default() += 1;
+            tasks.push(TaskOutcome {
+                id,
+                title: t.title,
+                source_key: t.source_key,
+                state: t.state,
+                final_path: t.final_path,
+                detail: t.outcome,
+            });
+        }
+    }
+    Ok(BatchReport {
+        tasks,
+        counts,
+        risk_paused,
+    })
+}
+
+/// 人类可读的汇总。
+pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
+    for t in &r.tasks {
+        if matches!(
+            t.state,
+            TaskState::Completed | TaskState::CompletedWithWarnings
+        ) {
+            ctx.out(&describe(t));
+        }
+    }
+    let parts: Vec<String> = r
+        .counts
+        .iter()
+        .map(|(s, n)| format!("{} {n}", state_name(*s)))
+        .collect();
+    ctx.note(&format!(
+        "共 {} 个任务：{}",
+        r.tasks.len(),
+        parts.join("，")
+    ));
+    let failed: Vec<&TaskOutcome> = r
+        .tasks
+        .iter()
+        .filter(|t| t.state == TaskState::Failed)
+        .collect();
+    // 失败的在过程中已经逐条提示过；这里只在有失败时给出重试的方法
+    if !failed.is_empty() {
+        ctx.note("重试：bili23 task retry --all（含以前失败的任务）");
+    }
+    if r.risk_paused {
+        ctx.note("风控暂停：其余任务保持排队（稍后 bili23 task run）");
+    }
+    if r.counts.contains_key(&TaskState::AwaitingDecision) {
+        ctx.note(
+            "有任务等待决定（bili23 task list --state awaiting_decision；bili23 task resolve）",
+        );
+    }
+}

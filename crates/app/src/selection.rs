@@ -192,6 +192,41 @@ fn matches(c: &Clause, r: &Row<'_>) -> bool {
 }
 
 impl App {
+    /// `selection.prepare`：为建任务准备选择（W21-c：编排在调用方，这里把 CLI 与 GUI 共用的那一段做成用例）——
+    /// 求值选择表达式；表达式要求"全部"而来源还有未加载的页时，逐个来源加载剩余页（至多 `load_cap` 页）；
+    /// 选中的条目还没有展开时二次解析；然后再求值一次。返回的 `node_ids` 都已展开，可以直接交给 `task.create`；
+    /// 加载或展开失败的仍列在 `needs_loading` / `unresolved` 中。
+    ///
+    /// # Errors
+    ///
+    /// 见 [`App::resolve_selection`]。
+    pub async fn prepare_selection(
+        &self,
+        session: SessionId,
+        expr: &str,
+        load_cap: u32,
+    ) -> Result<SelectionResult, CoreError> {
+        let mut r = self.resolve_selection(session, expr).await?;
+        if !r.needs_loading.is_empty() {
+            for src in r.needs_loading.clone() {
+                if let Ok(op) = self.load_all(session, src, load_cap).await {
+                    self.wait_operation(op).await;
+                }
+            }
+            r = self.resolve_selection(session, expr).await?;
+        }
+        if !r.unresolved.is_empty() {
+            if let Ok(op) = self.resolve_nodes(session, r.unresolved.clone()).await {
+                self.wait_operation(op).await;
+            }
+            r = self.resolve_selection(session, expr).await?;
+        }
+        // 仍未展开的不交给 task.create（它只接受已展开的节点）
+        let pending: HashSet<NodeId> = r.unresolved.iter().copied().collect();
+        r.node_ids.retain(|n| !pending.contains(n));
+        Ok(r)
+    }
+
     /// 把选择表达式展开为条目节点（`selection.resolve`）。
     ///
     /// # Errors

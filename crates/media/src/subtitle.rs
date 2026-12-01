@@ -182,7 +182,16 @@ impl Default for AssStyle {
     }
 }
 
-/// ass（2.x `SubtitlesASS.generate`）。对话内容原样输出（包括换行），与 2.x 一致。
+/// ASS 对话文本：换行（`\r\n`、`\n`、`\r`）改为 ASS 的硬换行 `\N`（有意差异 D23；P4-05）。
+pub fn ass_text(content: &str) -> String {
+    content
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\n', "\\N")
+}
+
+/// ass（2.x `SubtitlesASS.generate`）。对话内容中的换行写成硬换行 `\N`（有意差异 D23：2.x 原样写出换行，
+/// ASS 解析器会把第二行当成一条格式错误的新行；P4-05），其余与 2.x 一致。
 pub fn to_ass(data: &Value, title: &str, style: &AssStyle) -> String {
     let b = |v: bool| u8::from(v);
     let mut s = String::new();
@@ -223,7 +232,7 @@ pub fn to_ass(data: &Value, title: &str, style: &AssStyle) -> String {
                 "Dialogue: 0,{},{},Default,,0,0,0,,{}",
                 ass_time(c.from),
                 ass_time(c.to),
-                c.content
+                ass_text(&c.content)
             )
         })
         .collect();
@@ -287,6 +296,10 @@ mod tests {
         assert_eq!(srt_time(3599.9999), "01:00:00,000");
         assert_eq!(srt_time(3725.123), "01:02:05,123");
         assert_eq!(ass_time(59.999), "0:01:00.00");
+        // D23：ASS 中的换行写成硬换行
+        assert_eq!(ass_text("a\nb"), "a\\Nb");
+        assert_eq!(ass_text("a\r\nb\rc"), "a\\Nb\\Nc");
+        assert_eq!(ass_text("plain"), "plain");
         assert_eq!(ass_time(3599.996), "1:00:00.00");
         assert_eq!(ass_time(61.04), "0:01:01.04");
     }

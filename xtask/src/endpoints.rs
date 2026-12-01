@@ -2,7 +2,7 @@
 //!
 //! 扫描范围内的 Rust 源码中，出现 B 站主机名的字符串字面量一律报错，除非位于允许的文件：
 //! 接口目录本身（`crates/api/src/endpoints.rs`），以及只做链接识别、不发请求的 `crates/api/src/url.rs`。
-//! 每个文件中第一个 `#[cfg(test)]` 之后的内容（单元测试）不检查。
+//! 每个文件中第一个 `#[cfg(test)]` 之后的内容（单元测试）与 `apps/*/tests/` 下的集成测试不检查。
 //!
 //! 由服务端下发的地址（CDN、字幕、短链的跳转目标）不会以字面量出现在源码中，不在检查范围内（P2 清单第 2 项）。
 //! "每条登记都有录制"由 `bili23-api` 的单元测试 `every_endpoint_has_fixture` 检查。
@@ -42,6 +42,16 @@ fn scan_text(text: &str, re: &Regex) -> Vec<(usize, String)> {
     out
 }
 
+/// `apps/<名字>/tests/` 下的文件。
+fn rel_is_integration_test(root: &Path, path: &Path) -> bool {
+    let rel = path.strip_prefix(root).unwrap_or(path);
+    let parts: Vec<_> = rel
+        .components()
+        .filter_map(|c| c.as_os_str().to_str())
+        .collect();
+    parts.len() > 3 && parts[0] == "apps" && parts[2] == "tests"
+}
+
 pub fn run(root: &Path) -> Result<bool> {
     let re = host_literal();
     let mut bad = 0usize;
@@ -57,6 +67,8 @@ pub fn run(root: &Path) -> Result<bool> {
                 || path
                     .components()
                     .any(|c| matches!(c.as_os_str().to_str(), Some("target" | "node_modules")))
+                // 集成测试（`apps/*/tests/`）不发真实请求，链接只是回放的输入，与各 crate 的单元测试一样不检查
+                || rel_is_integration_test(root, path)
             {
                 continue;
             }

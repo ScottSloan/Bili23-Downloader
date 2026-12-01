@@ -11,7 +11,7 @@
 //! 1. 取随包 FFmpeg（按 `tools/ffmpeg.lock.toml` 校验 SHA-256），核对组件需求清单；
 //! 2. 全量测试与覆盖率：`BILI23_REQUIRE_FIXTURES=1`、`BILI23_REQUIRE_FFMPEG=1`，不允许跳过；
 //!    其中包含 FFmpeg 产物比对与任务流水线端到端；之后按 crate 执行覆盖率门槛；
-//! 3. CLI 与 GUI 的测试；
+//! 3. CLI 的测试（开 `dev`，同样设置上面的严格变量，P4-15）与 GUI 的测试；
 //! 4. 媒体库真实文件系统与回收站（`BILI23_REAL_FS=1`）。这一步会把测试文件真的移入本机回收站，
 //!    可以用 `--skip-realfs` 跳过。
 //!
@@ -79,17 +79,31 @@ pub fn run(root: &Path, args: &[String]) -> Result<bool> {
         failed.push("全量测试与覆盖率");
     }
 
-    let cli_gui = [
+    // CLI 的端到端与开发命令的测试要开 `dev`，并且同样不允许跳过（P4-15）
+    let cli = [
         "nextest",
         "run",
         "-p",
         "bili23-cli",
+        "--features",
+        "dev",
+        "--locked",
+        "--no-fail-fast",
+    ];
+    if !cargo(root, &cli, &envs)? {
+        failed.push("CLI 的测试");
+    }
+    // GUI 在 P5 之前没有测试
+    let gui = [
+        "nextest",
+        "run",
         "-p",
         "bili23-gui",
         "--locked",
+        "--no-tests=pass",
     ];
-    if !cargo(root, &cli_gui, &[])? {
-        failed.push("CLI 与 GUI 的测试");
+    if !cargo(root, &gui, &[])? {
+        failed.push("GUI 的测试");
     }
 
     if skip_realfs {

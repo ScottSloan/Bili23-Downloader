@@ -29,6 +29,7 @@ fn start(t: Arc<dyn Transport>, dir: &Path) -> App {
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(MemoryStore::default())),
         transport: Some(t),
+        ..AppOptions::default()
     })
     .unwrap()
 }

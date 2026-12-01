@@ -119,3 +119,78 @@ fn metadata_codes() {
         status.join(" ")
     ));
 }
+
+/// 对外 DTO 的 JSON Schema（W21-b；ADR-006 §8）：CLI 的 `--json`、GUI（P5，tauri-specta）与 RPC（P7）共用。
+/// 只增不改：新增字段要有默认值；删除字段、改变含义要升级 `schema_version`。快照有变化必须在 PR 中说明。
+#[test]
+fn dto_schemas() {
+    use bili23_domain as d;
+    let mut all = serde_json::Map::new();
+    macro_rules! schemas {
+        ($($t:ty),+ $(,)?) => {
+            $(
+                all.insert(
+                    stringify!($t).to_owned(),
+                    serde_json::to_value(schemars::schema_for!($t)).unwrap(),
+                );
+            )+
+        };
+    }
+    schemas!(
+        d::CoreError,
+        d::EventEnvelope,
+        d::Scope,
+        d::AuthStatus,
+        d::QrStart,
+        d::SmsSent,
+        d::Captcha,
+        d::GeetestResult,
+        d::SessionSummary,
+        d::SessionSnapshot,
+        d::SelectionResult,
+        d::StreamOptions,
+        d::CreateOptions,
+        d::CreateReport,
+        d::ConflictDecision,
+        d::TaskRejection,
+        d::TaskListQuery,
+        d::TaskPage,
+        d::TaskSummary,
+        d::TaskTransition,
+        d::TaskProgress,
+        d::LookupEntry,
+        d::ItemDetail,
+        d::LibraryListQuery,
+        d::LibraryPage,
+        d::RootView,
+        d::CheckScope,
+        d::RelocateReport,
+        d::FindMovedReport,
+        d::RemoveReport,
+        d::RevealTarget,
+        d::RevealOutcome,
+        d::AdoptReport,
+        d::DedupPolicy,
+        d::PathsView,
+        d::ConfigChange,
+        d::VersionInfo,
+        d::UpdateInfo,
+        d::DoctorReport,
+    );
+    insta::assert_json_snapshot!(sorted(serde_json::Value::Object(all)));
+}
+
+/// 键按字典序重排：全量测试时 `serde_json` 可能经 feature 统一开了 `preserve_order`，键序会随插入顺序变化。
+fn sorted(v: serde_json::Value) -> serde_json::Value {
+    match v {
+        serde_json::Value::Object(m) => {
+            let mut entries: Vec<(String, serde_json::Value)> = m.into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            serde_json::Value::Object(entries.into_iter().map(|(k, v)| (k, sorted(v))).collect())
+        }
+        serde_json::Value::Array(a) => {
+            serde_json::Value::Array(a.into_iter().map(sorted).collect())
+        }
+        other => other,
+    }
+}

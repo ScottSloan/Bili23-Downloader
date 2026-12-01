@@ -120,7 +120,9 @@ impl EventKind {
 }
 
 /// 事件的作用域；订阅时可以按它过滤（例如 GUI 的一个标签页只订阅自己的 `session_id`）。
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema,
+)]
 pub struct Scope {
     /// 解析会话
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,13 +139,14 @@ pub struct Scope {
 }
 
 /// 统一的事件封套：`{ schema_version, seq, ts, scope, kind, payload }`。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct EventEnvelope<P = serde_json::Value> {
     /// 封套 schema 版本
     pub schema_version: u32,
-    /// 每个订阅内单调递增的序号
+    /// 流内单调递增的序号：每个解析会话一条流，会话以外的事件共用全局流（ADR-006"P2 落地的细节"）
     pub seq: u64,
     /// 事件时间（UTC）
+    #[schemars(with = "String")]
     pub ts: jiff::Timestamp,
     /// 作用域
     pub scope: Scope,

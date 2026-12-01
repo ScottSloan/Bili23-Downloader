@@ -5,7 +5,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::content::{ContentKind, code_enum};
-use crate::ids::TaskId;
+use std::path::PathBuf;
+
+use crate::error::CoreError;
+use crate::ids::{NodeId, TaskId};
+use crate::library::{DedupAction, DedupPolicy};
+use crate::select::StreamPreference;
+use crate::stream::StreamSelection;
 
 code_enum! {
     /// 任务状态（P3 清单 Q2）。
@@ -72,7 +78,7 @@ code_enum! {
 }
 
 /// `task.list` 的查询（ADR-006 §2；ledger 第 4、5 行：排序、筛选与分页都在库中完成）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct TaskListQuery {
     /// 只列出这些状态；为空表示不限
@@ -105,7 +111,7 @@ impl Default for TaskListQuery {
 }
 
 /// 列表中的一个任务。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TaskSummary {
     /// 任务 ID
     pub id: TaskId,
@@ -127,10 +133,17 @@ pub struct TaskSummary {
     pub total_bytes: Option<u64>,
     /// 已下载字节数
     pub done_bytes: u64,
+    /// 最终路径（取流后定下，不含扩展名的基名；P4 起提供）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub final_path: Option<String>,
+    /// 最近一次进入当前状态时的附带信息（与 `TaskTransition::detail` 相同：失败的错误、警告、跳过的原因、
+    /// 待回答的查重问题；P4 起提供）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<serde_json::Value>,
 }
 
 /// `task.list` 的一页结果。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TaskPage {
     /// 本页条目
     pub items: Vec<TaskSummary>,
@@ -140,7 +153,7 @@ pub struct TaskPage {
 }
 
 /// 一次状态迁移（`task.state_changed` 的载荷，可以批量携带多项；ADR-006 §4"不丢、不覆盖"）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TaskTransition {
     /// 任务
     pub id: TaskId,
@@ -156,7 +169,7 @@ pub struct TaskTransition {
 }
 
 /// 一个任务的进度（`task.progress` 的载荷，按 tick 合并后批量推送）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TaskProgress {
     /// 任务
     pub id: TaskId,
@@ -166,6 +179,56 @@ pub struct TaskProgress {
     pub total: u64,
     /// 最近一个 tick 的速度（字节每秒）
     pub speed_bps: u64,
+}
+
+/// 一批操作中被拒绝的任务（`task.pause/resume/cancel/retry/remove/resolve_conflicts` 的结果）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TaskRejection {
+    /// 任务
+    pub id: TaskId,
+    /// 原因（`ARG_INVALID`，`context.state` 为任务当时的状态）
+    pub error: CoreError,
+}
+
+/// 对一个查重问题的回答（`task.resolve_conflicts` 的输入，草案 03 §6.2）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ConflictDecision {
+    /// 任务
+    pub id: TaskId,
+    /// 回答：该情形允许的动作之一（`DedupCase::allowed_actions`，不能是 `ask`）；不允许的动作按跳过处理
+    pub choice: DedupAction,
+}
+
+/// `task.create` 的选项（下载选项对话框 / CLI 参数）。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct CreateOptions {
+    /// 输出目录；不设置时用配置 `download.default_dir`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_dir: Option<PathBuf>,
+    /// 选流偏好；不设置时用配置（全部"自动"）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preference: Option<StreamPreference>,
+    /// 下载哪几路流；不设置时用配置
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub streams: Option<StreamSelection>,
+    /// `batch_index` 的起始号（D3；默认 1）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub batch_start: Option<u64>,
+    /// 查重策略；不设置时用配置 `library.dedup`（草案 03 §6.2，P4-11）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dedup: Option<DedupPolicy>,
+    /// 非交互（CLI `--non-interactive`、非终端）：查重的"询问"按跳过处理（草案 03 §6.1）
+    pub non_interactive: bool,
+}
+
+/// `task.create` 的结果（W21-c：同一批中来源键相同的节点只建第一个）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct CreateReport {
+    /// 新任务，顺序与去重后的节点顺序相同
+    pub tasks: Vec<TaskId>,
+    /// 因为与同一批中前面的节点来源键相同而没有建任务的节点
+    pub duplicates: Vec<NodeId>,
 }
 
 #[cfg(test)]

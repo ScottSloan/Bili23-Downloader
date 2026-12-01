@@ -106,7 +106,21 @@ pub struct ApiClient {
     hooks: Arc<RwLock<Option<Arc<dyn Hooks>>>>,
     proxy_mode: ProxyMode,
     clock: Clock,
+    slow: Arc<SlowMode>,
 }
+
+/// 降速窗口（`-509` / `-799` 之后由 app 开启，P4 清单 Q3）：窗口内请求串行，相邻请求的开始时间间隔不少于
+/// [`SLOW_INTERVAL`]。只作用于本客户端（解析与取流），不影响 CDN 下载。
+#[derive(Default)]
+struct SlowMode {
+    /// 窗口结束的时刻
+    until: std::sync::Mutex<Option<tokio::time::Instant>>,
+    /// 窗口内串行用的锁，内容是上一个请求开始的时刻
+    serial: tokio::sync::Mutex<Option<tokio::time::Instant>>,
+}
+
+/// 降速窗口内相邻请求的最小间隔。
+pub const SLOW_INTERVAL: Duration = Duration::from_secs(1);
 
 impl std::fmt::Debug for ApiClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -156,7 +170,30 @@ impl ApiClient {
             hooks: Arc::new(RwLock::new(None)),
             proxy_mode,
             clock: Arc::new(system_clock),
+            slow: Arc::new(SlowMode::default()),
         }
+    }
+
+    /// 开启（或顺延）降速窗口：从现在起 `window` 内请求串行、间隔不少于 [`SLOW_INTERVAL`]（P4 清单 Q3）。
+    pub fn slow_down(&self, window: Duration) {
+        let until = tokio::time::Instant::now() + window;
+        let mut g = self
+            .slow
+            .until
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if g.is_none_or(|u| u < until) {
+            *g = Some(until);
+        }
+    }
+
+    /// 是否处于降速窗口内。
+    pub fn slowed(&self) -> bool {
+        self.slow
+            .until
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some_and(|u| tokio::time::Instant::now() < u)
     }
 
     /// 修改全局并发上限。
@@ -199,6 +236,7 @@ impl ApiClient {
     }
 
     fn signal(&self, s: &RiskSignal) {
+        tracing::info!(signal = ?s, "risk signal");
         if let Some(h) = self.hooks() {
             h.on_signal(s);
         }
@@ -273,6 +311,17 @@ impl ApiClient {
                     .acquire()
                     .await
                     .map_err(|_| CoreError::new(ErrorCode::Internal, "limiter closed"))?;
+                // 降速窗口内：串行，并与上一个请求的开始时间至少间隔 SLOW_INTERVAL
+                let _serial = if self.slowed() {
+                    let mut g = self.slow.serial.lock().await;
+                    if let Some(last) = *g {
+                        tokio::time::sleep_until(last + SLOW_INTERVAL).await;
+                    }
+                    *g = Some(tokio::time::Instant::now());
+                    Some(g)
+                } else {
+                    None
+                };
                 self.transport.execute(&wire).await
             };
             let resp: WireResponse = match result {
@@ -283,7 +332,9 @@ impl ApiClient {
                         tokio::time::sleep(Duration::from_secs(u64::from(st.conn))).await;
                         continue;
                     }
-                    return Err(te.into_core(req.endpoint.id, self.proxy_mode));
+                    let err = te.into_core(req.endpoint.id, self.proxy_mode);
+                    tracing::info!(endpoint = req.endpoint.id, code = %err.code, dev_message = %err.dev_message, "api request failed");
+                    return Err(err);
                 }
             };
             for sc in resp.headers_named("set-cookie") {
@@ -298,8 +349,16 @@ impl ApiClient {
             };
             match next {
                 Next::Retry => {}
-                Next::Fail(e) => return Err(e),
+                Next::Fail(e) => {
+                    tracing::info!(endpoint = req.endpoint.id, status = resp.status, code = %e.code, dev_message = %e.dev_message, "api request failed");
+                    return Err(e);
+                }
                 Next::Accept => {
+                    tracing::debug!(
+                        endpoint = req.endpoint.id,
+                        status = resp.status,
+                        "api request ok"
+                    );
                     return Ok(ApiResponse {
                         payload: resp.payload,
                         headers: resp.headers,
@@ -800,5 +859,44 @@ pub(crate) mod tests {
             assert!(r.unwrap().is_ok());
         }
         assert_eq!(t.1.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slow_mode_serializes_and_spaces_requests() {
+        struct Rec(std::sync::Mutex<Vec<tokio::time::Instant>>);
+        impl Transport for Rec {
+            fn execute<'a>(
+                &'a self,
+                _: &'a WireRequest,
+            ) -> BoxFuture<'a, Result<WireResponse, TransportError>> {
+                Box::pin(async move {
+                    self.0.lock().unwrap().push(tokio::time::Instant::now());
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    Ok(WireResponse::ok(Payload::Json(json!({"code": 0}))))
+                })
+            }
+        }
+        let t = Arc::new(Rec(std::sync::Mutex::new(Vec::new())));
+        let c = ApiClient::new(t.clone(), Arc::new(CookieStore::new()), ProxyMode::Disabled)
+            .with_max_concurrency(4);
+        assert!(!c.slowed());
+        c.slow_down(Duration::from_secs(60));
+        c.slow_down(Duration::from_secs(5)); // 不会缩短窗口
+        assert!(c.slowed());
+        let mut set = tokio::task::JoinSet::new();
+        for _ in 0..4 {
+            let c = c.clone();
+            set.spawn(async move { c.json(&ApiRequest::new(&endpoints::NAV)).await });
+        }
+        while let Some(r) = set.join_next().await {
+            assert!(r.unwrap().is_ok());
+        }
+        let starts = t.0.lock().unwrap().clone();
+        assert_eq!(starts.len(), 4);
+        for w in starts.windows(2) {
+            assert!(w[1] - w[0] >= SLOW_INTERVAL, "{:?}", w[1] - w[0]);
+        }
+        tokio::time::advance(Duration::from_secs(61)).await;
+        assert!(!c.slowed());
     }
 }

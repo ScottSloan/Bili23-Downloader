@@ -1,47 +1,122 @@
-//! Bili23 Downloader Next 的命令行前端（ADR-004 D4：只依赖 `bili23-app` 与 `bili23-domain`）。
-//!
-//! P2 只有开发用的 `bili23 dev …` 子命令（feature `dev`，发布产物不开启，P2 清单 Q15）；正式命令在 P4。
+//! `bili23` 可执行文件：进程级的初始化（日志、panic hook、Ctrl-C、运行时），命令本身在库中（[`bili23_cli::run`]）。
 
+use std::io::IsTerminal;
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use clap::{Parser, Subcommand};
-
+use bili23_app::AppOptions;
+use bili23_app::logging::{LogOptions, write_crash_report};
+use bili23_cli::cli::Cli;
 #[cfg(feature = "dev")]
-mod dev;
-#[cfg(feature = "dev")]
-mod dev_download;
-
-/// Bili23 Downloader 3.x
-#[derive(Debug, Parser)]
-#[command(
-    name = "bili23",
-    version,
-    about = "Bili23 Downloader 3.x（开发中，命令行功能在 P4 实现）"
-)]
-struct Cli {
-    #[command(subcommand)]
-    cmd: Option<Cmd>,
-}
-
-#[derive(Debug, Subcommand)]
-enum Cmd {
-    /// 开发用命令（回放、测试身份、真实接口冒烟）
-    #[cfg(feature = "dev")]
-    #[command(subcommand)]
-    Dev(dev::DevCmd),
-}
+use bili23_cli::cli::Cmd;
+use bili23_cli::{Env, exit};
+use clap::Parser;
+use tokio_util::sync::CancellationToken;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    match cli.cmd {
-        #[cfg(feature = "dev")]
-        Some(Cmd::Dev(c)) => dev::run(c),
-        None => {
-            println!(
-                "Bili23 Downloader 3.x 仍在开发中，命令行功能尚未实现。使用 --help 查看帮助。"
-            );
-            ExitCode::SUCCESS
+    #[cfg(feature = "dev")]
+    if let Some(Cmd::Dev(c)) = cli.cmd {
+        return bili23_cli::dev::run(c);
+    }
+    let g = &cli.global;
+    let color =
+        !g.no_color && std::env::var_os("NO_COLOR").is_none() && std::io::stderr().is_terminal();
+    // 日志目录：与 App 相同的规则（`--data-dir`、`BILI23_DATA_DIR`、便携模式、系统目录）
+    let log_dir = bili23_app::logging::default_dir(g.data_dir.clone());
+    let _log = log_dir.as_ref().and_then(|dir| {
+        let stderr = if g.quiet {
+            None
+        } else {
+            Some(
+                match g.verbose {
+                    0 => "warn",
+                    1 => "info",
+                    _ => "debug",
+                }
+                .to_owned(),
+            )
+        };
+        match bili23_app::logging::init(&LogOptions {
+            dir: dir.clone(),
+            file_prefix: "bili23-cli".into(),
+            stderr,
+            file: "info".into(),
+            ansi: color,
+        }) {
+            Ok((guard, warning)) => {
+                if let Some(w) = warning {
+                    tracing::warn!(code = %w.code, dev_message = %w.dev_message, "log directory unavailable");
+                }
+                Some(guard)
+            }
+            Err(_) => None,
         }
+    });
+    // panic hook：写本地崩溃报告（Plan 10.3），不联网上报
+    let crash_dir = log_dir.clone();
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let bt = std::backtrace::Backtrace::force_capture();
+        let message = format!("{info}\n\nbacktrace:\n{bt}");
+        tracing::error!("panic: {info}");
+        match crash_dir
+            .as_deref()
+            .and_then(|d| write_crash_report(d, "bili23", &message))
+        {
+            Some(p) => eprintln!("错误：内部错误，崩溃报告：{}", p.display()),
+            None => default_hook(info),
+        }
+    }));
+
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("错误：无法启动运行时：{e}");
+            return ExitCode::from(exit::ERROR);
+        }
+    };
+    let interrupt = CancellationToken::new();
+    let stdin_tty = std::io::stdin().is_terminal();
+    let stderr_tty = std::io::stderr().is_terminal();
+    let env = Env {
+        options: AppOptions {
+            locale: "zh-CN".into(),
+            program: "bili23".into(),
+            ..AppOptions::default()
+        },
+        stdout: Env::shared(std::io::stdout()),
+        stderr: Env::shared(std::io::stderr()),
+        stdin: Arc::new(std::sync::Mutex::new(Box::new(std::io::BufReader::new(
+            std::io::stdin(),
+        )))),
+        interactive: stdin_tty && stderr_tty,
+        progress: stderr_tty,
+        interrupt: interrupt.clone(),
+    };
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        rt.block_on(async move {
+            // 第一次 Ctrl-C：按退出协议落盘后退出 130；第二次：立即退出 130（Q14）
+            let token = interrupt.clone();
+            tokio::spawn(async move {
+                let pressed = AtomicBool::new(false);
+                while tokio::signal::ctrl_c().await.is_ok() {
+                    if pressed.swap(true, Ordering::SeqCst) {
+                        std::process::exit(i32::from(exit::INTERRUPTED));
+                    }
+                    token.cancel();
+                }
+            });
+            bili23_cli::run(cli, env).await
+        })
+    }));
+    match result {
+        Ok(code) => ExitCode::from(code),
+        Err(_) => ExitCode::from(exit::ERROR),
     }
 }
 
@@ -54,7 +129,7 @@ mod tests {
     #[test]
     fn help_lists_dev_only_with_feature() {
         let help = Cli::command().render_long_help().to_string();
-        assert_eq!(help.contains("dev"), cfg!(feature = "dev"), "{help}");
+        assert_eq!(help.contains("dev  "), cfg!(feature = "dev"), "{help}");
         Cli::command().debug_assert();
     }
 }

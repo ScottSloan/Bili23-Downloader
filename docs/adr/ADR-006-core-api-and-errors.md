@@ -267,3 +267,69 @@ CoreError {
 | b | 契约格式 | `schema_version` 只放在事件封套与 CLI 的顶层输出上，单个 DTO 不带；把 `schemars` 加入 domain 的 D1 白名单（`xtask/deps-rules.toml` 的 `pure_data`，只用 derive，在 PR 中写明理由），DTO 的 JSON Schema 由它导出并用 `insta` 快照守护；媒体库的行 ID（`file_id`、`root_id`、`variant_id`）保持 `i64`，作为"对外 ID 都是带前缀的字符串"的例外；`CoreError` 的 JSON 以代码为准（`code, category, retryable, context, dev_message`），人类可读的文案由 CLI 按错误码生成 |
 | c | `task.create` | 保持只接受**已展开**的 NodeId；"选择表达式 → 加载剩余页 → 展开 → 建任务"由调用方（CLI / GUI）编排；会话内重复的条目在 `task_create` 中按 SourceKey 去重（同一批中只建第一个） |
 
+
+## P4 落地的细节【已定·P4，2026-12-01】
+
+> 本节记录 P4 实现时定下的细节，不改动上文的结论（先例：本 ADR 的"P2 / P3 落地的细节"）。依据：P4 执行清单 Q1～Q15（[P4-checklist](../phases/P4-checklist.md)，维护者全部按建议确认）与"W21 的结论"。上文"文档核对注记"第 1～5、7、8 条在本阶段处理，处理结果如下。
+
+### 契约类型（文档核对注记第 2 条，P4-01）
+
+| 类型 | 去向 |
+|---|---|
+| `RemoveReport`、`RevealTarget`、`RevealOutcome`、`AdoptReport`、`FindMovedReport` | 移到 domain（`library.rs`），`bili23-library` 重新导出 |
+| `AuthStatus`、`QrStart`、`SmsSent`、`Captcha`、`GeetestResult`、`SizeClass` | 移到 domain（新模块 `account.rs`）；`SizeClass` 的代码为 `small / medium / large`，缓存文件名的短名与 BFS 缩放后缀留在 api（`size_short`、`size_suffix`） |
+| `TaskRejection`、`ConflictDecision`、`CreateOptions` | 移到 domain（`task.rs`）。`ConflictDecision` 由 `answer: Value` 改为 `choice: DedupAction` |
+| `StreamSelection` | 移到 domain（`stream.rs`），store 的配置重新导出 |
+| `App::paths()` | 返回 domain 的 `PathsView`（字符串路径与来源 `system / portable / override`） |
+| `App::config()` | 改为 crate 内部；对外经 `config.*` |
+| `App::bootstrap()` | 返回失败步骤的错误码列表，不再暴露 api 的 `BootstrapReport` |
+| `start_tasks` / `create_tasks`、重新导出的 `DevTransport` / `MemorySecrets`、`AppOptions::transport` / `update_transport` / `library_ports` | 测试注入用，`#[doc(hidden)]`，不属于契约 |
+
+- 契约 DTO 都派生 `JsonSchema`（`schemars` 已加入 D1 白名单）；`crates/domain/tests/contract_snapshots.rs` 的 `dto_schemas` 快照守护 39 个 DTO 的 schema。带前缀的 ID、`SourceKey`、`FileRole`、`ItemFlags` 的 schema 是带说明（ID 另带正则）的字符串。
+- `TaskSummary` 新增 `final_path`、`outcome`（只增字段，带默认值）：CLI 汇总结果时要用。
+
+### 新增用例
+
+| 用例 | `App` 方法 | 说明 |
+|---|---|---|
+| `config.get / set / reset / schema / export` | `config_get` / `config_set` / `config_reset` / `config_schema` / `config_export` | 点分键 + JSON 值，键是否存在按配置的 JSON Schema 判断；`set` 经 serde 与 `Config::validate` 校验，写回只存与默认值不同的键并保留注释；结果 `ConfigChange` 带 `restart_required`。`reset` 整份重置时附加文件限定词保留（W4）。导出不含凭据（P4-03） |
+| `system.version / doctor / check_update` | `system_version` / `system_doctor(offline)` / `system_check_update(manual)` | 诊断项的稳定代码：`ffmpeg`、`ffmpeg_components`、`ffprobe`、`dir_config`、`dir_data`、`dir_cache`、`dir_logs`、`secret_store`、`engine_lock`、`proxy`、`network`、`update`；结论 `ok / warn / fail / skipped`。检查更新走 verhub（见下） |
+| `selection.prepare` | `prepare_selection(session, expr, load_cap)` | W21-c 的编排中 CLI 与 GUI 共用的一段：求值 → 表达式要求"全部"时加载剩余页 → 展开未展开的条目 → 再求值；返回的节点都已展开 |
+| `task.run` | `task_run` | 放开派发并清除风控暂停（用户的手动操作） |
+| — | `acquire_engine` / `engine_holder` / `ensure_tasks_mode(Manage \| Run)` | 引擎持有者锁与任务服务的运行方式（下节） |
+
+- `naming.variables / preview / validate` 与通知收件箱 `notice.pending / dismiss` 没有 CLI 命令使用，留到 P5（推迟事项 P5-22）。
+- `task.create` 返回 `CreateReport { tasks, duplicates }`：同一批中来源键相同的节点只建第一个（W21-c）。
+
+### 引擎持有者锁与任务服务的运行方式（Plan 9.2；文档核对注记第 4 条之外的 P4-13）
+
+- `<data>/engine.lock` 由 std 的 `File::try_lock` 加排他锁（三平台同一套代码，进程退出时由系统释放）；持有者的 PID、程序名、开始时间写在 `engine.lock.info`（Windows 的文件锁是强制锁，被锁的文件别的进程读不了）。新错误码 **`IO_ENGINE_BUSY`**（退出码 1，`context.pid / program / since_ms`）。
+- 启动调度器、修改任务、修改媒体库（检查、校验、重定位、接受变更、删除记录、接管）之前取锁；只读查询（`task.list / get / counts`、`library.lookup / item / list / roots`、`config.*`、`system.*`）不取锁，任务库在没有任务服务时用独立连接只读打开。
+- 任务服务分两种方式：`Manage`（只改状态，调度器暂停派发）与 `Run`（派发并运行）。`task.create` 以 `Run` 启动；`task.pause / cancel / remove / resolve_conflicts` 在没有任务服务时以 `Manage` 启动。调度器新增 `set_held`：暂停期间排队的任务保持排队、不改状态，运行中的任务照常完成。
+
+### 风控对下载队列的作用（文档核对注记第 7 条，P4-14）
+
+- HTTP 412 / `-412`：上文"P2 落地的细节"的全局风控暂停同时作用于下载队列——调度器停止派发新的取流，已经在下 CDN 字节的任务照常完成；取流时遇到 412 的任务进入 `failed`（`RISK_412`，不自动重试）。解除条件与解析相同：用户的手动操作（`task.resume / retry / run`、手动解析）成功后清除，没有冷却计时器。
+- `-509` / `-799`：api 已退避 10 秒重试一次；app 收到 `RiskSignal::Throttled` 后开启 **60 秒降速窗口**（`ApiClient::slow_down`），窗口内 API 请求串行、相邻请求开始时间间隔不少于 1 秒，再次收到则顺延；只作用于解析与取流，不限制 CDN 下载。
+
+### 查重（文档核对注记第 8 条，P4-11）
+
+- 配置 `[library.dedup]`（`same_variant`、`other_variant`、`missing`、`unreachable`，值为 `DedupAction` 的代码），按 `DedupCase::allowed_actions` 校验：相同变体 `ask / skip / download_anyway / overwrite`；其他变体 `ask / skip / new_variant / replace`；缺失 `proceed / skip / find_first`；不可达 `ask / skip / download_anyway`。
+- `CreateOptions.dedup` 覆盖配置，`non_interactive` 时"询问"按跳过处理；两项都固化进任务参数（`TaskSpec`）。第 1 检查点只在策略明确为"跳过"时生效（不因非交互把"询问"提前判为跳过）。
+- **覆盖**：新产物合并完成后、改名到位之前，把相同变体的旧文件移入回收站并删除旧变体的记录，新产物改用旧主文件的基名；**替换**：新变体就位之后把其他变体移入回收站并删除记录（`Library::retire_variants`，只处理变体独占的文件）。回收站失败时不降级为永久删除，任务以 `completed_with_warnings` 结束，旧文件保留。
+- CLI `--on-exists` 表达三种意图，套到会询问的各情形上（`DedupPolicy::on_exists`）：`skip`；`download_anyway` / `new_variant`（两份都留）；`overwrite` / `replace`（用新的替换旧的；不可达根目录无法替换，按两份都留）。
+- `resolve_conflicts` 的回答不能是 `ask / proceed / find_first`（拒绝，`ARG_INVALID`）；回答不是该情形允许的动作时按跳过处理。
+
+### 退出码（"W21 的结论" a 的细化）
+
+- 单个错误：`ErrorCode::exit_code`（只有 `LIB_DUPLICATE` 为 9，其余 `LIB_*` 为 1）。
+- 批量（`download`、`task run / resume / retry`）：有失败的任务为 6——**但全部任务都失败、且各自错误的退出码相同时，用那个退出码**（例如唯一的任务合并失败为 7，取流被风控拦截为 5；这时并不是"部分失败"）；没有失败、但有任务因风控暂停没有运行为 5；都没有、但有任务因查重被跳过且没有指定 `--on-exists` 为 9；否则为 0。130 由中断得出。
+- 【提议】这一条细化在 P4 报告中请维护者确认；如果坚持"有失败即 6"，只需改 `apps/cli/src/exit.rs` 的 `for_batch`。
+
+### 检查更新（ADR-005 §4）
+
+- verhub 的 HTTP API：`POST https://verhub.hanloth.cn/api/v1/public/scottsloan-bili23-downloader/versions/check-update`，请求体 `current_version`、`current_comparable_version`（语义化版本去掉预发布部分）、`include_preview`、`locale`（与 2.x `to_verhub_locale` 相同）。实现在 `crates/api/src/update.rs`；verhub 不是 B 站接口，不进接口目录。请求用独立的、不带 B 站 Cookie 的客户端，走应用的代理配置，不做事件采集。
+
+### 日志（Plan 10.3，P4-12）
+
+- `bili23_app::logging`：`tracing` 输出到 stderr 与 `AppPaths::logs` 下按天滚动的文件（`<前缀>.YYYY-MM-DD.log`，保留 14 个），写出前统一脱敏（Cookie 与认证头、`SESSDATA` / `bili_jct` / `refresh_token` / `access_key` / `w_rid` / `upsig` 等键值、地址中的用户名密码）；崩溃报告 `crash-<时间>.txt` 保留 10 份。环境变量 `BILI23_LOG` 覆盖级别。

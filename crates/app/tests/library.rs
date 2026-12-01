@@ -17,6 +17,7 @@ fn start(dir: &Path) -> App {
         locale: "zh-CN".into(),
         secrets: Some(std::sync::Arc::new(MemorySecrets::default())),
         transport: None,
+        ..AppOptions::default()
     })
     .unwrap()
 }
@@ -50,7 +51,7 @@ async fn library_use_cases_and_events() {
     let dir = tempfile::tempdir().unwrap();
     let app = start(dir.path());
     // 启动时做了一次滚动备份
-    let backups = std::fs::read_dir(app.paths().data.join("backups"))
+    let backups = std::fs::read_dir(std::path::Path::new(&app.paths().data).join("backups"))
         .unwrap()
         .count();
     assert_eq!(backups, 1);
@@ -105,7 +106,7 @@ async fn library_use_cases_and_events() {
     // 检查（长操作）：删掉文件后发 file_state_changed 与 item_changed，最后 operation.finished
     std::fs::remove_file(&main).unwrap();
     let mut sub = app.subscribe(filter(), None);
-    let op = app.library_check(CheckScope::All, true).await;
+    let op = app.library_check(CheckScope::All, true).await.unwrap();
     let events = until_finished(&mut sub).await;
     let kinds: Vec<EventKind> = events.iter().map(|e| e.kind).collect();
     assert!(kinds.contains(&EventKind::OperationProgress), "{kinds:?}");
@@ -125,7 +126,10 @@ async fn library_use_cases_and_events() {
     let moved = dir.path().join("moved");
     std::fs::create_dir_all(&moved).unwrap();
     std::fs::write(moved.join("v.mp4"), b"video").unwrap();
-    let op = app.library_find_moved(CheckScope::All, moved.clone()).await;
+    let op = app
+        .library_find_moved(CheckScope::All, moved.clone())
+        .await
+        .unwrap();
     let events = until_finished(&mut sub).await;
     assert_eq!(
         events.last().unwrap().payload["result"]["found"]
@@ -135,7 +139,7 @@ async fn library_use_cases_and_events() {
         1
     );
     app.wait_operation(op).await;
-    let op = app.library_verify_full(CheckScope::All).await;
+    let op = app.library_verify_full(CheckScope::All).await.unwrap();
     assert_eq!(
         until_finished(&mut sub).await.last().unwrap().payload["ok"],
         true
@@ -149,7 +153,7 @@ async fn library_use_cases_and_events() {
         br#"<movie><uniqueid type="bvid">BV1GJ411x7h7</uniqueid></movie>"#,
     )
     .unwrap();
-    let op = app.library_adopt(adopt_dir).await;
+    let op = app.library_adopt(adopt_dir).await.unwrap();
     let fin = until_finished(&mut sub).await.pop().unwrap();
     assert_eq!(fin.payload["result"]["registered"], 1);
     assert_eq!(fin.payload["result"]["part_unresolved"], 1);
@@ -171,7 +175,8 @@ async fn library_use_cases_and_events() {
             },
             true,
         )
-        .await;
+        .await
+        .unwrap();
     until_finished(&mut sub).await;
     app.wait_operation(op).await;
     let f = app
@@ -224,7 +229,7 @@ async fn library_use_cases_and_events() {
     assert_eq!(e.kind, EventKind::LibraryItemChanged);
 
     // 取消长操作
-    let op = app.library_check(CheckScope::All, true).await;
+    let op = app.library_check(CheckScope::All, true).await.unwrap();
     app.cancel_operation(op).await;
     app.wait_operation(op).await;
     app.shutdown(Duration::from_secs(1)).await;

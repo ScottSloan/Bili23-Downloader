@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-本文件是 Bili23 Downloader 3.x（代号 Next）的工作约定。这个项目用 Rust + Tauri 2 + React 重写 2.x。规划与 P0～P3 已完成：core 的各个 crate 与开发用的 `bili23 dev` 已有实现，正式的 CLI（P4）与界面（P5）还没有。在每个会话中处理本项目之前，都要先读完本文件。
+本文件是 Bili23 Downloader 3.x（代号 Next）的工作约定。这个项目用 Rust + Tauri 2 + React 重写 2.x。规划与 P0～P3 已完成：core 的各个 crate 与 CLI alpha（P4）已有实现，界面（P5）还没有。在每个会话中处理本项目之前，都要先读完本文件。
 
 ## 先读这两份
 
@@ -19,7 +19,7 @@
   - 长任务可以分几轮进行；每轮结束时把进度记进 STATUS.md。
   - **CI 只做静态检查，不运行测试**（ADR-009）：`ci.yml` 是 lint 加三平台的 clippy、文档、musl 编译检查（三平台作业名仍叫 `test (…)`，是分支保护的必需检查）；`release.yml` 构建之前不再跑测试。
   - 全部测试都在本机运行，频率照上面的规定：阶段收尾时跑全量测试，做法是在主检出目录运行 `cargo xtask pre-release --skip-realfs`（它下载并核对随包 FFmpeg，设置 `BILI23_FFMPEG_DIR`、`BILI23_REQUIRE_FFMPEG=1`、`BILI23_REQUIRE_FIXTURES=1` 后跑全量测试与覆盖率门槛；只设 `BILI23_REQUIRE_FIXTURES=1` 不够，FFmpeg 产物比对与任务流水线端到端缺 FFmpeg 时仍会跳过）；**发布前**，打 `v3.*` tag、推送之前在本机运行 `cargo xtask pre-release`（覆盖率门槛、FFmpeg 产物比对、任务流水线端到端、媒体库真实文件系统），全部通过才推送 tag。它只覆盖本机平台。
-- **只留在本地的测试数据（2026-11-30 起）**：`fixtures/api/`、`fixtures/golden/`（`ffmpeg/` 除外）、`tools/golden-export/`、`tools/perf-baseline/` 不入库，见 [fixtures/README.md](fixtures/README.md)。读这些数据的测试开头要写 `bili23_testkit::require_fixtures!(…)`，没有数据时跳过。CI 和在 worktree 中运行的会话都没有这些数据，黄金比对只能在主检出目录中运行；阶段收尾验收按上一条运行 `cargo xtask pre-release`，确保一个都不跳过。注意：它运行 `bili23-cli` 的测试时目前不开 `dev` feature、不设严格变量（推迟事项 P4-15）。
+- **只留在本地的测试数据（2026-11-30 起）**：`fixtures/api/`、`fixtures/golden/`（`ffmpeg/` 除外）、`tools/golden-export/`、`tools/perf-baseline/` 不入库，见 [fixtures/README.md](fixtures/README.md)。读这些数据的测试开头要写 `bili23_testkit::require_fixtures!(…)`，没有数据时跳过。CI 和在 worktree 中运行的会话都没有这些数据，黄金比对只能在主检出目录中运行；阶段收尾验收按上一条运行 `cargo xtask pre-release`，确保一个都不跳过。它运行 `bili23-cli` 的测试时开 `dev` feature 并设置同样的严格变量（P4 起；CLI 端到端也读本地录制与 FFmpeg）。
 
 ## 文档地图
 
@@ -31,6 +31,7 @@
 | `docs/audits/` | 仓库审计报告（2026-11-30 半期审计） |
 | `docs/ffmpeg-components.md` | 随包 FFmpeg 的组件需求清单，被 `bili23-media` 用 `include_str!` 编译进程序，必须入库 |
 | `docs/porting-ledger.md` | 2.x 修复与 3.x 待办的对照表，以及有意差异 |
+| `docs/cli.md` | 命令行（`bili23`）的使用说明：命令、选项、输出约定、退出码 |
 | `docs/deferred-items.md` | 推迟事项总表：按去向分组，逐条注明状态与出处；STATUS 第 4 节是它的摘要 |
 | `docs/phases/` | 各阶段的阶段报告（从 P0 开始） |
 

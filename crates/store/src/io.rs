@@ -201,6 +201,30 @@ fn sync(doc: &mut Table, diff: &toml::Table, known: &toml::Table) {
     }
 }
 
+/// 导出的配置文本开头的说明。
+pub const EXPORT_HEADER: &str =
+    "# Bili23 Downloader 3.x 配置导出。不含任何凭据（Cookie、代理用户名与密码都不在其中）。
+";
+
+/// 导出配置（`config export`，ledger 第 17 行后半；P4 清单 Q8）：完整的 TOML（含默认值），去掉凭据相关的字段——
+/// 代理用户名，以及代理地址中的用户信息（`http://user:pass@host` → `http://host`）。代理密码与 Cookie 本来就只在凭据库中。
+///
+/// # Panics
+///
+/// 不会：`Config` 的每个字段都能表示为 TOML。
+pub fn export_toml(config: &Config) -> String {
+    let mut c = config.clone();
+    c.network.proxy.username = None;
+    if let Some(u) = c.network.proxy.url.as_mut()
+        && let Some((scheme, rest)) = u.split_once("://")
+        && let Some((_, host)) = rest.rsplit_once('@')
+    {
+        *u = format!("{scheme}://{host}");
+    }
+    let body = toml::to_string_pretty(&c).expect("Config 总能转成 TOML");
+    format!("{EXPORT_HEADER}{body}")
+}
+
 impl ConfigStore {
     /// 配置目录下的配置存储。
     pub fn new(dir: impl Into<PathBuf>) -> Self {
@@ -382,6 +406,25 @@ impl ConfigStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_strips_credentials() {
+        let mut c = Config::default();
+        c.network.proxy.mode = crate::config::ProxyMode::Manual;
+        c.network.proxy.url = Some("http://alice:secret@127.0.0.1:7890".into());
+        c.network.proxy.username = Some("alice".into());
+        let t = export_toml(&c);
+        assert!(t.starts_with(EXPORT_HEADER));
+        assert!(!t.contains("alice") && !t.contains("secret"), "{t}");
+        assert!(t.contains("http://127.0.0.1:7890"));
+        // 导出的文本能原样读回
+        let back: Config = toml::from_str(t.trim_start_matches(EXPORT_HEADER)).unwrap();
+        assert_eq!(
+            back.network.proxy.url.as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(back.download, c.download);
+    }
 
     #[test]
     fn line_col_counts_chars() {

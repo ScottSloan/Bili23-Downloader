@@ -610,6 +610,7 @@ impl App {
         };
         if outcome.is_ok() && trigger == Trigger::Manual {
             self.inner.risk_paused.store(false, Ordering::SeqCst);
+            self.apply_hold();
         }
         if outcome.is_ok() {
             let nodes = self.source_nodes(s, source);

@@ -15,5 +15,6 @@ pub mod playurl;
 #[cfg(any(test, feature = "replay"))]
 pub mod replay;
 pub mod risk;
+pub mod update;
 pub mod url;
 pub mod wbi;

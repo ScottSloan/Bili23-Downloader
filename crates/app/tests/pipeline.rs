@@ -16,7 +16,7 @@ use bili23_app::{App, AppOptions, Filter};
 use bili23_domain::{EventKind, ExpandPolicy, ItemStatus, Projection, TaskState};
 use bili23_platform::secret::MemoryStore;
 use bili23_testkit::fake_cdn::FakeCdn;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 fn inputs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ffmpeg-inputs")
@@ -142,6 +142,7 @@ async fn parse_create_download_merge() {
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(MemoryStore::default())),
         transport: Some(t),
+        ..AppOptions::default()
     })
     .unwrap();
     let s = app.open_session(None, ExpandPolicy::Natural).await;
@@ -189,7 +190,7 @@ async fn parse_create_download_merge() {
         .await
         .unwrap()
         .unwrap();
-    let task = app.task_get(ids[0]).await.unwrap().unwrap();
+    let task = app.task_get(ids.tasks[0]).await.unwrap().unwrap();
     assert_eq!(task.state, TaskState::Completed, "{task:?}");
 
     // 成品：最终路径下的 mp4，临时目录已清理
@@ -264,7 +265,8 @@ async fn parse_create_download_merge() {
             },
         )
         .await
-        .unwrap()[0]
+        .unwrap()
+        .tasks[0]
     };
     let second = create_again(app.clone()).await;
     let asked = wait_state(&mut changed, second, TaskState::AwaitingDecision).await;
@@ -279,7 +281,7 @@ async fn parse_create_download_merge() {
     // 回答"跳过"
     app.task_resolve_conflicts(vec![ConflictDecision {
         id: second,
-        answer: json!({"choice": "skip"}),
+        choice: bili23_domain::DedupAction::Skip,
     }])
     .await
     .unwrap();
@@ -290,7 +292,7 @@ async fn parse_create_download_merge() {
     wait_state(&mut changed, third, TaskState::AwaitingDecision).await;
     app.task_resolve_conflicts(vec![ConflictDecision {
         id: third,
-        answer: json!({"choice": "download_anyway"}),
+        choice: bili23_domain::DedupAction::DownloadAnyway,
     }])
     .await
     .unwrap();
@@ -397,6 +399,7 @@ cover = true
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(MemoryStore::default())),
         transport: Some(t),
+        ..AppOptions::default()
     })
     .unwrap();
     let s = app.open_session(None, ExpandPolicy::Natural).await;
@@ -438,7 +441,8 @@ cover = true
             },
         )
         .await
-        .unwrap()[0];
+        .unwrap()
+        .tasks[0];
     // 封面图片没有录制 → 降级为警告：任务"完成（有警告）"
     let done = wait_state(&mut changed, id, TaskState::CompletedWithWarnings).await;
     let warn = done.payload["items"]
