@@ -203,7 +203,7 @@
 | [i18next](https://www.npmjs.com/package/i18next) / [react-i18next](https://www.npmjs.com/package/react-i18next) | 国际化 | ADR-008 | 27.2.10 / 2026-11-27；18.0.3 / 2026-11-19 | MIT | ✅ | 活跃 | 备选 FormatJS：[react-intl](https://www.npmjs.com/package/react-intl) 12.2.2，BSD-3-Clause ✅ |
 | [vitest](https://www.npmjs.com/package/vitest) | 单元测试（dev） | ADR-008 | 5.1.2 / 2026-11-25 | MIT | ✅ | 活跃 | 配合 [jsdom](https://www.npmjs.com/package/jsdom) 31.0.1（MIT） |
 | [@testing-library/react](https://www.npmjs.com/package/@testing-library/react) / [user-event](https://www.npmjs.com/package/@testing-library/user-event) / [jest-dom](https://www.npmjs.com/package/@testing-library/jest-dom) | 组件测试（dev） | ADR-008 | 16.3.3 / 2026-08-27；14.6.13 / 2026-11-18；8.0.0 / 2026-11-19 | MIT | ✅ | 正常 | — |
-| [@playwright/test](https://www.npmjs.com/package/@playwright/test) | 视觉回归（dev） | ADR-008 | 1.65.1 / 2026-11-28 | Apache-2.0 | ✅ | 活跃（微软） | 浏览器二进制在 CI 中下载，不分发 |
+| [@playwright/test](https://www.npmjs.com/package/@playwright/test) | 视觉回归（dev） | ADR-008 | 1.65.1 / 2026-11-28 | Apache-2.0 | ✅ | 活跃（微软） | 浏览器二进制在 CI 中下载，不分发（2026-11-30 起 CI 不运行测试，视觉回归改为本机运行，见 ADR-009 与推迟事项 P5-16） |
 | [eslint](https://www.npmjs.com/package/eslint) + [prettier](https://www.npmjs.com/package/prettier)，或 [@biomejs/biome](https://www.npmjs.com/package/@biomejs/biome) | 代码规范（dev） | ADR-008（P5 前定） | 10.16.0；3.10.1；2.6.9 | MIT；MIT；MIT OR Apache-2.0 | ✅ | 活跃 | — |
 
 **探针：npm 传递依赖的许可证分布**

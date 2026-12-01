@@ -439,7 +439,7 @@ bili23-rpc ─┘           │
 
 ## 8. 分阶段路线图
 
-> 时长是**假设**（1–2 名开发者）。两条轨道并行：工程轨道（P）和 UX 轨道（U）。
+> 时长是**假设**（1–2 名开发者）。两条轨道并行：工程轨道（P）和 UX 轨道（U）。（见附录 B-13）
 
 ### 8.1 工程轨道
 
@@ -448,7 +448,7 @@ bili23-rpc ─┘           │
 | **P0 基线与准备**（2–3 周） | 冻结对照基准，搭工程骨架 | 建 `next` 分支（P0-2）；Python 侧的对照样例导出工具只放在 next 分支的 `tools/`，只读调用 2.22 代码，不进 2.x 发布；录制接口响应；在 2.22 上做性能基线；写 ADR-000～008；workspace 和三平台 CI | 对照样例库（**只含必须等价的类别**）；porting-ledger；性能基线报告；ADR；CI 跑通 | 导出工具不小心碰到 2.x → 物理上隔离在 next 分支 | 样例覆盖第 4 节中所有"必须等价"项；ADR-000～007 评审通过；P1-7（团队投入）有结论，用来校准工期 |
 | **P1 core 基础**（5–7 周） | 纯逻辑与基础设施 | domain；naming（新 AST、格式化器、变量目录、预览、清洗）；store（配置 schema v1、迁移框架）；platform（凭据使用 3.x 服务名、目录）；URL 识别；wbi 算法；弹幕和字幕的格式转换；FFmpeg argv 构造 | 对应 crate 和 API 文档 | 命名 AST 设计不够用，到 U 轨道做可视化编辑器时又要返工 | 必须等价的样例 100% 通过；命名引擎能表达 2.x 全部内置预设；`domain` 不依赖 IO；三平台全绿；纯逻辑 crate 覆盖率 80% 以上 |
 | **P2 网络与多会话解析**（6–8 周） | 13 类链接解析，结果与 2.22 等价 | api（reqwest、代理、Cookie、风控、登录状态机、全部 parser、取流）；app 中的多 ParseSession（增量与分页推送、封面缓存）；`bili23 dev parse` | 录制回放测试；本地手动运行的真实接口冒烟（不在 CI 中运行，ADR-007）；差分工具（2.22 与 3.x 规范化后的树 JSON 做 diff） | 接口变化；风控；测试账号被封 | 回放全绿；真实冒烟中 95% 以上与 2.22 一致，差异逐条登记；多会话并发解析互不干扰；#509 场景不泄漏连接 |
-| **P3 下载、后处理与媒体清单 L1**（8–10 周） | 端到端产物正确，并能去重 | download（状态机，Source 抽象预留直播）；任务库；FFmpeg 运行；附加内容；调度；library L1 | 故障注入套件；产物比对（ffprobe 规范化输出）；长时间稳定性测试 | 状态机竞态；FFmpeg 分发 | 6.1 节所有回归项通过；产物的流信息与 2.22 一致；去重和"存在 / 缺失 / 无法访问"三平台都正确；1600 任务连续 2 小时以上不卡；峰值内存不高于 2.22 |
+| **P3 下载、后处理与媒体清单 L1**（8–10 周）（见附录 B-12） | 端到端产物正确，并能去重 | download（状态机，Source 抽象预留直播）；任务库；FFmpeg 运行；附加内容；调度；library L1 | 故障注入套件；产物比对（ffprobe 规范化输出）；长时间稳定性测试 | 状态机竞态；FFmpeg 分发 | 6.1 节所有回归项通过；产物的流信息与 2.22 一致；去重和"存在 / 缺失 / 无法访问"三平台都正确；1600 任务连续 2 小时以上不卡；峰值内存不高于 2.22 |
 | **P4 CLI alpha**（3–4 周）（见附录 B-12） | 跨平台 CLI 达到可用 | `parse / download / task / login / config / library / doctor`；JSON 契约；退出码 | CLI 二进制；契约文档与快照测试 | 被当成正式版用于生产 | 端到端全绿；三平台干净环境完成"登录 → 解析 → 下载 → 合并 → 入库"全流程 |
 | **P5 Tauri GUI → 3.0 beta**（12–16 周）（见附录 B-12） | 按 U 轨道的设计实现 GUI | 多标签解析页（封面视图和树视图可切换）、下载列表、可视化命名编辑器、设置、登录（geetest 放在 WebView 中）、媒体清单界面、动效；i18n；三平台打包签名；FFmpeg 随包分发；"3.x 不继承 2.x 数据"的首次启动告知 | 3.0 beta | WebKitGTK 兼容性；动效性能；包体积 | 能力对齐清单逐项打勾（**不要求 UI 与 2.x 一致**）；U3 可用性测试的关键任务成功率达标；CLI 与 GUI 契约一致；冷启动快于 2.22；1000 集以上的列表滚动和动画保持流畅（帧率目标在 U2 定）；**与 2.x 并存安装互不影响**（第 9.4 节清单逐项验证）；检测到 2.x 时三平台都能正确提示可以卸载（P1-16） |
 | **P6 媒体库 L2 → 3.0 正式版**（6–8 周，可与 P5 后半段重叠）（见附录 B-12） | 主推功能：解析、下载、整理一体化 | 媒体库界面（海报墙 / 列表 / 分组）、B 站元数据刷新、媒体信息（ffprobe）、接管已有文件（可选，P2-11）、MetadataProvider 接口 | **3.0 正式版** | 范围膨胀；大规模媒体库的性能 | Jellyfin/Kodi 能正确识别 B 站元数据生成的 NFO 和图片；万级文件规模下扫描和浏览满足性能预算；3.0 发布清单（能力对齐、并存安装、合规声明、"不继承 2.x 数据"的告知）全部通过 |
@@ -458,7 +458,7 @@ bili23-rpc ─┘           │
 
 > **3.0 工期估算**（假设 1–2 名开发者）：P0–P6 串行相加约 54 周；考虑 UX 轨道并行、P4 与 P5 重叠、P6 与 P5 后半段重叠，约为 **10–13 个月**。这个数字要等 P1-7（团队投入）确认后再校准。
 
-### 8.2 UX 轨道（与工程轨道并行）
+### 8.2 UX 轨道（与工程轨道并行）（见附录 B-13）
 
 | 阶段 | 时间 | 内容 | 交付物 | 验收 |
 |---|---|---|---|---|
@@ -781,18 +781,21 @@ bili23-rpc ─┘           │
 ## 附录 B：与实现的对照注记（2026-12-01 文档核对）
 
 > 本 Plan 是规划定稿，正文不再改写。正文中标有"见附录 B-n"的地方，对照 P3 结束时的源码有以下出入，**以本附录与源码为准**。编号 P4-xx 等见 [推迟事项总表](deferred-items.md)。
+>
+> P4 收尾与 U 轨道前的文档整理（2026-12-01）补记了落地情况：各行"实际情况"中先写 P3 时的情况，"P4 已落地"之后是现状；B-13 是安排上的变化，不是实现出入。
 
 | # | 正文 | 实际情况 |
 |---|---|---|
 | B-1 | 7.3：store 负责"SQLite（任务库、媒体库、缓存）"；library 负责"NFO 与图片输出" | store 只提供 SQLite 基础设施（单写者、迁移、备份）；`tasks.db` 在 `bili23-download`，`library.db` 在 `bili23-library`（ADR-004 的 `allowed_edges`）；`cache.db` 还没有建（P5-09）；NFO 在 `crates/media/src/metadata.rs` |
 | B-2 | 7.7：DTO 带 `schema_version`，用 specta / ts-rs 生成 TS 类型 | `schema_version` 目前只在事件封套上；用 schemars、specta 给 domain 的 DTO 生成 schema 或类型，已定（W21-b）：`schema_version` 只放在事件封套与 CLI 顶层输出；`schemars` 加入 D1 白名单（ADR-006 文末"W21 的结论"）。P4 已落地：契约 DTO 派生 `JsonSchema`，`crates/domain/tests/contract_snapshots.rs` 的 `dto_schemas` 快照守护（ADR-006"P4 落地的细节"） |
-| B-3 | 7.7、9.3、10.3：tracing span、日志写 stderr、按天滚动的日志文件 | 还没有引入 `tracing`（P4-12）。P4 已落地：`bili23_app::logging`（stderr 与按天滚动的文件，保留 14 天，写出前脱敏） |
-| B-4 | 9.2：用数据目录锁确定唯一的引擎持有者 | 没有跨进程锁，SQLite 的单写者只在进程内有效；两个 CLI 进程同时运行的行为要在 P4 定（P4-13）。P4 已落地：`<data>/engine.lock`（`File::try_lock`），取不到时报 `IO_ENGINE_BUSY`；只读查询不取锁（ADR-006"P4 落地的细节"） |
-| B-5 | 9.3：`library {scan,status,relocate}` | 以 ADR-006"P3 落地的细节"与 STATUS 第 6 节为准：`library lookup / check / relocate / find-moved / reveal / adopt`（另有 `verify`、`roots`、`undo-relocate` 等，P4 定）。P4 已落地：`library lookup / item / list / roots / check / verify / relocate / undo-relocate / rename-root / find-moved / accept-changed / remove / reveal / adopt` |
-| B-6 | 9.3：退出码 9 是"已存在（去重命中，且未指定覆盖）"；`--non-interactive` 时需要交互的地方都返回 4 | 代码把整个 `LIB_*` 类别映射为 9；`LIB_DUPLICATE`、`DL_PARTIAL_FAILURE` 从未被产生；草案 03 §6.2 写的是"非交互时查重的询问按跳过处理并退出 9"。已定（W21-a）：只有 `LIB_DUPLICATE` 为 9，其余 `LIB_*` 为 1；6 与 9 由 CLI 按任务汇总状态得出；非交互时查重询问按跳过处理，4 只用于登录类交互（ADR-006 文末"W21 的结论"）。P4 已落地：按 W21-a 实现；批量中全部任务都失败且退出码相同时用那个退出码（ADR-006"P4 落地的细节"，待维护者确认） |
+| B-3 | 7.7、9.3、10.3：tracing span、日志写 stderr、按天滚动的日志文件 | P3 时还没有引入 `tracing`（P4-12）。P4 已落地：`bili23_app::logging`（stderr 与按天滚动的文件，保留 14 天，写出前脱敏）。但 span（`session_id`、`task_id`、`url_kind`）没有实现，日志事件只覆盖任务结束、风控信号、接口失败等少数地方（P4 报告 §4 第 7 条），见推迟事项 P5-24 |
+| B-4 | 9.2：用数据目录锁确定唯一的引擎持有者 | P3 时没有跨进程锁，SQLite 的单写者只在进程内有效（P4-13）。P4 已落地：`<data>/engine.lock`（`File::try_lock`），取不到时报 `IO_ENGINE_BUSY`；只读查询不取锁（ADR-006"P4 落地的细节"） |
+| B-5 | 9.3：`library {scan,status,relocate}` | 以 ADR-006"P3 落地的细节"与 STATUS 第 6 节为准：`library lookup / check / relocate / find-moved / reveal / adopt`（P3 时 `verify`、`roots`、`undo-relocate` 等留给 P4 定）。P4 已落地：`library lookup / item / list / roots / check / verify / relocate / undo-relocate / rename-root / find-moved / accept-changed / remove / reveal / adopt` |
+| B-6 | 9.3：退出码 9 是"已存在（去重命中，且未指定覆盖）"；`--non-interactive` 时需要交互的地方都返回 4 | P3 时代码把整个 `LIB_*` 类别映射为 9，`LIB_DUPLICATE`、`DL_PARTIAL_FAILURE` 从未被产生；草案 03 §6.2 写的是"非交互时查重的询问按跳过处理并退出 9"。已定（W21-a）：只有 `LIB_DUPLICATE` 为 9，其余 `LIB_*` 为 1；6 与 9 由 CLI 按任务汇总状态得出；非交互时查重询问按跳过处理，4 只用于登录类交互（ADR-006 文末"W21 的结论"）。P4 已落地：按 W21-a 实现；批量中全部任务都失败且退出码相同时用那个退出码（ADR-006"P4 落地的细节"，W22 已定，2026-12-01） |
 | B-7 | 9.3：JSON 模式输出 `{code, message, retryable, context}`，`--verbose` 展开原因链 | `CoreError` 序列化为 `code, category, retryable, context, dev_message`，没有 `message` 与原因链字段（ADR-006 §6，P4-09）。P4 已落地：`--json` 输出 `{"schema_version": 1, "result": …}` 或 `{"schema_version": 1, "error": CoreError}`；人类可读的一句话由 CLI 按错误码生成，`--verbose` 追加 `dev_message` 与 `context` |
 | B-8 | 9.4：单元 / 集成测试在 macOS runner 上运行；P5 起在 runner 上做启动冒烟 | ADR-009 起 CI 只做静态检查，测试与冒烟只在本机运行，macOS / Linux 的运行时问题只能靠实机发现（MAN-04、P5-06） |
 | B-9 | 9.4：凭据库不可用时回退为 0600 的明文 | 已定为**明确报错，不回落到明文**（P1 清单 Q7；`crates/platform/src/secret.rs`） |
 | B-10 | 9.4：`rustls-native-certs`；弹幕 ASS 用 fontdb / skrifa 读取字体度量；打包用 tauri-action、cargo-dist | 实际用 `rustls-platform-verifier`；弹幕 ASS 用估算字宽，不读取字体（ADR-001 定为仅参考）；`release.yml` 用 `cargo tauri build` 加手写归档步骤与 xtask |
 | B-11 | 10.2、10.4：`xtask golden`、`wiremock` / `axum`、`assert_cmd`、`criterion`、`cargo machete`、Linux arm64 交叉编译检查、CI 跑测试 | 黄金样例由本机的 `tools/golden-export`（Python）导出，比对用 `cargo xtask diff` / `probe-diff`；假 CDN 在 `crates/testkit`；`assert_cmd`、`criterion`、`cargo machete` 都没有使用；CI 只做 x86_64 musl 检查，arm64 只在 `release.yml` 中用原生 runner 构建；CI 不运行测试（ADR-009） |
-| B-12 | 8.1：P4 验收"三平台干净环境"；P5 范围含"FFmpeg 随包分发"；P6 范围含"接管已有文件" | P4：测试只在本机运行，没有实机的平台验不了（P4-06）。随包 FFmpeg 已在 P3 完成（#545、#551、#555）；接管已有文件的 core 部分（`library.adopt`）已在 P3 实现，P6 只做界面 |
+| B-12 | 8.1：P3 验收"1600 任务连续 2 小时以上不卡；峰值内存不高于 2.22"；P4 验收"三平台干净环境"；P5 范围含"FFmpeg 随包分发"；P6 范围含"接管已有文件" | P3：长测与该场景的峰值内存没有做（只有假 CDN 下的 1600 任务调度测试），改为 3.0 发布前在本机跑一次（MAN-03、P6-05）。P4：测试只在本机运行，只在本机 Windows 完成干净环境全流程，macOS / Linux 有实机时再做（MAN-05，原 P4-06）。随包 FFmpeg 已在 P3 完成（#545、#551、#555）；接管已有文件的 core 部分（`library.adopt`）已在 P3 实现，P6 只做界面 |
+| B-13 | 8.1 工期说明"考虑 UX 轨道并行"；8.2"与工程轨道并行"，U0～U2 分别与 P0～P2 同步 | U0～U2 在 P0～P4 期间都没有开始。【已定·2026-12-01】改为先做 U0 → U1 → U2（各开一个会话），U2 交付后再开始 P5；U3 仍在 P5 期间。U0 仍要等维护者先给出"PySide6 下绕了远路的 UI 点"清单。3.0 工期估算中"UX 轨道并行"的部分不再成立，等 U 轨道开始后再校准。进度与准备事项以 STATUS 第 6 节为准 |

@@ -9,7 +9,7 @@
 
 > 本文只描述模型、状态机和接口，不涉及实现代码。L2（媒体库浏览与 B 站元数据）和 L3（TMDB 刮削）只在需要时提及，以保证 L1 的模型能继续扩展到它们。
 >
-> **2026-12-01 文档核对**：正文中标有【实现差异，见文末】的段落与 P3 结束时的实现不一致，以文末"与 P3 实现的差异"一节与源码为准；P4 / P6 开工前请先读那一节。
+> **2026-12-01 文档核对**：正文中标有【实现差异，见文末】的段落与实现不一致，以文末"与实现的差异"一节与源码为准（P3 结束时核对，P4 与 #564 之后更新）；P5 / P6 开工前请先读那一节。
 
 ---
 
@@ -152,7 +152,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 
 | 检查点 | 依据 | 原因 |
 |---|---|---|
-| 建任务时（`task.create`） | SourceKey，加上用户的**偏好**变体 | 此时还不知道最终能拿到哪个流，只能按偏好做初判 |
+| 建任务时（`task.create`）【实现差异，见文末】 | SourceKey，加上用户的**偏好**变体 | 此时还不知道最终能拿到哪个流，只能按偏好做初判 |
 | 选定码流后、写入第一个字节之前 | SourceKey，加上**实际**变体 | 按实际变体做最终判定。【R2 修订】策略是"跳过"或"下载为新变体"时，直接按策略执行。策略是"询问"时（例如实际拿到的变体与偏好不同，又命中了"已有其他变体"），该任务进入 `AwaitingDecision` 状态，并发出 `TaskStateChanged` 事件；同一批中所有需要询问的任务，汇总后由用户通过 `task.resolve_conflicts` 一次性回答。等待期间该任务不写入文件，其他任务照常下载。`--non-interactive` 模式下，"询问"自动按"跳过"处理 |
 
 ### 6.2 命中情形与默认策略
@@ -162,7 +162,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | 库中没有这个条目 | 直接下载 | — |
 | 已有**相同变体**，且文件存在 | **询问**（与 2.x 的默认值一致） | 跳过 / 仍然下载（另存一份，按产物组规则改名）/ 覆盖（先移入回收站再写入） |
 | 已有**其他变体**（例如之前下的是 1080P，现在要 4K） | 询问 | 下载为新变体 / 替换（新变体完成后，可以选择把旧变体移入回收站）/ 跳过 |
-| 曾经下载过，但文件**缺失** | 重新下载 | 先查找文件（5.4）/ 跳过 |
+| 曾经下载过，但文件**缺失** | 重新下载 | 先查找文件（5.4）【实现差异，见文末】/ 跳过 |
 | 文件位于**不可达**的根目录 | 询问 | 仍然下载（写入当前下载目录）/ 跳过 |
 
 - **"询问"可以批量处理**：多个条目同时命中时，汇总在一个对话框里展示，按情形分组，可以统一选择，也可以逐条调整，并附带"以后都这样处理"的选项。2.x 是一个一个排队弹窗的（`parse.py:815-848`）。
@@ -218,7 +218,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | 3 | NFO 的 uniqueid 加上弹幕 XML 的 chatid | bvid 加 cid 可以确定分P 条目 |
 | 4 | 只有 NFO 的 bvid | 对应到稿件级（`bili:ugc:{aid}`），并标记为"分P未确定" |
 
-识别出的文件登记为 Variant。其中的 profile 从媒体文件本身探测得出（ffprobe，ADR-005），探测不到的字段标记为"未知"。
+识别出的文件登记为 Variant。其中的 profile 从媒体文件本身探测得出（ffprobe，ADR-005），探测不到的字段标记为"未知"（L1 只从扩展名推断，见 v0.3 修订第 5 条；ffprobe 补全在 L2）。
 
 ---
 
@@ -255,7 +255,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 
 ## 11. 配置项（草案）
 
-【实现差异，见文末】P3 没有加入任何 `library.*` 配置键，下表的默认值目前写死在代码中（`DedupPolicy::default()`、检查有效期与超时）。
+【实现差异，见文末】查重策略的四项对应配置 `library.dedup.same_variant / other_variant / missing / unreachable`（P4 加入，默认值见 `DedupPolicy::default()`）；检查有效期、根目录超时、重定位抽样等仍写死在 `LibraryConfig::default()`（`crates/library/src/lib.rs`），没有配置键。
 
 | 配置项 | 默认值 |
 |---|---|
@@ -311,15 +311,17 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | 6 | §6.1 第 1 检查点：只有策略为"跳过"时在建任务时生效；"询问"留到第 2 检查点按实际变体判断，避免按偏好误判 | `crates/app/src/pipeline.rs` |
 | 7 | §7"预留"：以 `task_id` 预留产物组的最终基名，与磁盘上任何已有产物或其他任务的预留冲突时整组改名；登记成功即释放预留 | 同上；`crates/library/src/lib.rs` 的 `reserve` |
 
-## 与 P3 实现的差异（2026-12-01 文档核对）
+## 与实现的差异（2026-12-01 文档核对；P4 之后更新）
 
-> 对照 P3 结束时的源码核对后追加，正文中标有"【实现差异，见文末】"的地方以本节为准。编号见 [推迟事项总表](../deferred-items.md)。
+> 对照 P3 结束时的源码核对后追加，P4（#562）与 CLI 易用性补丁（#564）之后再核对一次（第 7、8 行为新增，第 1、3 行补充）。正文中标有"【实现差异，见文末】"的地方以本节为准。编号见 [推迟事项总表](../deferred-items.md)。
 
 | # | 正文 | 实现（源码） | 去向 |
 |---|---|---|---|
-| 1 | §6.2 默认策略"可配置"；"覆盖（先移入回收站再写入）""替换（……把旧变体移入回收站）"；CLI `--on-exists skip\|redownload\|new-variant\|replace`；`--non-interactive` 绝不询问 | 只有策略枚举与判定函数（`bili23_library::dedup`）。没有 `library.*` 配置键；流水线写死 `DedupPolicy::default()` 与 `interactive = true`，`CreateOptions` 没有策略与非交互开关；选择 `overwrite` / `replace` / `new_variant` / `download_anyway` 时一律继续下载，由产物组预留改名为 `(1)`，从不调用回收站（`crates/app/src/pipeline.rs:580-606`）。`DedupAction` 的代码是 `proceed / skip / ask / download_anyway / new_variant / replace / overwrite`，没有 `redownload` | P4-11；退出码与非交互见 P4-07（W21-a）；**P4 已处理**：配置 `[library.dedup]`、`CreateOptions.dedup / non_interactive`、覆盖与替换经回收站退役旧变体（失败只警告、不降级）、CLI `--on-exists`（`skip` / `download_anyway` / `new_variant` / `overwrite` / `replace`，ADR-006"P4 落地的细节"） |
+| 1 | §6.2 默认策略"可配置"；"覆盖（先移入回收站再写入）""替换（……把旧变体移入回收站）"；CLI `--on-exists skip\|redownload\|new-variant\|replace`；`--non-interactive` 绝不询问 | 只有策略枚举与判定函数（`bili23_library::dedup`）。没有 `library.*` 配置键；流水线写死 `DedupPolicy::default()` 与 `interactive = true`，`CreateOptions` 没有策略与非交互开关；选择 `overwrite` / `replace` / `new_variant` / `download_anyway` 时一律继续下载，由产物组预留改名为 `(1)`，从不调用回收站（P3 时 `crates/app/src/pipeline.rs` 的查重第 2 检查点）。`DedupAction` 的代码是 `proceed / skip / ask / download_anyway / new_variant / replace / overwrite`，没有 `redownload` | P4-11；退出码与非交互见 P4-07（W21-a）；**P4 已处理**：配置 `[library.dedup]`、`CreateOptions.dedup / non_interactive`、覆盖与替换经回收站退役旧变体（失败只警告、不降级）、CLI `--on-exists`（`skip` / `download_anyway` / `new_variant` / `overwrite` / `replace`，ADR-006"P4 落地的细节"）。不给 `--on-exists` 时按配置（默认"询问"）：交互终端中按情形分组询问，非交互时按跳过处理、退出码 9（`docs/cli.md`），不是正文所说的"没有指定就跳过并退出 9" |
 | 2 | §6.3、§10：解析会话按 SourceKey 批量查库内状态并显示徽标，订阅 `LibraryItemChanged` 更新节点 | 没有接上；节点上也没有 `library_state` 字段（见草案 01 §13 第 3 项） | P5-18 |
-| 3 | §2 MediaGroup 的五种 `group_key` | P3 只登记番剧季 `bili:pgc:season:{id}`，合集、多P稿件、课程的组在 L2 补全（`crates/app/src/pipeline.rs:245-260`）；课堂的 `tvshow.nfo` 目前以无组登记 | P6-07 |
+| 3 | §2 MediaGroup 的五种 `group_key` | P3 只登记番剧季 `bili:pgc:season:{id}`，合集、多P稿件、课程的组在 L2 补全（`crates/app/src/pipeline.rs` 的 `groups_of`）；课堂的 `tvshow.nfo` 目前以无组登记 | P6-07 |
 | 4 | §4 根目录超时或报错即 Unreachable | 实现更细：超时或报错后再看卷，卷还在且是登记时的那个卷，就判定根目录被删、其下文件为 Missing；卷不在或判断不了，才是 Unreachable（`crates/library/src/check.rs:3-5`） | P6 界面文案照此写 |
 | 5 | §7"保留原始文件，放弃合并"后以 `video_only` / `audio_only` 登记 | 没有找到对应的用例入口（待确认） | P6-07 |
 | 6 | §10 用例名 | 以代码为准（`crates/app/src/library_ops.rs`）：`library_check(scope, force)`；两阶段重定位是 `library_relocate_preview` / `library_relocate_commit`；`library_roots` / `library_rename_root`；`library_adopt(dir)` 没有 options，返回 `OperationId`，结果在 `operation.finished` 的载荷中；`library_reveal` 的参数 `RevealTarget` 与返回值 `RevealOutcome` 仍在 `bili23-library` 中（P4-01）；媒体库的行 ID 是裸 `i64`（P4-09） | P4 的 `library` 子命令以代码为准；**P4 已处理**：`bili23 library` 子命令按代码的用例名；`library_reveal` 的参数与返回值、`library_adopt` 的结果已移到 domain；行 ID 保持 `i64`（W21-b） |
+| 7 | §6.1 第 1 检查点：建任务时按 SourceKey 加偏好初判 | #564 起，同一来源键已有没结束的任务时，`task.create` 直接复用它（列在 `CreateReport.reused`），不经过第 1 检查点；复用的任务沿用当时的选项，本次给的 `dedup` 不生效（ADR-006 文末"文档核对注记（P4 之后）"第 3 条） | 已实现（#564） |
+| 8 | §6.2"缺失"一行的可选策略"先查找文件（5.4）" | 配置为 `find_first` 时流水线并不查找：交互时当作询问，非交互时跳过；而回答时 `task_resolve_conflicts` 拒绝 `proceed` 与 `find_first`，"缺失"情形只剩"跳过"可选，用户没法选重新下载。默认值 `proceed` 不受影响 | P5-25 |

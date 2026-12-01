@@ -52,7 +52,7 @@
 | `UiPrefs` | ADR-008 前端职责 | 纯前端偏好，不进 core 配置（持久化位置待定，见冲突 C9） |
 | `CookieStore` / 凭据库 | ADR-003 §2、ADR-002 §1 | 按账号的 Cookie 存储；敏感部分在系统凭据库 |
 
-**crate 列**取 ADR-004：`domain` / `naming` / `store` / `platform` / `api` / `download` / `media` / `library` / `app`，以及 `前端`（`apps/gui/web`）。配置项的 schema 与持久化都在 `store`，crate 列写的是**语义归属 / 消费方**。
+**crate 列**取 ADR-004：`domain` / `naming` / `store` / `platform` / `api` / `download` / `media` / `library` / `app`，以及 `前端`（`apps/gui/` 下的前端，目录名在 P5 定；P0 空壳为 `apps/gui/shell-web/`）。配置项的 schema 与持久化都在 `store`，crate 列写的是**语义归属 / 消费方**。
 
 行号写法：同一表内首行给出完整文件名，后续行的 `:N` 指同一文件。
 

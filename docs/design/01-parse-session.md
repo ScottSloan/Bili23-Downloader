@@ -9,7 +9,7 @@
 
 > 本文档只描述领域模型、接口语义和边界情况，不涉及实现代码。字段名都是示意，最终以 P1/P2 的 DTO 定稿为准。
 >
-> **2026-12-01 文档核对**：正文中标有【实现差异，见 §13】的段落与 P3 结束时的实现不一致，以 §13 与源码为准；P4 / P5 开工前请先读 §13。
+> **2026-12-01 文档核对**：正文中标有【实现差异，见 §13】的段落与实现不一致，以 §13 与源码为准（P3 结束时核对，P4 与 #564 之后更新）；P5 开工前请先读 §13。
 >
 > **v0.3 的改动**（P2，2026-11-30）：
 > - W6、W7 的结论写入 §5、§9、§12（【已定·P2】）；
@@ -78,11 +78,11 @@ ParseSession（一个标签页）
 | 标识 | `node_id`、`source_key`（见 3.3）、`parent_id`、`order`（来源内的全局序号） | `order` 从 1 开始，在整个来源内连续，跨页也不重置 |
 | 内容类型 | `content_kind`：Ugc / Pgc / Cheese / Lesson / Audio | 替代 VIDEO / BANGUMI / CHEESE / LESSON / AUDIO 位 |
 | 形态 | `shape`：Single / Part(n) / InteractiveNode | 替代 NORMAL / PART / INTERACTIVE 位 |
-| 来源类型 | 记录在 Source 上，不放在节点上：Direct / Space / Favlist / WatchLater / History / Popular / CollectionList / Batch | 替代 SPACE / FAVLIST / WATCH_LATER / HISTORY / WEEKLY / COLLECTION_LIST 位 |
+| 来源类型 | 记录在 Source 上，不放在节点上：Direct / Space / Favlist / WatchLater / History / Popular / CollectionList / Batch【实现差异，见 §13】 | 替代 SPACE / FAVLIST / WATCH_LATER / HISTORY / WEEKLY / COLLECTION_LIST 位 |
 | 展示 | `title`、`cover_url`、`duration_secs`、`times { published, added, watched }`（【R1 修订】三种时间分开存放：收藏夹、稍后再看的条目同时有发布时间和收藏 / 加入时间，命名变量需要同时取到；界面上显示哪一个，由前端按来源类型决定）、`episode_number`（含义按内容类型定义，见草案 02 第 4.2 节）、`part_number`、`uploader?`（条目级 UP 主，可选，会覆盖元数据快照中的值；用于歌单这类每首作者不同的来源，R1） | 来自 2.x 的 `related_titles`，改为结构化，用作命名变量的数据源 |
 | 层级标题 | `titles`：collection / section / season / series / parent / source | 与命名变量目录对应（见草案 02） |
 | 可用性 | `availability`：Available / Expired / NeedsLogin / PaidOnly / VipOnly / ChargeOnly / RegionLocked / Unknown | 结构化。原始 badge 文本只用于展示 |
-| 标记 | `flags`：Preview（预告）、Trial（试看）、Cooperation（合作）等 | 预告不参与集号编排（2.x `bangumi.py:103-111`） |
+| 标记 | `flags`：Preview（预告）、Trial（试看）、Cooperation（合作）等【实现差异，见 §13】 | 预告不参与集号编排（2.x `bangumi.py:103-111`） |
 | 展开状态 | `resolution`：Resolved / Unresolved（缺 cid，需要二次解析） | 见 3.4 |
 | 元数据引用 | `meta_ref` → MetadataSnapshot | 多个分P共用一份稿件元数据，但该快照**只属于这个 Source** |
 | 库内状态 | 【实现差异，见 §13】`library_state`：NotInLibrary / Complete / Partial / Missing / Unreachable，以及变体摘要（例如"1080P"）。这是媒体库 L1 的汇总状态（见草案 03 第 3 节） | 替代 2.x 的 `in_download_history` 与 `downloaded` |
@@ -132,7 +132,7 @@ ParseSession（一个标签页）
 | `url` | 规范化后的链接。b23 短链、festival 活动页等跳转在添加时就解析完毕，结果和原始链接一起记录 |
 | `keyword` | 2.x 已经支持（`search_url.py`） |
 | `filters` | 分区、排序、类型、时间范围、时长范围、是否已看（TODO.md 中列出的各接口参数），按来源类型给出可用项 |
-| `expand_policy` | `TargetOnly`（批量模式默认：只保留目标稿件，分P稿件保留全部分P）/ `Natural`（单链接默认：按接口返回的结构，例如列出整个合集）/ `ExpandToCollection`（#501 预留，默认关闭） |
+| `expand_policy` | `TargetOnly`（批量模式默认：只保留目标稿件，分P稿件保留全部分P）/ `Natural`（单链接默认：按接口返回的结构，例如列出整个合集）/ `ExpandToCollection`（#501 预留，默认关闭）【实现差异，见 §13】 |
 
 - 查询**整体作为来源的身份**，翻页状态不包含在内。改变关键词或筛选条件，等于在同一个标签页里"替换来源"。会话历史中保存的是 SourceQuery，而不仅仅是 URL。
 - 与链接互相转换的规则沿用 2.x 的思路（`search_url.py`），并扩展到筛选参数，供"复制链接"和 CLI 使用。
@@ -328,19 +328,22 @@ ParseSession（一个标签页）
 
 ---
 
-## 13. 与 P3 实现的差异（2026-12-01 文档核对）
+## 13. 与实现的差异（2026-12-01 文档核对；P4 之后更新）
 
-> 对照 P3 结束时的源码核对后追加，正文中标有"【实现差异，见 §13】"的地方以本节为准。编号见 [推迟事项总表](../deferred-items.md)。
+> 对照 P3 结束时的源码核对后追加，P4（#562）与 CLI 易用性补丁（#564）之后再核对一次（第 11～13 行为新增，第 1、3、4、9、10 行更正了正文章节号与源码位置）。正文中标有"【实现差异，见 §13】"的地方以本节为准。编号见 [推迟事项总表](../deferred-items.md)。
 
 | # | 正文 | 实现（源码） | 去向 |
 |---|---|---|---|
-| 1 | §4.1、§6：`task.create` 会展开未展开的条目；`selection` 可以是表达式，含 `all` 时 core 先加载剩余页 | `App::task_create(session, node_ids, opts)` 只接受**已展开**的 NodeId，未展开的报 `ARG_INVALID`（`crates/app/src/pipeline.rs:1201-1235`）；`resolve_selection` 只返回 `needs_loading` / `unresolved`，不替调用方加载或展开（`crates/app/src/selection.rs`）。目前由调用方编排"表达式 → 加载剩余页 → `resolve_nodes` → 建任务" | P4-10（W21-c）；**P4 已处理**：编排做成用例 `selection.prepare`（求值 → 加载剩余页 → 展开 → 再求值），CLI `download` 与 GUI 共用；`task.create` 仍只接受已展开的节点（ADR-006"P4 落地的细节"） |
+| 1 | §3.4 第 2 条、§6：`task.create` 会展开未展开的条目；`selection` 可以是表达式，含 `all` 时 core 先加载剩余页 | `App::task_create(session, node_ids, opts)` 只接受**已展开**的 NodeId，未展开的报 `ARG_INVALID`（`crates/app/src/pipeline.rs` 的 `App::task_create`）；`resolve_selection` 只返回 `needs_loading` / `unresolved`，不替调用方加载或展开（`crates/app/src/selection.rs`）。目前由调用方编排"表达式 → 加载剩余页 → `resolve_nodes` → 建任务" | P4-10（W21-c）；**P4 已处理**：编排做成用例 `selection.prepare`（求值 → 加载剩余页 → 展开 → 再求值），CLI `download` 与 GUI 共用；`task.create` 仍只接受已展开的节点（ADR-006"P4 落地的细节"） |
 | 2 | §3.3：会话内重复的条目建任务时去重 | 节点上有 `duplicate_in_session` 标记，但 `task_create` 按 NodeId 逐个建任务，不去重；第二个任务会被预留为 `(1)` | P4-10（W21-c）；**P4 已处理**：`task.create` 同一批中来源键相同的只建第一个，其余在 `CreateReport.duplicates` 中 |
-| 3 | §3.1 节点字段 `library_state`、`task_state`；§11 `NodesUpdated` 带媒体库状态变化 | `ItemView` 没有这两个字段；没有订阅 `library.item_changed`，`NodesUpdated` 只在展开节点时发出。目前只有选择表达式 `not-in-library` 会查库 | P5-18 |
-| 4 | §4.1 第 3 条：后台空闲时可选自动展开（`parse.background_resolve`） | 只有配置键，没有读取它的代码 | P5-20 |
+| 3 | §3.2 节点字段 `library_state`、`task_state`；§10 `NodesUpdated` 带媒体库状态变化 | `ItemView` 没有这两个字段；没有订阅 `library.item_changed`，`NodesUpdated` 只在展开节点时发出。目前只有选择表达式 `not-in-library` 会查库 | P5-18 |
+| 4 | §3.4 第 3 条：后台空闲时可选自动展开（`parse.background_resolve`） | 只有配置键，没有读取它的代码 | P5-20 |
 | 5 | §6 第 1 条：建议选择沿用 2.x 的 `auto_select_mode` | 有目标时取目标，没有目标时全选，目标待定或不可定位时为空（`crates/app/src/session.rs:407-411`） | P5-20 |
 | 6 | §6 选择表达式的语义 | 以 `crates/app/src/selection.rs` 文件头的表为准：非番剧条目一律算作 `main`；`not-in-library` 只排除 Complete，查不了库时不过滤并在结果中标记 `library_unavailable`；只有排除子句时从 `loaded` 开始排除；`!not-in-library` 表示只保留已入库的 | P4 的 `--select` 帮助文本照此写；**P4 已处理**：`bili23 parse --select` / `download --select` 的帮助照此写 |
 | 7 | §7 平铺投影中插入分组标题项 | `Projection::Items` 只有条目（`crates/domain/src/session.rs:43-48`），前端要按 `parent_id` 自行插入标题 | P5-20 |
 | 8 | §9 按空闲时间休眠、重启后恢复 | `App::sweep_dormant()` 与 `App::restore_sessions()` 要由宿主主动调用（定时清扫、启动时恢复），core 内部没有定时器；只有保存会在 `shutdown` 时自动进行 | P5-20；P4 的 CLI 是短进程，不需要 |
-| 9 | §10 API 签名 | 以代码为准：`open_session(title, policy)`；`add_sources(session, inputs)`；`load_range(session, source, from, to)`、`load_all(session, source, cap)`，请求间隔取自配置；`resolve_selection(session, expr)` 只收表达式 | P4 的 JSON 契约以代码为准；**P4 已处理**：CLI 按代码的签名调用 |
-| 10 | §11 `SourceStateChanged` 的子状态（重定向、等待 wbi 密钥）；§5 风控"暂停整个会话的后续加载" | 实际只发 `interactive_explorable` 与 `pagination_suggested`，重定向只放在 `SourceSummary.redirects`；风控暂停是全局的 `risk_paused`，只拦自动加载，手动加载照常（ADR-006"P2 落地的细节"） | P5-20 |
+| 9 | §10 API 签名 | 以代码为准（`SessionSnapshot` 另有 `session_id`、`title`，字段见 `bili23_domain::SessionSnapshot`）：`open_session(title, policy)`；`add_sources(session, inputs)`；`load_range(session, source, from, to)`、`load_all(session, source, cap)`，请求间隔取自配置；`resolve_selection(session, expr)` 只收表达式 | P4 的 JSON 契约以代码为准；**P4 已处理**：CLI 按代码的签名调用 |
+| 10 | §10 `SourceStateChanged` 的子状态（重定向、等待 wbi 密钥）；§4.3 风控"暂停整个会话的后续加载" | 实际只发 `interactive_explorable` 与 `pagination_suggested`，重定向只放在 `SourceSummary.redirects`；风控暂停是全局的 `risk_paused`，只拦自动加载，手动加载照常（ADR-006"P2 落地的细节"） | P5-20 |
+| 11 | §3.3：会话内重复按 SourceKey 去重；再次对同一节点 `task.create` 由查重决定 | #564 起，同一来源键已有没结束的任务（排队、运行、暂停、失败、等待决定）时，`task.create` 不新建，直接复用它（暂停的继续、失败的重试），列在 `CreateReport.reused`；复用的任务沿用当时的选项与断点，本次给的偏好、`extras`、`dedup` 不生效，也不经过查重（ADR-006 文末"文档核对注记（P4 之后）"第 3 条） | 已实现（#564） |
+| 12 | §3.2 来源类型"记录在 Source 上，不放在节点上"，取值含 `Batch`；`flags` | 取值以 `SourceKind` 为准：Direct / Space / Favlist / WatchLater / History / Popular / CollectionList / AudioMenu，没有 `Batch`；条目自带 `source` 字段（`ParsedItem.source`，经 `ItemView` 展开），节点上也有。`ItemFlags`（预告、试看、合作、充电、联合投稿）只定义了类型，没有挂到任何节点或条目 DTO 上（`crates/domain/src/content.rs`） | `flags` 归入 P5-20 |
+| 13 | §4.1 `expand_policy` 的 `ExpandToCollection` | `ExpandPolicy` 只有 `Natural` 与 `TargetOnly`（`crates/domain/src/session.rs`） | 收藏夹展开合集（#501）见 L31-02 |

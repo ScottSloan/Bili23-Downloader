@@ -6,7 +6,8 @@
 |---|---|---|
 | `ffmpeg-inputs/` | 入库 | FFmpeg 产物比对的输入媒体（P3 清单 Q9） |
 | `golden/ffmpeg/`、`golden/ffmpeg-diffs.toml` | 入库 | FFmpeg argv 与产物的 2.x 对照；发布前的 `cargo xtask pre-release` 要用 |
-| `products/`、`v3/` | 入库 | 3.x 新增场景的期望值 |
+| `v3/` | 入库 | 3.x 新增场景的期望值（测试读取，例如 `v3/ffmpeg/source_key.json`） |
+| `products/` | 入库 | 3.x 真实产物的流信息记录（P3 B10 的 ffprobe 规范化结果），供人工对照，不被测试读取 |
 | `golden/` 的其余类别 | **只留在本地** | 2.x 黄金样例（由 `tools/golden-export` 导出） |
 | `api/` | **只留在本地** | 接口录制，供 `ReplayTransport` 回放 |
 | `MANIFEST.json`、`COVERAGE.md` | **只留在本地** | golden-export 生成的清单与覆盖率 |
@@ -18,7 +19,7 @@
 - CI 和新克隆中没有这些数据，相应测试**跳过**（输出"跳过：缺少只留在本地的测试数据"）；
 - 本地数据齐全时照常运行；
 - 想确保一个都不跳过，运行前设置 `BILI23_REQUIRE_FIXTURES=1`，缺数据时测试会失败；发布前运行的 `cargo xtask pre-release` 会自动设置它。
-- 这个变量只管本地数据。FFmpeg 产物比对与任务流水线端到端另看 `BILI23_FFMPEG_DIR` 与 `BILI23_REQUIRE_FFMPEG=1`，媒体库真实文件系统测试要 `BILI23_REAL_FS=1` 才运行；阶段收尾与发布前都用 `cargo xtask pre-release`（阶段收尾可加 `--skip-realfs`），它会把这些一起设好。
+- 这个变量只管本地数据。FFmpeg 产物比对、任务流水线端到端与 CLI 端到端（`apps/cli/tests/e2e.rs`，要开 `dev` feature 运行；没有设 `BILI23_FFMPEG_DIR` 时退回 PATH 中的 FFmpeg）另看 `BILI23_FFMPEG_DIR` 与 `BILI23_REQUIRE_FFMPEG=1`，媒体库真实文件系统测试要 `BILI23_REAL_FS=1` 才运行；阶段收尾与发布前都用 `cargo xtask pre-release`（阶段收尾可加 `--skip-realfs`），它会把这些一起设好。
 
 CI 不运行测试（[ADR-009](../docs/adr/ADR-009-local-tests-and-fixtures.md)），全部测试都在本机运行。
 

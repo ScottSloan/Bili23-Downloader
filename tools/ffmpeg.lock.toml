@@ -2,7 +2,7 @@
 #
 # 来源：https://github.com/ScottSloan/ffmpeg-build 的 CI Release，构建过程全部公开。
 # 发布流程按本文件下载归档，并校验 SHA-256，不一致就让构建失败。
-# 接入 release.yml 和 Tauri sidecar 的工作在 P3 完成，本文件目前只记录数据。
+# release.yml（发布产物）与本机 `cargo xtask pre-release`（测试用的随包 FFmpeg）都按本文件取归档（P3 起）。
 #
 # 升级步骤：ffmpeg-build 发布新 Release → 用该 Release 中的 SHA256SUMS 更新本文件 → 提 PR，
 # 在本机运行 `cargo xtask pre-release` 跑一遍媒体处理的集成测试（ADR-009：CI 不运行测试）。

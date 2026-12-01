@@ -126,3 +126,11 @@
 5. `deny.toml` 中 MPL-2.0 的例外是 5 个 crate（不是 7 个）。
 6. 职责表的出入：系统代理探测在 api；合规检查点目前由 api 的取流层直接拒绝 DRM（`RES_DRM_PROTECTED`），`POLICY_BLOCKED` 还没有任何地方产生。
 7. `tools/golden-export/` 与 `fixtures/api/`、`fixtures/golden/`（`ffmpeg/` 除外）已不入库（ADR-009）。
+
+## 文档核对注记（2026-12-01，P4 之后）
+
+> 对照 P4（#562）与 CLI 易用性补丁（#564）之后的源码核对后追加（U 轨道前的文档整理）。本节不改动上文已接受的结论，只记录实现与原文的出入、已被后来的决定取代的说法；以本节与对应源码为准。条目编号见 [推迟事项总表](../deferred-items.md)。
+
+1. 依赖规则的作用范围：D1～D4 只约束普通依赖与构建依赖，dev 依赖（测试注入）不受限，例如 `apps/cli` 的 dev 依赖有 `bili23-api`（`replay` feature）、`bili23-library`、`bili23-testkit`（`xtask/src/deps.rs` 的 `check_apps` 用 `NON_DEV`）；D5 的环检测包含 dev 依赖。
+2. D1 的纯数据白名单以 `xtask/deps-rules.toml` 的 `pure_data` 为准；P4 加入了 `schemars`（只用 derive 生成 JSON Schema，见 ADR-006"W21 的结论"b）。
+3. 平台相关的条件编译：除 `bili23-platform` 外，GUI 宿主 `bili23-gui` 也允许（`xtask/deps-rules.toml` 的 D6）。

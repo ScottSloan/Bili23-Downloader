@@ -52,3 +52,11 @@
 ## 待定事项
 
 - 三平台作业是否改名（例如改为 `check (…)`）。改名需要同步修改 `next` 的分支保护必需检查，属于对外操作，需要维护者操作或授权。
+
+## 文档核对注记（2026-12-01，P4 之后）
+
+> 对照 P4（#562）与 CLI 易用性补丁（#564）之后的源码核对后追加（U 轨道前的文档整理）。本节不改动上文已接受的结论，只记录实现与原文的出入、已被后来的决定取代的说法；以本节与对应源码为准。条目编号见 [推迟事项总表](../deferred-items.md)。
+
+1. 决策第 2 条"阶段收尾验收时跑全量测试，并设置 `BILI23_REQUIRE_FIXTURES=1`"：只设这一个变量不够，FFmpeg 产物比对、任务流水线端到端与 CLI 端到端缺 FFmpeg 时仍会跳过。实际做法是在主检出目录运行 `cargo xtask pre-release --skip-realfs`：它先下载并核对随包 FFmpeg，设置 `BILI23_FFMPEG_DIR`、`BILI23_REQUIRE_FFMPEG=1`、`BILI23_REQUIRE_FIXTURES=1` 后跑全量测试与覆盖率门槛；P4 起另外以 `-p bili23-cli --features dev` 运行 CLI 的测试（P4-15，`xtask/src/pre_release.rs`）。见 CLAUDE.md 与 STATUS 第 7 节。
+2. "验证方式"中最后一行的实际输出为"pre-release：全部通过（只覆盖本机平台）"。
+3. 三平台作业除 clippy、文档、musl 检查外，还有一步 `cargo clippy -p bili23-cli --features dev --all-targets`（保证 `bili23 dev` 不悄悄失效）；musl 检查只覆盖 `bili23-platform` 与 `bili23-api`（`.github/workflows/ci.yml`）。

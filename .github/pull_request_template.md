@@ -6,9 +6,9 @@
 
 <!-- 跑了哪些检查、怎么验证的 -->
 
-- [ ] `cargo fmt --all --check`；`cargo clippy --workspace --all-targets -- -D warnings`（改了 `apps/cli` 时再加 `-p bili23-cli --features dev`）；`cargo doc --workspace --no-deps`（`RUSTDOCFLAGS=-D warnings`）
+- [ ] CONTRIBUTING 第 4 节的静态检查：`cargo fmt --all --check`；`cargo clippy --workspace --all-targets --locked -- -D warnings`；`cargo clippy -p bili23-cli --features dev --all-targets --locked -- -D warnings`（CI 每次都跑）；`cargo doc --workspace --no-deps --locked`（`RUSTDOCFLAGS=-D warnings`）
 - [ ] `cargo xtask check-deps`、`cargo xtask check-compliance`、`cargo xtask check-endpoints`、`cargo deny check`
-- [ ] 本机测试（CI 不运行测试，ADR-009）：与改动相关的 `cargo nextest run`；阶段收尾的 PR 写明 `cargo xtask pre-release` 的结果
+- [ ] 本机测试（CI 不运行测试，ADR-009）：与改动相关的 `cargo nextest run`；阶段收尾的 PR 写明在主检出目录运行 `cargo xtask pre-release --skip-realfs` 的结果
 
 ## 合规自查（ADR-000）
 

@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 用途 | 3.x 实际用到的 FFmpeg 组件。随包 FFmpeg（ADR-005 §3，`tools/ffmpeg.lock.toml`）必须全部具备；`cargo xtask ffmpeg check` 按这份清单核对；P4 的 `bili23 doctor` 也将按它核对（经 app 的用例调用，CLI 不能直接依赖 media，ADR-004 D4）（#476 的教训） |
+| 用途 | 3.x 实际用到的 FFmpeg 组件。随包 FFmpeg（ADR-005 §3，`tools/ffmpeg.lock.toml`）必须全部具备；`cargo xtask ffmpeg check` 按这份清单核对；`bili23 doctor`（P4 起）也按它核对，经 app 的 `system.doctor` 用例调用（CLI 不能直接依赖 media，ADR-004 D4）（#476 的教训） |
 | 依据 | `crates/media/src/ffmpeg.rs` 构造的 argv（合并、封面、字幕、章节、FLV 分段、m4a 转 mp3、音频重封装），以及 `crates/media/tests/ffmpeg_products.rs` 的 19 个场景；同时覆盖 2.x 依赖的封装器 |
 | 来源 | 与 [ScottSloan/ffmpeg-build](https://github.com/ScottSloan/ffmpeg-build) 的 `components.txt` 一致（2026-11-30，`v9.0.1-1`） |
 
@@ -28,6 +28,6 @@ protocol file pipe concat
 
 ## 已知限制
 
-- 构建中没有 AV1 软件解码器，**MP4 的 avif 封面会失败**（MKV 附件不需要解码，不受影响）。2.x 也一样。
+- 构建中没有 AV1 软件解码器，把 avif 图片嵌入 MP4 会失败（MKV 附件不需要解码，不受影响）。2.x 也一样。3.x 自 #564 起嵌入主文件只用 jpg / png，另存格式为 webp / avif 时按 jpg 再取一次，不会遇到这个限制（推迟事项 DONE-33）。
 - 没有 lavfi 与任何视频编码器，所以产物比对的输入不能现场合成，改为入库的小文件（`fixtures/ffmpeg-inputs/`，P3 清单 Q9）。
 - 直播录制（3.0 之后）如果要支持 HLS-TS，需要加入 `mpegts` 解复用器与 `aac_adtstoasc`（R3 §6.5）。
