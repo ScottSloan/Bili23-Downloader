@@ -70,6 +70,9 @@ async fn bangumi_variables() {
     let v = &input.vars;
     let it = &first.item.as_ref().unwrap().item;
     assert_eq!(text(v.get("leaf_title")), Some(it.title.as_str()));
+    // R1 E21：番剧的 episode_title 就是条目标题；默认规则 `{season_title}/{episode_title}` 两层都有值
+    assert_eq!(text(v.get("episode_title")), Some(it.title.as_str()));
+    assert!(text(v.get("season_title")).is_some_and(|t| !t.is_empty()));
     assert_eq!(text(v.get("content_kind")), Some("pgc"));
     assert!(int(v.get("ep_id")).is_some());
     assert!(int(v.get("season_id")).is_some(), "{v:?}");

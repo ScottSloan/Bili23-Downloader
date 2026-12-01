@@ -397,7 +397,12 @@ pub(crate) async fn follow(
                     serde_json::from_value(e.payload["items"].clone()).unwrap_or_default();
                 for t in items.iter().filter(|t| wanted.contains(&t.id)) {
                     tracker.apply(t);
-                    if settled(t.to, t.detail.as_ref()) && !ctx.g.machine() {
+                    // 过程中只提示没有成功的（成功的连同最终路径在结果中列出，避免重复）
+                    let success = matches!(
+                        t.to,
+                        TaskState::Completed | TaskState::CompletedWithWarnings
+                    );
+                    if settled(t.to, t.detail.as_ref()) && !success && !ctx.g.machine() {
                         let line = describe(&TaskOutcome {
                             id: t.id,
                             title: titles.get(&t.id).cloned().unwrap_or_default(),
@@ -497,8 +502,9 @@ pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
         .iter()
         .filter(|t| t.state == TaskState::Failed)
         .collect();
-    for t in &failed {
-        ctx.note(&describe(t));
+    // 失败的在过程中已经逐条提示过；这里只在有失败时给出重试的方法
+    if !failed.is_empty() {
+        ctx.note("失败的任务可以用 `bili23 task retry --all` 重试。");
     }
     if r.risk_paused {
         ctx.note("请求被风控拦截，剩下的任务已保持排队；稍后用 `bili23 task run` 继续。");

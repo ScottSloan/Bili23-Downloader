@@ -16,7 +16,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bili23_domain::{
-    CoreError, ErrorCode, NamingContext, NodeId, NodeKind, NodeView, SessionId, Shape, SourceKind,
+    ContentKind, CoreError, ErrorCode, NamingContext, NodeId, NodeKind, NodeView, SessionId, Shape,
+    SourceKind,
 };
 use bili23_naming::{DispatchReason, ItemTraits, Value};
 use serde_json::Value as Json;
@@ -95,6 +96,14 @@ pub fn naming_input(
 
     // 1. 条目本身
     put(&mut vars, "leaf_title", Value::text(it.title.clone()));
+    // 番剧、课堂、会员购课程的 `episode_title` 就是条目标题（R1 E21：由 naming 按内容类型从标题派生，2.x `manager.py:159-160`）。
+    // P3 漏了这一项，番剧的默认规则 `{season_title}/{episode_title}` 会把每一集都命名为番剧名（P4 验收中发现）
+    if matches!(
+        it.content,
+        ContentKind::Pgc | ContentKind::Cheese | ContentKind::Lesson
+    ) {
+        put(&mut vars, "episode_title", Value::text(it.title.clone()));
+    }
     put(&mut vars, "order", int(it.order));
     put(&mut vars, "aid", int(it.aid));
     put(&mut vars, "bvid", Value::text(it.bvid.clone()));
