@@ -92,6 +92,25 @@ async fn config_get_set_reset_export() {
     );
     assert_eq!(std::fs::read_to_string(a.config_path()).unwrap(), before);
 
+    // 数组类的键接受逗号分隔的写法；空字符串清空；不允许的取值仍然报错
+    let c = a
+        .config_set("extras.danmaku_formats", json!("ass, xml"))
+        .await
+        .unwrap();
+    assert_eq!(c.value, json!(["ass", "xml"]));
+    assert_eq!(
+        a.config_set("extras.danmaku_formats", json!("ass,bad"))
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::CfgInvalid
+    );
+    let c = a
+        .config_set("extras.danmaku_formats", json!(""))
+        .await
+        .unwrap();
+    assert_eq!(c.value, json!([]));
+
     // 代理改了要重启；清除可选键用 null
     let c = a
         .config_set("network.proxy.mode", json!("disabled"))

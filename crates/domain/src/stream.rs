@@ -235,6 +235,47 @@ pub struct StreamOptions {
     pub estimated_bytes: Option<u64>,
 }
 
+/// 取流阶段实际选中的流（任务 `outcome.selected`）：前端在任务开始与完成时展示；偏好没有被满足时
+/// （指定的画质不可选、指定的编码不可用、指定的音质不存在）给出提示。画质、编码、音质是码表的稳定代码，
+/// 码表中没有时为接口的数字。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct SelectedStreams {
+    /// 画质（例如 `1080P`；不下载视频时为 `None`）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_quality: Option<String>,
+    /// 编码（例如 `AVC`）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_codec: Option<String>,
+    /// 宽（像素；接口给出时）
+    pub width: u32,
+    /// 高（像素；接口给出时）
+    pub height: u32,
+    /// 帧率（接口原文，例如 `29.970`；接口给出时）
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub frame_rate: String,
+    /// 音质（例如 `192K`；不下载音频或没有音频时为 `None`）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_quality: Option<String>,
+    /// 主文件的扩展名（`mp4`、`mkv`、`m4a`、`mp3`、`flac`……；只下载附加内容时为 `None`）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub container: Option<String>,
+    /// 预计下载大小（字节；流给出 `size` 时用它，否则按码率 × 时长估算；无法估算时为 `None`）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub estimated_bytes: Option<u64>,
+    /// 指定了画质但不可选（此时取了最高的可选画质，与 2.x 一致）：指定的画质
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wanted_video_quality: Option<String>,
+    /// 指定了编码但这一档画质没有（此时按编码优先级取了别的编码）：指定的编码
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wanted_video_codec: Option<String>,
+    /// 指定了音质但不存在（此时没有音频，与 2.x 一致）：指定的音质
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wanted_audio_quality: Option<String>,
+    /// 只能试看（接口的 `is_preview`：下载到的只是试看片段）
+    pub preview_only: bool,
+}
+
 /// 下载哪几路流（配置 `download.streams`、`task.create` 的选项）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]

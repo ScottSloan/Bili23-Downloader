@@ -5,8 +5,8 @@
 
 use bili23_app::{App, Filter};
 use bili23_domain::{
-    AudioQuality, CoreError, CreateOptions, DedupAction, DedupPolicy, ErrorCode, NodeId, SessionId,
-    StreamPreference, StreamSelection, VideoCodec, VideoQuality,
+    AudioQuality, CoreError, CreateOptions, DedupAction, DedupPolicy, ErrorCode, ExtrasOverride,
+    NodeId, SessionId, StreamPreference, StreamSelection, TaskId, VideoCodec, VideoQuality,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -21,6 +21,8 @@ use crate::wait::{self, BatchReport};
 pub struct PlannedItem {
     /// 节点
     pub node_id: NodeId,
+    /// 来源内的序号（与 `--select` 的序号一致）
+    pub order: u64,
     /// 标题
     pub title: String,
     /// 来源键
@@ -33,6 +35,8 @@ pub struct PlannedItem {
 pub struct DownloadReport {
     /// 同一批中来源键重复、没有建任务的节点（W21-c）
     pub duplicates: Vec<NodeId>,
+    /// 复用的已有任务（同一来源键已有没有结束的任务）
+    pub reused: Vec<TaskId>,
     /// 各任务的结果
     #[serde(flatten)]
     pub batch: BatchReport,
@@ -80,11 +84,75 @@ pub(crate) fn parse_audio(s: &str) -> Result<u32, CoreError> {
         .ok_or_else(|| bad("audio", s))
 }
 
+fn no_output_dir() -> CoreError {
+    CoreError::new(ErrorCode::ArgInvalid, "no output directory").with("field", "output_dir")
+}
+
+/// 附加内容参数：只覆盖给出的项（`--danmaku` 的格式在这里先校验，联网之前报错）。
+pub(crate) fn extras_override(a: &DownloadArgs) -> Result<Option<ExtrasOverride>, CoreError> {
+    let danmaku = match &a.danmaku {
+        Some(s) => {
+            let f: Vec<String> = s
+                .split(',')
+                .map(|x| x.trim().to_ascii_lowercase())
+                .filter(|x| !x.is_empty())
+                .collect();
+            if f.is_empty()
+                || f.iter()
+                    .any(|x| !matches!(x.as_str(), "xml" | "json" | "ass"))
+            {
+                return Err(bad("danmaku", s));
+            }
+            Some(f)
+        }
+        None => None,
+    };
+    let on = |b: bool| b.then_some(true);
+    let o = ExtrasOverride {
+        danmaku_formats: danmaku,
+        subtitles: on(a.subtitles),
+        cover: on(a.cover),
+        nfo: on(a.nfo),
+        json_metadata: on(a.metadata),
+        chapters: on(a.chapters),
+    };
+    Ok((o != ExtrasOverride::default()).then_some(o))
+}
+
 /// `--on-exists`：套用到配置的查重策略上（草案 03 §6.2；P4 清单 Q5 ③）。
 pub(crate) fn on_exists_policy(base: DedupPolicy, s: &str) -> Result<DedupPolicy, CoreError> {
     DedupAction::from_code(s)
         .and_then(|a| base.on_exists(a))
         .ok_or_else(|| bad("on_exists", s))
+}
+
+/// `--dry-run`：列出将要下载的条目（序号是来源内的序号，与 `--select` 一致），不建任务。
+async fn dry_run(ctx: &Ctx, app: &App, s: SessionId, nodes: &[NodeId]) -> Result<u8, CoreError> {
+    let mut items = Vec::new();
+    for n in nodes {
+        let (v, _) = app.node_detail(s, *n).await?;
+        let it = v.item.as_ref();
+        items.push(PlannedItem {
+            node_id: *n,
+            order: it.map_or(0, |it| it.item.order),
+            title: v.title.clone(),
+            source_key: it
+                .and_then(|it| it.source_key.as_ref())
+                .map(ToString::to_string),
+        });
+    }
+    ctx.result(&items, |c| {
+        for it in &items {
+            c.out(&format!(
+                "{:>4}. {}  {}",
+                it.order,
+                it.title,
+                it.source_key.as_deref().unwrap_or("")
+            ));
+        }
+        c.note(&format!("共 {} 个条目（--dry-run，未建任务）", items.len()));
+    });
+    Ok(exit::OK)
 }
 
 /// 默认的 `auto` 选择：链接指向某个条目时只要它（稿件链接即使属于合集），否则全部。
@@ -110,6 +178,13 @@ pub async fn run(ctx: &mut Ctx, a: DownloadArgs) -> Result<u8, CoreError> {
     let video_quality = a.quality.as_deref().map(parse_quality).transpose()?;
     let video_codec = a.codec.as_deref().map(parse_codec).transpose()?;
     let audio_quality = a.audio.as_deref().map(parse_audio).transpose()?;
+    let extras = extras_override(&a)?;
+    // 输出目录在联网之前定下：参数、配置 `download.default_dir`、系统的"下载"目录
+    let output_dir = a
+        .dir
+        .clone()
+        .or_else(|| app.default_output_dir())
+        .ok_or_else(no_output_dir)?;
     let dedup = match &a.on_exists {
         Some(s) => {
             let base: DedupPolicy =
@@ -132,27 +207,7 @@ pub async fn run(ctx: &mut Ctx, a: DownloadArgs) -> Result<u8, CoreError> {
         );
     }
     if a.dry_run {
-        let mut items = Vec::new();
-        for n in &nodes {
-            let (v, _) = app.node_detail(s, *n).await?;
-            items.push(PlannedItem {
-                node_id: *n,
-                title: v.title.clone(),
-                source_key: v.item.and_then(|it| it.source_key).map(|k| k.to_string()),
-            });
-        }
-        ctx.result(&items, |c| {
-            for (i, it) in items.iter().enumerate() {
-                c.out(&format!(
-                    "{:>4}. {}  {}",
-                    i + 1,
-                    it.title,
-                    it.source_key.as_deref().unwrap_or("")
-                ));
-            }
-            c.note(&format!("共 {} 个条目（--dry-run，未建任务）", items.len()));
-        });
-        return Ok(exit::OK);
+        return dry_run(ctx, &app, s, &nodes).await;
     }
     let preference = (video_quality.is_some() || video_codec.is_some() || audio_quality.is_some())
         .then(|| StreamPreference {
@@ -168,7 +223,8 @@ pub async fn run(ctx: &mut Ctx, a: DownloadArgs) -> Result<u8, CoreError> {
         StreamsArg::None => StreamSelection::None,
     });
     let opts = CreateOptions {
-        output_dir: a.dir.clone(),
+        output_dir: Some(output_dir.clone()),
+        extras,
         preference,
         streams,
         dedup,
@@ -184,11 +240,22 @@ pub async fn run(ctx: &mut Ctx, a: DownloadArgs) -> Result<u8, CoreError> {
             created.duplicates.len()
         ));
     }
-    ctx.note(&format!("已建 {} 个任务", created.tasks.len()));
+    let fresh = created.tasks.len() - created.reused.len();
+    ctx.note(&format!(
+        "已建 {fresh} 个任务，保存到 {}",
+        output_dir.display()
+    ));
+    if !created.reused.is_empty() {
+        ctx.note(&format!(
+            "{} 个条目已有没有结束的任务，接着运行（沿用当时的选项与断点）",
+            created.reused.len()
+        ));
+    }
     let batch = wait::follow(ctx, &app, &mut sub, Some(created.tasks)).await?;
     let code = exit::for_batch(batch.outcome(), a.on_exists.is_some());
     let report = DownloadReport {
         duplicates: created.duplicates,
+        reused: created.reused,
         batch,
     };
     ctx.result(&report, |c| wait::print_report(c, &report.batch));
@@ -220,5 +287,30 @@ mod tests {
                 .code,
             ErrorCode::ArgInvalid
         );
+    }
+
+    #[test]
+    fn extras_flags() {
+        use clap::Parser;
+        let parse = |extra: &[&str]| {
+            let mut argv = vec!["bili23", "download", "https://b23.tv/x"];
+            argv.extend_from_slice(extra);
+            match crate::cli::Cli::parse_from(argv).cmd {
+                Some(crate::cli::Cmd::Download(a)) => extras_override(&a),
+                _ => unreachable!(),
+            }
+        };
+        assert_eq!(parse(&[]).unwrap(), None);
+        let o = parse(&["--danmaku", "ASS, xml", "--cover", "--nfo"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(o.danmaku_formats, Some(vec!["ass".into(), "xml".into()]));
+        assert_eq!(
+            (o.cover, o.nfo, o.subtitles),
+            (Some(true), Some(true), None)
+        );
+        let e = parse(&["--danmaku", "srt"]).unwrap_err();
+        assert_eq!(e.code, ErrorCode::ArgInvalid);
+        assert_eq!(crate::msg::message(&e), "参数无效：--danmaku srt");
     }
 }

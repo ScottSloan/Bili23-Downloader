@@ -137,7 +137,8 @@ pub struct TaskSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub final_path: Option<String>,
     /// 最近一次进入当前状态时的附带信息（与 `TaskTransition::detail` 相同：失败的错误、警告、跳过的原因、
-    /// 待回答的查重问题；P4 起提供）
+    /// 待回答的查重问题；P4 起提供）。取流之后的各状态（下载中、合并中、入库中、完成、完成有警告）带
+    /// `selected`：实际选中的流（[`crate::stream::SelectedStreams`]）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<serde_json::Value>,
 }
@@ -220,6 +221,33 @@ pub struct CreateOptions {
     pub dedup: Option<DedupPolicy>,
     /// 非交互（CLI `--non-interactive`、非终端）：查重的"询问"按跳过处理（草案 03 §6.1）
     pub non_interactive: bool,
+    /// 附加内容：只覆盖给出的项，其余沿用配置 `extras.*`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extras: Option<ExtrasOverride>,
+}
+
+/// `task.create` 对附加内容配置（`extras.*`）的覆盖：`None` 表示沿用配置。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct ExtrasOverride {
+    /// 弹幕格式（`xml` / `json` / `ass`，可以多选；空表示不下载）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub danmaku_formats: Option<Vec<String>>,
+    /// 字幕
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitles: Option<bool>,
+    /// 封面（另存为图片）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<bool>,
+    /// NFO
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nfo: Option<bool>,
+    /// JSON 元数据
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub json_metadata: Option<bool>,
+    /// 章节（嵌入主文件）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chapters: Option<bool>,
 }
 
 /// `task.create` 的结果（W21-c：同一批中来源键相同的节点只建第一个）。
@@ -229,6 +257,10 @@ pub struct CreateReport {
     pub tasks: Vec<TaskId>,
     /// 因为与同一批中前面的节点来源键相同而没有建任务的节点
     pub duplicates: Vec<NodeId>,
+    /// `tasks` 中复用的已有任务：同一来源键已有没有结束的任务（排队、暂停、失败、等待决定）时不新建，
+    /// 暂停的继续、失败的重试，沿用当时的选项与断点
+    #[serde(default)]
+    pub reused: Vec<TaskId>,
 }
 
 #[cfg(test)]

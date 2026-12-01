@@ -159,6 +159,17 @@ impl App {
             return Err(unknown_key(key));
         }
         let mut tree = to_json(&self.config());
+        // 数组类的键接受逗号分隔的写法（`ass,xml`），不必写成 JSON 数组；空字符串表示清空
+        let value = match (value, get_path(&tree, key)) {
+            (Value::String(s), Some(Value::Array(_))) => Value::Array(
+                s.split(',')
+                    .map(str::trim)
+                    .filter(|x| !x.is_empty())
+                    .map(|x| Value::String(x.to_owned()))
+                    .collect(),
+            ),
+            (v, _) => v,
+        };
         set_path(&mut tree, key, Some(value));
         let new: Config = serde_json::from_value(tree).map_err(|e| {
             CoreError::new(ErrorCode::CfgInvalid, e.to_string()).with("key", key.to_owned())

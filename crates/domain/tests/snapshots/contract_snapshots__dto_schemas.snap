@@ -1,6 +1,6 @@
 ---
 source: crates/domain/tests/contract_snapshots.rs
-expression: "serde_json::Value::Object(all)"
+expression: "sorted(serde_json::Value::Object(all))"
 ---
 {
   "d::AdoptReport": {
@@ -742,6 +742,57 @@ expression: "serde_json::Value::Object(all)"
         },
         "type": "object"
       },
+      "ExtrasOverride": {
+        "description": "`task.create` 对附加内容配置（`extras.*`）的覆盖：`None` 表示沿用配置。",
+        "properties": {
+          "chapters": {
+            "description": "章节（嵌入主文件）",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "cover": {
+            "description": "封面（另存为图片）",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "danmaku_formats": {
+            "description": "弹幕格式（`xml` / `json` / `ass`，可以多选；空表示不下载）",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "json_metadata": {
+            "description": "JSON 元数据",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "nfo": {
+            "description": "NFO",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "subtitles": {
+            "description": "字幕",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "StreamPreference": {
         "description": "选流偏好。`None` 表示\"自动\"（2.x 的 200 / 20 / 30300）。",
         "properties": {
@@ -856,6 +907,17 @@ expression: "serde_json::Value::Object(all)"
         ],
         "description": "查重策略；不设置时用配置 `library.dedup`（草案 03 §6.2，P4-11）"
       },
+      "extras": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ExtrasOverride"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "附加内容：只覆盖给出的项，其余沿用配置 `extras.*`"
+      },
       "non_interactive": {
         "default": false,
         "description": "非交互（CLI `--non-interactive`、非终端）：查重的\"询问\"按跳过处理（草案 03 §6.1）",
@@ -914,6 +976,14 @@ expression: "serde_json::Value::Object(all)"
         "description": "因为与同一批中前面的节点来源键相同而没有建任务的节点",
         "items": {
           "$ref": "#/$defs/NodeId"
+        },
+        "type": "array"
+      },
+      "reused": {
+        "default": [],
+        "description": "`tasks` 中复用的已有任务：同一来源键已有没有结束的任务（排队、暂停、失败、等待决定）时不新建，\n暂停的继续、失败的重试，沿用当时的选项与断点",
+        "items": {
+          "$ref": "#/$defs/TaskId"
         },
         "type": "array"
       },
@@ -1760,6 +1830,59 @@ expression: "serde_json::Value::Object(all)"
       "payload"
     ],
     "title": "EventEnvelope",
+    "type": "object"
+  },
+  "d::ExtrasOverride": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "`task.create` 对附加内容配置（`extras.*`）的覆盖：`None` 表示沿用配置。",
+    "properties": {
+      "chapters": {
+        "description": "章节（嵌入主文件）",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "cover": {
+        "description": "封面（另存为图片）",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "danmaku_formats": {
+        "description": "弹幕格式（`xml` / `json` / `ass`，可以多选；空表示不下载）",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "json_metadata": {
+        "description": "JSON 元数据",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "nfo": {
+        "description": "NFO",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "subtitles": {
+        "description": "字幕",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    },
+    "title": "ExtrasOverride",
     "type": "object"
   },
   "d::FindMovedReport": {
@@ -3324,6 +3447,95 @@ expression: "serde_json::Value::Object(all)"
       }
     },
     "title": "Scope",
+    "type": "object"
+  },
+  "d::SelectedStreams": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "取流阶段实际选中的流（任务 `outcome.selected`）：前端在任务开始与完成时展示；偏好没有被满足时\n（指定的画质不可选、指定的编码不可用、指定的音质不存在）给出提示。画质、编码、音质是码表的稳定代码，\n码表中没有时为接口的数字。",
+    "properties": {
+      "audio_quality": {
+        "description": "音质（例如 `192K`；不下载音频或没有音频时为 `None`）",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "container": {
+        "description": "主文件的扩展名（`mp4`、`mkv`、`m4a`、`mp3`、`flac`……；只下载附加内容时为 `None`）",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "estimated_bytes": {
+        "description": "预计下载大小（字节；流给出 `size` 时用它，否则按码率 × 时长估算；无法估算时为 `None`）",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "frame_rate": {
+        "description": "帧率（接口原文，例如 `29.970`；接口给出时）",
+        "type": "string"
+      },
+      "height": {
+        "default": 0,
+        "description": "高（像素；接口给出时）",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "preview_only": {
+        "default": false,
+        "description": "只能试看（接口的 `is_preview`：下载到的只是试看片段）",
+        "type": "boolean"
+      },
+      "video_codec": {
+        "description": "编码（例如 `AVC`）",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "video_quality": {
+        "description": "画质（例如 `1080P`；不下载视频时为 `None`）",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "wanted_audio_quality": {
+        "description": "指定了音质但不存在（此时没有音频，与 2.x 一致）：指定的音质",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "wanted_video_codec": {
+        "description": "指定了编码但这一档画质没有（此时按编码优先级取了别的编码）：指定的编码",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "wanted_video_quality": {
+        "description": "指定了画质但不可选（此时取了最高的可选画质，与 2.x 一致）：指定的画质",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "width": {
+        "default": 0,
+        "description": "宽（像素；接口给出时）",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "title": "SelectedStreams",
     "type": "object"
   },
   "d::SelectionResult": {
@@ -6112,7 +6324,7 @@ expression: "serde_json::Value::Object(all)"
             "description": "任务 ID"
           },
           "outcome": {
-            "description": "最近一次进入当前状态时的附带信息（与 `TaskTransition::detail` 相同：失败的错误、警告、跳过的原因、\n待回答的查重问题；P4 起提供）"
+            "description": "最近一次进入当前状态时的附带信息（与 `TaskTransition::detail` 相同：失败的错误、警告、跳过的原因、\n待回答的查重问题；P4 起提供）。取流之后的各状态（下载中、合并中、入库中、完成、完成有警告）带\n`selected`：实际选中的流（[`crate::stream::SelectedStreams`]）"
           },
           "source_key": {
             "description": "来源键的规范字符串",
@@ -6776,7 +6988,7 @@ expression: "serde_json::Value::Object(all)"
         "description": "任务 ID"
       },
       "outcome": {
-        "description": "最近一次进入当前状态时的附带信息（与 `TaskTransition::detail` 相同：失败的错误、警告、跳过的原因、\n待回答的查重问题；P4 起提供）"
+        "description": "最近一次进入当前状态时的附带信息（与 `TaskTransition::detail` 相同：失败的错误、警告、跳过的原因、\n待回答的查重问题；P4 起提供）。取流之后的各状态（下载中、合并中、入库中、完成、完成有警告）带\n`selected`：实际选中的流（[`crate::stream::SelectedStreams`]）"
       },
       "source_key": {
         "description": "来源键的规范字符串",

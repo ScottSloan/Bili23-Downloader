@@ -56,6 +56,7 @@ impl TaskPipeline for Pipeline {
                     headers: vec![],
                 })),
                 final_path: None,
+                selected: None,
             })
         })
     }

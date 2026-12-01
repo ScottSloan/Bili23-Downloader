@@ -151,6 +151,7 @@ impl TaskPipeline for Pipeline {
             Ok(ResolveOutcome::Ready {
                 resolver: Arc::new(OneFile(file)),
                 final_path: Some(format!("out/{id}")),
+                selected: Some(serde_json::json!({"video_quality": "1080P"})),
             })
         })
     }
@@ -390,6 +391,19 @@ async fn happy_path_slots_events_and_persistence() {
         warn.detail.as_ref().unwrap()["warnings"][0]["code"],
         "RISK_412"
     );
+    // 取流阶段给出的 selected：下载中、完成与完成有警告都带上
+    assert_eq!(
+        warn.detail.as_ref().unwrap()["selected"]["video_quality"],
+        "1080P"
+    );
+    for to in [TaskState::Downloading, TaskState::Completed] {
+        let t = transitions.iter().find(|t| t.to == to).unwrap();
+        assert_eq!(
+            t.detail.as_ref().unwrap()["selected"]["video_quality"],
+            "1080P",
+            "{to:?}"
+        );
+    }
     // 进度：最后一个值必定送达
     let progress = obs.progress.lock().unwrap().clone();
     for i in 0..n {

@@ -70,8 +70,10 @@ pub enum Cmd {
     /// 退出登录（删除本机保存的凭据）
     Logout,
     /// 解析链接，列出条目
+    #[command(after_help = PARSE_EXAMPLES)]
     Parse(ParseArgs),
     /// 解析并下载
+    #[command(after_help = DOWNLOAD_EXAMPLES)]
     Download(DownloadArgs),
     /// 管理下载任务
     #[command(subcommand)]
@@ -106,6 +108,21 @@ pub enum Cmd {
     Dev(crate::dev::DevCmd),
 }
 
+const PARSE_EXAMPLES: &str = "示例：
+  bili23 parse https://www.bilibili.com/video/BV1GJ411x7h7
+  bili23 parse https://www.bilibili.com/bangumi/play/ss28324 --select \"main available\"
+  bili23 parse https://space.bilibili.com/<mid> --load-all 5
+  bili23 parse <链接> --streams                 每个条目可选的画质、编码、分辨率与预计大小";
+
+const DOWNLOAD_EXAMPLES: &str = "示例：
+  bili23 download https://www.bilibili.com/video/BV1GJ411x7h7
+  bili23 download <番剧链接> --select \"1-12 main\" --quality 1080p --codec hevc
+  bili23 download <合集链接> --select all --dry-run
+  bili23 download <链接> --danmaku ass --subtitles --cover -o D:\\Videos
+  bili23 download <链接> --on-exists download_anyway
+
+中断后重新运行同一条命令，或运行 bili23 task run，从断点继续。";
+
 /// `login` 子命令。
 #[derive(Debug, Subcommand)]
 pub enum LoginCmd {
@@ -127,7 +144,8 @@ pub struct ParseArgs {
     /// 链接；- 表示从标准输入读取（每行一个）
     #[arg(required = true, value_name = "URL")]
     pub urls: Vec<String>,
-    /// 选择表达式（例如 all、target、1-20、"main available"、not-in-library；多个子句用空格分隔，取交集），只列出被选中的条目
+    /// 选择表达式，只列出被选中的条目。子句：all、loaded、target、序号（1,3-5,8-）、main、available、not-in-library、
+    /// section:N、page:N、source:N，前加 ! 表示排除；多个子句用空格分隔，取交集
     #[arg(long, value_name = "EXPR")]
     pub select: Option<String>,
     /// 加载列表类来源的剩余页，至多 N 页（省略 N 为 100）
@@ -153,11 +171,12 @@ pub enum StreamsArg {
 
 /// `download` 的参数。
 #[derive(Debug, Args)]
+#[allow(clippy::struct_excessive_bools)] // 命令行开关
 pub struct DownloadArgs {
     /// 链接；- 表示从标准输入读取（每行一个）
     #[arg(required = true, value_name = "URL")]
     pub urls: Vec<String>,
-    /// 输出目录（不给时用配置 download.default_dir）
+    /// 输出目录（不给时用配置 download.default_dir，没有设置时用系统的"下载"目录）
     #[arg(short = 'o', long = "dir", value_name = "DIR")]
     pub dir: Option<PathBuf>,
     /// 选择表达式（语法同 parse --select）。默认 auto：链接指向某个条目时只下载它，列表类链接下载全部
@@ -187,6 +206,24 @@ pub struct DownloadArgs {
     /// 只列出将要下载的条目，不建任务
     #[arg(long)]
     pub dry_run: bool,
+    /// 弹幕格式：xml、json、ass，逗号分隔（覆盖配置 extras.danmaku_formats）
+    #[arg(long, value_name = "FORMATS")]
+    pub danmaku: Option<String>,
+    /// 下载字幕
+    #[arg(long)]
+    pub subtitles: bool,
+    /// 另存封面
+    #[arg(long)]
+    pub cover: bool,
+    /// 写 NFO（Kodi / Jellyfin）
+    #[arg(long)]
+    pub nfo: bool,
+    /// 写 JSON 元数据
+    #[arg(long)]
+    pub metadata: bool,
+    /// 嵌入章节
+    #[arg(long)]
+    pub chapters: bool,
 }
 
 /// `task` 子命令。

@@ -167,6 +167,13 @@ pub async fn download(a: DownloadArgs) -> ExitCode {
         streams: a.streams,
         on_exists: None,
         dry_run: a.dry_run,
+        // 附加内容沿用临时配置（`dev download` 自己写入）
+        danmaku: None,
+        subtitles: false,
+        cover: false,
+        nfo: false,
+        metadata: false,
+        chapters: false,
     };
     let code = tokio::select! {
         r = crate::cmd::download::run(&mut ctx, formal) => match r {

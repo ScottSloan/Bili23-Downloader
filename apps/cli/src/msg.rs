@@ -170,7 +170,7 @@ fn arg_invalid(e: &CoreError) -> String {
             "没有输出目录（-o 或 bili23 config set download.default_dir）".to_owned()
         }
         // 命令行参数写成 `--参数 值`；其他（例如 `dedup.same_variant`）原样
-        (Some(f @ ("quality" | "codec" | "audio" | "on_exists")), Some(v)) => {
+        (Some(f @ ("quality" | "codec" | "audio" | "on_exists" | "danmaku")), Some(v)) => {
             format!("参数无效：--{} {v}", f.replace('_', "-"))
         }
         (Some(f), Some(v)) => format!("参数无效：{f} {v}"),
