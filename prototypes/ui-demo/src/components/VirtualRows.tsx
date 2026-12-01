@@ -16,9 +16,11 @@ interface Props<R> {
   onScrollEl?: (el: HTMLDivElement | null) => void;
   /** 改变时重新测量（例如列数变化） */
   measureKey?: string | number;
+  /** 滚动到某一行（nonce 变化时执行；只在该行不完整可见时滚动） */
+  scrollTo?: { index: number; nonce: number } | null;
 }
 
-export function VirtualRows<R>({ rows, rowKey, estimate, isSticky, render, padding = 16, className, onScrollEl, measureKey }: Props<R>) {
+export function VirtualRows<R>({ rows, rowKey, estimate, isSticky, render, padding = 16, className, onScrollEl, measureKey, scrollTo }: Props<R>) {
   const ref = useRef<HTMLDivElement>(null);
   const stickyIndexes = useMemo(() => rows.flatMap((r, i) => (isSticky(r) ? [i] : [])), [rows, isSticky]);
   const activeSticky = useRef(0);
@@ -48,6 +50,12 @@ export function VirtualRows<R>({ rows, rowKey, estimate, isSticky, render, paddi
   }, [measureKey, v]);
 
   useEffect(() => onScrollEl?.(ref.current), [onScrollEl]);
+
+  useEffect(() => {
+    if (scrollTo && scrollTo.index >= 0) v.scrollToIndex(scrollTo.index, { align: "auto" });
+    // 只在 nonce 变化时滚动
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollTo?.nonce, scrollTo?.index]);
 
   return (
     <div ref={ref} className={className} style={{ overflow: "auto", height: "100%", contain: "strict" }}>

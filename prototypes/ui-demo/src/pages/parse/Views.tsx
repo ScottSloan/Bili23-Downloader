@@ -17,9 +17,10 @@ import { motion } from "motion/react";
 import type { ParseItem, ParseSession, ParseSource } from "../../mock/parse";
 import { fmtDuration } from "../../mock/rand";
 import { Cover } from "../../components/Cover";
-import { FlagBadges, LibBadge } from "../../components/LibBadge";
+import { FlagBadges, LibIcon, QualityBadge } from "../../components/LibBadge";
 import { VirtualRows } from "../../components/VirtualRows";
-import { cardRows, leafIdsOfGroup, leafIdsOfItem, leafIdsOfSource, selectableIds, treeRows, triState, type Row } from "./rows";
+import { useMarquee, type MarqueePhase } from "../../components/marquee";
+import { cardRows, leafIdsOfGroup, leafIdsOfItem, leafIdsOfSource, rowIndexOf, selectableIds, treeRows, triState, type Row } from "./rows";
 import { layoutSpring } from "../../theme/motion";
 
 const useStyles = makeStyles({
@@ -78,7 +79,7 @@ const useStyles = makeStyles({
     opacity: 0,
     transitionProperty: "opacity",
     transitionDuration: tokens.durationFast,
-    background: "rgba(255,255,255,.85)",
+    background: "transparent",
     borderRadius: "6px",
   },
   checkOn: { opacity: 1 },
@@ -113,19 +114,32 @@ const useStyles = makeStyles({
     color: "#fff",
   },
   badges: { display: "flex", gap: "4px", flexWrap: "nowrap", overflow: "hidden", minHeight: "20px", alignItems: "center" },
+  // 链接指向的条目：序号旁边一个定位图标（不带文字）
   target: {
     position: "absolute",
     top: "6px",
-    left: "6px",
-    display: "flex",
-    alignItems: "center",
-    gap: "2px",
-    padding: "1px 7px 1px 5px",
+    width: "20px",
+    height: "20px",
+    display: "grid",
+    placeItems: "center",
     borderRadius: "999px",
     background: "var(--b23-brand)",
     color: "#fff",
-    fontSize: "11px",
-    lineHeight: "18px",
+  },
+  boxWrap: { position: "relative", height: "100%", overflow: "hidden" },
+  marquee: {
+    position: "absolute",
+    pointerEvents: "none",
+    zIndex: 5,
+    border: "1px solid var(--b23-brand)",
+    background: "color-mix(in srgb, var(--b23-brand) 14%, transparent)",
+    borderRadius: "2px",
+  },
+  // 从全局搜索跳到某个条目时闪一下
+  flash: {
+    animationName: { "0%": { outline: "3px solid var(--b23-brand)" }, "100%": { outline: "3px solid transparent" } },
+    animationDuration: "1.8s",
+    animationTimingFunction: "ease-out",
   },
   groupHead: {
     height: "100%",
@@ -173,12 +187,39 @@ interface ViewProps {
   session: ParseSession;
   selection: Set<string>;
   onToggle: (ids: string[], on: boolean) => void;
+  /** 点击单个条目：普通点击只选这一项、Ctrl 切换、Shift 连续选择；toggle 表示点的是复选框 */
+  onPick: (id: string, m: PickMods) => void;
+  /** 框选：hits 是框内的条目，additive 表示按住了 Ctrl / Shift */
+  onBox: (hits: Set<string>, additive: boolean, phase: MarqueePhase) => void;
+  /** 滚动到某个条目（nonce 变化时执行）；flash 时让它闪一下 */
+  focus?: { id: string; nonce: number; flash?: boolean } | null;
   /** 只在视图切换的那一刻开启 layoutId，避免滚动时触发布局动画 */
   morph: boolean;
   overlayTitles: boolean;
   /** 无底框卡片（只在标题位于封面下方时生效） */
   flat?: boolean;
   query: string;
+}
+
+export interface PickMods {
+  ctrl: boolean;
+  shift: boolean;
+  toggle?: boolean;
+}
+
+const mods = (e: React.MouseEvent | React.KeyboardEvent, toggle = false): PickMods => ({ ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, toggle });
+
+/** 框选外壳：包住虚拟列表，画出选框 */
+function BoxSelect({ onBox, children }: { onBox: ViewProps["onBox"]; children: (setEl: (el: HTMLDivElement | null) => void) => React.ReactNode }) {
+  const s = useStyles();
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const box = useMarquee(el, onBox);
+  return (
+    <div className={s.boxWrap}>
+      {children(setEl)}
+      {box && <div className={s.marquee} style={box} />}
+    </div>
+  );
 }
 
 /** 封面容器：morph 时带 layoutId */
@@ -194,45 +235,63 @@ function Morph({ id, morph, className, children }: { id: string; morph: boolean;
 const ItemCard = memo(function ItemCard({
   it,
   selected,
-  onToggle,
+  onPick,
   morph,
   overlay,
   flat,
+  flash,
 }: {
   it: ParseItem;
   selected: boolean;
-  onToggle: (ids: string[], on: boolean) => void;
+  onPick: ViewProps["onPick"];
   morph: boolean;
   overlay: boolean;
   flat: boolean;
+  flash?: boolean;
 }) {
   const s = useStyles();
   const disabled = it.access !== "ok";
+  const badges = (
+    <>
+      <LibIcon status={it.lib} note={it.libNote} />
+      <QualityBadge quality={it.quality} />
+      <FlagBadges flags={it.flags} access={it.access} />
+    </>
+  );
   return (
     <div
-      className={mergeClasses(s.card, selected && s.cardSel, disabled && s.cardDisabled, flat && s.cardFlat)}
-      onClick={() => !disabled && onToggle([it.id], !selected)}
+      className={mergeClasses(s.card, selected && s.cardSel, disabled && s.cardDisabled, flat && s.cardFlat, flash && s.flash)}
+      data-sel-id={disabled ? undefined : it.id}
+      onClick={(e) => !disabled && onPick(it.id, mods(e))}
+      onMouseDown={(e) => e.shiftKey && e.preventDefault() /* Shift 连续选择时不要顺带选中文字 */}
       role="checkbox"
       aria-checked={selected}
       aria-disabled={disabled}
       tabIndex={0}
-      onKeyDown={(e) => (e.key === " " || e.key === "Enter") && !disabled && (e.preventDefault(), onToggle([it.id], !selected))}
+      onKeyDown={(e) => (e.key === " " || e.key === "Enter") && !disabled && (e.preventDefault(), onPick(it.id, mods(e, true)))}
     >
       <div className={mergeClasses("b23-cover", s.coverWrap, overlay && s.coverOnly, flat && s.coverFlat, flat && selected && s.coverFlatSel)}>
         <Morph id={it.id} morph={morph} className={s.coverFill}>
           <Cover seed={it.coverSeed} dim={disabled} />
         </Morph>
+        <span className={s.pill} style={{ top: 6, left: 6 }}>#{it.order}</span>
         {it.isTarget && (
-          <span className={s.target}>
-            <Location16Filled /> 链接指向
-          </span>
+          <Tooltip content="链接指向的条目" relationship="label">
+            <span className={s.target} style={{ left: String(it.order).length * 7 + 30 }}>
+              <Location16Filled style={{ width: 13, height: 13 }} />
+            </span>
+          </Tooltip>
         )}
-        {!it.isTarget && <span className={s.pill} style={{ top: 6, left: 6 }}>#{it.order}</span>}
-        <span className={s.pill} style={{ bottom: overlay ? undefined : 6, top: overlay ? 6 : undefined, right: overlay ? 40 : 6 }}>
-          {fmtDuration(it.duration)}
-        </span>
         {!disabled && (
-          <span className={mergeClasses("b23-check", s.check, selected && s.checkOn)}>
+          <span
+            className={mergeClasses("b23-check", s.check, selected && s.checkOn)}
+            onClick={(e) => {
+              // 点复选框 = 切换这一项，不影响其他已选条目
+              e.stopPropagation();
+              e.preventDefault();
+              onPick(it.id, mods(e, true));
+            }}
+          >
             <Checkbox checked={selected} tabIndex={-1} size="medium" />
           </span>
         )}
@@ -240,19 +299,19 @@ const ItemCard = memo(function ItemCard({
           <div className={s.overlayText}>
             <div className={s.title} style={{ fontWeight: 600 }}>{it.title}</div>
             <div className={s.badges} style={{ marginTop: 4 }}>
-              <LibBadge status={it.lib} note={it.libNote} />
-              <FlagBadges flags={it.flags} access={it.access} />
+              {badges}
             </div>
           </div>
         )}
+        {/* 时长固定在封面右下角（叠加样式下与徽标同一行） */}
+        <span className={s.pill} style={{ bottom: overlay ? 9 : 6, right: overlay ? 8 : 6, zIndex: 2 }}>
+          {fmtDuration(it.duration)}
+        </span>
       </div>
       {!overlay && (
         <div className={mergeClasses(s.cardText, flat && s.cardTextFlat)}>
           <div className={s.title} title={it.title}>{it.title}</div>
-          <div className={s.badges}>
-            <LibBadge status={it.lib} note={it.libNote} />
-            <FlagBadges flags={it.flags} access={it.access} />
-          </div>
+          <div className={s.badges}>{badges}</div>
         </div>
       )}
     </div>
@@ -323,9 +382,8 @@ function GroupHead({ title, count, ids, selection, onToggle, stuck, collapsed, o
 }) {
   const s = useStyles();
   const st = triState(ids, selection);
-  const n = ids.filter((i) => selection.has(i)).length;
   return (
-    <div className={mergeClasses(s.groupHead, stuck && s.groupHeadStuck)}>
+    <div className={mergeClasses(s.groupHead, stuck && s.groupHeadStuck)} data-no-marquee>
       {onCollapse && (
         <span className={s.chev} onClick={onCollapse}>
           {collapsed ? <ChevronRight16Regular /> : <ChevronDown16Regular />}
@@ -334,7 +392,7 @@ function GroupHead({ title, count, ids, selection, onToggle, stuck, collapsed, o
       <Checkbox checked={st} disabled={!ids.length} onChange={() => onToggle(ids, st !== true)} aria-label={`全选：${title}`} />
       <span className={s.groupTitle}>{title}</span>
       <span className={s.muted}>
-        {count} 项{n ? ` · 已选 ${n}` : ""}
+        {count} 项
       </span>
     </div>
   );
@@ -351,7 +409,7 @@ function useWidth(ref: React.RefObject<HTMLDivElement | null>) {
   return w;
 }
 
-export function CardView({ session, selection, onToggle, morph, overlayTitles, flat = false, query }: ViewProps) {
+export function CardView({ session, selection, onToggle, onPick, onBox, focus, morph, overlayTitles, flat = false, query }: ViewProps) {
   const s = useStyles();
   const wrap = useRef<HTMLDivElement>(null);
   const width = useWidth(wrap);
@@ -365,15 +423,20 @@ export function CardView({ session, selection, onToggle, morph, overlayTitles, f
     [cardH],
   );
   const isSticky = useCallback((r: Row) => r.kind === "group", []);
+  const scrollTo = useMemo(() => (focus ? { index: rowIndexOf(rows, focus.id), nonce: focus.nonce } : null), [focus, rows]);
 
   return (
     <div ref={wrap} style={{ height: "100%" }}>
+      <BoxSelect onBox={onBox}>
+        {(setEl) => (
       <VirtualRows
         rows={rows}
         rowKey={(r) => r.key}
         estimate={estimate}
         isSticky={isSticky}
         measureKey={`${cols}-${Math.round(cardH)}`}
+        onScrollEl={setEl}
+        scrollTo={scrollTo}
         render={(r, { stuck }) => {
           switch (r.kind) {
             case "source":
@@ -392,7 +455,8 @@ export function CardView({ session, selection, onToggle, morph, overlayTitles, f
                   <Checkbox checked={st} onChange={() => onToggle(ids, st !== true)} />
                   <Text weight="semibold">{r.item.title}</Text>
                   <span className={s.muted}>{ids.length} 个分P</span>
-                  <LibBadge status={r.item.lib} note={r.item.libNote} />
+                  <LibIcon status={r.item.lib} note={r.item.libNote} />
+                  <QualityBadge quality={r.item.quality} />
                 </div>
               );
             }
@@ -400,7 +464,16 @@ export function CardView({ session, selection, onToggle, morph, overlayTitles, f
               return (
                 <div className={s.cardsRow} style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
                   {r.items.map((it) => (
-                    <ItemCard key={it.id} it={it} selected={selection.has(it.id)} onToggle={onToggle} morph={morph} overlay={overlayTitles} flat={flat && !overlayTitles} />
+                    <ItemCard
+                      key={it.id}
+                      it={it}
+                      selected={selection.has(it.id)}
+                      onPick={onPick}
+                      morph={morph}
+                      overlay={overlayTitles}
+                      flat={flat && !overlayTitles}
+                      flash={!!focus?.flash && focus.id === it.id}
+                    />
                   ))}
                 </div>
               );
@@ -409,11 +482,13 @@ export function CardView({ session, selection, onToggle, morph, overlayTitles, f
           }
         }}
       />
+        )}
+      </BoxSelect>
     </div>
   );
 }
 
-export function TreeView({ session, selection, onToggle, morph, query }: ViewProps) {
+export function TreeView({ session, selection, onToggle, onPick, onBox, focus, morph, query }: ViewProps) {
   const s = useStyles();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggleCollapse = (id: string) =>
@@ -426,14 +501,19 @@ export function TreeView({ session, selection, onToggle, morph, query }: ViewPro
   const rows = useMemo(() => treeRows(session, collapsed, query.toLowerCase()), [session, collapsed, query]);
   const estimate = useCallback((r: Row) => (r.kind === "source" ? 76 : r.kind === "group" ? 44 : 40), []);
   const isSticky = useCallback((r: Row) => r.kind === "group", []);
+  const scrollTo = useMemo(() => (focus ? { index: rowIndexOf(rows, focus.id), nonce: focus.nonce } : null), [focus, rows]);
 
   return (
+    <BoxSelect onBox={onBox}>
+      {(setEl) => (
     <VirtualRows
       rows={rows}
       rowKey={(r) => r.key}
       estimate={estimate}
       isSticky={isSticky}
       measureKey={collapsed.size}
+      onScrollEl={setEl}
+      scrollTo={scrollTo}
       render={(r, { stuck }) => {
         switch (r.kind) {
           case "source":
@@ -478,7 +558,10 @@ export function TreeView({ session, selection, onToggle, morph, query }: ViewPro
                 <span className={s.treeTitle}>
                   <Text weight="semibold">{r.item.title}</Text> <span className={s.muted}>· {ids.length} 个分P</span>
                 </span>
-                <LibBadge status={r.item.lib} note={r.item.libNote} />
+                <span style={{ display: "flex", gap: 4 }}>
+                  <QualityBadge quality={r.item.quality} />
+                  <LibIcon status={r.item.lib} note={r.item.libNote} />
+                </span>
               </div>
             );
           }
@@ -488,11 +571,23 @@ export function TreeView({ session, selection, onToggle, morph, query }: ViewPro
             const disabled = it.access !== "ok";
             return (
               <div
-                className={mergeClasses(s.treeRow, on && s.treeRowSel)}
+                className={mergeClasses(s.treeRow, on && s.treeRowSel, focus?.flash && focus.id === it.id && s.flash)}
+                data-sel-id={disabled ? undefined : it.id}
                 style={{ paddingLeft: r.depth * 20 + 24, opacity: disabled ? 0.6 : 1, cursor: disabled ? "not-allowed" : "pointer" }}
-                onClick={() => !disabled && onToggle([it.id], !on)}
+                onClick={(e) => !disabled && onPick(it.id, mods(e))}
+                onMouseDown={(e) => e.shiftKey && e.preventDefault()}
               >
-                <Checkbox checked={on} disabled={disabled} tabIndex={-1} />
+                <span
+                  style={{ display: "contents" }}
+                  onClick={(e) => {
+                    // 点复选框 = 切换这一项，不影响其他已选条目
+                    e.stopPropagation();
+                    e.preventDefault();
+                    if (!disabled) onPick(it.id, mods(e, true));
+                  }}
+                >
+                  <Checkbox checked={on} disabled={disabled} tabIndex={-1} />
+                </span>
                 <Morph id={it.id} morph={morph} className={s.treeThumb}>
                   <Cover seed={it.coverSeed} dim={disabled} />
                 </Morph>
@@ -505,9 +600,10 @@ export function TreeView({ session, selection, onToggle, morph, query }: ViewPro
                   )}
                   {it.title}
                 </span>
-                <span style={{ display: "flex", gap: 4 }}>
+                <span style={{ display: "flex", gap: 4, alignItems: "center" }}>
                   <FlagBadges flags={it.flags} access={it.access} />
-                  <LibBadge status={it.lib} note={it.libNote} />
+                  <QualityBadge quality={it.quality} />
+                  <LibIcon status={it.lib} note={it.libNote} />
                 </span>
                 <span className={s.dur}>{fmtDuration(it.duration)}</span>
               </div>
@@ -518,5 +614,7 @@ export function TreeView({ session, selection, onToggle, morph, query }: ViewPro
         }
       }}
     />
+      )}
+    </BoxSelect>
   );
 }

@@ -1,0 +1,115 @@
+/**
+ * 用表达式选择（从"选择"菜单的二级入口打开）：输入时即时预览会选中多少项或哪里写错，
+ * 下方列出常用写法，点一下追加到输入框。回车或"选择"生效，替换当前选择。
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  Input,
+  makeStyles,
+  tokens,
+} from "@fluentui/react-components";
+import { Code20Regular } from "@fluentui/react-icons";
+import type { ParseSession } from "../../mock/parse";
+import { EXPR_HINTS, resolveExpr } from "./selectExpr";
+
+const useStyles = makeStyles({
+  body: { display: "grid", gap: "12px" },
+  status: { fontSize: tokens.fontSizeBase200, minHeight: "18px" },
+  hints: { display: "flex", flexWrap: "wrap", gap: "6px" },
+  hint: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "4px 8px",
+    borderRadius: "var(--b23-r-m)",
+    border: "1px solid var(--b23-stroke)",
+    background: "transparent",
+    color: tokens.colorNeutralForeground2,
+    cursor: "pointer",
+    fontFamily: "inherit",
+    fontSize: tokens.fontSizeBase200,
+    ":hover": { background: tokens.colorSubtleBackgroundHover, color: tokens.colorNeutralForeground1 },
+  },
+  code: { fontFamily: tokens.fontFamilyMonospace, color: "var(--b23-brand)" },
+  label: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
+});
+
+export function ExprDialog({
+  open,
+  session,
+  onCancel,
+  onApply,
+}: {
+  open: boolean;
+  session: ParseSession;
+  onCancel: () => void;
+  onApply: (ids: Set<string>) => void;
+}) {
+  const s = useStyles();
+  const [expr, setExpr] = useState("");
+  const ref = useRef<HTMLInputElement>(null);
+  const r = useMemo(() => resolveExpr(session, expr), [session, expr]);
+  const ok = !!expr.trim() && !r.error;
+
+  useEffect(() => {
+    if (open) setTimeout(() => ref.current?.focus(), 0);
+  }, [open]);
+
+  const apply = () => ok && onApply(r.ids);
+
+  return (
+    <Dialog open={open} onOpenChange={(_, d) => !d.open && onCancel()}>
+      <DialogSurface style={{ maxWidth: 520 }}>
+        <DialogBody>
+          <DialogTitle>用表达式选择</DialogTitle>
+          <DialogContent className={s.body}>
+            <Input
+              ref={ref}
+              value={expr}
+              onChange={(_, d) => setExpr(d.value)}
+              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), apply())}
+              contentBefore={<Code20Regular />}
+              placeholder="例如 1-12 !5、main、not-in-library"
+              aria-label="选择表达式"
+              style={{ fontFamily: tokens.fontFamilyMonospace }}
+            />
+            <div className={s.status} style={{ color: r.error ? tokens.colorStatusDangerForeground1 : tokens.colorNeutralForeground3 }}>
+              {r.error ?? (expr.trim() ? `将选中 ${r.ids.size} 项（替换当前选择）` : "多个条件用空格分隔，! 表示排除")}
+            </div>
+            <div className={s.label}>常用写法（点一下追加）</div>
+            <div className={s.hints}>
+              {EXPR_HINTS.map((h) => (
+                <button
+                  key={h.expr}
+                  className={s.hint}
+                  onClick={() => {
+                    setExpr((v) => (v.trim() ? `${v.trim()} ${h.expr}` : h.expr));
+                    ref.current?.focus();
+                  }}
+                >
+                  <span className={s.code}>{h.expr}</span>
+                  {h.desc}
+                </button>
+              ))}
+            </div>
+          </DialogContent>
+          <DialogActions>
+            <Button appearance="secondary" onClick={onCancel}>
+              取消
+            </Button>
+            <Button appearance="primary" disabled={!ok} onClick={apply}>
+              选择
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}

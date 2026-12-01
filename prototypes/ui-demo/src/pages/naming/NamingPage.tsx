@@ -70,25 +70,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { useNaming } from "../../store";
 import { FORMATTER_LABEL, SAMPLES, VARIABLES, segId, type Formatter, type NamingRule, type RuleRow, type Segment } from "../../mock/naming";
 import { fakeRender } from "./fakeRender";
+import { PaneItem, TwoPane } from "../../components/TwoPane";
 
 const useStyles = makeStyles({
-  root: { display: "grid", gridTemplateColumns: "240px minmax(0,1fr)", height: "100%" },
-  lib: { borderRight: "1px solid var(--b23-stroke)", padding: "16px 10px", display: "flex", flexDirection: "column", gap: "4px", overflow: "auto" },
-  libItem: {
-    textAlign: "left",
-    border: "none",
-    background: "transparent",
-    color: "inherit",
-    fontFamily: "inherit",
-    padding: "8px 10px",
-    borderRadius: "var(--b23-r-m)",
-    cursor: "pointer",
-    display: "grid",
-    gap: "2px",
-    ":hover": { background: tokens.colorSubtleBackgroundHover },
-  },
-  libOn: { background: "var(--b23-brand-softer)", ":hover": { background: "var(--b23-brand-soft)" } },
-  main: { overflow: "auto", padding: "18px 24px 32px", display: "grid", gap: "16px", alignContent: "start" },
+  // 主内容的排布（滚动、内边距、最大宽度由 TwoPane 统一提供）
+  main: { display: "grid", gap: "16px", alignContent: "start" },
   rowCard: {
     display: "grid",
     gridTemplateColumns: "92px minmax(0,1fr) auto",
@@ -375,28 +361,32 @@ export function NamingPage() {
   }, [rendered, rule]);
 
   return (
-    <div className={s.root}>
-      <aside className={s.lib}>
-        <Text weight="semibold" style={{ padding: "0 10px 8px" }}>
-          规则库
-        </Text>
-        {rules.map((r) => (
-          <button key={r.id} className={mergeClasses(s.libItem, r.id === rule.id && s.libOn)} onClick={() => setActive(r.id)}>
-            <Text weight={r.id === rule.id ? "semibold" : "regular"}>{r.name}</Text>
-            <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-              {r.appliesTo}
-              {r.isDefault ? " · 默认" : ""}
-            </Text>
-          </button>
-        ))}
-        <Button appearance="subtle" icon={<Add20Regular />} style={{ justifyContent: "flex-start", marginTop: 6 }}>
-          新建规则
-        </Button>
-        <Button appearance="subtle" style={{ justifyContent: "flex-start" }}>
-          从 2.x 规则转换…
-        </Button>
-      </aside>
-      <div className={s.main}>
+    <TwoPane
+      title="命名规则"
+      sideLabel="规则库"
+      contentClassName={s.main}
+      side={
+        <>
+          {rules.map((r) => (
+            <PaneItem key={r.id} active={r.id === rule.id} onClick={() => setActive(r.id)}>
+              <span style={{ display: "grid", gap: 2 }}>
+                <span>{r.name}</span>
+                <Text size={200} weight="regular" style={{ color: tokens.colorNeutralForeground3 }}>
+                  {r.appliesTo}
+                  {r.isDefault ? " · 默认" : ""}
+                </Text>
+              </span>
+            </PaneItem>
+          ))}
+          <Button appearance="subtle" icon={<Add20Regular />} style={{ justifyContent: "flex-start", marginTop: 6 }}>
+            新建规则
+          </Button>
+          <Button appearance="subtle" style={{ justifyContent: "flex-start" }}>
+            从 2.x 规则转换…
+          </Button>
+        </>
+      }
+    >
         <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
           <Field label="规则名称" style={{ minWidth: 260 }}>
             <Input value={rule.name} onChange={(_, d) => update({ ...rule, name: d.value })} />
@@ -506,7 +496,6 @@ export function NamingPage() {
             demo 的预览是前端模拟；正式版由 core 渲染，结果与实际下载的文件名完全一致。
           </Text>
         </div>
-      </div>
-    </div>
+    </TwoPane>
   );
 }

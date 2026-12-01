@@ -197,6 +197,15 @@ export function DownloadsPage() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const filterCount = kinds.length + quals.length;
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const searchFocus = useUi((x) => x.searchFocus);
+  const setSearchFocus = useUi((x) => x.setSearchFocus);
+  // 全局搜索选中某个任务：切到"全部"并按标题筛选
+  useEffect(() => {
+    if (searchFocus?.kind !== "task") return;
+    setFilter("all");
+    setQ(searchFocus.title);
+    setSearchFocus(null);
+  }, [searchFocus, setSearchFocus]);
 
   const counts = useMemo(() => {
     const c = { active: 0, failed: 0, done: 0, downloading: 0, speed: 0, remaining: 0 };

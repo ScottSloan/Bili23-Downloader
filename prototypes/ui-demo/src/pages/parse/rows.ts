@@ -96,3 +96,21 @@ export function triState(ids: string[], sel: Set<string>): boolean | "mixed" {
   for (const i of ids) if (sel.has(i)) n++;
   return n === 0 ? false : n === ids.length ? true : "mixed";
 }
+
+/** 按显示顺序列出可选择的叶子条目（Shift 连续选择用；筛选规则与卡片视图一致） */
+export function orderedSelectable(s: ParseSession, q: string): string[] {
+  const out: string[] = [];
+  for (const src of s.sources)
+    for (const g of src.groups)
+      for (const it of g.items) {
+        if (!(match(it, q) || it.parts?.some((p) => match(p, q)))) continue;
+        const list = it.parts ? it.parts.filter((p) => match(p, q) || match(it, q)) : [it];
+        for (const l of list) if (l.access === "ok") out.push(l.id);
+      }
+  return out;
+}
+
+/** 卡片视图 / 树视图中包含某个条目的行号 */
+export function rowIndexOf(rows: Row[], id: string): number {
+  return rows.findIndex((r) => (r.kind === "cards" ? r.items.some((i) => i.id === id) : r.kind === "item" ? r.item.id === id : false));
+}

@@ -1,5 +1,5 @@
 /**
- * 可收起的输入框：默认是一个带图标和文字的按钮，点开后展开成输入框并自动聚焦；
+ * 可收起的输入框：默认是一个带图标（可选带文字）的按钮，点开后展开成输入框并自动聚焦；
  * 失去焦点且没有内容时自动收回，Esc 清空并收回。用于解析页的"筛选"和"选择表达式"，
  * 避免两个常驻输入框并排、被误认为同一种搜索框。
  */
@@ -21,9 +21,11 @@ interface Props {
   width?: number;
   tooltip?: string;
   ariaLabel: string;
+  /** 收起时只显示图标（文字放进悬停提示） */
+  iconOnly?: boolean;
 }
 
-export function ExpandBox({ open, onOpenChange, value, onChange, onEnter, icon, label, placeholder, width = 240, tooltip, ariaLabel }: Props) {
+export function ExpandBox({ open, onOpenChange, value, onChange, onEnter, icon, label, placeholder, width = 240, tooltip, ariaLabel, iconOnly }: Props) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (open) ref.current?.focus();
@@ -71,9 +73,9 @@ export function ExpandBox({ open, onOpenChange, value, onChange, onEnter, icon, 
         </motion.span>
       ) : (
         <motion.span key="btn" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: enter }} exit={{ opacity: 0, transition: exit }}>
-          <Tooltip content={tooltip ?? label} relationship="description">
+          <Tooltip content={tooltip ?? label} relationship={iconOnly ? "label" : "description"}>
             <Button size="small" appearance="subtle" icon={icon} onClick={() => onOpenChange(true)}>
-              {label}
+              {iconOnly ? undefined : label}
             </Button>
           </Tooltip>
         </motion.span>

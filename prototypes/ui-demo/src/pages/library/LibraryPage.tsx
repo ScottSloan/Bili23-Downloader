@@ -2,7 +2,7 @@
  * 媒体库（主推功能）：海报墙 / 列表两种视图，文件状态（存在 / 缺失 / 无法访问）、变体、根目录离线提示与重新指定位置
  * （草案 03；L2 的海报墙与元数据刷新在 P6，demo 先把样子定下来）。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Badge,
   Button,
@@ -38,6 +38,7 @@ import { fmtBytes } from "../../mock/rand";
 import { Cover } from "../../components/Cover";
 import { enter } from "../../theme/motion";
 import { useSidebarLayout } from "../../theme/context";
+import { useUi } from "../../store";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", height: "100%" },
@@ -80,6 +81,15 @@ export function LibraryPage() {
   const [filter, setFilter] = useState<"all" | FileState>("all");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<LibraryWork | null>(null);
+  const searchFocus = useUi((x) => x.searchFocus);
+  const setSearchFocus = useUi((x) => x.setSearchFocus);
+  // 全局搜索选中某个作品：直接打开它的详情
+  useEffect(() => {
+    if (searchFocus?.kind !== "library") return;
+    const w = works.find((x) => x.id === searchFocus.id);
+    setSearchFocus(null);
+    if (w) setOpen(w);
+  }, [searchFocus, setSearchFocus, works]);
   const offline = works.filter((w) => w.root === ROOTS[1].path).length;
   const shown = works.filter((w) => (filter === "all" || workState(w) === filter) && (!q || w.title.includes(q)));
   const totalSize = works.reduce((n, w) => n + w.entries.reduce((m, e) => m + e.variants.reduce((k, v) => k + v.size, 0), 0), 0);
