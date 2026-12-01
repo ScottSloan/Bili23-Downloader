@@ -785,12 +785,12 @@ bili23-rpc ─┘           │
 | # | 正文 | 实际情况 |
 |---|---|---|
 | B-1 | 7.3：store 负责"SQLite（任务库、媒体库、缓存）"；library 负责"NFO 与图片输出" | store 只提供 SQLite 基础设施（单写者、迁移、备份）；`tasks.db` 在 `bili23-download`，`library.db` 在 `bili23-library`（ADR-004 的 `allowed_edges`）；`cache.db` 还没有建（P5-09）；NFO 在 `crates/media/src/metadata.rs` |
-| B-2 | 7.7：DTO 带 `schema_version`，用 specta / ts-rs 生成 TS 类型 | `schema_version` 目前只在事件封套上；用 schemars、specta 给 domain 的 DTO 生成 schema 或类型，已定（W21-b）：`schema_version` 只放在事件封套与 CLI 顶层输出；`schemars` 加入 D1 白名单（ADR-006 文末"W21 的结论"） |
-| B-3 | 7.7、9.3、10.3：tracing span、日志写 stderr、按天滚动的日志文件 | 还没有引入 `tracing`（P4-12） |
-| B-4 | 9.2：用数据目录锁确定唯一的引擎持有者 | 没有跨进程锁，SQLite 的单写者只在进程内有效；两个 CLI 进程同时运行的行为要在 P4 定（P4-13） |
-| B-5 | 9.3：`library {scan,status,relocate}` | 以 ADR-006"P3 落地的细节"与 STATUS 第 6 节为准：`library lookup / check / relocate / find-moved / reveal / adopt`（另有 `verify`、`roots`、`undo-relocate` 等，P4 定） |
-| B-6 | 9.3：退出码 9 是"已存在（去重命中，且未指定覆盖）"；`--non-interactive` 时需要交互的地方都返回 4 | 代码把整个 `LIB_*` 类别映射为 9；`LIB_DUPLICATE`、`DL_PARTIAL_FAILURE` 从未被产生；草案 03 §6.2 写的是"非交互时查重的询问按跳过处理并退出 9"。已定（W21-a）：只有 `LIB_DUPLICATE` 为 9，其余 `LIB_*` 为 1；6 与 9 由 CLI 按任务汇总状态得出；非交互时查重询问按跳过处理，4 只用于登录类交互（ADR-006 文末"W21 的结论"） |
-| B-7 | 9.3：JSON 模式输出 `{code, message, retryable, context}`，`--verbose` 展开原因链 | `CoreError` 序列化为 `code, category, retryable, context, dev_message`，没有 `message` 与原因链字段（ADR-006 §6，P4-09） |
+| B-2 | 7.7：DTO 带 `schema_version`，用 specta / ts-rs 生成 TS 类型 | `schema_version` 目前只在事件封套上；用 schemars、specta 给 domain 的 DTO 生成 schema 或类型，已定（W21-b）：`schema_version` 只放在事件封套与 CLI 顶层输出；`schemars` 加入 D1 白名单（ADR-006 文末"W21 的结论"）。P4 已落地：契约 DTO 派生 `JsonSchema`，`crates/domain/tests/contract_snapshots.rs` 的 `dto_schemas` 快照守护（ADR-006"P4 落地的细节"） |
+| B-3 | 7.7、9.3、10.3：tracing span、日志写 stderr、按天滚动的日志文件 | 还没有引入 `tracing`（P4-12）。P4 已落地：`bili23_app::logging`（stderr 与按天滚动的文件，保留 14 天，写出前脱敏） |
+| B-4 | 9.2：用数据目录锁确定唯一的引擎持有者 | 没有跨进程锁，SQLite 的单写者只在进程内有效；两个 CLI 进程同时运行的行为要在 P4 定（P4-13）。P4 已落地：`<data>/engine.lock`（`File::try_lock`），取不到时报 `IO_ENGINE_BUSY`；只读查询不取锁（ADR-006"P4 落地的细节"） |
+| B-5 | 9.3：`library {scan,status,relocate}` | 以 ADR-006"P3 落地的细节"与 STATUS 第 6 节为准：`library lookup / check / relocate / find-moved / reveal / adopt`（另有 `verify`、`roots`、`undo-relocate` 等，P4 定）。P4 已落地：`library lookup / item / list / roots / check / verify / relocate / undo-relocate / rename-root / find-moved / accept-changed / remove / reveal / adopt` |
+| B-6 | 9.3：退出码 9 是"已存在（去重命中，且未指定覆盖）"；`--non-interactive` 时需要交互的地方都返回 4 | 代码把整个 `LIB_*` 类别映射为 9；`LIB_DUPLICATE`、`DL_PARTIAL_FAILURE` 从未被产生；草案 03 §6.2 写的是"非交互时查重的询问按跳过处理并退出 9"。已定（W21-a）：只有 `LIB_DUPLICATE` 为 9，其余 `LIB_*` 为 1；6 与 9 由 CLI 按任务汇总状态得出；非交互时查重询问按跳过处理，4 只用于登录类交互（ADR-006 文末"W21 的结论"）。P4 已落地：按 W21-a 实现；批量中全部任务都失败且退出码相同时用那个退出码（ADR-006"P4 落地的细节"，待维护者确认） |
+| B-7 | 9.3：JSON 模式输出 `{code, message, retryable, context}`，`--verbose` 展开原因链 | `CoreError` 序列化为 `code, category, retryable, context, dev_message`，没有 `message` 与原因链字段（ADR-006 §6，P4-09）。P4 已落地：`--json` 输出 `{"schema_version": 1, "result": …}` 或 `{"schema_version": 1, "error": CoreError}`；人类可读的一句话由 CLI 按错误码生成，`--verbose` 追加 `dev_message` 与 `context` |
 | B-8 | 9.4：单元 / 集成测试在 macOS runner 上运行；P5 起在 runner 上做启动冒烟 | ADR-009 起 CI 只做静态检查，测试与冒烟只在本机运行，macOS / Linux 的运行时问题只能靠实机发现（MAN-04、P5-06） |
 | B-9 | 9.4：凭据库不可用时回退为 0600 的明文 | 已定为**明确报错，不回落到明文**（P1 清单 Q7；`crates/platform/src/secret.rs`） |
 | B-10 | 9.4：`rustls-native-certs`；弹幕 ASS 用 fontdb / skrifa 读取字体度量；打包用 tauri-action、cargo-dist | 实际用 `rustls-platform-verifier`；弹幕 ASS 用估算字宽，不读取字体（ADR-001 定为仅参考）；`release.yml` 用 `cargo tauri build` 加手写归档步骤与 xtask |
