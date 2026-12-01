@@ -43,7 +43,10 @@ impl CoverCache {
             name.push(char::from(b"0123456789abcdef"[usize::from(b >> 4)]));
             name.push(char::from(b"0123456789abcdef"[usize::from(b & 0xF)]));
         }
-        self.dir.join(format!("{name}-{}.img", size.as_str()))
+        self.dir.join(format!(
+            "{name}-{}.img",
+            bili23_api::cover::size_short(size)
+        ))
     }
 
     /// 取缩略图的本地路径；没有缓存时下载。

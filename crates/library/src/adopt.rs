@@ -19,7 +19,6 @@ use std::str::FromStr;
 
 use bili23_domain::{ContentKind, CoreError, FileRole, SourceKey, VariantKind, VariantProfile};
 use bili23_store::sqlite::rusqlite::{OptionalExtension, params};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -35,18 +34,7 @@ const DANMAKU_QUALIFIERS: &[&str] = &["弹幕", "彈幕", "danmaku"];
 /// BV 号 → av 号（由调用方提供：算法在 `bili23-api`，library 不依赖它）。
 pub type BvidToAid = fn(&str) -> Option<u64>;
 
-/// `library.adopt` 的结果。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AdoptReport {
-    /// 新登记的组（变体）数
-    pub registered: u32,
-    /// 已经在库中的（跳过）
-    pub already_known: u32,
-    /// 只确定到稿件、分P未确定的
-    pub part_unresolved: u32,
-    /// 识别不了的
-    pub unrecognized: u32,
-}
+pub use bili23_domain::AdoptReport;
 
 /// 一组文件。
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -34,6 +34,77 @@ expression: config_schema()
         }
       ]
     },
+    "DedupAction": {
+      "description": "查重之后怎么做（草案 03 §6.2 的\"策略\"）。",
+      "oneOf": [
+        {
+          "const": "proceed",
+          "description": "直接下载",
+          "type": "string"
+        },
+        {
+          "const": "skip",
+          "description": "跳过（任务标记为\"已存在，已跳过\"）",
+          "type": "string"
+        },
+        {
+          "const": "ask",
+          "description": "询问用户（任务进入 `awaiting_decision`）",
+          "type": "string"
+        },
+        {
+          "const": "download_anyway",
+          "description": "仍然下载，作为新的一份（按产物组规则改名，不覆盖）",
+          "type": "string"
+        },
+        {
+          "const": "new_variant",
+          "description": "下载为新变体",
+          "type": "string"
+        },
+        {
+          "const": "replace",
+          "description": "替换：新变体完成后可以把旧变体移入回收站",
+          "type": "string"
+        },
+        {
+          "const": "overwrite",
+          "description": "覆盖：先把旧文件移入回收站再写入",
+          "type": "string"
+        },
+        {
+          "const": "find_first",
+          "description": "先查找移动过的文件",
+          "type": "string"
+        }
+      ]
+    },
+    "DedupPolicy": {
+      "description": "各命中情形的默认策略（草案 03 §11，【已定】）。",
+      "properties": {
+        "missing": {
+          "$ref": "#/$defs/DedupAction",
+          "default": "proceed",
+          "description": "文件缺失时"
+        },
+        "other_variant": {
+          "$ref": "#/$defs/DedupAction",
+          "default": "ask",
+          "description": "已有其他变体时"
+        },
+        "same_variant": {
+          "$ref": "#/$defs/DedupAction",
+          "default": "ask",
+          "description": "相同变体已存在时"
+        },
+        "unreachable": {
+          "$ref": "#/$defs/DedupAction",
+          "default": "ask",
+          "description": "文件位于不可达根目录时"
+        }
+      },
+      "type": "object"
+    },
     "Download": {
       "description": "下载。",
       "properties": {
@@ -212,6 +283,22 @@ expression: config_schema()
           "type": "string"
         }
       ]
+    },
+    "Library": {
+      "description": "媒体库（草案 03 §11）。",
+      "properties": {
+        "dedup": {
+          "$ref": "#/$defs/DedupPolicy",
+          "default": {
+            "missing": "proceed",
+            "other_variant": "ask",
+            "same_variant": "ask",
+            "unreachable": "ask"
+          },
+          "description": "下载前查重的策略（草案 03 §6.2；取值为 `DedupAction` 的代码，各情形允许的取值见 `DedupCase::allowed_actions`）"
+        }
+      },
+      "type": "object"
     },
     "Naming": {
       "description": "命名（草案 02；W3～W5）。",
@@ -488,7 +575,7 @@ expression: config_schema()
       "type": "object"
     },
     "StreamSelection": {
-      "description": "下载哪几路流。",
+      "description": "下载哪几路流（配置 `download.streams`、`task.create` 的选项）。",
       "oneOf": [
         {
           "const": "av",
@@ -560,6 +647,18 @@ expression: config_schema()
         "subtitles": false
       },
       "description": "附加内容（弹幕、字幕、章节、封面、NFO、JSON 元数据）"
+    },
+    "library": {
+      "$ref": "#/$defs/Library",
+      "default": {
+        "dedup": {
+          "missing": "proceed",
+          "other_variant": "ask",
+          "same_variant": "ask",
+          "unreachable": "ask"
+        }
+      },
+      "description": "媒体库（P4：查重策略）"
     },
     "naming": {
       "$ref": "#/$defs/Naming",

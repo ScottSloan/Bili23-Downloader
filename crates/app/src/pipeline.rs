@@ -98,20 +98,15 @@ pub struct TaskSpec {
     /// 条目快照（附加内容的获取对象、NFO 与 JSON 元数据使用）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<ParsedItem>,
+    /// 查重策略（建任务时固化：选项或配置 `library.dedup`，P4-11）
+    #[serde(default)]
+    pub dedup: DedupPolicy,
+    /// 非交互：查重的"询问"按跳过处理（草案 03 §6.1）
+    #[serde(default)]
+    pub non_interactive: bool,
 }
 
-/// `task.create` 的选项（下载选项对话框 / CLI 参数）。
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct CreateOptions {
-    /// 输出目录；不设置时用配置 `download.default_dir`
-    pub output_dir: Option<PathBuf>,
-    /// 选流偏好；不设置时用配置（全部"自动"）
-    pub preference: Option<StreamPreference>,
-    /// 下载哪几路流；不设置时用配置
-    pub streams: Option<StreamSelection>,
-    /// `batch_index` 的起始号（D3；默认 1）
-    pub batch_start: Option<u64>,
-}
+pub use bili23_domain::{CreateOptions, CreateReport};
 
 /// 取流阶段定下的计划，留给后处理使用（进程内；重启后取流阶段会重新生成）。
 #[derive(Debug, Clone)]
@@ -136,6 +131,19 @@ struct Plan {
     extra_files: Vec<(PathBuf, FileRole, Option<String>)>,
     /// 已嵌入主文件的内容（`cover` / `chapters` / `subtitles`），不登记为独立文件（草案 03 §2）
     embedded: Vec<String>,
+    /// 查重选择了"覆盖"或"替换"时要退役的旧变体（P4 清单 Q5）
+    retire: Option<Retire>,
+}
+
+/// 要退役的旧变体：覆盖时在新产物改名到位之前移入回收站（腾出原来的文件名），替换时在新产物就位之后。
+#[derive(Debug, Clone)]
+struct Retire {
+    /// `Overwrite` 或 `Replace`
+    action: DedupAction,
+    /// 旧变体
+    variants: Vec<i64>,
+    /// 覆盖时旧主文件的基名（不含扩展名），回收成功后新产物改用它
+    old_stem: Option<PathBuf>,
 }
 
 /// 正式的任务流水线。持有 `App` 的弱引用（避免 App → 任务服务 → 流水线 → App 的引用环）。
@@ -284,6 +292,41 @@ fn preference_profile(spec: &TaskSpec) -> VariantProfile {
         .and_then(AudioQuality::from_id)
         .map(|q| q.as_str().to_owned());
     p
+}
+
+/// 覆盖 / 替换要退役的旧变体：覆盖取与实际变体相同的变体，替换取其余变体（草案 03 §6.2）。
+async fn retire_plan(
+    app: &App,
+    source_key: &str,
+    profile: &VariantProfile,
+    action: DedupAction,
+) -> Result<Retire, CoreError> {
+    let detail = match app.inner.library.item(source_key).await {
+        Ok(d) => Some(d),
+        Err(e) if e.code == ErrorCode::LibNotFound => None,
+        Err(e) => return Err(e),
+    };
+    let overwrite = action == DedupAction::Overwrite;
+    let mut variants = Vec::new();
+    let mut old_stem = None;
+    for v in detail.iter().flat_map(|d| d.variants.iter()) {
+        if v.profile.satisfies(profile) != overwrite {
+            continue;
+        }
+        variants.push(v.variant_id);
+        if overwrite && old_stem.is_none() {
+            old_stem = v
+                .files
+                .iter()
+                .find(|f| f.role == FileRole::Main)
+                .map(|f| Path::new(&f.path).with_extension(""));
+        }
+    }
+    Ok(Retire {
+        action,
+        variants,
+        old_stem,
+    })
 }
 
 /// 纯音频的扩展名（2.x `REMUX_AUDIO_MUXERS`）。
@@ -573,23 +616,38 @@ impl TaskPipeline for AppPipeline {
             };
             // 查重第 2 检查点：按实际变体判定（草案 03 §6.1）。用户回答过时按回答执行
             let source_key = ctx.record.source_key.clone();
+            let mut retire = None;
             if !source_key.is_empty() {
                 let variants = app.inner.library.dedup_variants(&source_key).await?;
                 let case = bili23_library::dedup::assess(&variants, &profile);
+                // 回答不是该情形允许的动作时按跳过处理（`DedupCase::allowed_actions`）
                 let answer = ctx
                     .decision
                     .as_ref()
                     .and_then(|d| d.get("choice"))
                     .and_then(Json::as_str)
-                    .map(|c| DedupAction::from_code(c).unwrap_or(DedupAction::Skip));
+                    .map(|c| {
+                        DedupAction::from_code(c)
+                            .filter(|a| case.allows(*a) && *a != DedupAction::Ask)
+                            .unwrap_or(DedupAction::Skip)
+                    });
+                let answered = answer.is_some();
                 let action = answer.unwrap_or_else(|| {
-                    bili23_library::dedup::decide(case, &DedupPolicy::default(), true)
+                    bili23_library::dedup::decide(case, &spec.dedup, !spec.non_interactive)
                 });
                 match action {
                     DedupAction::Skip => {
                         return Ok(ResolveOutcome::Skip {
-                            reason: json!({"kind": "exists", "case": case, "profile": profile}),
+                            reason: json!({"kind": "exists", "case": case, "profile": profile, "answered": answered}),
                         });
+                    }
+                    DedupAction::FindFirst if spec.non_interactive => {
+                        return Ok(ResolveOutcome::Skip {
+                            reason: json!({"kind": "exists", "case": case, "profile": profile, "answered": answered}),
+                        });
+                    }
+                    DedupAction::Overwrite | DedupAction::Replace => {
+                        retire = Some(retire_plan(&app, &source_key, &profile, action).await?);
                     }
                     DedupAction::Ask | DedupAction::FindFirst => {
                         let existing: Vec<Json> = variants
@@ -640,6 +698,7 @@ impl TaskPipeline for AppPipeline {
                 main: None,
                 extra_files: Vec::new(),
                 embedded: Vec::new(),
+                retire,
             };
             self.plans
                 .lock()
@@ -840,8 +899,27 @@ impl TaskPipeline for AppPipeline {
                 Err(bili23_media::runner::RunError::Cancelled) => return Ok(Vec::new()),
                 Err(bili23_media::runner::RunError::Failed(e)) => return Err(e),
             }
+            // 覆盖：旧变体移入回收站后改用它原来的基名；回收站失败只警告，新产物按预留的基名另存，旧文件保留（W8-2）
+            let mut stem = plan.stem.clone();
+            if let Some(r) = plan
+                .retire
+                .as_ref()
+                .filter(|r| r.action == DedupAction::Overwrite)
+            {
+                match app.inner.library.retire_variants(r.variants.clone()).await {
+                    Ok((_, ch)) => {
+                        app.publish_library_changes(None, &ch);
+                        if let Some(old) =
+                            r.old_stem.as_ref().filter(|o| o.parent() == stem.parent())
+                        {
+                            stem.clone_from(old);
+                        }
+                    }
+                    Err(e) => warnings.push(e.with("dedup", "overwrite")),
+                }
+            }
             // 基名已经预留过；万一预留之后有人在同一位置放了同名文件，仍然不覆盖（D4）
-            let dest = free_name(&plan.stem, ext).await;
+            let dest = free_name(&stem, ext).await;
             if let Some(dir) = dest.parent() {
                 tokio::fs::create_dir_all(dir)
                     .await
@@ -876,6 +954,17 @@ impl TaskPipeline for AppPipeline {
                         bili23_domain::EventKind::Notice,
                         json!({"code": w.code.as_str(), "context": w.context, "sticky": false}),
                     );
+                }
+            }
+            // 替换：新变体就位之后把旧变体移入回收站；失败只警告，旧变体保留
+            if let Some(r) = plan
+                .retire
+                .as_ref()
+                .filter(|r| r.action == DedupAction::Replace)
+            {
+                match app.inner.library.retire_variants(r.variants.clone()).await {
+                    Ok((_, ch)) => app.publish_library_changes(None, &ch),
+                    Err(e) => warnings.push(e.with("dedup", "replace")),
                 }
             }
             // 合并成功后删掉临时目录
@@ -1179,31 +1268,30 @@ impl App {
             .map(|l| l.ffmpeg)
     }
 
-    /// 启动任务服务（使用正式的流水线）。重复调用无效果。
+    /// 启动任务服务（使用正式的流水线）并派发排队的任务，即 `ensure_tasks_mode(TaskMode::Run)`。重复调用无效果。
     ///
     /// # Errors
     ///
-    /// 见 [`App::start_tasks`]。
+    /// 见 [`App::ensure_tasks_mode`]。
     pub async fn ensure_tasks(&self) -> Result<(), CoreError> {
-        if self.inner.task_service.get().is_some() {
-            return Ok(());
-        }
-        self.start_tasks(Arc::new(AppPipeline::new(self))).await
+        self.ensure_tasks_mode(crate::tasks::TaskMode::Run).await
     }
 
-    /// `task.create`：由解析会话中的节点建任务。每个节点一个任务；节点不是可下载的条目时报 `ARG_INVALID`
-    /// （整批都不建）。返回新任务的 ID，顺序与 `node_ids` 相同。
+    /// `task.create`：由解析会话中的节点建任务。每个节点一个任务；节点不是可下载的条目、或者还没有展开时报
+    /// `ARG_INVALID`（整批都不建；W21-c：展开由调用方编排）。同一批中来源键相同的节点只建第一个，其余列在结果的
+    /// `duplicates` 中（W21-c）。新任务的顺序与去重后的节点顺序相同。
     ///
     /// # Errors
     ///
     /// 会话或节点无效（`ARG_INVALID`）；没有输出目录（`ARG_INVALID`）；命名规则无效（`ARG_INVALID_NAMING_RULE`）；
-    /// 任务服务启动失败。
+    /// 查重策略中有不允许的取值（`ARG_INVALID`）；任务服务启动失败。
+    #[allow(clippy::too_many_lines)] // 逐个节点：命名输入 → 去重 → 任务参数 → 查重第 1 检查点，是一条顺序流程
     pub async fn task_create(
         &self,
         session: SessionId,
         node_ids: Vec<NodeId>,
         opts: CreateOptions,
-    ) -> Result<Vec<TaskId>, CoreError> {
+    ) -> Result<CreateReport, CoreError> {
         let cfg = self.config();
         let output_dir = opts
             .output_dir
@@ -1218,16 +1306,35 @@ impl App {
             .clone()
             .unwrap_or_else(|| self.stream_preference());
         let streams = opts.streams.unwrap_or(cfg.download.streams);
+        let dedup = opts.dedup.unwrap_or(cfg.library.dedup);
+        if let Err((key, action)) = dedup.validate() {
+            return Err(CoreError::new(
+                ErrorCode::ArgInvalid,
+                "dedup action not allowed for this case",
+            )
+            .with("field", format!("dedup.{key}"))
+            .with("value", action.as_str()));
+        }
         let now_ms = jiff::Timestamp::now().as_millisecond();
         let batch = crate::ids::task().to_string();
         let mut tasks = Vec::with_capacity(node_ids.len());
-        for (i, node) in node_ids.iter().enumerate() {
+        let mut seen_keys = std::collections::HashSet::new();
+        let mut duplicates = Vec::new();
+        for node in &node_ids {
             let input = self.naming_input(session, *node)?;
             let (view, _) = self.node_detail(session, *node).await?;
             let item = view.item.ok_or_else(|| {
                 CoreError::new(ErrorCode::ArgInvalid, "node is not an item")
                     .with("node_id", node.to_string())
             })?;
+            // 会话内重复的条目只建第一个（W21-c；草案 01 §3.3）
+            if let Some(k) = &item.source_key
+                && !seen_keys.insert(k.to_string())
+            {
+                duplicates.push(*node);
+                continue;
+            }
+            let i = tasks.len();
             let target = StreamTarget::from_item(&item.item).ok_or_else(|| {
                 CoreError::new(ErrorCode::ArgInvalid, "node needs to be resolved first")
                     .with("node_id", node.to_string())
@@ -1261,6 +1368,8 @@ impl App {
                 cover: item.item.cover.clone(),
                 extras: cfg.extras.clone(),
                 item: Some(item.item.clone()),
+                dedup,
+                non_interactive: opts.non_interactive,
             };
             // 查重第 1 检查点（草案 03 §6.1）：按偏好初判。只有策略为"跳过"时在这里生效；
             // "询问"要等选定码流后按实际变体判断（第 2 检查点），避免按偏好误判
@@ -1274,9 +1383,7 @@ impl App {
                 let wanted = preference_profile(&spec);
                 let variants = self.inner.library.dedup_variants(&key).await?;
                 let case = bili23_library::dedup::assess(&variants, &wanted);
-                if bili23_library::dedup::decide(case, &DedupPolicy::default(), true)
-                    == DedupAction::Skip
-                {
+                if bili23_library::dedup::decide(case, &dedup, true) == DedupAction::Skip {
                     state = TaskState::Skipped;
                 }
             }
@@ -1294,8 +1401,13 @@ impl App {
             });
         }
         let ids: Vec<TaskId> = tasks.iter().map(|t| t.id).collect();
-        self.ensure_tasks().await?;
-        self.create_tasks(tasks).await?;
-        Ok(ids)
+        if !tasks.is_empty() {
+            self.ensure_tasks().await?;
+            self.create_tasks(tasks).await?;
+        }
+        Ok(CreateReport {
+            tasks: ids,
+            duplicates,
+        })
     }
 }

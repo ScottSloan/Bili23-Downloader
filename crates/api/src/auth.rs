@@ -193,16 +193,7 @@ pub async fn qr_poll(
     }
 }
 
-/// 极验参数（L04）。geetest 由前端渲染（ADR-006）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Captcha {
-    /// 登录流程的 token
-    pub token: String,
-    /// geetest 的 gt
-    pub gt: String,
-    /// geetest 的 challenge
-    pub challenge: String,
-}
+pub use bili23_domain::{Captcha, GeetestResult};
 
 /// 获取极验参数（`login.captcha.start`，由 core 请求）。
 ///
@@ -231,15 +222,6 @@ pub async fn captcha(api: &ApiClient) -> Result<Captcha, CoreError> {
             "captcha: missing fields",
         )),
     }
-}
-
-/// geetest 完成后的结果（前端回传）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GeetestResult {
-    /// validate
-    pub validate: String,
-    /// seccode
-    pub seccode: String,
 }
 
 /// 发送短信验证码（L05），返回 `captcha_key`。

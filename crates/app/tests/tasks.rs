@@ -90,6 +90,7 @@ fn app(dir: &Path) -> App {
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(MemorySecrets::default())),
         transport: None,
+        program: String::new(),
     })
     .unwrap()
 }
@@ -160,7 +161,7 @@ async fn task_service_lifecycle_and_events() {
             let r = app
                 .task_resolve_conflicts(vec![ConflictDecision {
                     id: TaskId::from_u128(6),
-                    answer: json!({"choice": "redownload"}),
+                    choice: bili23_domain::DedupAction::DownloadAnyway,
                 }])
                 .await
                 .unwrap();
@@ -231,4 +232,39 @@ async fn task_service_lifecycle_and_events() {
     let t = Instant::now();
     app.shutdown(Duration::from_secs(2)).await;
     assert!(t.elapsed() < Duration::from_secs(3));
+}
+
+/// 引擎持有者锁与"只管理"方式（P4 清单 Q1、Q2）：第二个进程（这里用第二个 App 实例模拟）不能启动调度器或改任务，
+/// 只读查询照常；只管理的方式下排队的任务不派发，`task_run` 之后才运行。
+#[tokio::test(flavor = "multi_thread")]
+async fn engine_lock_and_manage_mode() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("data");
+    let a = app(&dir);
+    let b = app(&dir);
+    a.task_list(TaskListQuery::default()).await.unwrap();
+    a.ensure_tasks_mode(bili23_app::tasks::TaskMode::Manage)
+        .await
+        .unwrap();
+    let busy = b.task_pause(vec![TaskId::from_u128(1)]).await.unwrap_err();
+    assert_eq!(busy.code, bili23_domain::ErrorCode::IoEngineBusy);
+    assert_eq!(busy.context["pid"], std::process::id());
+    assert!(b.acquire_engine().is_err());
+    assert_eq!(b.engine_holder().unwrap().0, std::process::id());
+    // 只读查询不需要锁
+    assert!(b.task_counts().await.unwrap().is_empty());
+    b.shutdown(Duration::from_secs(1)).await;
+
+    // 只管理：建的任务保持排队
+    let mut sub = a.subscribe(Filter::default(), None);
+    a.create_tasks(vec![task(0, false)]).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let t = a.task_get(TaskId::from_u128(1)).await.unwrap().unwrap();
+    assert_eq!(t.state, TaskState::Queued);
+    drop(sub.drain());
+    a.shutdown(Duration::from_secs(2)).await;
+    // 释放后另一个实例可以取得锁
+    let c = app(&dir);
+    c.acquire_engine().unwrap();
+    c.shutdown(Duration::from_secs(1)).await;
 }

@@ -11,34 +11,23 @@ use crate::endpoints;
 use crate::net::{ApiClient, ApiRequest, Payload};
 use crate::parse::build::{arr, s, schema};
 
-/// 缩略图的尺寸档位。只分三档，避免同一张图存出很多尺寸。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SizeClass {
-    /// 列表缩略图
-    Small,
-    /// 卡片
-    Medium,
-    /// 大图
-    Large,
+pub use bili23_domain::SizeClass;
+
+/// 档位的短名（用于缓存文件名）。
+pub const fn size_short(size: SizeClass) -> &'static str {
+    match size {
+        SizeClass::Small => "s",
+        SizeClass::Medium => "m",
+        SizeClass::Large => "l",
+    }
 }
 
-impl SizeClass {
-    /// 档位名（用于缓存文件名）。
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Small => "s",
-            Self::Medium => "m",
-            Self::Large => "l",
-        }
-    }
-
-    /// BFS 的缩放后缀（宽 × 高，裁剪，webp）。
-    pub const fn suffix(self) -> &'static str {
-        match self {
-            Self::Small => "@160w_100h_1c.webp",
-            Self::Medium => "@320w_200h_1c.webp",
-            Self::Large => "@640w_400h_1c.webp",
-        }
+/// BFS 的缩放后缀（宽 × 高，裁剪，webp）。
+pub const fn size_suffix(size: SizeClass) -> &'static str {
+    match size {
+        SizeClass::Small => "@160w_100h_1c.webp",
+        SizeClass::Medium => "@320w_200h_1c.webp",
+        SizeClass::Large => "@640w_400h_1c.webp",
     }
 }
 
@@ -52,7 +41,7 @@ pub fn sized_url(url: &str, size: SizeClass) -> String {
         .map_or(url.clone(), |rest| format!("https://{rest}"));
     match url::Url::parse(&url) {
         Ok(u) if endpoints::IMAGE.matches_url(&u) && !u.path().contains('@') => {
-            format!("{url}{}", size.suffix())
+            format!("{url}{}", size_suffix(size))
         }
         _ => url,
     }
@@ -139,7 +128,7 @@ mod tests {
             sized_url("https://example.com/a.jpg", SizeClass::Medium),
             "https://example.com/a.jpg"
         );
-        assert_eq!(SizeClass::Medium.as_str(), "m");
+        assert_eq!(size_short(SizeClass::Medium), "m");
     }
 
     fn api(t: Arc<Scripted>) -> ApiClient {

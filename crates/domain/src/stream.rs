@@ -27,7 +27,7 @@ code_enum! {
 }
 
 /// 取流的对象：由条目决定走哪个取流接口、带哪些参数。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "api", rename_all = "snake_case")]
 pub enum StreamTarget {
     /// 投稿（S01）
@@ -119,7 +119,7 @@ impl StreamTarget {
 }
 
 /// 一档可选画质。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct VideoQualityOption {
     /// 接口中的 `qn`
     pub qn: u32,
@@ -128,7 +128,7 @@ pub struct VideoQualityOption {
 }
 
 /// 一档可选音质。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AudioQualityOption {
     /// 音频流 `id`（杜比全景声统一为 30250，Hi-Res 无损为 30251，与 2.x 一致）
     pub id: u32,
@@ -137,7 +137,7 @@ pub struct AudioQualityOption {
 }
 
 /// 投稿接口 `support_formats` 声明的一档画质及其编码（2.x `parse/quality.py:207-249`）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct DeclaredQuality {
     /// `qn`
     pub qn: u32,
@@ -146,7 +146,7 @@ pub struct DeclaredQuality {
 }
 
 /// 一条视频流。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct VideoStream {
     /// 画质 `qn`
     pub qn: u32,
@@ -177,7 +177,7 @@ pub struct VideoStream {
 }
 
 /// 一条音频流。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AudioStream {
     /// 音质 `id`（杜比全景声统一为 30250，Hi-Res 无损为 30251）
     pub id: u32,
@@ -200,7 +200,7 @@ pub struct AudioStream {
 }
 
 /// 一个条目的可选流。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct StreamInfo {
     /// 取流对象（来源条目）
     pub target: StreamTarget,
@@ -223,7 +223,7 @@ pub struct StreamInfo {
 }
 
 /// `media.stream_options` 中一个节点的结果（P3 清单 Q4）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct StreamOptions {
     /// 节点
     pub node_id: crate::ids::NodeId,
@@ -233,6 +233,20 @@ pub struct StreamOptions {
     pub error: Option<crate::error::CoreError>,
     /// 按当前配置的偏好自动选流时的预计大小（字节）：流给出 `size` 时用它，否则按码率 × 时长估算；无法估算时为 `None`
     pub estimated_bytes: Option<u64>,
+}
+
+/// 下载哪几路流（配置 `download.streams`、`task.create` 的选项）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StreamSelection {
+    /// 视频与音频
+    Av,
+    /// 只要视频
+    VideoOnly,
+    /// 只要音频
+    AudioOnly,
+    /// 都不要（只下载附加内容）
+    None,
 }
 
 #[cfg(test)]

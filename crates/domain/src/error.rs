@@ -164,6 +164,8 @@ code_enum! {
         IoDatabase => "IO_DATABASE",
         /// 数据库的 schema 版本高于本程序支持的版本，不做任何改动（ADR-002 §5）。P3 新增
         IoDbVersionTooNew => "IO_DB_VERSION_TOO_NEW",
+        /// 数据目录的引擎持有者锁被另一个进程持有（`context.pid`、`context.program`、`context.since_ms`；Plan 9.2）。P4 新增
+        IoEngineBusy => "IO_ENGINE_BUSY",
 
         /// 被合规检查点拦截（ADR-000）
         PolicyBlocked => "POLICY_BLOCKED",
@@ -186,10 +188,12 @@ impl ErrorCode {
         matches!(self, Self::NetTimeout | Self::NetConnect | Self::NetDns)
     }
 
-    /// CLI 退出码（Plan 9.3、ADR-006 §6）。
+    /// CLI 退出码（Plan 9.3、ADR-006 §6 与文末"W21 的结论" a）：媒体库类别中只有 `LIB_DUPLICATE` 为 9，其余为 1。
+    /// 批量下载的 6（部分失败）与 9（查重跳过）由 CLI 按任务的汇总状态得出，130（中断）由 CLI 捕获，都不经错误码。
     pub fn exit_code(self) -> u8 {
         match self {
             Self::DlPartialFailure => 6,
+            Self::LibDuplicate => 9,
             _ => match self.category() {
                 ErrorCategory::Arg => 2,
                 ErrorCategory::Net => 3,
@@ -197,8 +201,8 @@ impl ErrorCode {
                 ErrorCategory::Risk => 5,
                 ErrorCategory::Media => 7,
                 ErrorCategory::Res => 8,
-                ErrorCategory::Lib => 9,
                 ErrorCategory::Parse
+                | ErrorCategory::Lib
                 | ErrorCategory::Dl
                 | ErrorCategory::Cfg
                 | ErrorCategory::Io
@@ -210,7 +214,7 @@ impl ErrorCode {
 }
 
 /// core 对外的错误（ADR-006 §6）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct CoreError {
     /// 稳定的错误码
     pub code: ErrorCode,
@@ -286,6 +290,9 @@ mod tests {
         assert_eq!(ErrorCode::MediaWatchdog.exit_code(), 7);
         assert_eq!(ErrorCode::ResPaidOnly.exit_code(), 8);
         assert_eq!(ErrorCode::LibDuplicate.exit_code(), 9);
+        // W21-a：其余媒体库错误为 1
+        assert_eq!(ErrorCode::LibNotFound.exit_code(), 1);
+        assert_eq!(ErrorCode::LibRootUnreachable.exit_code(), 1);
         assert_eq!(ErrorCode::PolicyBlocked.exit_code(), 1);
     }
 

@@ -26,6 +26,7 @@ async fn parsed(url: &str) -> (App, bili23_domain::SessionId, Vec<NodeView>) {
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(MemoryStore::default())),
         transport: Some(t),
+        program: String::new(),
     })
     .unwrap();
     let s = app.open_session(None, ExpandPolicy::Natural).await;

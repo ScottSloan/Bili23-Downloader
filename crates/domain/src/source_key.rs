@@ -152,6 +152,13 @@ impl Serialize for SourceKey {
     }
 }
 
+crate::string_schema!(
+    SourceKey,
+    "SourceKey",
+    "来源键，例如 `bili:ugc:170001:279786`、`bili:pgc:ep:12345`（草案 01 §3.3）",
+    "^bili:"
+);
+
 impl<'de> Deserialize<'de> for SourceKey {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         String::deserialize(deserializer)?

@@ -109,6 +109,7 @@ fn start(a: &DownloadArgs) -> Result<(App, PathBuf, bool), String> {
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(bili23_app::MemorySecrets::default())),
         transport: None,
+        program: String::new(),
     })
     .map_err(|e| e.to_string())?;
     Ok((app, dir, temp))
@@ -215,7 +216,11 @@ pub async fn download(a: DownloadArgs) -> ExitCode {
         Ok(ids) => ids,
         Err(e) => return fail(&e.to_string()),
     };
-    eprintln!("已建任务 {} 个，输出到 {}", ids.len(), a.dir.display());
+    eprintln!(
+        "已建任务 {} 个，输出到 {}",
+        ids.tasks.len(),
+        a.dir.display()
+    );
 
     let started = Instant::now();
     let mut last_report = Instant::now();
@@ -277,7 +282,7 @@ pub async fn download(a: DownloadArgs) -> ExitCode {
         let done = counts.values().sum::<u64>();
         if e.as_ref()
             .is_some_and(|e| e.kind == EventKind::TaskQueueDrained)
-            || (done >= ids.len() as u64 && active == 0 && !counts.is_empty())
+            || (done >= ids.tasks.len() as u64 && active == 0 && !counts.is_empty())
         {
             break;
         }
@@ -293,7 +298,7 @@ pub async fn download(a: DownloadArgs) -> ExitCode {
     if temp {
         let _ = std::fs::remove_dir_all(dir);
     }
-    if ok == ids.len() as u64 {
+    if ok == ids.tasks.len() as u64 {
         ExitCode::SUCCESS
     } else {
         // 批量中部分失败（ADR-006 §6 的退出码 6）
@@ -308,6 +313,7 @@ pub async fn tasks(data_dir: PathBuf, state: Option<String>) -> ExitCode {
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(bili23_app::MemorySecrets::default())),
         transport: None,
+        program: String::new(),
     }) {
         Ok(a) => a,
         Err(e) => return fail(&e.to_string()),

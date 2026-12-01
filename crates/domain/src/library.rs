@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::content::{ContentKind, code_enum};
+use crate::error::CoreError;
 use crate::ids::{MediaItemId, TaskId};
 
 code_enum! {
@@ -26,7 +27,7 @@ code_enum! {
 
 /// 变体的身份（以规范化后的形式比较）。各代码取 `bili23-domain::quality` 的稳定代码；
 /// 作为"偏好"使用时（建任务时的查重第 1 检查点），`None` 表示"不限"。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct VariantProfile {
     /// 种类
     pub kind: VariantKind,
@@ -131,6 +132,12 @@ impl FileRole {
     }
 }
 
+crate::string_schema!(
+    FileRole,
+    "FileRole",
+    "文件角色：`main`、`original_video`、`original_audio`、`danmaku:{格式}`、`subtitle:{语言}:{格式}`、`cover`、`nfo`、`info_json`、`tvshow_nfo`、`poster`"
+);
+
 impl From<FileRole> for String {
     fn from(r: FileRole) -> Self {
         match r {
@@ -211,7 +218,7 @@ code_enum! {
 }
 
 /// 一个文件。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct FileView {
     /// 文件 ID（库内）
     pub file_id: i64,
@@ -233,7 +240,7 @@ pub struct FileView {
 }
 
 /// 一个变体。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct VariantView {
     /// 变体 ID（库内）
     pub variant_id: i64,
@@ -253,7 +260,7 @@ pub struct VariantView {
 }
 
 /// `library.lookup` 的一项。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LookupEntry {
     /// 查询的来源键
     pub source_key: String,
@@ -271,7 +278,7 @@ pub struct LookupEntry {
 }
 
 /// 变体摘要。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct VariantSummary {
     /// 变体 ID
     pub variant_id: i64,
@@ -282,7 +289,7 @@ pub struct VariantSummary {
 }
 
 /// `library.item` 的结果。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ItemDetail {
     /// 条目 ID
     pub item_id: MediaItemId,
@@ -303,7 +310,7 @@ pub struct ItemDetail {
 }
 
 /// 根目录。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RootView {
     /// 根目录 ID
     pub root_id: i64,
@@ -322,7 +329,7 @@ pub struct RootView {
 }
 
 /// `library.list` 的查询。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct LibraryListQuery {
     /// 标题包含的文字
@@ -350,7 +357,7 @@ impl Default for LibraryListQuery {
 }
 
 /// `library.list` 的一项。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LibraryListItem {
     /// 条目 ID
     pub item_id: MediaItemId,
@@ -369,7 +376,7 @@ pub struct LibraryListItem {
 }
 
 /// `library.list` 的一页。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LibraryPage {
     /// 条目
     pub items: Vec<LibraryListItem>,
@@ -379,7 +386,7 @@ pub struct LibraryPage {
 }
 
 /// 检查的范围。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "scope", rename_all = "snake_case")]
 pub enum CheckScope {
     /// 若干条目
@@ -397,7 +404,7 @@ pub enum CheckScope {
 }
 
 /// 重定位的抽样验证报告（草案 03 §5.3）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RelocateReport {
     /// 根目录
     pub root_id: i64,
@@ -464,7 +471,7 @@ code_enum! {
 }
 
 /// 各命中情形的默认策略（草案 03 §11，【已定】）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct DedupPolicy {
     /// 相同变体已存在时
@@ -486,6 +493,140 @@ impl Default for DedupPolicy {
             unreachable: DedupAction::Ask,
         }
     }
+}
+
+impl DedupCase {
+    /// 这种情形下可以选的动作（配置、`--on-exists` 与 `task.resolve_conflicts` 的回答都按它校验，草案 03 §6.2）。
+    pub const fn allowed_actions(self) -> &'static [DedupAction] {
+        use DedupAction as A;
+        match self {
+            Self::NotInLibrary => &[A::Proceed],
+            Self::SameVariantPresent => &[A::Ask, A::Skip, A::DownloadAnyway, A::Overwrite],
+            Self::OtherVariant => &[A::Ask, A::Skip, A::NewVariant, A::Replace],
+            Self::Missing => &[A::Proceed, A::Skip, A::FindFirst],
+            Self::Unreachable => &[A::Ask, A::Skip, A::DownloadAnyway],
+        }
+    }
+
+    /// `action` 是否可以用于这种情形。
+    pub fn allows(self, action: DedupAction) -> bool {
+        self.allowed_actions().contains(&action)
+    }
+}
+
+impl DedupPolicy {
+    /// 校验各情形的取值；不合法时返回 `(配置键的末段, 取值)`。
+    ///
+    /// # Errors
+    ///
+    /// 某个情形配置了它不允许的动作（例如"已有其他变体时"配置为 `overwrite`）。
+    pub fn validate(&self) -> Result<(), (&'static str, DedupAction)> {
+        let pairs = [
+            (
+                "same_variant",
+                DedupCase::SameVariantPresent,
+                self.same_variant,
+            ),
+            ("other_variant", DedupCase::OtherVariant, self.other_variant),
+            ("missing", DedupCase::Missing, self.missing),
+            ("unreachable", DedupCase::Unreachable, self.unreachable),
+        ];
+        for (key, case, action) in pairs {
+            if !case.allows(action) {
+                return Err((key, action));
+            }
+        }
+        Ok(())
+    }
+
+    /// CLI `--on-exists` 的取值：表达"跳过 / 两份都留 / 用新的替换旧的"三种意图，套用到会询问的各个情形
+    /// （P4 清单 Q5）。`download_anyway` 与 `new_variant` 都是"两份都留"，`overwrite` 与 `replace` 都是"用新的替换旧的"；
+    /// 某种情形不允许该动作时取同一意图下它允许的那个（文件位于不可达根目录时无法替换，按"两份都留"）。
+    /// "文件缺失时"不受影响。`proceed`、`ask`、`find_first` 不是合法的 `--on-exists` 取值，返回 `None`。
+    pub fn on_exists(self, action: DedupAction) -> Option<Self> {
+        use DedupAction as A;
+        let (same, other, unreachable) = match action {
+            A::Skip => (A::Skip, A::Skip, A::Skip),
+            A::DownloadAnyway | A::NewVariant => {
+                (A::DownloadAnyway, A::NewVariant, A::DownloadAnyway)
+            }
+            A::Overwrite | A::Replace => (A::Overwrite, A::Replace, A::DownloadAnyway),
+            A::Proceed | A::Ask | A::FindFirst => return None,
+        };
+        Some(Self {
+            same_variant: same,
+            other_variant: other,
+            unreachable,
+            ..self
+        })
+    }
+}
+
+/// `library.find_moved` 的结果。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct FindMovedReport {
+    /// 找回的文件：文件 ID 与新路径
+    pub found: Vec<(i64, String)>,
+    /// 仍然缺失的文件数
+    pub still_missing: u32,
+}
+
+/// `library.remove_records` 的结果。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RemoveReport {
+    /// 删除了记录的条目
+    pub removed: Vec<MediaItemId>,
+    /// 删除（或移入回收站）的文件
+    pub deleted_files: Vec<String>,
+    /// 因为还被其他条目或组使用而保留的共享文件
+    pub kept_shared: Vec<String>,
+    /// 删除文件失败、因此保留了记录的条目与原因
+    pub failed: Vec<(MediaItemId, CoreError)>,
+}
+
+/// 打开文件位置的对象（`library.reveal` 的参数）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "target", rename_all = "snake_case")]
+pub enum RevealTarget {
+    /// 条目：按角色优先级选出第一个存在的文件
+    Item {
+        /// 条目
+        item_id: MediaItemId,
+    },
+    /// 一个文件
+    File {
+        /// 文件
+        file_id: i64,
+    },
+}
+
+/// 打开文件位置的结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum RevealOutcome {
+    /// 选中了文件
+    Revealed {
+        /// 文件路径
+        path: String,
+    },
+    /// 文件都不在了，打开了所在目录
+    OpenedDir {
+        /// 目录
+        path: String,
+    },
+}
+
+/// `library.adopt` 的结果（`operation.finished` 的 `result`）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AdoptReport {
+    /// 新登记的组（变体）数
+    pub registered: u32,
+    /// 已经在库中的（跳过）
+    pub already_known: u32,
+    /// 只确定到稿件、分P未确定的
+    pub part_unresolved: u32,
+    /// 识别不了的
+    pub unrecognized: u32,
 }
 
 #[cfg(test)]

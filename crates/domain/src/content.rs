@@ -13,7 +13,7 @@ macro_rules! code_enum {
         $name:ident { $( $(#[$vdoc:meta])* $variant:ident => $code:literal ),+ $(,)? }
     ) => {
         $(#[$doc])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, ::serde::Serialize, ::serde::Deserialize, ::schemars::JsonSchema)]
         pub enum $name {
             $( $(#[$vdoc])* #[serde(rename = $code)] $variant, )+
         }
@@ -192,6 +192,12 @@ bitflags! {
         const UNION = 1 << 4;
     }
 }
+
+crate::string_schema!(
+    ItemFlags,
+    "ItemFlags",
+    "条目标记，按名字以 ` | ` 连接，例如 `PREVIEW | TRIAL`；没有标记时为空串"
+);
 
 #[cfg(test)]
 mod tests {

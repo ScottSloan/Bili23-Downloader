@@ -37,7 +37,7 @@ code_enum! {
 }
 
 /// 投稿的标识。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum VideoRef {
     /// BV 号（原样保留大小写）
@@ -47,7 +47,7 @@ pub enum VideoRef {
 }
 
 /// 番剧链接指向的对象。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum BangumiRef {
     /// `ep{id}`
@@ -59,7 +59,7 @@ pub enum BangumiRef {
 }
 
 /// 课堂链接指向的对象。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum CheeseRef {
     /// `ep{id}`
@@ -69,7 +69,7 @@ pub enum CheeseRef {
 }
 
 /// 合集 / 系列列表链接的形式。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ListRef {
     /// `space.bilibili.com/{mid}/lists/{id}?type=season`
@@ -97,7 +97,7 @@ pub enum ListRef {
 }
 
 /// 音频链接指向的对象。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum AudioRef {
     /// 单曲 `au{id}`
@@ -107,7 +107,7 @@ pub enum AudioRef {
 }
 
 /// 从链接本身（不发请求）能得到的目标信息。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LinkTarget {
     /// 投稿
@@ -197,7 +197,7 @@ impl LinkTarget {
 }
 
 /// 一条识别出来的链接。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RecognizedLink {
     /// 用户输入的原文（去掉首尾空白）
     pub input: String,

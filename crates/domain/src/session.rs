@@ -49,7 +49,7 @@ code_enum! {
 }
 
 /// 目标定位的状态（草案 01 §5）。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum TargetState {
     /// 链接没有指向具体条目
@@ -67,7 +67,7 @@ pub enum TargetState {
 }
 
 /// 来源的摘要。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SourceSummary {
     /// 来源 ID
     pub source_id: SourceId,
@@ -105,7 +105,7 @@ pub struct SourceSummary {
 }
 
 /// 条目节点的内容。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ItemView {
     /// 解析得到的字段
     #[serde(flatten)]
@@ -121,7 +121,7 @@ pub struct ItemView {
 }
 
 /// 快照中的一个节点。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct NodeView {
     /// 节点 ID
     pub node_id: NodeId,
@@ -143,7 +143,7 @@ pub struct NodeView {
 }
 
 /// 会话的摘要（`parse.list_sessions`）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SessionSummary {
     /// 会话 ID
     pub session_id: SessionId,
@@ -160,7 +160,7 @@ pub struct SessionSummary {
 }
 
 /// 会话快照（`parse.session_snapshot`；ADR-006"先取快照，再接增量"）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SessionSnapshot {
     /// 会话 ID
     pub session_id: SessionId,
@@ -181,7 +181,7 @@ pub struct SessionSnapshot {
 }
 
 /// 选择表达式展开的结果（`selection.resolve`，草案 01 §6）。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SelectionResult {
     /// 选中的条目节点（按快照中的顺序）
     pub node_ids: Vec<NodeId>,

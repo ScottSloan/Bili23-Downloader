@@ -41,6 +41,7 @@ fn start(t: Arc<dyn Transport>, dir: &Path, extra: &str, secrets: Arc<MemoryStor
         locale: "zh-CN".into(),
         secrets: Some(secrets),
         transport: Some(t),
+        program: String::new(),
     })
     .unwrap()
 }

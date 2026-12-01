@@ -39,6 +39,7 @@ async fn parse_1282_episodes() {
         locale: "zh-CN".into(),
         secrets: Some(Arc::new(MemoryStore::default())),
         transport: Some(Arc::new(ReplayTransport::open(&rec).unwrap())),
+        program: String::new(),
     })
     .unwrap();
     let mut times = Vec::new();

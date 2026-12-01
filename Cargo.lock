@@ -411,6 +411,7 @@ dependencies = [
  "insta",
  "jiff 1.0.3",
  "proptest",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

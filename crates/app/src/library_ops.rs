@@ -14,9 +14,9 @@ use std::sync::Arc;
 
 use bili23_domain::{
     CheckScope, CoreError, EventKind, ItemDetail, LibraryListQuery, LibraryPage, LookupEntry,
-    OperationId, RelocateReport, RemoveFiles, RootView, Scope,
+    OperationId, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView,
+    Scope,
 };
-use bili23_library::ops::{RemoveReport, RevealOutcome, RevealTarget};
 use bili23_library::{Changes, Library, Ports, VolumeId};
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -198,19 +198,33 @@ impl App {
     }
 
     /// 检查文件状态（`library.check`，长操作）。`force` 时忽略按需检查的有效期。
-    pub async fn library_check(&self, scope: CheckScope, force: bool) -> OperationId {
-        self.library_op(move |lib, cancel, progress| async move {
+    ///
+    /// # Errors
+    ///
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`，P4 清单 Q1；媒体库的写操作都要持有引擎持有者锁）。
+    pub async fn library_check(
+        &self,
+        scope: CheckScope,
+        force: bool,
+    ) -> Result<OperationId, CoreError> {
+        self.acquire_engine()?;
+        Ok(self.library_op(move |lib, cancel, progress| async move {
             let ch = lib.check(scope, force, &cancel, &*progress).await?;
             Ok((json!({"changed_files": ch.files.len()}), ch))
-        })
+        }))
     }
 
     /// 完整校验（`library.verify_full`，长操作，BLAKE3）。
-    pub async fn library_verify_full(&self, scope: CheckScope) -> OperationId {
-        self.library_op(move |lib, cancel, progress| async move {
+    ///
+    /// # Errors
+    ///
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）。
+    pub async fn library_verify_full(&self, scope: CheckScope) -> Result<OperationId, CoreError> {
+        self.acquire_engine()?;
+        Ok(self.library_op(move |lib, cancel, progress| async move {
             let ch = lib.verify_full(scope, &cancel, &*progress).await?;
             Ok((json!({"changed_files": ch.files.len()}), ch))
-        })
+        }))
     }
 
     /// 全部根目录（`library.roots.list`）。
@@ -232,6 +246,7 @@ impl App {
         root_id: i64,
         label: Option<String>,
     ) -> Result<(), CoreError> {
+        self.acquire_engine()?;
         self.inner.library.rename_root(root_id, label).await
     }
 
@@ -262,6 +277,7 @@ impl App {
         new_path: PathBuf,
         force: bool,
     ) -> Result<(), CoreError> {
+        self.acquire_engine()?;
         let ch = self
             .inner
             .library
@@ -277,19 +293,29 @@ impl App {
     ///
     /// 没有可以撤销的记录、写库失败。
     pub async fn library_undo_relocate(&self, root_id: i64) -> Result<(), CoreError> {
+        self.acquire_engine()?;
         let ch = self.inner.library.undo_relocate(root_id).await?;
         self.publish_library_changes(None, &ch);
         Ok(())
     }
 
     /// 在 `search_dir` 中查找缺失的文件（`library.find_moved`，长操作）。
-    pub async fn library_find_moved(&self, scope: CheckScope, search_dir: PathBuf) -> OperationId {
-        self.library_op(move |lib, cancel, progress| async move {
+    ///
+    /// # Errors
+    ///
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）。
+    pub async fn library_find_moved(
+        &self,
+        scope: CheckScope,
+        search_dir: PathBuf,
+    ) -> Result<OperationId, CoreError> {
+        self.acquire_engine()?;
+        Ok(self.library_op(move |lib, cancel, progress| async move {
             let (report, ch) = lib
                 .find_moved(scope, &search_dir, &cancel, &*progress)
                 .await?;
             Ok((serde_json::to_value(report).unwrap_or_default(), ch))
-        })
+        }))
     }
 
     /// 接受"已变更"文件的新状态（`library.accept_changed`）。
@@ -298,6 +324,7 @@ impl App {
     ///
     /// 文件不在库中、读不了文件、写库失败。
     pub async fn library_accept_changed(&self, file_ids: Vec<i64>) -> Result<(), CoreError> {
+        self.acquire_engine()?;
         let ch = self.inner.library.accept_changed(file_ids).await?;
         self.publish_library_changes(None, &ch);
         Ok(())
@@ -313,6 +340,7 @@ impl App {
         item_ids: Vec<bili23_domain::MediaItemId>,
         files: RemoveFiles,
     ) -> Result<RemoveReport, CoreError> {
+        self.acquire_engine()?;
         let (report, ch) = self.inner.library.remove_records(item_ids, files).await?;
         self.publish_library_changes(None, &ch);
         Ok(report)
@@ -328,11 +356,16 @@ impl App {
     }
 
     /// 接管已有文件（`library.adopt`，长操作；只读扫描）。
-    pub async fn library_adopt(&self, dir: PathBuf) -> OperationId {
-        self.library_op(move |lib, cancel, progress| async move {
+    ///
+    /// # Errors
+    ///
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）。
+    pub async fn library_adopt(&self, dir: PathBuf) -> Result<OperationId, CoreError> {
+        self.acquire_engine()?;
+        Ok(self.library_op(move |lib, cancel, progress| async move {
             let (report, ch) = lib.adopt(&dir, bvid_to_aid, &cancel, &*progress).await?;
             Ok((serde_json::to_value(report).unwrap_or_default(), ch))
-        })
+        }))
     }
 }
 

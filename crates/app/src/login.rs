@@ -3,37 +3,20 @@
 //! 3.0 只有一个活跃账号（P2 清单 Q2）：凭据存在系统凭据库的 `account:{uid}`，当前 uid 记在 `device.json`。
 
 use bili23_api::auth::{self, Captcha, CredentialVault as _, GeetestResult, NavInfo, QrState};
+pub use bili23_domain::{AuthStatus, QrStart, SmsSent};
 use bili23_domain::{CoreError, ErrorCode, EventKind, LoginId, Scope};
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
 use crate::{App, ids, persist};
 
-/// 登录状态（`login.status`）。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct AuthStatus {
-    /// 是否已登录
-    pub logged_in: bool,
-    /// uid
-    pub uid: Option<u64>,
-    /// 用户名
-    pub uname: Option<String>,
-    /// 头像地址
-    pub face: Option<String>,
-    /// 是否为有效的大会员
-    pub vip: bool,
-}
-
-impl From<NavInfo> for AuthStatus {
-    fn from(n: NavInfo) -> Self {
-        Self {
-            logged_in: n.is_login,
-            uid: n.uid,
-            uname: n.uname,
-            face: n.face,
-            vip: n.vip,
-        }
+fn auth_status(n: NavInfo) -> AuthStatus {
+    AuthStatus {
+        logged_in: n.is_login,
+        uid: n.uid,
+        uname: n.uname,
+        face: n.face,
+        vip: n.vip,
     }
 }
 
@@ -41,24 +24,6 @@ impl From<NavInfo> for AuthStatus {
 pub(crate) struct LoginAttempt {
     cancel: CancellationToken,
     captcha: Option<Captcha>,
-}
-
-/// 扫码登录的开始（`login.qr.start`）。二维码图片由前端用 `url` 渲染。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct QrStart {
-    /// 登录尝试 ID（事件的 `scope.login_id`）
-    pub login_id: LoginId,
-    /// 二维码内容
-    pub url: String,
-}
-
-/// 短信已发送（`login.sms.send`）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SmsSent {
-    /// 登录时回传
-    pub sms_ticket: String,
-    /// 多少秒后可以重发（2.x 写死 60 秒）
-    pub resend_after_secs: u32,
 }
 
 fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -89,7 +54,7 @@ impl App {
     pub async fn login_status(&self) -> Result<AuthStatus, CoreError> {
         let (info, raw) = auth::nav(&self.inner.api).await?;
         self.inner.risk.absorb_nav(&self.inner.api, &raw);
-        Ok(info.into())
+        Ok(auth_status(info))
     }
 
     /// 凭据已写进 Cookie 存储之后：存凭据库、记当前账号、取账号信息并发出 `auth.state_changed`。

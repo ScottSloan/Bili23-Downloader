@@ -50,6 +50,8 @@ pub struct EngineConfig {
     pub other_codec: bool,
     /// 合并推送与落盘的间隔
     pub tick: Duration,
+    /// 启动时不派发（只管理任务状态，P4 清单 Q2）；之后用 [`Engine::set_held`] 放开
+    pub start_held: bool,
 }
 
 impl Default for EngineConfig {
@@ -63,6 +65,7 @@ impl Default for EngineConfig {
             fetch: FetchConfig::default(),
             other_codec: true,
             tick: Duration::from_millis(250),
+            start_held: false,
         }
     }
 }
@@ -154,6 +157,7 @@ enum Cmd {
     Remove(Vec<TaskId>, oneshot::Sender<Result<Rejected, CoreError>>),
     Decide(Vec<Decision>, oneshot::Sender<Rejected>),
     SetLimits(Option<usize>, Option<usize>),
+    SetHeld(bool),
     Shutdown(Duration, oneshot::Sender<()>),
 }
 
@@ -354,6 +358,7 @@ impl Engine {
                 }
             });
         }
+        let held = cfg.start_held;
         let actor = Actor {
             cfg,
             deps,
@@ -364,6 +369,7 @@ impl Engine {
             writes: Vec::new(),
             downloads: 0,
             mtx,
+            held,
             accepting: true,
             was_active: false,
             touched: false,
@@ -447,12 +453,19 @@ impl Engine {
         let _ = self.tx.send(Cmd::SetLimits(max_downloads, max_post));
     }
 
+    /// 暂停 / 恢复派发（P4 清单 Q2、Q3）：暂停期间不再开始新的任务（排队中的保持排队，不改状态），
+    /// 已经在运行的任务照常完成。用于"只管理、不运行"的模式与风控暂停。
+    pub fn set_held(&self, held: bool) {
+        let _ = self.tx.send(Cmd::SetHeld(held));
+    }
+
     /// 退出协议：停止接收 → 取消所有工作者 → 最多等待 `budget` → 运行中的任务以 `queued` 落盘。
     pub async fn shutdown(&self, budget: Duration) {
         let _ = self.call(|tx| Cmd::Shutdown(budget, tx)).await;
     }
 }
 
+#[allow(clippy::struct_excessive_bools)] // 几个互相独立的开关（接收、暂停派发、活跃、触碰），合成状态机反而难读
 struct Actor {
     cfg: EngineConfig,
     deps: Arc<Deps>,
@@ -464,6 +477,8 @@ struct Actor {
     downloads: usize,
     mtx: mpsc::UnboundedSender<Msg>,
     accepting: bool,
+    /// 暂停派发（[`Engine::set_held`]）
+    held: bool,
     was_active: bool,
     /// 上次推送以来有任务进入过排队或运行中的状态（同一个 tick 内跑完的任务也要触发 `drained`）
     touched: bool,
@@ -774,6 +789,10 @@ impl Actor {
                 }
                 self.schedule();
             }
+            Cmd::SetHeld(held) => {
+                self.held = held;
+                self.schedule();
+            }
             Cmd::Shutdown(budget, reply) => self.begin_shutdown(budget, Some(reply)),
         }
     }
@@ -791,7 +810,7 @@ impl Actor {
     }
 
     fn schedule(&mut self) {
-        if !self.accepting {
+        if !self.accepting || self.held {
             return;
         }
         let mut deferred = Vec::new();

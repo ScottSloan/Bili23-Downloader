@@ -46,7 +46,7 @@ code_enum! {
 }
 
 /// 一个标签的详情。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TagDetail {
     /// 标签 ID（没有时为 0）
     pub id: u64,
@@ -60,7 +60,7 @@ pub struct TagDetail {
 }
 
 /// 一个条目的标签。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Tags {
     /// 获取结果
     pub status: TagsStatus,

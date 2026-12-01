@@ -14,7 +14,7 @@ use crate::content::{ContentKind, NodeKind, Shape, SourceKind};
 use crate::link::LinkKind;
 
 /// 链接指向的目标条目（草案 01 §5）。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "by", content = "id", rename_all = "snake_case")]
 pub enum TargetKey {
     /// 投稿：cid
@@ -28,7 +28,7 @@ pub enum TargetKey {
 }
 
 /// 分页信息。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct PageInfo {
     /// 当前页码，从 1 开始
     pub page: u32,
@@ -39,7 +39,7 @@ pub struct PageInfo {
 }
 
 /// 一条链接的解析结果。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ParsedSource {
     /// 链接类型（短链、活动页展开后的类型）
     pub link_kind: LinkKind,
@@ -62,7 +62,7 @@ pub struct ParsedSource {
 }
 
 /// 分组节点。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ParsedGroup {
     /// 种类（不会是 `Item`）
     pub kind: NodeKind,
@@ -73,7 +73,7 @@ pub struct ParsedGroup {
 }
 
 /// 节点。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "node", rename_all = "snake_case")]
 pub enum ParsedNode {
     /// 分组
@@ -83,7 +83,7 @@ pub enum ParsedNode {
 }
 
 /// 条目级的 UP 主（歌单等每条作者不同的来源，R1）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Uploader {
     /// 名称
     pub name: String,
@@ -92,7 +92,7 @@ pub struct Uploader {
 }
 
 /// 会员购课程的定位信息（该类课程没有 aid / cid / `ep_id`）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LessonIds {
     /// `courseId`
     pub course_id: u64,
@@ -107,7 +107,7 @@ pub struct LessonIds {
 /// 可下载的条目。
 // 这几个布尔字段对应 2.x 互相独立的属性位（合集、待二次解析、按单个视频下载、收藏夹多P），保持一一对应便于比对
 #[allow(clippy::struct_excessive_bools)]
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ParsedItem {
     /// 来源内的全局序号，从 1 开始，跨页、跨章节都不重置（W7-4）
     pub order: u64,

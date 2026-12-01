@@ -16,19 +16,19 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bili23_api::net::{HttpConfig, Purpose, StreamClient};
 use bili23_domain::{
-    CoreError, ErrorCode, EventKind, Scope, TaskId, TaskListQuery, TaskPage, TaskProgress,
-    TaskState, TaskSummary, TaskTransition,
+    CoreError, DedupAction, ErrorCode, EventKind, Scope, TaskId, TaskListQuery, TaskPage,
+    TaskProgress, TaskState, TaskSummary, TaskTransition,
 };
 use bili23_download::{
     Decision, Engine, EngineConfig, EngineObserver, FetchConfig, Fetcher, HostHealth, NewTask,
     RateLimiter, TaskPipeline, TaskStore,
 };
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::events::EventHub;
 use crate::{App, PROXY_SECRET, proxy_config};
@@ -38,25 +38,20 @@ pub(crate) struct TaskService {
     pub engine: Engine,
     pub store: TaskStore,
     pub limiter: Arc<RateLimiter>,
+    /// 只管理、不派发（[`TaskMode::Manage`]）
+    pub manage: AtomicBool,
 }
 
-/// 一批操作中被拒绝的任务。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TaskRejection {
-    /// 任务
-    pub id: TaskId,
-    /// 原因（`ARG_INVALID`，`context.state` 为任务当时的状态）
-    pub error: CoreError,
+/// 任务服务的运行方式（P4 清单 Q2）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskMode {
+    /// 只管理任务状态（暂停、取消、删除、回答查重问题），不派发、不开始下载。CLI 的管理类命令使用
+    Manage,
+    /// 派发并运行排队中的任务（GUI、CLI 的 `download` / `task run` / `task resume` / `task retry`）
+    Run,
 }
 
-/// 对一个查重问题的回答（`task.resolve_conflicts` 的输入）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ConflictDecision {
-    /// 任务
-    pub id: TaskId,
-    /// 回答（`{"choice": "skip" | "redownload" | "new_variant" | "replace"}` 等，草案 03 §6.2）
-    pub answer: Value,
-}
+pub use bili23_domain::{ConflictDecision, TaskRejection};
 
 fn rejections(r: Vec<(TaskId, CoreError)>) -> Vec<TaskRejection> {
     r.into_iter()
@@ -151,6 +146,76 @@ impl App {
             .ok_or_else(|| CoreError::new(ErrorCode::Internal, "task service has not been started"))
     }
 
+    /// 任务服务；还没有启动时以"只管理"的方式启动（要取得引擎持有者锁）。
+    async fn managed_service(&self) -> Result<&TaskService, CoreError> {
+        if self.inner.task_service.get().is_none() {
+            self.ensure_tasks_mode(TaskMode::Manage).await?;
+        }
+        self.task_service()
+    }
+
+    /// 任务库（查询用）：任务服务已启动时用它的，否则只打开任务库，不取锁、不启动调度器（P4 清单 Q1）。
+    async fn task_store(&self) -> Result<TaskStore, CoreError> {
+        if let Some(svc) = self.inner.task_service.get() {
+            return Ok(svc.store.clone());
+        }
+        let path = self
+            .inner
+            .paths
+            .data
+            .join(bili23_download::tasks_db::DB_NAME);
+        self.inner
+            .task_store
+            .get_or_try_init(|| async move {
+                let (store, _report) = tokio::task::spawn_blocking(move || TaskStore::open(&path))
+                    .await
+                    .map_err(|e| CoreError::new(ErrorCode::Internal, e.to_string()))??;
+                Ok::<_, CoreError>(store)
+            })
+            .await
+            .cloned()
+    }
+
+    /// 按"只管理"与风控暂停两种原因决定调度器是否暂停派发（P4 清单 Q2、Q3）。
+    pub(crate) fn apply_hold(&self) {
+        if let Some(svc) = self.inner.task_service.get() {
+            let held = svc.manage.load(Ordering::SeqCst) || self.risk_paused();
+            svc.engine.set_held(held);
+        }
+    }
+
+    /// 启动任务服务（使用正式的流水线）并按 `mode` 运行；已经启动时只切换方式（`Manage` 不会把运行中的服务改回
+    /// 只管理）。两种方式都要先取得引擎持有者锁（P4 清单 Q1）。
+    ///
+    /// # Errors
+    ///
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）；见 [`App::start_tasks`]。
+    pub async fn ensure_tasks_mode(&self, mode: TaskMode) -> Result<(), CoreError> {
+        if let Some(svc) = self.inner.task_service.get() {
+            if mode == TaskMode::Run && svc.manage.swap(false, Ordering::SeqCst) {
+                self.apply_hold();
+            }
+            return Ok(());
+        }
+        self.start_tasks_with(
+            Arc::new(crate::pipeline::AppPipeline::new(self)),
+            mode == TaskMode::Manage,
+        )
+        .await
+    }
+
+    /// `task.run`：放开派发，运行库中排队的任务；同时清除风控暂停（这是用户的手动操作，P4 清单 Q3）。
+    ///
+    /// # Errors
+    ///
+    /// 见 [`App::ensure_tasks_mode`]。
+    pub async fn task_run(&self) -> Result<(), CoreError> {
+        self.inner.risk_paused.store(false, Ordering::SeqCst);
+        self.ensure_tasks_mode(TaskMode::Run).await?;
+        self.apply_hold();
+        Ok(())
+    }
+
     /// 启动任务服务：打开 `tasks.db`、建立下载与探测客户端、启动调度器（含启动恢复）。重复调用无效果。
     ///
     /// `pipeline` 是任务流水线（取流、合并、入库）；正式的实现在第 B9 批接入，测试可以传入自己的实现。
@@ -159,7 +224,18 @@ impl App {
     ///
     /// 打开任务库失败、HTTP 客户端初始化失败。
     pub async fn start_tasks(&self, pipeline: Arc<dyn TaskPipeline>) -> Result<(), CoreError> {
+        self.start_tasks_with(pipeline, false).await
+    }
+
+    async fn start_tasks_with(
+        &self,
+        pipeline: Arc<dyn TaskPipeline>,
+        manage: bool,
+    ) -> Result<(), CoreError> {
+        self.acquire_engine()?;
+        let store = self.task_store().await?;
         let inner = self.inner.clone();
+        let risk = self.risk_paused();
         self.inner
             .task_service
             .get_or_try_init(|| async move {
@@ -168,10 +244,6 @@ impl App {
                     .read()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .clone();
-                let path = inner.paths.data.join(bili23_download::tasks_db::DB_NAME);
-                let (store, _report) = tokio::task::spawn_blocking(move || TaskStore::open(&path))
-                    .await
-                    .map_err(|e| CoreError::new(ErrorCode::Internal, e.to_string()))??;
                 let password = if cfg.network.proxy.mode == bili23_store::config::ProxyMode::Manual
                 {
                     inner.vault.raw_get(PROXY_SECRET).ok().flatten()
@@ -201,13 +273,18 @@ impl App {
                     fetcher,
                     pipeline,
                     observer,
-                    engine_config(&cfg),
+                    EngineConfig {
+                        start_held: manage || risk,
+                        ..engine_config(&cfg)
+                    },
                 )
                 .await?;
+                bili23_platform::perm::harden_db(store.db().path());
                 Ok::<_, CoreError>(TaskService {
                     engine,
                     store,
                     limiter,
+                    manage: AtomicBool::new(manage),
                 })
             })
             .await
@@ -218,102 +295,137 @@ impl App {
     ///
     /// # Errors
     ///
-    /// 任务服务未启动、写入失败。
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）、写入失败。
     pub async fn create_tasks(&self, tasks: Vec<NewTask>) -> Result<(), CoreError> {
-        self.task_service()?.engine.create(tasks).await
+        self.managed_service().await?.engine.create(tasks).await
     }
 
     /// `task.list`：排序、筛选与键集分页（ledger 第 4、5 行）。
     ///
     /// # Errors
     ///
-    /// 任务服务未启动、参数无效（`ARG_INVALID`）、读库失败。
+    /// 参数无效（`ARG_INVALID`）、读库失败。
     pub async fn task_list(&self, query: TaskListQuery) -> Result<TaskPage, CoreError> {
-        self.task_service()?.store.list(query).await
+        self.task_store().await?.list(query).await
     }
 
     /// `task.get`。
     ///
     /// # Errors
     ///
-    /// 任务服务未启动、读库失败。
+    /// 读库失败。
     pub async fn task_get(&self, id: TaskId) -> Result<Option<TaskSummary>, CoreError> {
-        self.task_service()?.store.get(id).await
+        self.task_store().await?.get(id).await
     }
 
     /// `task.counts`：各状态的任务数（聚合值事件 `task.counts_changed` 的快照）。
     ///
     /// # Errors
     ///
-    /// 任务服务未启动、读库失败。
+    /// 读库失败。
     pub async fn task_counts(&self) -> Result<BTreeMap<TaskState, u64>, CoreError> {
-        self.task_service()?.store.counts().await
+        self.task_store().await?.counts().await
     }
 
     /// `task.pause`。
     ///
     /// # Errors
     ///
-    /// 任务服务未启动。
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）。
     pub async fn task_pause(&self, ids: Vec<TaskId>) -> Result<Vec<TaskRejection>, CoreError> {
-        Ok(rejections(self.task_service()?.engine.pause(ids).await?))
+        Ok(rejections(
+            self.managed_service().await?.engine.pause(ids).await?,
+        ))
     }
 
     /// `task.resume`。
     ///
     /// # Errors
     ///
-    /// 任务服务未启动。
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）。
     pub async fn task_resume(&self, ids: Vec<TaskId>) -> Result<Vec<TaskRejection>, CoreError> {
-        Ok(rejections(self.task_service()?.engine.resume(ids).await?))
+        let svc = self.managed_service().await?;
+        let r = rejections(svc.engine.resume(ids).await?);
+        // 用户的手动操作：清除风控暂停（P4 清单 Q3）；只管理的方式下仍然不派发
+        self.inner.risk_paused.store(false, Ordering::SeqCst);
+        self.apply_hold();
+        Ok(r)
     }
 
     /// `task.cancel`。
     ///
     /// # Errors
     ///
-    /// 任务服务未启动。
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）。
     pub async fn task_cancel(&self, ids: Vec<TaskId>) -> Result<Vec<TaskRejection>, CoreError> {
-        Ok(rejections(self.task_service()?.engine.cancel(ids).await?))
+        Ok(rejections(
+            self.managed_service().await?.engine.cancel(ids).await?,
+        ))
     }
 
     /// `task.retry`。
     ///
     /// # Errors
     ///
-    /// 任务服务未启动。
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）。
     pub async fn task_retry(&self, ids: Vec<TaskId>) -> Result<Vec<TaskRejection>, CoreError> {
-        Ok(rejections(self.task_service()?.engine.retry(ids).await?))
+        let svc = self.managed_service().await?;
+        let r = rejections(svc.engine.retry(ids).await?);
+        // 用户的手动操作：清除风控暂停（P4 清单 Q3）；只管理的方式下仍然不派发
+        self.inner.risk_paused.store(false, Ordering::SeqCst);
+        self.apply_hold();
+        Ok(r)
     }
 
     /// `task.remove`：只删记录，不删除任何文件（有意差异 D2）。
     ///
     /// # Errors
     ///
-    /// 任务服务未启动、写库失败。
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）、写库失败。
     pub async fn task_remove(&self, ids: Vec<TaskId>) -> Result<Vec<TaskRejection>, CoreError> {
-        Ok(rejections(self.task_service()?.engine.remove(ids).await?))
+        Ok(rejections(
+            self.managed_service().await?.engine.remove(ids).await?,
+        ))
     }
 
     /// `task.resolve_conflicts`：批量回答查重问题（草案 03 §6.1）。
     ///
     /// # Errors
     ///
-    /// 任务服务未启动。
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）。
     pub async fn task_resolve_conflicts(
         &self,
         decisions: Vec<ConflictDecision>,
     ) -> Result<Vec<TaskRejection>, CoreError> {
-        let decisions = decisions
+        // "询问"不是回答；"直接下载"与"先查找"不属于任何会询问的情形（草案 03 §6.2）
+        let (bad, ok): (Vec<_>, Vec<_>) = decisions.into_iter().partition(|d| {
+            matches!(
+                d.choice,
+                DedupAction::Ask | DedupAction::Proceed | DedupAction::FindFirst
+            )
+        });
+        let decisions = ok
             .into_iter()
             .map(|d| Decision {
                 id: d.id,
-                answer: d.answer,
+                answer: json!({"choice": d.choice.as_str()}),
             })
             .collect();
-        Ok(rejections(
-            self.task_service()?.engine.decide(decisions).await?,
-        ))
+        let mut out = rejections(
+            self.managed_service()
+                .await?
+                .engine
+                .decide(decisions)
+                .await?,
+        );
+        out.extend(bad.into_iter().map(|d| {
+            TaskRejection {
+                id: d.id,
+                error: CoreError::new(ErrorCode::ArgInvalid, "not an answer to a dedup question")
+                    .with("choice", d.choice.as_str()),
+            }
+        }));
+        Ok(out)
     }
 
     /// 运行中修改并发与限速（设置页改了 `download.*` 之后调用）。

@@ -3,6 +3,34 @@
 //! 依赖规则 D1：只允许依赖纯数据类 crate，不做任何 IO（ADR-004）。ID 由调用方生成后传入（P1 执行清单 Q6），
 //! 时间由调用方传入。
 
+/// 为以字符串形式序列化的类型实现 `JsonSchema`（契约 schema，W21-b）。可选的第四个参数是正则 `pattern`。
+macro_rules! string_schema {
+    ($ty:ty, $name:expr, $desc:literal) => {
+        impl ::schemars::JsonSchema for $ty {
+            fn schema_name() -> ::std::borrow::Cow<'static, str> {
+                $name.into()
+            }
+
+            fn json_schema(_: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
+                ::schemars::json_schema!({"type": "string", "description": $desc})
+            }
+        }
+    };
+    ($ty:ty, $name:expr, $desc:literal, $pattern:expr) => {
+        impl ::schemars::JsonSchema for $ty {
+            fn schema_name() -> ::std::borrow::Cow<'static, str> {
+                $name.into()
+            }
+
+            fn json_schema(_: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
+                ::schemars::json_schema!({"type": "string", "description": $desc, "pattern": $pattern})
+            }
+        }
+    };
+}
+pub(crate) use string_schema;
+
+pub mod account;
 pub mod content;
 pub mod error;
 pub mod event;
@@ -18,6 +46,7 @@ pub mod source_key;
 pub mod stream;
 pub mod task;
 
+pub use account::{AuthStatus, Captcha, GeetestResult, QrStart, SizeClass, SmsSent};
 pub use content::{
     Availability, ContentKind, ItemFlags, NamingContext, NodeKind, Resolution, Shape, SourceKind,
 };
@@ -27,9 +56,10 @@ pub use ids::{
     IdParseError, LoginId, MediaItemId, NodeId, OperationId, SessionId, SourceId, TaskId,
 };
 pub use library::{
-    CheckScope, DedupAction, DedupCase, DedupPolicy, FileRole, FileState, FileView, ItemDetail,
-    ItemStatus, LibraryListItem, LibraryListQuery, LibraryPage, LookupEntry, RelocateReport,
-    RemoveFiles, RootView, VariantKind, VariantProfile, VariantSummary, VariantView,
+    AdoptReport, CheckScope, DedupAction, DedupCase, DedupPolicy, FileRole, FileState, FileView,
+    FindMovedReport, ItemDetail, ItemStatus, LibraryListItem, LibraryListQuery, LibraryPage,
+    LookupEntry, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView,
+    VariantKind, VariantProfile, VariantSummary, VariantView,
 };
 pub use link::{
     AudioRef, BangumiRef, CheeseRef, LinkKind, LinkTarget, ListRef, RecognizedLink, VideoRef,
@@ -47,8 +77,9 @@ pub use session::{
 pub use source_key::{SourceKey, SourceKeyParseError};
 pub use stream::{
     AudioQualityOption, AudioStream, DeclaredQuality, MediaForm, StreamInfo, StreamOptions,
-    StreamTarget, VideoQualityOption, VideoStream,
+    StreamSelection, StreamTarget, VideoQualityOption, VideoStream,
 };
 pub use task::{
-    TaskListQuery, TaskPage, TaskProgress, TaskSort, TaskState, TaskSummary, TaskTransition,
+    ConflictDecision, CreateOptions, CreateReport, TaskListQuery, TaskPage, TaskProgress,
+    TaskRejection, TaskSort, TaskState, TaskSummary, TaskTransition,
 };

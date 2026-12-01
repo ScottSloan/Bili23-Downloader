@@ -67,6 +67,8 @@ pub struct AppOptions {
     pub secrets: Option<Arc<dyn SecretStore>>,
     /// 传输层（测试与 `bili23 dev parse --replay` 用；默认按配置建立真实的 HTTP 客户端）
     pub transport: Option<Arc<dyn Transport>>,
+    /// 程序名，写进引擎持有者锁的诊断信息（`bili23`、`bili23-gui`）；空时为 `bili23`
+    pub program: String,
 }
 
 impl std::fmt::Debug for AppOptions {
@@ -97,6 +99,12 @@ pub(crate) struct Inner {
     pub tasks: tokio_util::task::TaskTracker,
     /// 下载任务服务（第一次使用时启动，见 [`tasks`]）
     pub task_service: tokio::sync::OnceCell<tasks::TaskService>,
+    /// 只用于查询的任务库（任务服务没有启动时，P4 清单 Q1）
+    pub task_store: tokio::sync::OnceCell<bili23_download::TaskStore>,
+    /// 引擎持有者锁（P4 清单 Q1）
+    pub engine_lock: Mutex<Option<bili23_platform::lock::EngineLock>>,
+    /// 程序名（锁的诊断信息）
+    pub program: String,
     pub library: bili23_library::Library,
 }
 
@@ -129,6 +137,9 @@ fn proxy_config(cfg: &Config, password: Option<String>) -> ProxyConfig {
 
 /// 代理密码在凭据库中的条目名。
 pub const PROXY_SECRET: &str = "proxy";
+
+/// 收到 `-509` / `-799` 之后的降速窗口（P4 清单 Q3）。
+pub const THROTTLE_WINDOW: Duration = Duration::from_secs(60);
 
 impl App {
     /// 启动：解析路径、读取（或创建）配置、恢复设备状态与登录凭据、建立 HTTP 客户端。
@@ -199,6 +210,13 @@ impl App {
             shutdown: CancellationToken::new(),
             tasks: tokio_util::task::TaskTracker::new(),
             task_service: tokio::sync::OnceCell::new(),
+            task_store: tokio::sync::OnceCell::new(),
+            engine_lock: Mutex::new(None),
+            program: if opts.program.is_empty() {
+                "bili23".to_owned()
+            } else {
+                opts.program
+            },
             library,
         });
         let app = Self { inner };
@@ -219,15 +237,23 @@ impl App {
         let weak = Arc::downgrade(&self.inner);
         self.inner.risk.set_sink(move |sig| {
             let Some(inner) = weak.upgrade() else { return };
-            if let RiskSignal::Blocked { endpoint, code } = sig
-                && !inner.risk_paused.swap(true, Ordering::SeqCst)
-            {
-                // sticky 通知：启动、重连时可以从收件箱取回（ADR-006 §4）
-                inner.events.publish(
-                    Scope::default(),
-                    EventKind::Notice,
-                    serde_json::json!({"code": code.as_str(), "sticky": true, "context": {"endpoint": endpoint}}),
-                );
+            match sig {
+                RiskSignal::Blocked { endpoint, code } => {
+                    if !inner.risk_paused.swap(true, Ordering::SeqCst) {
+                        // sticky 通知：启动、重连时可以从收件箱取回（ADR-006 §4）
+                        inner.events.publish(
+                            Scope::default(),
+                            EventKind::Notice,
+                            serde_json::json!({"code": code.as_str(), "sticky": true, "context": {"endpoint": endpoint}}),
+                        );
+                    }
+                    // 下载队列停止派发新的取流，运行中的任务照常完成（P4 清单 Q3）
+                    App { inner }.apply_hold();
+                }
+                RiskSignal::Throttled { .. } => {
+                    // -509 / -799：60 秒降速窗口，窗口内再次收到则顺延（P4 清单 Q3）
+                    inner.api.slow_down(THROTTLE_WINDOW);
+                }
             }
         });
     }
@@ -258,9 +284,37 @@ impl App {
         self.inner.events.subscribe(filter, from_seq)
     }
 
-    /// 是否处于风控暂停状态（P2 清单 Q5）。
+    /// 是否处于风控暂停状态（P2 清单 Q5）。暂停期间解析的自动加载与下载队列的派发都停止（P4 清单 Q3）。
     pub fn risk_paused(&self) -> bool {
         self.inner.risk_paused.load(Ordering::SeqCst)
+    }
+
+    /// 取得数据目录的引擎持有者锁（P4 清单 Q1；Plan 9.2），持有到 [`App::shutdown`]。已经持有时什么也不做。
+    /// 启动调度器、修改任务或媒体库之前调用；只读查询不需要。
+    ///
+    /// # Errors
+    ///
+    /// 锁被另一个进程持有（`IO_ENGINE_BUSY`，`context` 带对方的 `pid`、`program`、`since_ms`）、建不了锁文件（`IO_*`）。
+    pub fn acquire_engine(&self) -> Result<(), CoreError> {
+        let mut g = self
+            .inner
+            .engine_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if g.is_none() {
+            *g = Some(bili23_platform::lock::EngineLock::try_acquire(
+                &self.inner.paths.data,
+                &self.inner.program,
+                jiff::Timestamp::now().as_millisecond(),
+            )?);
+        }
+        Ok(())
+    }
+
+    /// 数据目录当前的引擎持有者（诊断用，`doctor`）：`(pid, program, since_ms)`；没有持有者时为 `None`。
+    pub fn engine_holder(&self) -> Option<(u32, String, i64)> {
+        bili23_platform::lock::holder(&self.inner.paths.data)
+            .map(|h| (h.pid, h.program, h.since_ms))
     }
 
     /// 封面缩略图的本地路径（`cover.thumbnail`），没有缓存时下载。
@@ -314,6 +368,12 @@ impl App {
         persist::save_device(self);
         persist::save_sessions(self);
         self.inner.library.db().close();
+        // 最后释放引擎持有者锁
+        self.inner
+            .engine_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
     }
 
     pub(crate) fn spawn<F>(&self, fut: F)
