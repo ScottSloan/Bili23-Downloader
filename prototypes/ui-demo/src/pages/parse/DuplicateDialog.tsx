@@ -120,7 +120,7 @@ export function DuplicateDialog({
                       {c.items.map((i) => (
                         <li key={i.id}>
                           {i.title}
-                          {i.libNote && <span style={{ opacity: 0.6 }}> · {i.libNote}</span>}
+                          {i.libNote && <span style={{ opacity: 0.6 }}> · {i.libNote}{i.quality ? ` · ${i.quality}` : ""}</span>}
                         </li>
                       ))}
                     </ul>

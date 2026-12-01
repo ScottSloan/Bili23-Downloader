@@ -12,8 +12,16 @@ import { initialRules, type NamingRule } from "../mock/naming";
 export type Page = "parse" | "downloads" | "library" | "naming" | "settings";
 export type ViewMode = "cards" | "tree";
 export type MotionPref = "system" | "reduce" | "full";
+/** 全局搜索选中某一项后，目标页面要定位的对象（页面挂载后读取并清空） */
+export type SearchFocus =
+  | { kind: "setting"; section: string; label: string }
+  | { kind: "library"; id: string }
+  | { kind: "task"; title: string }
+  | { kind: "parseItem"; sessionId: string; itemId: string };
 /** auto = 跟随主题风格（晴空展开、放映厅窄栏） */
 export type NavStyle = "auto" | "rail" | "expanded";
+/** 标题栏窗口按钮：auto = 按系统（macOS 红绿灯，其他系统用 Windows 式按钮）；demo 可在控制台强制切换 */
+export type WindowControls = "auto" | "windows" | "mac";
 
 interface UiState {
   page: Page;
@@ -25,6 +33,7 @@ interface UiState {
   /** auto = 跟随主题风格 */
   cardStyle: CardStyle | "auto";
   navStyle: NavStyle;
+  windowControls: WindowControls;
   /** 解析结果的默认视图（设置 → 解析）；新开的标签用它，页面上临时切换不影响默认值 */
   defaultView: ViewMode;
   loggedIn: boolean;
@@ -33,6 +42,8 @@ interface UiState {
   demoPanelOpen: boolean;
   /** 下载按钮的"飞入"提示计数（每次建任务 +1，导航上的下载入口会弹跳一下） */
   downloadPulse: number;
+  searchFocus: SearchFocus | null;
+  setSearchFocus: (f: SearchFocus | null) => void;
   setPage: (p: Page) => void;
   setDirection: (d: DirectionId) => void;
   setMode: (m: ColorMode | "system") => void;
@@ -40,6 +51,7 @@ interface UiState {
   setAccent: (a: string | null) => void;
   setCardStyle: (c: CardStyle | "auto") => void;
   setNavStyle: (n: NavStyle) => void;
+  setWindowControls: (w: WindowControls) => void;
   setDefaultView: (v: ViewMode) => void;
   setLoginOpen: (v: boolean) => void;
   setLoggedIn: (v: boolean) => void;
@@ -64,12 +76,15 @@ export const useUi = create<UiState>()(
       accent: null,
       cardStyle: "auto",
       navStyle: "auto",
+      windowControls: "auto",
       defaultView: "cards",
       loggedIn: true,
       loginOpen: false,
       firstRunOpen: false,
       demoPanelOpen: false,
       downloadPulse: 0,
+      searchFocus: null,
+      setSearchFocus: (searchFocus) => set({ searchFocus }),
       setPage: (page) => set({ page }),
       setDirection: (direction) => set({ direction }),
       setMode: (mode) => set({ mode }),
@@ -77,6 +92,7 @@ export const useUi = create<UiState>()(
       setAccent: (accent) => set({ accent }),
       setCardStyle: (cardStyle) => set({ cardStyle }),
       setNavStyle: (navStyle) => set({ navStyle }),
+      setWindowControls: (windowControls) => set({ windowControls }),
       setDefaultView: (defaultView) => set({ defaultView }),
       setLoginOpen: (loginOpen) => set({ loginOpen }),
       setLoggedIn: (loggedIn) => set({ loggedIn }),
@@ -87,7 +103,7 @@ export const useUi = create<UiState>()(
     {
       name: "b23-ui-demo",
       version: 5,
-      partialize: (s) => ({ direction: s.direction, mode: s.mode, motion: s.motion, accent: s.accent, cardStyle: s.cardStyle, navStyle: s.navStyle, defaultView: s.defaultView }),
+      partialize: (s) => ({ direction: s.direction, mode: s.mode, motion: s.motion, accent: s.accent, cardStyle: s.cardStyle, navStyle: s.navStyle, defaultView: s.defaultView, windowControls: s.windowControls }),
       // 旧版本的偏好（含已淘汰的"樱桃汽水"、没有"跟随主题风格"的导航栏）直接丢弃
       migrate: () => ({}),
     },
@@ -103,6 +119,7 @@ export const useUi = create<UiState>()(
   if (p.mode === "light" || p.mode === "dark" || p.mode === "system") patch.mode = p.mode;
   if (p.card === "auto" || p.card === "overlay" || p.card === "below") patch.cardStyle = p.card;
   if (p.nav === "auto" || p.nav === "rail" || p.nav === "expanded") patch.navStyle = p.nav;
+  if (p.os === "auto" || p.os === "windows" || p.os === "mac") patch.windowControls = p.os;
   if (p.accent) patch.accent = `#${p.accent.replace(/^#/, "")}`;
   if (p.login === "0") patch.loggedIn = false;
   if (p.dialog === "login") patch.loginOpen = true;

@@ -35,6 +35,8 @@ export function DemoPanel() {
   const setLoggedIn = useUi((x) => x.setLoggedIn);
   const setFirstRunOpen = useUi((x) => x.setFirstRunOpen);
   const setLoginOpen = useUi((x) => x.setLoginOpen);
+  const windowControls = useUi((x) => x.windowControls);
+  const setWindowControls = useUi((x) => x.setWindowControls);
 
   return (
     <OverlayDrawer open={open} onOpenChange={(_, d) => setOpen(d.open)} position="end" size="small">
@@ -73,6 +75,17 @@ export function DemoPanel() {
             <Radio value="reduce" label="减少动态效果" />
             <Radio value="full" label="完整动效" />
           </RadioGroup>
+        </div>
+        <div className={s.section}>
+          <Text weight="semibold">窗口按钮</Text>
+          <RadioGroup layout="horizontal" value={windowControls} onChange={(_, d) => setWindowControls(d.value as typeof windowControls)}>
+            <Radio value="auto" label="按系统" />
+            <Radio value="windows" label="Windows" />
+            <Radio value="mac" label="macOS 红绿灯" />
+          </RadioGroup>
+          <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
+            正式版按系统自动选择，没有这个选项
+          </Text>
         </div>
         <Divider />
         <div className={s.section} style={{ marginTop: 16 }}>

@@ -158,25 +158,20 @@ export function FavoritesPanel({ onDone }: { onDone: () => void }) {
           </Text>
         )}
       </div>
-      <div className={s.foot}>
-        {any ? (
-          <>
-            <Text size={200} style={{ flex: 1 }}>
-              已选 {checked.size} 项
-            </Text>
-            <Button size="small" appearance="subtle" onClick={() => setChecked(new Set())}>
-              清除
-            </Button>
-            <Button size="small" appearance="primary" onClick={() => open(MY_COLLECTIONS.filter((c) => checked.has(c.id)))}>
-              在一个标签中解析
-            </Button>
-          </>
-        ) : (
-          <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-            点一项在新标签中解析；勾选多项可以一起解析
+      {/* 底栏只在勾选了多项时出现 */}
+      {any && (
+        <div className={s.foot}>
+          <Text size={200} style={{ flex: 1 }}>
+            已选 {checked.size} 项
           </Text>
-        )}
-      </div>
+          <Button size="small" appearance="subtle" onClick={() => setChecked(new Set())}>
+            清除
+          </Button>
+          <Button size="small" appearance="primary" onClick={() => open(MY_COLLECTIONS.filter((c) => checked.has(c.id)))}>
+            在一个标签中解析
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

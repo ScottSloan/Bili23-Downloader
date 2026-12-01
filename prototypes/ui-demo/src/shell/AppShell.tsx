@@ -1,16 +1,15 @@
 /**
- * 主框架：自绘标题栏（全局链接框）+ 左侧导航 + 内容区。
- * - 链接框放在标题栏中央，任何页面都能粘贴解析（借鉴命令面板），解析结果总是新开标签，不覆盖旧结果；
+ * 主框架：自绘标题栏（全局搜索框）+ 左侧导航 + 内容区。
+ * - 搜索框放在标题栏中央：搜索媒体库、下载、收藏、设置和功能；粘贴链接回车即解析（新开标签，不覆盖旧结果）；
  * - 导航：默认跟随主题风格——晴空用带文字的展开式（取自"樱桃汽水"初稿），放映厅用"图标在上、文字在下"的窄栏
  *   （延续 2.x 的 MSFluentWindow 习惯）；可在设置中固定为其中一种；
  *   窗口窄于 1100px 时一律收成窄栏（借鉴竞品 B）。
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Avatar,
   Button,
   CounterBadge,
-  Input,
   Toaster,
   Popover,
   PopoverSurface,
@@ -25,7 +24,6 @@ import {
   ArrowDownload24Regular,
   Library24Filled,
   Library24Regular,
-  Link20Regular,
   Rename24Filled,
   Rename24Regular,
   Search24Filled,
@@ -37,12 +35,11 @@ import {
   Color20Regular,
   WeatherMoon20Regular,
   WeatherSunny20Regular,
-  Subtract16Regular,
-  Square16Regular,
-  Dismiss16Regular,
 } from "@fluentui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
-import { useDownloads, useParse, useUi, type Page } from "../store";
+import { useDownloads, useUi, type Page } from "../store";
+import { GlobalSearch } from "../search/GlobalSearch";
+import { TrafficLights, WindowsButtons, usePlatform } from "./WindowControls";
 import { pageVariants } from "../theme/motion";
 import { ParsePage } from "../pages/parse/ParsePage";
 import { DownloadsPage } from "../pages/downloads/DownloadsPage";
@@ -77,26 +74,9 @@ const useStyles = makeStyles({
     gap: "12px",
     userSelect: "none",
   },
-  brand: { display: "flex", alignItems: "center", gap: "10px", fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold },
+  brand: { display: "flex", alignItems: "center", gap: "10px", fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold, whiteSpace: "nowrap", minWidth: 0, overflow: "hidden" },
   titleRight: { display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "2px", height: "100%" },
-  winBtn: {
-    width: "46px",
-    height: "100%",
-    display: "grid",
-    placeItems: "center",
-    color: tokens.colorNeutralForeground2,
-    ":hover": { background: tokens.colorSubtleBackgroundHover },
-  },
-  winClose: { ":hover": { background: "#C42B1C", color: "#fff" } },
-  // 解析栏：比标题栏深一层的底色 + 细描边，一眼能看出是输入框
-  linkBox: {
-    width: "100%",
-    backgroundColor: "var(--b23-inset)",
-    border: "1px solid var(--b23-stroke)",
-    borderRadius: "var(--b23-r-m)",
-    ":hover": { backgroundColor: "var(--b23-inset-hover)" },
-    ":focus-within": { backgroundColor: "var(--b23-card)" },
-  },
+  lightsGap: { marginRight: "8px" },
   nav: {
     gridArea: "nav",
     display: "flex",
@@ -203,7 +183,6 @@ export function AppShell() {
   const setLoginOpen = useUi((x) => x.setLoginOpen);
   const setDemoPanelOpen = useUi((x) => x.setDemoPanelOpen);
   const pulse = useUi((x) => x.downloadPulse);
-  const openUrl = useParse((x) => x.openUrl);
   // 徽标只数"正在下载 / 合并中"的任务，排队的不算，避免长期显示 99+
   const active = useDownloads((x) => x.tasks.filter((t) => t.status === "downloading" || t.status === "merging").length);
   const tick = useDownloads((x) => x.tick);
@@ -211,35 +190,14 @@ export function AppShell() {
   // 展开式导航只在窗口足够宽时生效，窄窗口一律收成窄栏（借鉴竞品 B）
   const pill = (navStyle === "auto" ? dir.nav === "expanded" : navStyle === "expanded") && wide;
   const sidebar = dir.layout === "sidebar";
-  const [link, setLink] = useState("");
+  const mac = usePlatform() === "mac";
   const [favOpen, setFavOpen] = useState(false);
-  const linkRef = useRef<HTMLInputElement>(null);
 
   // 模拟下载进度推进
   useEffect(() => {
     const t = setInterval(tick, 600);
     return () => clearInterval(t);
   }, [tick]);
-
-  // Ctrl+L 聚焦链接框
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
-        e.preventDefault();
-        linkRef.current?.focus();
-      }
-    };
-    addEventListener("keydown", on);
-    return () => removeEventListener("keydown", on);
-  }, []);
-
-  const submit = () => {
-    const v = link.trim();
-    if (!v) return;
-    openUrl(v);
-    setLink("");
-    setPage("parse");
-  };
 
   const isDark = useEffective().mode === "dark";
 
@@ -310,20 +268,7 @@ export function AppShell() {
     </Popover>
   );
 
-  const linkInput = (
-    <Input
-      ref={linkRef}
-      className={mergeClasses(s.linkBox, sidebar && pill && s.sideLink)}
-      value={link}
-      onChange={(_, d) => setLink(d.value)}
-      onKeyDown={(e) => e.key === "Enter" && submit()}
-      contentBefore={<Link20Regular />}
-      contentAfter={<span style={{ fontSize: 11, opacity: 0.6, whiteSpace: "nowrap" }}>{link ? "回车解析" : "Ctrl+L"}</span>}
-      placeholder={sidebar && pill ? "粘贴链接解析" : "粘贴链接、BV 号、ep 号、收藏夹或 UP 主空间，回车在新标签解析"}
-      appearance="filled-darker"
-      size="medium"
-    />
-  );
+  const linkInput = <GlobalSearch className={mergeClasses(sidebar && pill && s.sideLink)} compact={sidebar && pill} />;
 
   const controls = (
     <div className={s.titleRight}>
@@ -333,17 +278,13 @@ export function AppShell() {
       <Tooltip content={isDark ? "切换为浅色" : "切换为深色"} relationship="label">
         <Button appearance="subtle" icon={isDark ? <WeatherSunny20Regular /> : <WeatherMoon20Regular />} onClick={() => setMode(isDark ? "light" : "dark")} />
       </Tooltip>
-      <span style={{ width: 8 }} />
-      {/* 窗口按钮只是示意，跟随平台而不是主题：Windows 在右上角（Tauri 自绘），macOS 用系统红绿灯（侧栏左上角） */}
-      <span className={s.winBtn} title="最小化（示意）">
-        <Subtract16Regular />
-      </span>
-      <span className={s.winBtn} title="最大化（示意）">
-        <Square16Regular />
-      </span>
-      <span className={mergeClasses(s.winBtn, s.winClose)} title="关闭（示意）">
-        <Dismiss16Regular />
-      </span>
+      {/* 窗口按钮跟随平台而不是主题：Windows 在右上角，macOS 是左上角的红绿灯 */}
+      {mac ? <span style={{ width: 10 }} /> : (
+        <>
+          <span style={{ width: 8 }} />
+          <WindowsButtons />
+        </>
+      )}
     </div>
   );
 
@@ -360,6 +301,7 @@ export function AppShell() {
       ) : (
         <header className={s.title}>
           <div className={s.brand}>
+            {mac && <TrafficLights className={s.lightsGap} />}
             <AppMark size={22} />
             Bili23 Downloader
           </div>
@@ -371,7 +313,9 @@ export function AppShell() {
       <nav className={mergeClasses(s.nav, pill ? s.navPill : s.navRail, sidebar && s.navSidebar)} aria-label="主导航">
         {sidebar && (
           <div className={s.sideBrand} style={pill ? undefined : { justifyContent: "center", padding: 0 }}>
-            <AppMark size={22} />
+            {/* macOS：红绿灯占据侧栏左上角；窄栏放不下标志，只留红绿灯 */}
+            {mac && <TrafficLights className={pill ? s.lightsGap : undefined} />}
+            {(pill || !mac) && <AppMark size={22} />}
             {pill && "Bili23 Downloader"}
           </div>
         )}

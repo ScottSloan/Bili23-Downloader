@@ -19,6 +19,8 @@ export interface ParseItem {
   flags: string[];
   lib: LibStatus;
   libNote?: string;
+  /** 媒体库中已有文件的清晰度（单独显示为一个徽标） */
+  quality?: string;
   isTarget?: boolean;
   /** 多P视频的分P（树视图里可展开；卡片视图里成为二级分组） */
   parts?: ParseItem[];
@@ -85,9 +87,11 @@ function bangumi(): ParseSession {
     const ep = i + 1;
     let lib: LibStatus = "none";
     let libNote: string | undefined;
+    let quality: string | undefined;
     if (ep <= 4) {
       lib = "complete";
-      libNote = "已下载 · 1080P";
+      libNote = "已下载";
+      quality = "1080P";
     } else if (ep === 5) {
       lib = "missing";
       libNote = "文件缺失";
@@ -101,6 +105,7 @@ function bangumi(): ParseSession {
       flags: ep >= 21 ? ["会员"] : [],
       lib,
       libNote,
+      quality,
       isTarget: ep === 7,
     });
   });
@@ -150,7 +155,8 @@ function collection(): ParseSession {
       const topic = WORDS.topics[(ci * 3 + i) % WORDS.topics.length];
       const it = item(r, ++order, `Rust 入门 ${ci + 1}-${i + 1}：${topic}`, {
         lib: ci === 0 && i < 3 ? "complete" : "none",
-        libNote: ci === 0 && i < 3 ? "已下载 · 1080P" : undefined,
+        libNote: ci === 0 && i < 3 ? "已下载" : undefined,
+        quality: ci === 0 && i < 3 ? "1080P" : undefined,
       });
       if (ci === 1 && i === 2) {
         it.title = "Rust 入门 2-3：借用检查（上中下）";
@@ -254,11 +260,12 @@ function bigSpace(): ParseSession {
     items: Array.from({ length: 250 }, () =>
       item(r, ++order, `${pick(r, WORDS.places)}${pick(r, WORDS.acts)} · ${pick(r, WORDS.topics)} vlog #${order}`, {
         lib: r() < 0.08 ? "complete" : "none",
-        libNote: "已下载 · 1080P",
+        libNote: "已下载",
+        quality: "1080P",
       }),
     ),
   }));
-  groups.forEach((g) => g.items.forEach((i) => i.lib === "none" && (i.libNote = undefined)));
+  groups.forEach((g) => g.items.forEach((i) => i.lib === "none" && ((i.libNote = undefined), (i.quality = undefined))));
   return {
     id: "s-space",
     title: "像素旅馆 的全部投稿",

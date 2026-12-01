@@ -1,5 +1,12 @@
 /** 库内状态与结构化标记的徽标（草案 01 §1-7、草案 03 §6.3） */
 import { Badge, Tooltip } from "@fluentui/react-components";
+import {
+  ArrowCircleDown12Regular,
+  CheckmarkCircle12Filled,
+  CircleHalfFill12Regular,
+  DocumentDismiss16Regular,
+  PlugDisconnected16Regular,
+} from "@fluentui/react-icons";
 import type { Access, LibStatus } from "../mock/parse";
 
 const LIB: Record<Exclude<LibStatus, "none">, { color: "success" | "warning" | "informative" | "brand"; tip: string }> = {
@@ -37,5 +44,40 @@ export function FlagBadges({ flags, access }: { flags: string[]; access: Access 
         </Badge>
       ))}
     </>
+  );
+}
+
+/**
+ * 解析页用的库内状态图标（只显示图标，文字放在悬停提示里）：
+ * 已下载 / 部分下载 / 未下载 / 文件缺失 / 磁盘未接入。
+ */
+const LIB_ICON: Record<LibStatus, { icon: React.ReactElement; color: "success" | "warning" | "informative" | "brand" | "subtle"; label: string; tip: string }> = {
+  complete: { icon: <CheckmarkCircle12Filled />, color: "success", label: "已下载", tip: "已下载：媒体库中已有这个条目，文件存在" },
+  partial: { icon: <CircleHalfFill12Regular />, color: "brand", label: "部分下载", tip: "部分下载" },
+  none: { icon: <ArrowCircleDown12Regular />, color: "subtle", label: "未下载", tip: "未下载" },
+  missing: { icon: <DocumentDismiss16Regular style={{ width: 12, height: 12 }} />, color: "warning", label: "文件缺失", tip: "文件缺失：曾经下载过，但文件已不在原位置（可以在媒体库中查找或重新下载）" },
+  offline: { icon: <PlugDisconnected16Regular style={{ width: 12, height: 12 }} />, color: "informative", label: "未接入", tip: "磁盘未接入：文件所在的磁盘目前没有连接" },
+};
+
+export function LibIcon({ status, note }: { status: LibStatus; note?: string }) {
+  const m = LIB_ICON[status];
+  // 部分下载的提示带上具体进度（例如"已下载 1/3 个分P"）
+  const tip = status === "partial" && note ? `部分下载：${note}` : m.tip;
+  return (
+    <Tooltip content={tip} relationship="label">
+      <Badge appearance="tint" color={m.color} size="medium" shape="circular" icon={m.icon} />
+    </Tooltip>
+  );
+}
+
+/** 已下载文件的清晰度，单独一个徽标 */
+export function QualityBadge({ quality }: { quality?: string }) {
+  if (!quality) return null;
+  return (
+    <Tooltip content={`媒体库中已有文件的清晰度：${quality}`} relationship="description">
+      <Badge appearance="outline" color="informative" size="small" shape="rounded">
+        {quality}
+      </Badge>
+    </Tooltip>
   );
 }
