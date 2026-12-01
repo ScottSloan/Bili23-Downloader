@@ -1,0 +1,336 @@
+/**
+ * 主框架：自绘标题栏（全局链接框）+ 左侧导航 + 内容区。
+ * - 链接框放在标题栏中央，任何页面都能粘贴解析（借鉴命令面板），解析结果总是新开标签，不覆盖旧结果；
+ * - 导航：晴空 / 放映厅用"图标在上、文字在下"的窄栏（延续 2.x 的 MSFluentWindow 习惯），
+ *   樱桃汽水用带文字的胶囊列表；窗口窄于 1100px 时一律收成窄栏（借鉴竞品 B）。
+ */
+import { useEffect, useRef, useState } from "react";
+import {
+  Avatar,
+  Button,
+  CounterBadge,
+  Input,
+  Toaster,
+  Tooltip,
+  makeStyles,
+  mergeClasses,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  ArrowDownload24Filled,
+  ArrowDownload24Regular,
+  Library24Filled,
+  Library24Regular,
+  Link20Regular,
+  Rename24Filled,
+  Rename24Regular,
+  Search24Filled,
+  Search24Regular,
+  Settings24Filled,
+  Settings24Regular,
+  Color20Regular,
+  WeatherMoon20Regular,
+  WeatherSunny20Regular,
+  Subtract16Regular,
+  Square16Regular,
+  Dismiss16Regular,
+} from "@fluentui/react-icons";
+import { AnimatePresence, motion } from "motion/react";
+import { useDownloads, useParse, useUi, type Page } from "../store";
+import { getDirection } from "../theme/directions";
+import { pageVariants } from "../theme/motion";
+import { ParsePage } from "../pages/parse/ParsePage";
+import { DownloadsPage } from "../pages/downloads/DownloadsPage";
+import { LibraryPage } from "../pages/library/LibraryPage";
+import { NamingPage } from "../pages/naming/NamingPage";
+import { SettingsPage } from "../pages/settings/SettingsPage";
+import { DemoPanel } from "./DemoPanel";
+import { LoginDialog } from "../dialogs/LoginDialog";
+import { FirstRunDialog } from "../dialogs/FirstRunDialog";
+import { AppMark } from "../components/AppMark";
+import { TOASTER_ID } from "../components/toaster";
+import { useEffective } from "../theme/context";
+
+const useStyles = makeStyles({
+  root: {
+    height: "100%",
+    display: "grid",
+    gridTemplateRows: "44px 1fr",
+    gridTemplateColumns: "auto 1fr",
+    gridTemplateAreas: `"title title" "nav main"`,
+    color: tokens.colorNeutralForeground1,
+    fontFamily: tokens.fontFamilyBase,
+  },
+  title: {
+    gridArea: "title",
+    display: "grid",
+    gridTemplateColumns: "1fr minmax(280px, 560px) 1fr",
+    alignItems: "center",
+    paddingLeft: "14px",
+    gap: "12px",
+    userSelect: "none",
+  },
+  brand: { display: "flex", alignItems: "center", gap: "10px", fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold },
+  titleRight: { display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "2px", height: "100%" },
+  winBtn: {
+    width: "46px",
+    height: "100%",
+    display: "grid",
+    placeItems: "center",
+    color: tokens.colorNeutralForeground2,
+    ":hover": { background: tokens.colorSubtleBackgroundHover },
+  },
+  winClose: { ":hover": { background: "#C42B1C", color: "#fff" } },
+  linkBox: { width: "100%" },
+  nav: {
+    gridArea: "nav",
+    display: "flex",
+    flexDirection: "column",
+    padding: "4px 6px 10px",
+    gap: "4px",
+  },
+  navRail: { width: "76px", alignItems: "stretch" },
+  navPill: { width: "196px" },
+  navItem: {
+    position: "relative",
+    border: "none",
+    background: "transparent",
+    color: tokens.colorNeutralForeground2,
+    cursor: "pointer",
+    borderRadius: "var(--b23-r-m)",
+    fontFamily: "inherit",
+    ":hover": { background: tokens.colorSubtleBackgroundHover, color: tokens.colorNeutralForeground1 },
+  },
+  navItemRail: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "2px",
+    padding: "8px 0 6px",
+    fontSize: tokens.fontSizeBase100,
+  },
+  navItemPill: {
+    display: "flex",
+    alignItems: "center",
+    gap: "12px",
+    padding: "9px 12px",
+    fontSize: tokens.fontSizeBase300,
+  },
+  navItemActive: { color: tokens.colorNeutralForeground1, fontWeight: tokens.fontWeightSemibold },
+  navIndicator: {
+    position: "absolute",
+    background: "var(--b23-brand)",
+    borderRadius: "3px",
+  },
+  navActiveBg: {
+    position: "absolute",
+    inset: 0,
+    borderRadius: "var(--b23-r-m)",
+    background: tokens.colorSubtleBackgroundSelected,
+    zIndex: 0,
+  },
+  navInner: { position: "relative", zIndex: 1, display: "contents" },
+  spacer: { flex: 1 },
+  main: {
+    gridArea: "main",
+    background: "var(--b23-canvas)",
+    borderTopLeftRadius: "var(--b23-r-xl)",
+    borderTop: "1px solid var(--b23-stroke)",
+    borderLeft: "1px solid var(--b23-stroke)",
+    overflow: "hidden",
+    position: "relative",
+  },
+  page: { position: "absolute", inset: 0, display: "flex", flexDirection: "column" },
+});
+
+const NAV: { id: Page; label: string; icon: React.ReactElement; iconOn: React.ReactElement }[] = [
+  { id: "parse", label: "解析", icon: <Search24Regular />, iconOn: <Search24Filled /> },
+  { id: "downloads", label: "下载", icon: <ArrowDownload24Regular />, iconOn: <ArrowDownload24Filled /> },
+  { id: "library", label: "媒体库", icon: <Library24Regular />, iconOn: <Library24Filled /> },
+  { id: "naming", label: "命名规则", icon: <Rename24Regular />, iconOn: <Rename24Filled /> },
+];
+
+function useWide() {
+  const [wide, setWide] = useState(() => innerWidth >= 1100);
+  useEffect(() => {
+    const on = () => setWide(innerWidth >= 1100);
+    addEventListener("resize", on);
+    return () => removeEventListener("resize", on);
+  }, []);
+  return wide;
+}
+
+export function AppShell() {
+  const s = useStyles();
+  const page = useUi((x) => x.page);
+  const setPage = useUi((x) => x.setPage);
+  const directionId = useUi((x) => x.direction);
+  const setMode = useUi((x) => x.setMode);
+  const loggedIn = useUi((x) => x.loggedIn);
+  const setLoginOpen = useUi((x) => x.setLoginOpen);
+  const setDemoPanelOpen = useUi((x) => x.setDemoPanelOpen);
+  const pulse = useUi((x) => x.downloadPulse);
+  const openUrl = useParse((x) => x.openUrl);
+  const active = useDownloads((x) => x.tasks.filter((t) => t.status === "downloading" || t.status === "queued" || t.status === "merging").length);
+  const tick = useDownloads((x) => x.tick);
+  const wide = useWide();
+  const dir = getDirection(directionId);
+  const pill = dir.nav === "pill" && wide;
+  const [link, setLink] = useState("");
+  const linkRef = useRef<HTMLInputElement>(null);
+
+  // 模拟下载进度推进
+  useEffect(() => {
+    const t = setInterval(tick, 600);
+    return () => clearInterval(t);
+  }, [tick]);
+
+  // Ctrl+L 聚焦链接框
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        linkRef.current?.focus();
+      }
+    };
+    addEventListener("keydown", on);
+    return () => removeEventListener("keydown", on);
+  }, []);
+
+  const submit = () => {
+    const v = link.trim();
+    if (!v) return;
+    openUrl(v);
+    setLink("");
+    setPage("parse");
+  };
+
+  const isDark = useEffective().mode === "dark";
+
+  const navButton = (n: (typeof NAV)[number] | { id: Page; label: string; icon: React.ReactElement; iconOn: React.ReactElement }) => {
+    const on = page === n.id;
+    return (
+      <button
+        key={n.id}
+        className={mergeClasses(s.navItem, pill ? s.navItemPill : s.navItemRail, on && s.navItemActive)}
+        onClick={() => setPage(n.id)}
+        data-nav={n.id}
+        aria-current={on ? "page" : undefined}
+      >
+        {on && (
+          <motion.span layoutId="nav-active" className={s.navActiveBg} transition={{ type: "spring", stiffness: 500, damping: 40 }}>
+            <span
+              className={s.navIndicator}
+              style={pill ? { left: 0, top: "25%", bottom: "25%", width: 3 } : { left: 0, top: "30%", bottom: "30%", width: 3 }}
+            />
+          </motion.span>
+        )}
+        <span style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: pill ? "row" : "column", alignItems: "center", gap: pill ? 12 : 2 }}>
+          <motion.span
+            key={n.id === "downloads" ? pulse : 0}
+            initial={n.id === "downloads" && pulse ? { scale: 1.35, y: -3 } : false}
+            animate={{ scale: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 420, damping: 14 }}
+            style={{ display: "grid", position: "relative" }}
+          >
+            {on ? n.iconOn : n.icon}
+            {n.id === "downloads" && active > 0 && (
+              <CounterBadge
+                count={active}
+                overflowCount={99}
+                size="small"
+                color="brand"
+                style={{ position: "absolute", top: -6, right: pill ? -10 : -14 }}
+              />
+            )}
+          </motion.span>
+          <span>{n.label}</span>
+        </span>
+      </button>
+    );
+  };
+
+  return (
+    <div className={s.root}>
+      <header className={s.title}>
+        <div className={s.brand}>
+          <AppMark size={22} />
+          Bili23 Downloader
+        </div>
+        <Input
+          ref={linkRef}
+          className={s.linkBox}
+          value={link}
+          onChange={(_, d) => setLink(d.value)}
+          onKeyDown={(e) => e.key === "Enter" && submit()}
+          contentBefore={<Link20Regular />}
+          contentAfter={
+            <span style={{ fontSize: 11, opacity: 0.6, whiteSpace: "nowrap" }}>{link ? "回车解析" : "Ctrl+L"}</span>
+          }
+          placeholder="粘贴链接、BV 号、ep 号、收藏夹或 UP 主空间，回车在新标签解析"
+          appearance="filled-darker"
+          size="medium"
+        />
+        <div className={s.titleRight}>
+          <Tooltip content="Demo 控制台：切换视觉方向、明暗、动效" relationship="label">
+            <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setDemoPanelOpen(true)} />
+          </Tooltip>
+          <Tooltip content={isDark ? "切换为浅色" : "切换为深色"} relationship="label">
+            <Button
+              appearance="subtle"
+              icon={isDark ? <WeatherSunny20Regular /> : <WeatherMoon20Regular />}
+              onClick={() => setMode(isDark ? "light" : "dark")}
+            />
+          </Tooltip>
+          <span style={{ width: 8 }} />
+          {/* 窗口按钮只是示意：P5 中由 Tauri 自绘标题栏实现（Windows），macOS 用系统红绿灯 */}
+          <span className={s.winBtn} title="最小化（示意）">
+            <Subtract16Regular />
+          </span>
+          <span className={s.winBtn} title="最大化（示意）">
+            <Square16Regular />
+          </span>
+          <span className={mergeClasses(s.winBtn, s.winClose)} title="关闭（示意）">
+            <Dismiss16Regular />
+          </span>
+        </div>
+      </header>
+
+      <nav className={mergeClasses(s.nav, pill ? s.navPill : s.navRail)} aria-label="主导航">
+        {NAV.map(navButton)}
+        <div className={s.spacer} />
+        <button
+          className={mergeClasses(s.navItem, pill ? s.navItemPill : s.navItemRail)}
+          onClick={() => setLoginOpen(true)}
+          title={loggedIn ? "账号：示例用户（已登录）" : "未登录，点击扫码登录"}
+        >
+          <Avatar
+            size={pill ? 28 : 32}
+            name={loggedIn ? "示例用户" : undefined}
+            color={loggedIn ? "colorful" : "neutral"}
+            badge={loggedIn ? { status: "available" } : undefined}
+          />
+          {pill ? <span>{loggedIn ? "示例用户" : "登录"}</span> : <span>{loggedIn ? "账号" : "登录"}</span>}
+        </button>
+        {navButton({ id: "settings", label: "设置", icon: <Settings24Regular />, iconOn: <Settings24Filled /> })}
+      </nav>
+
+      <main className={s.main}>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={page} className={s.page} variants={pageVariants} initial="initial" animate="animate" exit="exit">
+            {page === "parse" && <ParsePage />}
+            {page === "downloads" && <DownloadsPage />}
+            {page === "library" && <LibraryPage />}
+            {page === "naming" && <NamingPage />}
+            {page === "settings" && <SettingsPage />}
+          </motion.div>
+        </AnimatePresence>
+      </main>
+
+      <Toaster toasterId={TOASTER_ID} position="bottom-end" offset={{ vertical: 72 }} />
+      <DemoPanel />
+      <LoginDialog />
+      <FirstRunDialog />
+    </div>
+  );
+}

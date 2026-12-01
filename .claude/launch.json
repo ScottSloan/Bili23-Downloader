@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ui-demo",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "prototypes/ui-demo", "dev"],
+      "port": 5823
+    }
+  ]
+}

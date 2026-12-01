@@ -1,0 +1,47 @@
+import { useEffect, useMemo, useState } from "react";
+import { FluentProvider } from "@fluentui/react-components";
+import { MotionConfig } from "motion/react";
+import { buildTheme, extraVars, getDirection, type ColorMode } from "./theme/directions";
+import { useUi } from "./store";
+import { AppShell } from "./shell/AppShell";
+import { EffectiveCtx } from "./theme/context";
+
+function useMedia(query: string) {
+  const [match, setMatch] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const on = () => setMatch(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [query]);
+  return match;
+}
+
+export function App() {
+  const directionId = useUi((s) => s.direction);
+  const modePref = useUi((s) => s.mode);
+  const motionPref = useUi((s) => s.motion);
+  const sysDark = useMedia("(prefers-color-scheme: dark)");
+  const sysReduce = useMedia("(prefers-reduced-motion: reduce)");
+  const mode: ColorMode = modePref === "system" ? (sysDark ? "dark" : "light") : modePref;
+  const reduce = motionPref === "system" ? sysReduce : motionPref === "reduce";
+  const dir = getDirection(directionId);
+  const theme = useMemo(() => buildTheme(dir, mode), [dir, mode]);
+  const vars = useMemo(() => extraVars(dir, mode), [dir, mode]);
+
+  return (
+    <FluentProvider
+      theme={theme}
+      className={reduce ? "b23-reduce-motion" : undefined}
+      style={{ height: "100%", background: "var(--b23-app)", ...(vars as React.CSSProperties) }}
+      data-direction={dir.id}
+      data-mode={mode}
+    >
+      <EffectiveCtx.Provider value={{ mode, reduceMotion: reduce }}>
+        <MotionConfig reducedMotion={reduce ? "always" : "never"}>
+          <AppShell />
+        </MotionConfig>
+      </EffectiveCtx.Provider>
+    </FluentProvider>
+  );
+}

@@ -1,0 +1,330 @@
+/**
+ * 下载列表：1200 条模拟任务的虚拟列表，按状态分段（分段标题吸顶），顶部是总览与筛选。
+ * 进度条用 CSS 过渡平滑推进；P5 中进度来自 core 的节流事件（ADR-006），按 selector 订阅。
+ */
+import { useCallback, useMemo, useState } from "react";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Input,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  ProgressBar,
+  Tab,
+  TabList,
+  Text,
+  Tooltip,
+  makeStyles,
+  mergeClasses,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  ArrowClockwise20Regular,
+  Delete20Regular,
+  FolderOpen20Regular,
+  MoreHorizontal20Regular,
+  Pause20Regular,
+  Play20Regular,
+  Search20Regular,
+  ArrowDownload24Regular,
+  CheckmarkCircle20Filled,
+  ErrorCircle20Filled,
+  Info20Regular,
+} from "@fluentui/react-icons";
+import { useDownloads, useUi } from "../../store";
+import { STATUS_LABEL, type Task, type TaskStatus } from "../../mock/downloads";
+import { fmtBytes } from "../../mock/rand";
+import { Cover } from "../../components/Cover";
+import { VirtualRows } from "../../components/VirtualRows";
+
+const useStyles = makeStyles({
+  root: { display: "flex", flexDirection: "column", height: "100%" },
+  head: { padding: "18px 20px 6px", display: "flex", alignItems: "center", gap: "24px", flexWrap: "wrap" },
+  stat: { display: "grid" },
+  statNum: { fontSize: tokens.fontSizeBase600, fontWeight: tokens.fontWeightSemibold, fontVariantNumeric: "tabular-nums", lineHeight: "32px" },
+  statLabel: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
+  bar: { display: "flex", alignItems: "center", gap: "8px", padding: "6px 16px 8px", borderBottom: "1px solid var(--b23-stroke)", flexWrap: "wrap" },
+  list: { flex: 1, minHeight: 0 },
+  section: {
+    height: "100%",
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    background: "var(--b23-canvas)",
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  row: {
+    height: "calc(100% - 6px)",
+    display: "grid",
+    gridTemplateColumns: "28px 72px minmax(0, 1fr) minmax(200px, 300px) 104px",
+    alignItems: "center",
+    gap: "12px",
+    padding: "0 10px",
+    borderRadius: "var(--b23-r-l)",
+    background: "var(--b23-card)",
+    border: "1px solid transparent",
+    ":hover": { background: "var(--b23-card-hover)" },
+    ":hover .b23-actions": { opacity: 1 },
+  },
+  rowSel: { border: "1px solid var(--b23-brand)", background: "var(--b23-brand-softer)" },
+  thumb: { width: "72px", height: "40px", borderRadius: "var(--b23-r-s)", overflow: "hidden" },
+  title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  sub: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  prog: { display: "grid", gap: "4px" },
+  progMeta: { display: "flex", justifyContent: "space-between", fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums" },
+  actions: { display: "flex", justifyContent: "flex-end", gap: "2px", opacity: 0.55, transitionProperty: "opacity", transitionDuration: tokens.durationFast },
+  empty: { display: "grid", placeItems: "center", height: "100%", color: tokens.colorNeutralForeground3, gap: "8px", alignContent: "center" },
+});
+
+type Filter = "all" | "active" | "failed" | "done";
+const SECTIONS: { key: string; title: string; match: (t: Task) => boolean }[] = [
+  { key: "active", title: "进行中", match: (t) => ["downloading", "merging", "queued", "paused"].includes(t.status) },
+  { key: "failed", title: "需要处理", match: (t) => t.status === "failed" },
+  { key: "done", title: "已完成", match: (t) => t.status === "completed" || t.status === "skipped" },
+];
+
+type Row = { kind: "section"; key: string; title: string; count: number } | { kind: "task"; key: string; t: Task };
+
+function StatusCell({ t }: { t: Task }) {
+  const s = useStyles();
+  if (t.status === "downloading" || t.status === "paused" || t.status === "queued" || t.status === "merging") {
+    const pct = Math.round(t.progress * 100);
+    const eta = t.speed ? Math.round(((1 - t.progress) * t.size) / t.speed) : 0;
+    return (
+      <div className={s.prog}>
+        <div className={s.progMeta}>
+          <span>
+            {t.status === "downloading" ? `${t.stage} · ${pct}%` : t.status === "merging" ? "合并音视频…" : STATUS_LABEL[t.status]}
+          </span>
+          <span>{t.status === "downloading" ? `${fmtBytes(t.speed)}/s · 剩 ${eta}s` : fmtBytes(t.size)}</span>
+        </div>
+        <ProgressBar
+          value={t.status === "merging" ? undefined : t.progress}
+          thickness="large"
+          color={t.status === "paused" ? "warning" : "brand"}
+          shape="rounded"
+          style={{ transition: "none" }}
+        />
+      </div>
+    );
+  }
+  if (t.status === "failed")
+    return (
+      <Tooltip content={t.error ?? ""} relationship="description">
+        <span style={{ display: "flex", gap: 6, alignItems: "center", color: tokens.colorStatusDangerForeground1, fontSize: 12, minWidth: 0 }}>
+          <ErrorCircle20Filled style={{ flexShrink: 0 }} />
+          <span className={s.title}>{t.error}</span>
+        </span>
+      </Tooltip>
+    );
+  if (t.status === "skipped")
+    return (
+      <span style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: tokens.colorNeutralForeground3 }}>
+        <Info20Regular /> 已存在，已跳过 · <a style={{ color: "var(--b23-brand)", cursor: "pointer" }}>在媒体库中查看</a>
+      </span>
+    );
+  return (
+    <span style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: tokens.colorNeutralForeground3 }}>
+      <CheckmarkCircle20Filled color={tokens.colorPaletteGreenForeground1} /> {fmtBytes(t.size)} · 已入库
+    </span>
+  );
+}
+
+export function DownloadsPage() {
+  const s = useStyles();
+  const tasks = useDownloads((x) => x.tasks);
+  const setStatus = useDownloads((x) => x.setStatus);
+  const remove = useDownloads((x) => x.remove);
+  const setPage = useUi((x) => x.setPage);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState<Set<string>>(new Set());
+
+  const counts = useMemo(() => {
+    const c = { active: 0, failed: 0, done: 0, downloading: 0, speed: 0 };
+    for (const t of tasks) {
+      if (SECTIONS[0].match(t)) c.active++;
+      if (SECTIONS[1].match(t)) c.failed++;
+      if (SECTIONS[2].match(t)) c.done++;
+      if (t.status === "downloading") {
+        c.downloading++;
+        c.speed += t.speed;
+      }
+    }
+    return c;
+  }, [tasks]);
+
+  const rows = useMemo(() => {
+    const out: Row[] = [];
+    const ql = q.toLowerCase();
+    for (const sec of SECTIONS) {
+      if (filter !== "all" && filter !== sec.key) continue;
+      const items = tasks.filter((t) => sec.match(t) && (!ql || t.title.toLowerCase().includes(ql)));
+      if (!items.length) continue;
+      out.push({ kind: "section", key: `sec-${sec.key}`, title: sec.title, count: items.length });
+      items.forEach((t) => out.push({ kind: "task", key: t.id, t }));
+    }
+    return out;
+  }, [tasks, filter, q]);
+
+  const toggle = (id: string) =>
+    setSel((x) => {
+      const n = new Set(x);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const estimate = useCallback((r: Row) => (r.kind === "section" ? 40 : 62), []);
+  const isSticky = useCallback((r: Row) => r.kind === "section", []);
+  const ids = [...sel];
+
+  return (
+    <div className={s.root}>
+      <div className={s.head}>
+        <Text size={600} weight="semibold" style={{ marginRight: 8 }}>
+          下载
+        </Text>
+        <div className={s.stat}>
+          <span className={s.statNum}>{counts.downloading}</span>
+          <span className={s.statLabel}>正在下载</span>
+        </div>
+        <div className={s.stat}>
+          <span className={s.statNum}>{fmtBytes(counts.speed)}/s</span>
+          <span className={s.statLabel}>总速度</span>
+        </div>
+        <div className={s.stat}>
+          <span className={s.statNum}>{counts.active - counts.downloading}</span>
+          <span className={s.statLabel}>排队 / 暂停</span>
+        </div>
+        <div className={s.stat}>
+          <span className={s.statNum} style={{ color: counts.failed ? tokens.colorStatusDangerForeground1 : undefined }}>
+            {counts.failed}
+          </span>
+          <span className={s.statLabel}>需要处理</span>
+        </div>
+      </div>
+      <div className={s.bar}>
+        <TabList size="small" selectedValue={filter} onTabSelect={(_, d) => setFilter(d.value as Filter)}>
+          <Tab value="all">全部 {tasks.length}</Tab>
+          <Tab value="active">进行中 {counts.active}</Tab>
+          <Tab value="failed">需要处理 {counts.failed}</Tab>
+          <Tab value="done">已完成 {counts.done}</Tab>
+        </TabList>
+        <div style={{ flex: 1 }} />
+        {sel.size > 0 ? (
+          <>
+            <Text size={200}>已选 {sel.size} 项</Text>
+            <Button size="small" icon={<Play20Regular />} onClick={() => setStatus(ids, "queued")}>
+              开始
+            </Button>
+            <Button size="small" icon={<Pause20Regular />} onClick={() => setStatus(ids, "paused")}>
+              暂停
+            </Button>
+            <Button size="small" icon={<Delete20Regular />} onClick={() => (remove(ids), setSel(new Set()))}>
+              删除
+            </Button>
+            <Button size="small" appearance="subtle" onClick={() => setSel(new Set())}>
+              取消选择
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button size="small" appearance="subtle" icon={<Play20Regular />}>
+              全部开始
+            </Button>
+            <Button size="small" appearance="subtle" icon={<Pause20Regular />}>
+              全部暂停
+            </Button>
+            <Button size="small" appearance="subtle" icon={<FolderOpen20Regular />}>
+              打开下载文件夹
+            </Button>
+          </>
+        )}
+        <Input size="small" style={{ width: 180 }} value={q} onChange={(_, d) => setQ(d.value)} contentBefore={<Search20Regular />} placeholder="搜索任务" />
+      </div>
+      <div className={s.list}>
+        {rows.length === 0 ? (
+          <div className={s.empty}>
+            <ArrowDownload24Regular style={{ width: 40, height: 40 }} />
+            <Text>没有符合条件的任务</Text>
+            <Button appearance="primary" onClick={() => setPage("parse")}>
+              去解析
+            </Button>
+          </div>
+        ) : (
+          <VirtualRows
+            rows={rows}
+            rowKey={(r) => r.key}
+            estimate={estimate}
+            isSticky={isSticky}
+            measureKey={filter + q}
+            render={(r) =>
+              r.kind === "section" ? (
+                <div className={s.section}>
+                  {r.title}
+                  <Badge appearance="tint" color="informative" size="small">
+                    {r.count}
+                  </Badge>
+                </div>
+              ) : (
+                <div className={mergeClasses(s.row, sel.has(r.t.id) && s.rowSel)} onClick={(e) => (e.ctrlKey || e.metaKey) && toggle(r.t.id)}>
+                  <Checkbox checked={sel.has(r.t.id)} onChange={() => toggle(r.t.id)} aria-label="选择任务" />
+                  <div className={s.thumb}>
+                    <Cover seed={r.t.coverSeed} dim={r.t.status === "failed"} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div className={s.title}>{r.t.title}</div>
+                    <div className={s.sub}>
+                      {r.t.sub} · {r.t.quality}
+                    </div>
+                  </div>
+                  <StatusCell t={r.t} />
+                  <div className={mergeClasses("b23-actions", s.actions)}>
+                    {r.t.status === "downloading" && (
+                      <Tooltip content="暂停" relationship="label">
+                        <Button size="small" appearance="subtle" icon={<Pause20Regular />} onClick={() => setStatus([r.t.id], "paused")} />
+                      </Tooltip>
+                    )}
+                    {(r.t.status === "paused" || r.t.status === "queued") && (
+                      <Tooltip content="立即开始" relationship="label">
+                        <Button size="small" appearance="subtle" icon={<Play20Regular />} onClick={() => setStatus([r.t.id], "downloading")} />
+                      </Tooltip>
+                    )}
+                    {r.t.status === "failed" && (
+                      <Tooltip content="重试" relationship="label">
+                        <Button size="small" appearance="subtle" icon={<ArrowClockwise20Regular />} onClick={() => setStatus([r.t.id], "queued")} />
+                      </Tooltip>
+                    )}
+                    {(r.t.status === "completed" || r.t.status === "skipped") && (
+                      <Tooltip content="打开所在文件夹" relationship="label">
+                        <Button size="small" appearance="subtle" icon={<FolderOpen20Regular />} />
+                      </Tooltip>
+                    )}
+                    <Menu>
+                      <MenuTrigger disableButtonEnhancement>
+                        <Button size="small" appearance="subtle" icon={<MoreHorizontal20Regular />} aria-label="更多" />
+                      </MenuTrigger>
+                      <MenuPopover>
+                        <MenuList>
+                          <MenuItem>复制链接</MenuItem>
+                          <MenuItem>查看详情与日志</MenuItem>
+                          <MenuItem onClick={() => remove([r.t.id])}>删除任务</MenuItem>
+                        </MenuList>
+                      </MenuPopover>
+                    </Menu>
+                  </div>
+                </div>
+              )
+            }
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export type { TaskStatus };

@@ -1,0 +1,540 @@
+/**
+ * 解析页：多标签（每个标签一个解析会话，新解析不覆盖旧结果，草案 01）。
+ * 结构：标签条 → 会话头（来源摘要、目标定位）→ 工具条（视图切换、选择表达式、筛选）
+ *       → 结果（卡片 / 树）+ 下载选项面板 → 底部 Dock（已选汇总、Ctrl+Enter 下载）。
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import {
+  Badge,
+  Button,
+  Input,
+  Link,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  Skeleton,
+  SkeletonItem,
+  Tab,
+  TabList,
+  Text,
+  Toast,
+  ToastTitle,
+  ToastTrigger,
+  Tooltip,
+  makeStyles,
+  mergeClasses,
+  tokens,
+  useToastController,
+} from "@fluentui/react-components";
+import {
+  Add16Regular,
+  ArrowDownload20Filled,
+  Dismiss12Regular,
+  Filter20Regular,
+  Grid20Regular,
+  Link24Regular,
+  Location16Filled,
+  PanelRightContract20Regular,
+  PanelRightExpand20Regular,
+  SelectAllOn20Regular,
+  TextBulletListTree20Regular,
+  Sparkle16Regular,
+} from "@fluentui/react-icons";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import { useDownloads, useNaming, useParse, useUi, type ViewMode } from "../../store";
+import { useEffective } from "../../theme/context";
+import { leaves, type ParseItem, type ParseSession } from "../../mock/parse";
+import { Cover } from "../../components/Cover";
+import { getDirection } from "../../theme/directions";
+import { enter, exit, layoutSpring } from "../../theme/motion";
+import { CardView, TreeView } from "./Views";
+import { OptionsPanel } from "./OptionsPanel";
+import { DuplicateDialog, buildCases, type DupCase } from "./DuplicateDialog";
+import { EXPR_HINTS, resolveExpr } from "./selectExpr";
+import { TOASTER_ID } from "../../components/toaster";
+import { flyToDownloads } from "../../components/fly";
+
+const useStyles = makeStyles({
+  root: { display: "flex", flexDirection: "column", height: "100%", minHeight: 0 },
+  tabs: {
+    display: "flex",
+    alignItems: "flex-end",
+    gap: "2px",
+    padding: "8px 12px 0",
+    borderBottom: "1px solid var(--b23-stroke)",
+    overflowX: "auto",
+    flexShrink: 0,
+  },
+  tab: {
+    position: "relative",
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    height: "36px",
+    padding: "0 6px 0 12px",
+    maxWidth: "240px",
+    border: "none",
+    background: "transparent",
+    color: tokens.colorNeutralForeground2,
+    cursor: "pointer",
+    borderRadius: "var(--b23-r-m) var(--b23-r-m) 0 0",
+    fontFamily: "inherit",
+    fontSize: tokens.fontSizeBase300,
+    flexShrink: 0,
+    ":hover": { background: tokens.colorSubtleBackgroundHover },
+  },
+  tabOn: { color: tokens.colorNeutralForeground1, background: "var(--b23-card)", ":hover": { background: "var(--b23-card)" } },
+  tabLine: { position: "absolute", left: "10px", right: "10px", bottom: 0, height: "3px", borderRadius: "3px 3px 0 0", background: "var(--b23-brand)" },
+  tabTitle: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  tabClose: { width: "20px", height: "20px", display: "grid", placeItems: "center", borderRadius: "4px", ":hover": { background: tokens.colorSubtleBackgroundPressed } },
+  head: { display: "flex", alignItems: "center", gap: "14px", padding: "14px 16px 10px", flexShrink: 0 },
+  headCover: { width: "112px", height: "63px", borderRadius: "var(--b23-r-m)", overflow: "hidden", flexShrink: 0, boxShadow: "var(--b23-shadow)" },
+  headTitle: { fontSize: tokens.fontSizeBase500, fontWeight: tokens.fontWeightSemibold, lineHeight: "26px" },
+  meta: { display: "flex", alignItems: "center", gap: "8px", color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, flexWrap: "wrap" },
+  targetChip: { display: "inline-flex", alignItems: "center", gap: "4px", color: "var(--b23-brand)", fontWeight: tokens.fontWeightSemibold },
+  toolbar: { display: "flex", alignItems: "center", gap: "8px", padding: "0 16px 8px", flexShrink: 0, flexWrap: "wrap" },
+  body: { flex: 1, minHeight: 0, display: "flex" },
+  results: { flex: 1, minWidth: 0, position: "relative" },
+  viewLayer: { position: "absolute", inset: 0 },
+  side: { width: "340px", flexShrink: 0, borderLeft: "1px solid var(--b23-stroke)", overflowY: "auto", overflowX: "hidden", background: "var(--b23-canvas)" },
+  dock: {
+    display: "flex",
+    alignItems: "center",
+    gap: "12px",
+    padding: "10px 16px",
+    borderTop: "1px solid var(--b23-stroke)",
+    background: "var(--b23-card)",
+    flexShrink: 0,
+  },
+  chips: { display: "flex", gap: "6px", flex: 1, minWidth: 0, overflow: "hidden" },
+  empty: { flex: 1, display: "grid", placeItems: "center", padding: "24px" },
+  emptyBox: { width: "min(640px, 100%)", display: "grid", gap: "18px", justifyItems: "center", textAlign: "center" },
+  kbd: { fontSize: "11px", opacity: 0.75, marginLeft: "6px", fontWeight: 400 },
+});
+
+function useWide(min: number) {
+  const [wide, setWide] = useState(() => innerWidth >= min);
+  useEffect(() => {
+    const on = () => setWide(innerWidth >= min);
+    addEventListener("resize", on);
+    return () => removeEventListener("resize", on);
+  }, [min]);
+  return wide;
+}
+
+function EmptyState() {
+  const s = useStyles();
+  const openUrl = useParse((x) => x.openUrl);
+  const [v, setV] = useState("");
+  return (
+    <div className={s.empty}>
+      <motion.div className={s.emptyBox} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: enter }}>
+        <Link24Regular style={{ fontSize: 40, width: 40, height: 40, color: "var(--b23-brand)" }} />
+        <Text size={600} weight="semibold">
+          粘贴链接开始解析
+        </Text>
+        <Input
+          size="large"
+          style={{ width: "100%" }}
+          value={v}
+          onChange={(_, d) => setV(d.value)}
+          onKeyDown={(e) => e.key === "Enter" && v.trim() && openUrl(v.trim())}
+          placeholder="视频、番剧、合集、收藏夹或 UP 主空间的链接，也可以直接输入 BV 号"
+          contentBefore={<Link24Regular />}
+        />
+        <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
+          一次粘贴多行链接会作为"批量解析"放进同一个标签。每次解析都在新标签中打开，不会覆盖之前的结果。
+        </Text>
+      </motion.div>
+    </div>
+  );
+}
+
+function LoadingSkeleton() {
+  const s = useStyles();
+  // 骨架与最终布局一致（借鉴竞品 C）
+  return (
+    <Skeleton aria-label="正在解析" style={{ padding: 16, display: "grid", gap: 14 }}>
+      <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+        <SkeletonItem style={{ width: 112, height: 63, borderRadius: 8 }} />
+        <div style={{ flex: 1, display: "grid", gap: 8 }}>
+          <SkeletonItem size={24} style={{ width: "40%" }} />
+          <SkeletonItem size={12} style={{ width: "25%" }} />
+        </div>
+      </div>
+      <div className={s.toolbar} style={{ padding: 0 }}>
+        <SkeletonItem size={32} style={{ width: 160 }} />
+        <SkeletonItem size={32} style={{ width: 260 }} />
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(216px, 1fr))", gap: 14 }}>
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} style={{ display: "grid", gap: 8 }}>
+            <SkeletonItem style={{ aspectRatio: "16 / 9", height: "auto", borderRadius: 10 }} />
+            <SkeletonItem size={16} style={{ width: "80%" }} />
+          </div>
+        ))}
+      </div>
+    </Skeleton>
+  );
+}
+
+function SessionHead({ session }: { session: ParseSession }) {
+  const s = useStyles();
+  const all = useMemo(() => [...leaves(session)], [session]);
+  if (session.sources.length > 1) {
+    const failed = session.sources.filter((x) => x.state === "failed").length;
+    return (
+      <div className={s.head}>
+        <div>
+          <div className={s.headTitle}>{session.title}</div>
+          <div className={s.meta}>
+            <span>{session.sources.length} 个来源</span>·<span>{all.length} 项</span>
+            {failed > 0 && (
+              <Badge appearance="tint" color="danger" size="small">
+                {failed} 个失败
+              </Badge>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const src = session.sources[0];
+  return (
+    <div className={s.head}>
+      <div className={s.headCover}>
+        <Cover seed={src.coverSeed} />
+      </div>
+      <div style={{ minWidth: 0 }}>
+        <div className={s.headTitle}>{src.title}</div>
+        <div className={s.meta}>
+          <Badge appearance="filled" color="brand" size="small" shape="rounded">
+            {src.kindLabel}
+          </Badge>
+          <span>{src.upName}</span>·<span>{all.length} 项</span>
+          {src.target && (
+            <>
+              ·
+              <span className={s.targetChip}>
+                <Location16Filled /> 已定位：{src.target}
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ParsePage() {
+  const s = useStyles();
+  const sessions = useParse((x) => x.sessions);
+  const activeId = useParse((x) => x.activeId);
+  const setActive = useParse((x) => x.setActive);
+  const close = useParse((x) => x.close);
+  const viewMap = useParse((x) => x.view);
+  const setView = useParse((x) => x.setView);
+  const selMap = useParse((x) => x.selection);
+  const setSelection = useParse((x) => x.setSelection);
+  const toggle = useParse((x) => x.toggle);
+  const loadingIds = useParse((x) => x.loadingIds);
+  const addTasks = useDownloads((x) => x.add);
+  const pulse = useUi((x) => x.pulseDownload);
+  const setPage = useUi((x) => x.setPage);
+  const dir = getDirection(useUi((x) => x.direction));
+  const reduce = useEffective().reduceMotion;
+  const rules = useNaming((x) => x.rules);
+  const wide = useWide(1280);
+  const [sideOpen, setSideOpen] = useState<boolean | null>(null);
+  const showSide = sideOpen ?? wide;
+  const [morph, setMorph] = useState(false);
+  const [expr, setExpr] = useState("");
+  const [exprMsg, setExprMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  const [query, setQuery] = useState("");
+  const [dup, setDup] = useState<{ cases: DupCase[]; items: ParseItem[] } | null>(null);
+  const dlBtn = useRef<HTMLButtonElement>(null);
+  const { dispatchToast } = useToastController(TOASTER_ID);
+
+  const session = sessions.find((x) => x.id === activeId);
+  const view: ViewMode = session ? (viewMap[session.id] ?? "cards") : "cards";
+  const selection = session ? (selMap[session.id] ?? new Set<string>()) : new Set<string>();
+  const loading = session ? loadingIds.has(session.id) : false;
+  const all = useMemo(() => (session ? [...leaves(session)] : []), [session]);
+  const selectedItems = useMemo(() => all.filter((i) => selection.has(i.id)), [all, selection]);
+  const onToggle = useCallback((ids: string[], on: boolean) => session && toggle(session.id, ids, on), [session, toggle]);
+
+  const switchView = (v: ViewMode) => {
+    if (!session || v === view) return;
+    // 先给当前视图的封面打上 layoutId，下一帧再切换，让共享元素过渡有起点
+    // （用 flushSync 同步提交这一步，不依赖 requestAnimationFrame，后台窗口里也能切换）
+    flushSync(() => setMorph(true));
+    setView(session.id, v);
+    setTimeout(() => setMorph(false), 650);
+  };
+
+  const applyExpr = () => {
+    if (!session) return;
+    const r = resolveExpr(session, expr);
+    if (r.error) return setExprMsg({ text: r.error, error: true });
+    setSelection(session.id, r.ids);
+    setExprMsg({ text: `已选中 ${r.ids.size} 项` });
+  };
+
+  const commit = (items: ParseItem[]) => {
+    if (!items.length || !session) return;
+    if (dlBtn.current && !reduce) flyToDownloads(dlBtn.current, items.slice(0, 5).map((i) => i.coverSeed));
+    addTasks(items.map((i) => ({ title: i.title, sub: session.title, coverSeed: i.coverSeed })));
+    setTimeout(pulse, reduce ? 0 : 520);
+    dispatchToast(
+      <Toast>
+        <ToastTitle
+          action={
+            <ToastTrigger>
+              <Link onClick={() => setPage("downloads")}>查看</Link>
+            </ToastTrigger>
+          }
+        >
+          已加入下载队列：{items.length} 项
+        </ToastTitle>
+      </Toast>,
+      { intent: "success", timeout: 3500 },
+    );
+  };
+
+  const download = () => {
+    const cases = buildCases(selectedItems);
+    if (cases.length) setDup({ cases, items: selectedItems });
+    else commit(selectedItems);
+  };
+
+  // Ctrl+Enter 下载
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && selectedItems.length) {
+        e.preventDefault();
+        download();
+      }
+    };
+    addEventListener("keydown", on);
+    return () => removeEventListener("keydown", on);
+  });
+
+  const size = selectedItems.reduce((n, i) => n + i.duration * 0.42, 0); // MB 粗估
+
+  return (
+    <div className={s.root}>
+      <div className={s.tabs} role="tablist" aria-label="解析会话">
+        <LayoutGroup id="tabs">
+          <AnimatePresence initial={false}>
+            {sessions.map((x) => {
+              const on = x.id === activeId;
+              return (
+                <motion.button
+                  layout
+                  key={x.id}
+                  role="tab"
+                  aria-selected={on}
+                  className={mergeClasses(s.tab, on && s.tabOn)}
+                  onClick={() => setActive(x.id)}
+                  onAuxClick={(e) => e.button === 1 && close(x.id)}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0, transition: enter }}
+                  exit={{ opacity: 0, scale: 0.9, transition: exit }}
+                  transition={layoutSpring}
+                  title={x.title}
+                >
+                  <span className={s.tabTitle}>{x.title}</span>
+                  {loadingIds.has(x.id) ? (
+                    <Badge size="tiny" appearance="ghost">
+                      解析中
+                    </Badge>
+                  ) : (
+                    <span style={{ fontSize: 11, opacity: 0.6 }}>{[...leaves(x)].length}</span>
+                  )}
+                  <span
+                    className={s.tabClose}
+                    role="button"
+                    aria-label="关闭标签"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      close(x.id);
+                    }}
+                  >
+                    <Dismiss12Regular />
+                  </span>
+                  {on && <motion.span layoutId="tab-line" className={s.tabLine} transition={layoutSpring} />}
+                </motion.button>
+              );
+            })}
+          </AnimatePresence>
+          <Tooltip content="新标签（也可以直接在标题栏粘贴链接）" relationship="label">
+            <Button appearance="subtle" size="small" icon={<Add16Regular />} onClick={() => setActive("")} style={{ marginBottom: 4 }} />
+          </Tooltip>
+        </LayoutGroup>
+      </div>
+
+      {!session ? (
+        <EmptyState />
+      ) : loading ? (
+        <LoadingSkeleton />
+      ) : (
+        <>
+          <SessionHead session={session} />
+          <div className={s.toolbar}>
+            <TabList size="small" selectedValue={view} onTabSelect={(_, d) => switchView(d.value as ViewMode)} appearance="subtle">
+              <Tab value="cards" icon={<Grid20Regular />}>
+                卡片
+              </Tab>
+              <Tab value="tree" icon={<TextBulletListTree20Regular />}>
+                列表
+              </Tab>
+            </TabList>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <Input
+                size="small"
+                style={{ width: 230 }}
+                value={expr}
+                onChange={(_, d) => {
+                  setExpr(d.value);
+                  setExprMsg(null);
+                }}
+                onKeyDown={(e) => e.key === "Enter" && applyExpr()}
+                contentBefore={<SelectAllOn20Regular />}
+                placeholder="选择表达式，如 1-12 !5"
+                aria-label="选择表达式"
+              />
+              <Menu>
+                <MenuTrigger disableButtonEnhancement>
+                  <Button size="small" appearance="subtle" icon={<Sparkle16Regular />}>
+                    快捷选择
+                  </Button>
+                </MenuTrigger>
+                <MenuPopover>
+                  <MenuList>
+                    {[{ expr: "available", desc: "全选（可用的）" }, ...EXPR_HINTS].map((h) => (
+                      <MenuItem
+                        key={h.expr}
+                        onClick={() => {
+                          setExpr(h.expr);
+                          const r = resolveExpr(session, h.expr);
+                          if (!r.error) {
+                            setSelection(session.id, r.ids);
+                            setExprMsg({ text: `已选中 ${r.ids.size} 项` });
+                          }
+                        }}
+                        secondaryContent={<code>{h.expr}</code>}
+                      >
+                        {h.desc}
+                      </MenuItem>
+                    ))}
+                    <MenuItem onClick={() => setSelection(session.id, new Set())}>全不选</MenuItem>
+                  </MenuList>
+                </MenuPopover>
+              </Menu>
+              <AnimatePresence>
+                {exprMsg && (
+                  <motion.span
+                    initial={{ opacity: 0, x: -4 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0 }}
+                    style={{ fontSize: 12, color: exprMsg.error ? tokens.colorStatusDangerForeground1 : tokens.colorNeutralForeground3 }}
+                  >
+                    {exprMsg.text}
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </div>
+            <div style={{ flex: 1 }} />
+            <Input
+              size="small"
+              style={{ width: 200 }}
+              value={query}
+              onChange={(_, d) => setQuery(d.value)}
+              contentBefore={<Filter20Regular />}
+              placeholder="筛选标题或序号"
+            />
+            <Tooltip content={showSide ? "收起下载选项" : "展开下载选项"} relationship="label">
+              <Button
+                size="small"
+                appearance={showSide ? "subtle" : "secondary"}
+                icon={showSide ? <PanelRightContract20Regular /> : <PanelRightExpand20Regular />}
+                onClick={() => setSideOpen(!showSide)}
+              >
+                {showSide ? null : "下载选项"}
+              </Button>
+            </Tooltip>
+          </div>
+          <div className={s.body}>
+            <div className={s.results}>
+              <LayoutGroup id={`views-${session.id}`}>
+                {view === "cards" ? (
+                  <motion.div key="cards" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1 }}>
+                    <CardView session={session} selection={selection} onToggle={onToggle} morph={morph} overlayTitles={dir.overlayTitles} query={query} />
+                  </motion.div>
+                ) : (
+                  <motion.div key="tree" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1 }}>
+                    <TreeView session={session} selection={selection} onToggle={onToggle} morph={morph} overlayTitles={dir.overlayTitles} query={query} />
+                  </motion.div>
+                )}
+              </LayoutGroup>
+            </div>
+            <AnimatePresence initial={false}>
+              {showSide && (
+                <motion.aside
+                  className={s.side}
+                  initial={{ width: 0, opacity: 0 }}
+                  animate={{ width: 340, opacity: 1, transition: enter }}
+                  exit={{ width: 0, opacity: 0, transition: exit }}
+                  aria-label="下载选项"
+                >
+                  <div style={{ width: 339 }}>
+                    <OptionsPanel key={session.id} kind={session.sources[0]?.kindLabel ?? ""} />
+                  </div>
+                </motion.aside>
+              )}
+            </AnimatePresence>
+          </div>
+          <div className={s.dock}>
+            <div style={{ minWidth: 150 }}>
+              <Text weight="semibold">
+                已选{" "}
+                <motion.span key={selectedItems.length} initial={{ y: -6, opacity: 0 }} animate={{ y: 0, opacity: 1 }} style={{ display: "inline-block" }}>
+                  {selectedItems.length}
+                </motion.span>{" "}
+                项
+              </Text>
+              <Text size={200} style={{ color: tokens.colorNeutralForeground3, marginLeft: 6 }}>
+                共 {all.length} 项{selectedItems.length ? ` · 约 ${(size / 1024).toFixed(1)} GB` : ""}
+              </Text>
+            </div>
+            <div className={s.chips}>
+              {["最高可用画质", "弹幕", "字幕", "NFO", (rules.find((r) => r.appliesTo === session.sources[0]?.kindLabel) ?? rules[rules.length - 1]).name].map((c) => (
+                <Badge key={c} appearance="tint" color="informative" shape="rounded">
+                  {c}
+                </Badge>
+              ))}
+            </div>
+            <Button ref={dlBtn} appearance="primary" size="large" icon={<ArrowDownload20Filled />} disabled={!selectedItems.length} onClick={download}>
+              下载 {selectedItems.length || ""} 项<span className={s.kbd}>Ctrl+Enter</span>
+            </Button>
+          </div>
+          {dup && (
+            <DuplicateDialog
+              open
+              cases={dup.cases}
+              total={dup.items.length}
+              onCancel={() => setDup(null)}
+              onConfirm={(skipIds) => {
+                commit(dup.items.filter((i) => !skipIds.has(i.id)));
+                setDup(null);
+              }}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}

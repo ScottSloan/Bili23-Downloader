@@ -1,0 +1,196 @@
+/**
+ * 前端状态（Zustand）。按 ADR-008，前端只持有视图状态、选中状态、表单草稿和动画状态；
+ * demo 里的"业务结果"（解析、建任务、查重、命名渲染）全是模拟，P5 中改为调用 core。
+ */
+import { create } from "zustand";
+import type { ColorMode, DirectionId } from "../theme/directions";
+import { initialSessions, sessionFromUrl, suggestedSelection, type ParseSession } from "../mock/parse";
+import { makeTasks, type Task } from "../mock/downloads";
+import { initialRules, type NamingRule } from "../mock/naming";
+
+export type Page = "parse" | "downloads" | "library" | "naming" | "settings";
+export type ViewMode = "cards" | "tree";
+export type MotionPref = "system" | "reduce" | "full";
+
+interface UiState {
+  page: Page;
+  direction: DirectionId;
+  mode: ColorMode | "system";
+  motion: MotionPref;
+  loggedIn: boolean;
+  loginOpen: boolean;
+  firstRunOpen: boolean;
+  demoPanelOpen: boolean;
+  /** 下载按钮的"飞入"提示计数（每次建任务 +1，导航上的下载入口会弹跳一下） */
+  downloadPulse: number;
+  setPage: (p: Page) => void;
+  setDirection: (d: DirectionId) => void;
+  setMode: (m: ColorMode | "system") => void;
+  setMotion: (m: MotionPref) => void;
+  setLoginOpen: (v: boolean) => void;
+  setLoggedIn: (v: boolean) => void;
+  setFirstRunOpen: (v: boolean) => void;
+  setDemoPanelOpen: (v: boolean) => void;
+  pulseDownload: () => void;
+}
+
+const params = new URLSearchParams(location.search);
+
+export const useUi = create<UiState>((set) => ({
+  page: (params.get("page") as Page) ?? "parse",
+  direction: (params.get("dir") as DirectionId) ?? "fluent",
+  mode: (params.get("mode") as ColorMode) ?? "system",
+  motion: "system",
+  loggedIn: params.get("login") !== "0",
+  loginOpen: params.get("dialog") === "login",
+  firstRunOpen: params.get("dialog") === "firstrun",
+  demoPanelOpen: false,
+  downloadPulse: 0,
+  setPage: (page) => set({ page }),
+  setDirection: (direction) => set({ direction }),
+  setMode: (mode) => set({ mode }),
+  setMotion: (motion) => set({ motion }),
+  setLoginOpen: (loginOpen) => set({ loginOpen }),
+  setLoggedIn: (loggedIn) => set({ loggedIn }),
+  setFirstRunOpen: (firstRunOpen) => set({ firstRunOpen }),
+  setDemoPanelOpen: (demoPanelOpen) => set({ demoPanelOpen }),
+  pulseDownload: () => set((s) => ({ downloadPulse: s.downloadPulse + 1 })),
+}));
+
+interface ParseState {
+  sessions: ParseSession[];
+  activeId: string;
+  view: Record<string, ViewMode>;
+  selection: Record<string, Set<string>>;
+  /** 正在"解析中"的新标签（演示骨架屏） */
+  loadingIds: Set<string>;
+  setActive: (id: string) => void;
+  close: (id: string) => void;
+  setView: (id: string, v: ViewMode) => void;
+  setSelection: (id: string, sel: Set<string>) => void;
+  toggle: (id: string, itemIds: string[], on: boolean) => void;
+  openUrl: (url: string) => void;
+}
+
+const firstSessions = initialSessions();
+
+export const useParse = create<ParseState>((set, get) => ({
+  sessions: firstSessions,
+  activeId: params.get("tab") ?? firstSessions[0].id,
+  view: Object.fromEntries(firstSessions.map((s) => [s.id, (params.get("view") as ViewMode) ?? "cards"])),
+  selection: Object.fromEntries(firstSessions.map((s) => [s.id, suggestedSelection(s)])),
+  loadingIds: new Set(),
+  setActive: (activeId) => set({ activeId }),
+  close: (id) =>
+    set((s) => {
+      const i = s.sessions.findIndex((x) => x.id === id);
+      const sessions = s.sessions.filter((x) => x.id !== id);
+      const activeId =
+        s.activeId === id ? (sessions[Math.min(i, sessions.length - 1)]?.id ?? "") : s.activeId;
+      return { sessions, activeId };
+    }),
+  setView: (id, v) => set((s) => ({ view: { ...s.view, [id]: v } })),
+  setSelection: (id, sel) => set((s) => ({ selection: { ...s.selection, [id]: sel } })),
+  toggle: (id, itemIds, on) =>
+    set((s) => {
+      const next = new Set(s.selection[id]);
+      itemIds.forEach((x) => (on ? next.add(x) : next.delete(x)));
+      return { selection: { ...s.selection, [id]: next } };
+    }),
+  openUrl: (url) => {
+    const n = get().sessions.length;
+    const sess = sessionFromUrl(url, n);
+    set((s) => ({
+      sessions: [...s.sessions, sess],
+      activeId: sess.id,
+      view: { ...s.view, [sess.id]: "cards" },
+      selection: { ...s.selection, [sess.id]: suggestedSelection(sess) },
+      loadingIds: new Set([...s.loadingIds, sess.id]),
+    }));
+    // 模拟解析耗时
+    setTimeout(() => {
+      set((s) => {
+        const loadingIds = new Set(s.loadingIds);
+        loadingIds.delete(sess.id);
+        return { loadingIds };
+      });
+    }, 1100);
+  },
+}));
+
+interface DownloadState {
+  tasks: Task[];
+  add: (titles: { title: string; sub: string; coverSeed: number }[]) => void;
+  setStatus: (ids: string[], status: Task["status"]) => void;
+  remove: (ids: string[]) => void;
+  tick: () => void;
+}
+
+export const useDownloads = create<DownloadState>((set) => ({
+  tasks: makeTasks(),
+  add: (items) =>
+    set((s) => ({
+      tasks: [
+        ...items.map((it, i) => ({
+          id: `new${Date.now()}-${i}`,
+          title: it.title,
+          sub: it.sub,
+          quality: "1080P 高码率 · AVC",
+          size: (200 + i * 37) * 1024 * 1024,
+          progress: 0,
+          speed: 0,
+          status: "queued" as const,
+          coverSeed: it.coverSeed,
+          createdAt: Date.now(),
+        })),
+        ...s.tasks,
+      ],
+    })),
+  setStatus: (ids, status) =>
+    set((s) => {
+      const idSet = new Set(ids);
+      return { tasks: s.tasks.map((t) => (idSet.has(t.id) ? { ...t, status, speed: 0 } : t)) };
+    }),
+  remove: (ids) =>
+    set((s) => {
+      const idSet = new Set(ids);
+      return { tasks: s.tasks.filter((t) => !idSet.has(t.id)) };
+    }),
+  /** 模拟进度推进：同时最多 4 个下载中，完成后自动从排队中补位 */
+  tick: () =>
+    set((s) => {
+      let active = 0;
+      const tasks = s.tasks.map((t) => {
+        if (t.status === "downloading") {
+          const p = Math.min(1, t.progress + (0.006 + Math.random() * 0.02));
+          active++;
+          if (p >= 1) return { ...t, progress: 1, status: "merging" as const, speed: 0, stage: "合并音视频" };
+          return { ...t, progress: p, speed: (4 + Math.random() * 12) * 1024 * 1024 };
+        }
+        if (t.status === "merging" && Math.random() < 0.08) return { ...t, status: "completed" as const, stage: undefined };
+        return t;
+      });
+      if (active < 4) {
+        const q = tasks.findIndex((t) => t.status === "queued");
+        if (q >= 0) tasks[q] = { ...tasks[q], status: "downloading", stage: "视频流" };
+      }
+      return { tasks };
+    }),
+}));
+
+interface NamingState {
+  rules: NamingRule[];
+  activeId: string;
+  setActive: (id: string) => void;
+  update: (rule: NamingRule) => void;
+}
+
+export const useNaming = create<NamingState>((set) => {
+  const rules = initialRules();
+  return {
+    rules,
+    activeId: rules[0].id,
+    setActive: (activeId) => set({ activeId }),
+    update: (rule) => set((s) => ({ rules: s.rules.map((r) => (r.id === rule.id ? rule : r)) })),
+  };
+});

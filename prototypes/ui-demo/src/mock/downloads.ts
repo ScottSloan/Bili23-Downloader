@@ -1,0 +1,82 @@
+/** 下载任务的模拟数据：1200 条，用来演示虚拟列表与状态筛选 */
+import { WORDS, int, pick, rng } from "./rand";
+
+export type TaskStatus =
+  | "downloading"
+  | "queued"
+  | "paused"
+  | "merging"
+  | "failed"
+  | "skipped"
+  | "completed";
+
+export interface Task {
+  id: string;
+  title: string;
+  sub: string;
+  quality: string;
+  size: number;
+  progress: number; // 0..1
+  speed: number; // B/s
+  status: TaskStatus;
+  coverSeed: number;
+  error?: string;
+  /** 当前阶段，例如"视频流""音频流""合并" */
+  stage?: string;
+  createdAt: number;
+}
+
+export const STATUS_LABEL: Record<TaskStatus, string> = {
+  downloading: "下载中",
+  queued: "排队中",
+  paused: "已暂停",
+  merging: "合并中",
+  failed: "失败",
+  skipped: "已存在，已跳过",
+  completed: "已完成",
+};
+
+const QUALITIES = ["1080P 高码率 · AVC", "1080P · HEVC", "4K · HEVC", "720P · AVC", "1080P60 · AV1"];
+const ERRORS = [
+  "网络连接中断，已重试 3 次（可重试）",
+  "磁盘空间不足（目标磁盘剩余 120 MB）",
+  "该内容需要登录后才能下载",
+  "无法写入目标文件夹（没有写入权限）",
+];
+
+export function makeTasks(n = 1200): Task[] {
+  const r = rng(2026);
+  const now = Date.UTC(2026, 11, 1, 12, 0, 0);
+  const tasks: Task[] = [];
+  for (let i = 0; i < n; i++) {
+    let status: TaskStatus = "completed";
+    if (i < 4) status = "downloading";
+    else if (i < 5) status = "merging";
+    else if (i < 30) status = "queued";
+    else if (i < 36) status = "paused";
+    else if (i < 41) status = "failed";
+    else if (i < 44) status = "skipped";
+    const size = int(r, 40, 2400) * 1024 * 1024;
+    const progress =
+      status === "completed" || status === "skipped" || status === "merging"
+        ? 1
+        : status === "queued"
+          ? 0
+          : r() * 0.9;
+    tasks.push({
+      id: `t${i}`,
+      title: `${pick(r, WORDS.places)}${pick(r, WORDS.acts)}${i % 7 === 0 ? `（P${int(r, 1, 12)}）` : ""}`,
+      sub: `${pick(r, WORDS.ups)} · ${pick(r, ["多P视频", "合集", "番剧", "收藏夹", "单个视频"])}`,
+      quality: pick(r, QUALITIES),
+      size,
+      progress,
+      speed: status === "downloading" ? int(r, 2, 18) * 1024 * 1024 : 0,
+      status,
+      coverSeed: int(r, 1, 99999),
+      error: status === "failed" ? ERRORS[i % ERRORS.length] : undefined,
+      stage: status === "downloading" ? pick(r, ["视频流", "音频流"]) : status === "merging" ? "合并音视频" : undefined,
+      createdAt: now - i * 97_000,
+    });
+  }
+  return tasks;
+}

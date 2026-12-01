@@ -1,0 +1,329 @@
+/**
+ * 解析会话的模拟数据，结构对照设计草案 01：会话（标签页）→ 来源 → 分组 → 条目（可带分P）。
+ * 全部虚构；封面用本地生成的占位图（coverSeed），不引用任何外部资源。
+ */
+import { WORDS, int, pick, rng } from "./rand";
+
+export type LibStatus = "none" | "complete" | "missing" | "offline" | "partial";
+export type Access = "ok" | "vip" | "invalid";
+
+export interface ParseItem {
+  id: string;
+  /** 来源内全局连续的序号（草案 01 §1-5） */
+  order: number;
+  title: string;
+  duration: number;
+  coverSeed: number;
+  access: Access;
+  /** 结构化标记，例如"预告""独家" */
+  flags: string[];
+  lib: LibStatus;
+  libNote?: string;
+  isTarget?: boolean;
+  /** 多P视频的分P（树视图里可展开；卡片视图里成为二级分组） */
+  parts?: ParseItem[];
+}
+
+export interface ParseGroup {
+  id: string;
+  title: string;
+  kind: "section" | "season" | "page" | "parts";
+  items: ParseItem[];
+}
+
+export type SourceState = "loaded" | "loading" | "partial" | "failed";
+
+export interface ParseSource {
+  id: string;
+  url: string;
+  title: string;
+  kindLabel: string;
+  upName: string;
+  coverSeed: number;
+  state: SourceState;
+  error?: string;
+  /** 还有未加载的分页 */
+  pagesLoaded?: number;
+  pagesTotal?: number;
+  groups: ParseGroup[];
+  target?: string;
+}
+
+export interface ParseSession {
+  id: string;
+  title: string;
+  sources: ParseSource[];
+  dormant?: boolean;
+}
+
+let uid = 0;
+const nid = (p: string) => `${p}${++uid}`;
+
+function item(
+  r: () => number,
+  order: number,
+  title: string,
+  extra: Partial<ParseItem> = {},
+): ParseItem {
+  return {
+    id: nid("n"),
+    order,
+    title,
+    duration: int(r, 90, 1600),
+    coverSeed: int(r, 1, 99999),
+    access: "ok",
+    flags: [],
+    lib: "none",
+    ...extra,
+  };
+}
+
+function bangumi(): ParseSession {
+  const r = rng(7);
+  let order = 0;
+  const main: ParseItem[] = WORDS.epTitles.map((t, i) => {
+    const ep = i + 1;
+    let lib: LibStatus = "none";
+    let libNote: string | undefined;
+    if (ep <= 4) {
+      lib = "complete";
+      libNote = "已下载 · 1080P";
+    } else if (ep === 5) {
+      lib = "missing";
+      libNote = "文件缺失";
+    } else if (ep === 6) {
+      lib = "offline";
+      libNote = "磁盘未接入";
+    }
+    return item(r, ++order, `第 ${ep} 话 ${t}`, {
+      duration: int(r, 1380, 1460),
+      access: ep >= 21 ? "vip" : "ok",
+      flags: ep >= 21 ? ["会员"] : [],
+      lib,
+      libNote,
+      isTarget: ep === 7,
+    });
+  });
+  const pv = ["正式预告", "角色 PV · 领航员", "主题曲 MV"].map((t) =>
+    item(r, ++order, t, { duration: int(r, 60, 200), flags: ["预告"] }),
+  );
+  const extras = ["幕后制作访谈", "配音花絮", "设定集速览", "第一季回顾", "片尾曲无字幕版"].map((t) =>
+    item(r, ++order, t, { duration: int(r, 180, 900) }),
+  );
+  return {
+    id: "s-bangumi",
+    title: "星海旅人 第一季",
+    sources: [
+      {
+        id: "src-b1",
+        url: "https://www.bilibili.com/bangumi/play/ep000007",
+        title: "星海旅人 第一季",
+        kindLabel: "番剧",
+        upName: "出品方：示例动画工作室",
+        coverSeed: 4242,
+        state: "loaded",
+        target: "第 7 话（来自链接中的 ep）",
+        groups: [
+          { id: nid("g"), title: "正片", kind: "section", items: main },
+          { id: nid("g"), title: "PV", kind: "section", items: pv },
+          { id: nid("g"), title: "花絮", kind: "section", items: extras },
+        ],
+      },
+    ],
+  };
+}
+
+function collection(): ParseSession {
+  const r = rng(11);
+  let order = 0;
+  const chapters = [
+    { t: "第一章 · 准备环境", n: 6 },
+    { t: "第二章 · 所有权与借用", n: 9 },
+    { t: "第三章 · 异步编程", n: 12 },
+    { t: "第四章 · 实战项目", n: 14 },
+  ];
+  const groups: ParseGroup[] = chapters.map((c, ci) => ({
+    id: nid("g"),
+    title: c.t,
+    kind: "section",
+    items: Array.from({ length: c.n }, (_, i) => {
+      const topic = WORDS.topics[(ci * 3 + i) % WORDS.topics.length];
+      const it = item(r, ++order, `Rust 入门 ${ci + 1}-${i + 1}：${topic}`, {
+        lib: ci === 0 && i < 3 ? "complete" : "none",
+        libNote: ci === 0 && i < 3 ? "已下载 · 1080P" : undefined,
+      });
+      if (ci === 1 && i === 2) {
+        it.title = "Rust 入门 2-3：借用检查（上中下）";
+        it.parts = ["上：共享借用", "中：可变借用", "下：常见报错"].map((p, pi) =>
+          item(r, pi + 1, `P${pi + 1} ${p}`),
+        );
+        it.lib = "partial";
+        it.libNote = "已下载 1/3 个分P";
+      }
+      return it;
+    }),
+  }));
+  return {
+    id: "s-collection",
+    title: "代码与咖啡 · Rust 入门",
+    sources: [
+      {
+        id: "src-c1",
+        url: "https://space.bilibili.com/0/channel/collectiondetail?sid=0",
+        title: "Rust 入门（合集）",
+        kindLabel: "合集",
+        upName: "代码与咖啡",
+        coverSeed: 1717,
+        state: "loaded",
+        groups,
+      },
+    ],
+  };
+}
+
+function batch(): ParseSession {
+  const r = rng(23);
+  let order = 0;
+  const walk = Array.from({ length: 12 }, (_, i) =>
+    item(r, ++order, `P${i + 1} ${pick(r, WORDS.places)}${pick(r, WORDS.acts)}`, {
+      duration: int(r, 300, 1200),
+    }),
+  );
+  order = 0;
+  const fav = Array.from({ length: 40 }, () =>
+    item(r, ++order, `【${pick(r, WORDS.ups)}】${pick(r, WORDS.places)}的${pick(r, WORDS.acts)}`, {
+      access: r() < 0.05 ? "invalid" : "ok",
+    }),
+  );
+  fav.forEach((f) => {
+    if (f.access === "invalid") {
+      f.title = "已失效的视频";
+      f.flags = ["已失效"];
+    }
+  });
+  return {
+    id: "s-batch",
+    title: "批量解析（3 个链接）",
+    sources: [
+      {
+        id: "src-w",
+        url: "https://www.bilibili.com/video/BV1xx0000001",
+        title: "城市漫步 4K 合辑",
+        kindLabel: "多P视频",
+        upName: "慢镜头日记",
+        coverSeed: 909,
+        state: "loaded",
+        groups: [{ id: nid("g"), title: "分P", kind: "parts", items: walk }],
+      },
+      {
+        id: "src-f",
+        url: "https://space.bilibili.com/0/favlist?fid=0",
+        title: "我的收藏 · 治愈系",
+        kindLabel: "收藏夹",
+        upName: "我",
+        coverSeed: 3131,
+        state: "partial",
+        pagesLoaded: 1,
+        pagesTotal: 4,
+        groups: [{ id: nid("g"), title: "第 1 页", kind: "page", items: fav }],
+      },
+      {
+        id: "src-x",
+        url: "https://b23.tv/demo404",
+        title: "https://b23.tv/demo404",
+        kindLabel: "短链接",
+        upName: "",
+        coverSeed: 1,
+        state: "failed",
+        error: "链接已失效或不存在（短链接无法展开）",
+        groups: [],
+      },
+    ],
+  };
+}
+
+/** 用于演示虚拟列表：一个 UP 主的 1500 条投稿，按年份分组 */
+function bigSpace(): ParseSession {
+  const r = rng(99);
+  let order = 0;
+  const years = [2026, 2025, 2024, 2023, 2022, 2021];
+  const groups: ParseGroup[] = years.map((y) => ({
+    id: nid("g"),
+    title: `${y} 年`,
+    kind: "page",
+    items: Array.from({ length: 250 }, () =>
+      item(r, ++order, `${pick(r, WORDS.places)}${pick(r, WORDS.acts)} · ${pick(r, WORDS.topics)} vlog #${order}`, {
+        lib: r() < 0.08 ? "complete" : "none",
+        libNote: "已下载 · 1080P",
+      }),
+    ),
+  }));
+  groups.forEach((g) => g.items.forEach((i) => i.lib === "none" && (i.libNote = undefined)));
+  return {
+    id: "s-space",
+    title: "像素旅馆 的全部投稿",
+    sources: [
+      {
+        id: "src-s",
+        url: "https://space.bilibili.com/0/video",
+        title: "像素旅馆 的投稿",
+        kindLabel: "UP 主投稿",
+        upName: "像素旅馆",
+        coverSeed: 5555,
+        state: "loaded",
+        groups,
+      },
+    ],
+  };
+}
+
+export function initialSessions(): ParseSession[] {
+  uid = 0;
+  return [bangumi(), collection(), batch(), bigSpace()];
+}
+
+/** 新标签页解析出来的会话（演示"新解析不覆盖旧结果"） */
+export function sessionFromUrl(url: string, n: number): ParseSession {
+  const r = rng(1000 + n);
+  let order = 0;
+  const items = Array.from({ length: int(r, 3, 8) }, (_, i) =>
+    item(r, ++order, `P${i + 1} ${pick(r, WORDS.places)}${pick(r, WORDS.acts)}`),
+  );
+  const up = pick(r, WORDS.ups);
+  return {
+    id: nid("s"),
+    title: `${up} · ${pick(r, WORDS.places)}`,
+    sources: [
+      {
+        id: nid("src"),
+        url,
+        title: `${pick(r, WORDS.places)}${pick(r, WORDS.acts)}合集`,
+        kindLabel: "多P视频",
+        upName: up,
+        coverSeed: int(r, 1, 9999),
+        state: "loaded",
+        groups: [{ id: nid("g"), title: "分P", kind: "parts", items }],
+      },
+    ],
+  };
+}
+
+/** 遍历一个会话中可选的叶子条目（有分P时取分P） */
+export function* leaves(s: ParseSession): Generator<ParseItem> {
+  for (const src of s.sources)
+    for (const g of src.groups)
+      for (const it of g.items) {
+        if (it.parts) yield* it.parts;
+        else yield it;
+      }
+}
+
+/** 默认勾选：目标条目；没有目标时勾选全部可用条目（草案 01 §6 的 suggested_selection，demo 里由前端模拟） */
+export function suggestedSelection(s: ParseSession): Set<string> {
+  const sel = new Set<string>();
+  const all = [...leaves(s)];
+  const target = all.find((i) => i.isTarget);
+  if (target) sel.add(target.id);
+  else all.filter((i) => i.access === "ok").forEach((i) => sel.add(i.id));
+  return sel;
+}
