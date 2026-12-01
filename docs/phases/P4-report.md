@@ -125,6 +125,7 @@
 | F4 | `check-endpoints` 把 CLI 集成测试中的链接当成端点字面量 | 见第 3 节第 6 条 |
 | F5 | `cargo xtask smoke --live` 需要 2.22 的对照副本（`.cache/` 在审计时清理过） | 先运行 `python -m golden_export prepare-oracle`（只读解包 2.x，见 `tools/golden-export/README.md`） |
 | F6 | 验收时发现 `exit_codes` 偶发失败（约三四次一次）：取流 412 时退出码正确为 5，但任务停在 `queued`。调度器按 tick（250 ms）攒批写库与发事件，风控标志却在 412 当时同步置上；前台跟踪先看到"风控暂停"、还没收到"开始运行"的事件，就提前结束 | 调度器加屏障 `Engine::sync`（立即 flush）与用例 `App::task_sync`；CLI 在风控暂停、看似没有运行中的任务时，先过屏障、读完事件再判断。连续运行 30 次全部通过 |
+| F7 | 验收时你发现 release 版 CLI 偏大（18.3 MiB）。调试符号已剥离（`strip = "symbols"`，MSVC 的调试信息本来就在单独的 .pdb 中）；cargo-bloat 显示体积分散在约 15000 个函数里（异步状态机、泛型实例化），没有单个大头依赖。实测：`opt-level = "s"` 13.0 MiB、`"z"` 12.1 MiB、fat LTO 17.9 MiB | release 改为 `opt-level = "s"`，`blake3`、`aws-lc-sys`、`libsqlite3-sys` 保留 3：14.2 MiB（-23%）。2 GiB 文件的完整校验两版都是 0.82 秒 |
 
 ## 6. 工期
 

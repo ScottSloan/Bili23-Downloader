@@ -125,7 +125,20 @@ pedantic = { level = "warn", priority = -1 }
 # must_use_candidate 继续放行：P1 中命中 81 处，几乎都是简单的纯函数与构造器，逐个加 #[must_use] 收益很低
 must_use_candidate = "allow"
 
+# 体积优先（2026-12-01 实测：CLI 18.3 MiB → 约 13 MiB，-29%；"z" 只再省 0.9 MiB、fat LTO 只省 2%）。
+# 体积分散在约 15000 个函数里（异步状态机、泛型实例化），没有单个大头依赖，所以调优化级别而不是删依赖。
+# 下载与解析受网络与 FFmpeg 限制，降级不明显；计算密集的几个保留 3：完整校验的哈希、TLS 加解密、SQLite
 [profile.release]
+opt-level = "s"
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+[profile.release.package.blake3]
+opt-level = 3
+
+[profile.release.package.aws-lc-sys]
+opt-level = 3
+
+[profile.release.package.libsqlite3-sys]
+opt-level = 3
