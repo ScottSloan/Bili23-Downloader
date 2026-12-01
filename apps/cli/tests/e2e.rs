@@ -321,6 +321,26 @@ async fn download_dedup_and_contracts() {
         "{r}"
     );
     assert_eq!(mp4s(&out).len(), 1);
+    // 人类可读：跳过的只列一次（连同已有文件的位置），汇总在标准输出中按顺序出现，退出码 9（复测反馈）
+    let o = h
+        .run(&["--non-interactive", "download", URL, "-o", &out_s])
+        .await;
+    assert_eq!(
+        o.code, 9,
+        "{}
+{}",
+        o.stdout, o.stderr
+    );
+    let all = format!("{}{}", o.stdout, o.stderr);
+    assert_eq!(
+        all.lines().filter(|l| l.starts_with("已跳过")).count(),
+        1,
+        "{all}"
+    );
+    let skipped = o.stdout.find("已跳过").unwrap();
+    let total = o.stdout.find("共 1 个任务").unwrap();
+    assert!(skipped < total, "{}", o.stdout);
+    assert!(o.stdout.contains("已有："), "{}", o.stdout);
 
     // 两份都留：另存为 `(1)`，不覆盖（D4）
     let o = h
@@ -375,7 +395,7 @@ async fn download_dedup_and_contracts() {
     let o = h.run(&["--json", "task", "list"]).await;
     assert_eq!(
         o.result()["items"].as_array().map(Vec::len),
-        Some(4),
+        Some(5),
         "{}
 {}",
         o.stdout,
@@ -470,7 +490,8 @@ async fn partial_and_total_failures() {
     let o = h.run(&["download", URL, "-o", &same_dir]).await;
     assert_eq!(o.code, 7, "{}\n{}", o.stdout, o.stderr);
     assert!(o.stderr.contains("接着运行 1 个"), "{}", o.stderr);
-    assert!(o.stderr.contains("FFmpeg 执行失败"), "{}", o.stderr);
+    // 失败的原因在汇总（标准输出）中，出路在标准错误
+    assert!(o.stdout.contains("FFmpeg 执行失败"), "{}", o.stdout);
     assert!(o.stderr.contains("bili23 task remove tsk_"), "{}", o.stderr);
     assert!(!o.stderr.contains("新建"), "{}", o.stderr);
 
@@ -493,7 +514,7 @@ async fn partial_and_total_failures() {
     std::fs::write(&blocker, b"x").unwrap();
     let bad_dir = blocker.join("sub").to_string_lossy().into_owned();
     let o = h.run(&["download", URL, "-o", &bad_dir]).await;
-    assert_ne!(o.code, 0);
+    assert_eq!(o.code, 2, "输出目录不可用按用法错误：{}", o.stderr);
     assert!(o.stderr.contains("输出目录不可用"), "{}", o.stderr);
     assert!(!o.stderr.contains("新建"), "{}", o.stderr);
     let o = h.run(&["--json", "task", "list"]).await;

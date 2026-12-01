@@ -151,7 +151,7 @@ impl Ctx {
             }
             let _ = writeln!(lock(&self.env.stderr), "{line}");
         }
-        e.code.exit_code()
+        crate::exit::for_error(e)
     }
 
     /// 问用户一个问题（写到标准错误），读一行回答；读不到时为 `None`。

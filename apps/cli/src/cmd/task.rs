@@ -83,12 +83,17 @@ fn list_line(app: &App, t: &bili23_domain::TaskSummary) -> String {
         }
         _ => "-".to_owned(),
     };
-    format!(
-        "{}  {:<22}  {date:<10}  {size:>18}  {}",
-        t.id,
-        t.state.as_str(),
-        t.title
-    )
+    // 上次运行被强行结束、还没有进程接手的任务（`outcome.interrupted`）：标出来，`task run` 续传
+    let interrupted = t
+        .outcome
+        .as_ref()
+        .is_some_and(|o| o.get("interrupted") == Some(&json!(true)));
+    let state = if interrupted {
+        format!("{}（中断）", t.state.as_str())
+    } else {
+        t.state.as_str().to_owned()
+    };
+    format!("{}  {state:<22}  {date:<10}  {size:>18}  {}", t.id, t.title)
 }
 
 /// 意图（保留两份 / 替换）在某个查重情形下对应的动作（`DedupPolicy::on_exists` 的同一套映射）。

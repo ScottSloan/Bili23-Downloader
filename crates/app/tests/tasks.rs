@@ -269,3 +269,55 @@ async fn engine_lock_and_manage_mode() {
     c.acquire_engine().unwrap();
     c.shutdown(Duration::from_secs(1)).await;
 }
+
+/// 进程被强行结束后任务库里残留的"运行中"状态：没有任何进程持有引擎锁时，查询按启动恢复的结果显示为排队，
+/// 并标明 `outcome.interrupted`（CLI 易用性第 2 轮复测）。
+#[tokio::test(flavor = "multi_thread")]
+async fn stale_running_state_reads_as_interrupted_queue() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    {
+        let data = dir.join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        let (store, _) =
+            bili23_download::TaskStore::open(&data.join(bili23_download::tasks_db::DB_NAME))
+                .unwrap();
+        let mut t = task(1, false);
+        t.state = TaskState::Downloading;
+        store.insert_many(vec![t, task(2, false)]).await.unwrap();
+        let db = store.db().clone();
+        tokio::task::spawn_blocking(move || db.close())
+            .await
+            .unwrap();
+    }
+    let a = app(dir);
+    let id = TaskId::from_u128(2);
+    let t = a.task_get(id).await.unwrap().unwrap();
+    assert_eq!(t.state, TaskState::Queued);
+    assert_eq!(t.outcome.unwrap()["interrupted"], true);
+    let page = a.task_list(TaskListQuery::default()).await.unwrap();
+    assert!(page.items.iter().all(|t| t.state == TaskState::Queued));
+    let only = |states: Vec<TaskState>| {
+        let a = a.clone();
+        async move {
+            a.task_list(TaskListQuery {
+                states,
+                ..TaskListQuery::default()
+            })
+            .await
+            .unwrap()
+            .items
+            .len()
+        }
+    };
+    assert_eq!(only(vec![TaskState::Queued]).await, 2);
+    assert_eq!(only(vec![TaskState::Downloading]).await, 0);
+    assert_eq!(a.task_counts().await.unwrap()[&TaskState::Queued], 2);
+    // 持有引擎锁时按库中的原样显示（可能真的在运行）
+    a.acquire_engine().unwrap();
+    assert_eq!(
+        a.task_get(id).await.unwrap().unwrap().state,
+        TaskState::Downloading
+    );
+    a.shutdown(Duration::from_secs(1)).await;
+}

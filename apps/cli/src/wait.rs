@@ -413,7 +413,12 @@ fn on_event(
                     t.to,
                     TaskState::Completed | TaskState::CompletedWithWarnings
                 );
-                if settled(t.to, t.detail.as_ref()) && !success && !ctx.g.machine() {
+                // 跳过的不在这里提示：汇总时连同已有文件的位置列一次（复测反馈：同一行打印了两次）
+                if settled(t.to, t.detail.as_ref())
+                    && !success
+                    && t.to != TaskState::Skipped
+                    && !ctx.g.machine()
+                {
                     tracker.shown.insert(t.id);
                     let line = describe(&TaskOutcome {
                         id: t.id,
@@ -606,21 +611,11 @@ pub(crate) async fn follow(
             });
         }
     }
-    // 跳过的在过程中提示时还不知道已有文件的位置：汇总时连同位置再列一次
-    let shown = tracker
-        .shown
-        .into_iter()
-        .filter(|id| {
-            tasks
-                .iter()
-                .any(|t| t.id == *id && t.state != TaskState::Skipped)
-        })
-        .collect();
     Ok(BatchReport {
         tasks,
         counts,
         risk_paused,
-        shown,
+        shown: tracker.shown,
     })
 }
 
@@ -646,7 +641,8 @@ async fn existing_main(app: &App, source_key: &str, detail: Option<&Value>) -> O
         .or_else(|| item.variants.iter().find_map(main_of))
 }
 
-/// 人类可读的汇总。
+/// 人类可读的汇总。结果（各任务的结局与计数）都写标准输出，按顺序出现；出路与提示写标准错误。
+/// 此前计数写在标准错误，与标准输出的完成行分开缓冲、分开读取时顺序会颠倒（复测反馈）。
 pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
     for t in &r.tasks {
         if matches!(
@@ -659,7 +655,7 @@ pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
     // 没有成功、过程中又没有提示过的（例如在开始跟踪之前就已经失败了）：这里补上原因
     for t in &r.tasks {
         if matches!(t.state, TaskState::Failed | TaskState::Skipped) && !r.shown.contains(&t.id) {
-            ctx.note(&describe(t));
+            ctx.out(&describe(t));
         }
     }
     let parts: Vec<String> = r
@@ -667,7 +663,7 @@ pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
         .iter()
         .map(|(s, n)| format!("{} {n}", state_name(*s)))
         .collect();
-    ctx.note(&format!(
+    ctx.out(&format!(
         "共 {} 个任务：{}",
         r.tasks.len(),
         parts.join("，")

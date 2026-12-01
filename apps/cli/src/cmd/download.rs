@@ -238,17 +238,18 @@ fn announce(ctx: &Ctx, created: &bili23_domain::CreateReport, output_dir: &std::
             created.duplicates.len()
         ));
     }
+    // 先说删掉了什么，再说新建了什么（复测反馈：反过来读不顺）
+    if !created.replaced.is_empty() {
+        ctx.note(&format!(
+            "{} 个条目原有没有结束的任务，但这次的选项（输出目录、画质、编码、附加内容等）不同：已删除旧任务",
+            created.replaced.len()
+        ));
+    }
     let fresh = created.tasks.len() - created.reused.len();
     if fresh > 0 {
         ctx.note(&format!(
             "新建 {fresh} 个任务，保存到 {}",
             output_dir.display()
-        ));
-    }
-    if !created.replaced.is_empty() {
-        ctx.note(&format!(
-            "其中 {} 个条目原有没有结束的任务，但这次的选项（输出目录、画质、编码、附加内容等）不同：已删除旧任务，按这次的选项重新下载",
-            created.replaced.len()
         ));
     }
     if !created.reused.is_empty() {
