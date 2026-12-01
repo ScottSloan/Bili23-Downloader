@@ -143,7 +143,7 @@ pub struct Scope {
 pub struct EventEnvelope<P = serde_json::Value> {
     /// 封套 schema 版本
     pub schema_version: u32,
-    /// 每个订阅内单调递增的序号
+    /// 流内单调递增的序号：每个解析会话一条流，会话以外的事件共用全局流（ADR-006"P2 落地的细节"）
     pub seq: u64,
     /// 事件时间（UTC）
     #[schemars(with = "String")]

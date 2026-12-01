@@ -1,6 +1,7 @@
 //! Application Service（ADR-004、ADR-006）：对外只有一个入口 [`App`]。
 //!
-//! `App` 是可以廉价克隆的句柄（内部是 `Arc`），所有方法都是 `async`。它把各适配器组合起来：
+//! `App` 是可以廉价克隆的句柄（内部是 `Arc`）。用例方法基本都是 `async`；`start`、`subscribe`、`risk_paused`、
+//! `paths`、`acquire_engine` 等不需要等待的是同步的（ADR-006 文档核对注记第 5 条）。它把各适配器组合起来：
 //! - `bili23-platform`：路径（`paths::resolve`）、凭据库（`secret`）、本地时区（`tz`）；
 //! - `bili23-store`：配置（`ConfigStore`）、状态文件（`state`）；
 //! - `bili23-api`：网络层、风控、登录、parser、取流；
@@ -9,7 +10,7 @@
 //!
 //! 前端（CLI、GUI）只依赖本 crate 与 `bili23-domain`（ADR-004 D4）。
 
-// ADR-006 §1：`App` 的方法一律是 async（同一套接口要经 Tauri command、JSON-RPC 暴露），
+// ADR-006 §1：用例方法一律是 async（同一套接口要经 Tauri command、JSON-RPC 暴露），
 // 有的方法眼下不需要等待，这是有意的
 #![allow(clippy::unused_async, clippy::unused_async_trait_impl)]
 
@@ -270,7 +271,7 @@ impl App {
                 RiskSignal::Blocked { endpoint, code } => {
                     tracing::warn!(endpoint, code = %code, "risk blocked: auto loading and task dispatch paused");
                     if !inner.risk_paused.swap(true, Ordering::SeqCst) {
-                        // sticky 通知：启动、重连时可以从收件箱取回（ADR-006 §4）
+                        // sticky 通知（ADR-006 §4）。通知收件箱 `notice.pending` 还没有实现（P5），目前只能经事件流收到
                         inner.events.publish(
                             Scope::default(),
                             EventKind::Notice,

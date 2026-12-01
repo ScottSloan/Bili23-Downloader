@@ -185,12 +185,38 @@ fn time_zone(name: &str) -> jiff::tz::TimeZone {
     }
 }
 
+/// 文件基名之后要预留的长度：产物组中最长的后缀，加上冲突改名的 ` (99)`（草案 02 §6；P4-16）。
+/// 按配置的附加文件限定词计算；字幕的语言要下载时才知道，按较长的 `zh-Hans` 估算。
+fn reserved_suffix(q: &bili23_store::config::Qualifiers) -> String {
+    use bili23_naming::group::{Artifact, Qualifiers, longest_suffix};
+    let q = Qualifiers {
+        danmaku: q.danmaku.clone(),
+        subtitle: q.subtitle.clone(),
+        metadata: q.metadata.clone(),
+    };
+    let mut arts = vec![
+        Artifact::Main { ext: "flac".into() },
+        Artifact::Cover { ext: "jpg".into() },
+        Artifact::Nfo,
+        Artifact::Metadata,
+        Artifact::Subtitle {
+            lang: "zh-Hans".into(),
+            ext: "json".into(),
+        },
+    ];
+    for ext in ["ass", "xml", "json"] {
+        arts.push(Artifact::Danmaku { ext: ext.into() });
+    }
+    longest_suffix(&arts, &q)
+}
+
 /// 渲染命名规则，返回相对输出目录的路径段（最后一段是文件基名）。
 fn render(
     snap: &NamingSnapshot,
     vars: &BTreeMap<String, NValue>,
     output_dir: &Path,
     stream_selected: bool,
+    reserved: &str,
 ) -> Result<Vec<String>, CoreError> {
     let catalog = Catalog::builtin();
     let mut ctx = RenderContext::new(&catalog, time_zone(&snap.timezone));
@@ -199,8 +225,8 @@ fn render(
     ctx.limits = Some(LimitOptions {
         compat_260: snap.compat_260,
         root: output_dir.to_string_lossy().into_owned(),
-        // 为最长的附加文件后缀预留长度（例如 `.弹幕.ass`、`.info.json`）
-        reserved_suffix: ".danmaku.json".to_owned(),
+        // 为最长的附加文件后缀与冲突改名预留长度（例如 ` (99).弹幕.json`）
+        reserved_suffix: reserved.to_owned(),
     });
     let r = bili23_naming::render(&snap.rule.template, vars, &ctx).map_err(|e| {
         CoreError::new(ErrorCode::ArgInvalidNamingRule, e.to_string())
@@ -586,7 +612,13 @@ impl TaskPipeline for AppPipeline {
             if let Some(q) = audio.and_then(AudioQuality::from_id) {
                 vars.insert("audio_quality".into(), NValue::Text(q.as_str().into()));
             }
-            let segments = render(&spec.naming, &vars, &spec.output_dir, true)?;
+            let segments = render(
+                &spec.naming,
+                &vars,
+                &spec.output_dir,
+                true,
+                &reserved_suffix(&cfg.naming.qualifiers),
+            )?;
             let stem = join(&spec.output_dir, &segments);
             let ext = if video.is_some() {
                 container_ext(spec.postprocess.container)
@@ -1358,7 +1390,13 @@ impl App {
                 timezone: cfg.naming.timezone.clone(),
                 compat_260: cfg.naming.compat_260,
             };
-            let preview = render(&naming, &naming.vars, &output_dir, false)?;
+            let preview = render(
+                &naming,
+                &naming.vars,
+                &output_dir,
+                false,
+                &reserved_suffix(&cfg.naming.qualifiers),
+            )?;
             let spec = TaskSpec {
                 v: SPEC_VERSION,
                 target,
@@ -1412,5 +1450,19 @@ impl App {
             tasks: ids,
             duplicates,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reserved_suffix_follows_qualifiers() {
+        let mut q = bili23_store::config::Qualifiers::for_locale("zh-CN");
+        let s = super::reserved_suffix(&q);
+        assert!(s.starts_with(" (99)."), "{s}");
+        q.danmaku = "一个很长很长的弹幕限定词".into();
+        let long = super::reserved_suffix(&q);
+        assert!(long.contains("一个很长很长的弹幕限定词"), "{long}");
+        assert!(long.encode_utf16().count() > s.encode_utf16().count());
     }
 }

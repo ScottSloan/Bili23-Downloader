@@ -109,6 +109,26 @@ fn danmaku_golden() {
     });
 }
 
+/// 字幕内容含换行的样例：ASS 中 3.x 写成硬换行 `\N`，2.x 原样写出换行（有意差异 D23，P4-05）。
+/// 比对时把 3.x 输出中的 `\N` 还原成换行，其余逐字节一致；并核对含换行的样例恰好是这几个。
+const D23_CASES: &[&str] = &[
+    "real_video_single.normal.ru",
+    "real_video_single.vip.ru",
+    "synthetic_ass",
+];
+
+/// D23：3.x 的 ASS 与 2.x 只差在换行的写法上。
+fn ass_d23(case: &str, ours: &str) -> Result<String, String> {
+    let hard = ours.contains("\\N");
+    if hard != D23_CASES.contains(&case) {
+        return Err(format!(
+            "D23 登记与实际不符：样例 {case} {}含换行",
+            if hard { "" } else { "不" }
+        ));
+    }
+    Ok(ours.replace("\\N", "\n"))
+}
+
 #[test]
 fn subtitle_golden() {
     bili23_testkit::require_fixtures!("golden/subtitle");
@@ -121,11 +141,14 @@ fn subtitle_golden() {
                 "lrc" => subtitle::to_lrc(data),
                 "txt" => subtitle::to_txt(data),
                 "json" => return json_semantic(case.output_str("text"), &subtitle::to_json(data)),
-                "ass" => subtitle::to_ass(
-                    data,
-                    case.input_field("title").as_str().unwrap_or_default(),
-                    &style,
-                ),
+                "ass" => ass_d23(
+                    &case.case,
+                    &subtitle::to_ass(
+                        data,
+                        case.input_field("title").as_str().unwrap_or_default(),
+                        &style,
+                    ),
+                )?,
                 other => return Err(format!("未知格式 {other}")),
             };
             return exact(case.output_str("text"), &ours);
@@ -136,7 +159,7 @@ fn subtitle_golden() {
         exact(case.output_str("txt"), &subtitle::to_txt(data)).map_err(|e| format!("txt：{e}"))?;
         exact(
             case.output_str("ass"),
-            &subtitle::to_ass(data, title, &style),
+            &ass_d23(&case.case, &subtitle::to_ass(data, title, &style))?,
         )
         .map_err(|e| format!("ass：{e}"))?;
         json_semantic(case.output_str("json"), &subtitle::to_json(data))
