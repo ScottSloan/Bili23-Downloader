@@ -37,7 +37,7 @@ import {
   WeatherSunny20Regular,
 } from "@fluentui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
-import { useDownloads, useUi, type Page } from "../store";
+import { useDownloads, useParse, useUi, type Page } from "../store";
 import { GlobalSearch } from "../search/GlobalSearch";
 import { TrafficLights, WindowsButtons, usePlatform } from "./WindowControls";
 import { pageVariants } from "../theme/motion";
@@ -195,7 +195,11 @@ export function AppShell() {
 
   // 模拟下载进度推进
   useEffect(() => {
-    const t = setInterval(tick, 600);
+    const t = setInterval(() => {
+      tick();
+      // 解析页里条目的下载状态与进度同步推进（demo 模拟；P5 订阅 core 的任务事件）
+      useParse.getState().tickItems();
+    }, 600);
     return () => clearInterval(t);
   }, [tick]);
 

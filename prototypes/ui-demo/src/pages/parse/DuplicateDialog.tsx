@@ -33,7 +33,7 @@ export interface DupCase {
 }
 
 export function buildCases(items: ParseItem[]): DupCase[] {
-  const by = (k: ParseItem["lib"]) => items.filter((i) => i.lib === k);
+  const by = (...k: ParseItem["lib"][]) => items.filter((i) => k.includes(i.lib));
   const cases: DupCase[] = [
     {
       key: "complete",
@@ -67,7 +67,7 @@ export function buildCases(items: ParseItem[]): DupCase[] {
         { value: "again", label: "仍然再下载一份" },
       ],
       defaultValue: "skip",
-      items: by("downloading"),
+      items: by("downloading", "queued"),
     },
     {
       key: "offline",

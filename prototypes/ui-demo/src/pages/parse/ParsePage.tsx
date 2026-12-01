@@ -344,6 +344,7 @@ export function ParsePage() {
   const toggle = useParse((x) => x.toggle);
   const loadingIds = useParse((x) => x.loadingIds);
   const addTasks = useDownloads((x) => x.add);
+  const queueItems = useParse((x) => x.queueItems);
   const pulse = useUi((x) => x.pulseDownload);
   const setPage = useUi((x) => x.setPage);
   const cardPref = useUi((x) => x.cardStyle);
@@ -443,6 +444,8 @@ export function ParsePage() {
     if (!items.length || !session) return;
     if (dlBtn.current && !reduce) flyToDownloads(dlBtn.current, items.slice(0, 5).map((i) => i.coverSeed));
     addTasks(items.map((i) => ({ title: i.title, sub: session.title, kind: session.sources[0]?.kindLabel ?? "单个视频", coverSeed: i.coverSeed })));
+    // 加入队列的条目在解析页上立即显示为"排队中"，之后随下载推进变为"正在下载"、"已下载"
+    queueItems(session.id, items.map((i) => i.id));
     setTimeout(pulse, reduce ? 0 : 520);
     dispatchToast(
       <Toast>
