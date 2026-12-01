@@ -133,6 +133,13 @@ pub struct TaskSummary {
     pub total_bytes: Option<u64>,
     /// 已下载字节数
     pub done_bytes: u64,
+    /// 最终路径（取流后定下，不含扩展名的基名；P4 起提供）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub final_path: Option<String>,
+    /// 最近一次进入当前状态时的附带信息（与 `TaskTransition::detail` 相同：失败的错误、警告、跳过的原因、
+    /// 待回答的查重问题；P4 起提供）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<serde_json::Value>,
 }
 
 /// `task.list` 的一页结果。

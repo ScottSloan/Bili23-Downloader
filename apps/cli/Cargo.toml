@@ -1,6 +1,6 @@
 [package]
 name = "bili23-cli"
-description = "Bili23 Downloader Next 的命令行前端（P2：开发用的 `bili23 dev` 子命令；正式命令在 P4）"
+description = "Bili23 Downloader Next 的命令行前端（P4：正式命令；feature `dev` 下另有开发用的 `bili23 dev`）"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,21 +8,37 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+# 命令层做成库，端到端测试在进程内驱动它（注入回放传输层与假 CDN，P4 清单第 4 项）；`main.rs` 只做进程级的初始化
+[lib]
+name = "bili23_cli"
+path = "src/lib.rs"
+
 [[bin]]
 name = "bili23"
 path = "src/main.rs"
 
 [features]
 # 开发用子命令 `bili23 dev …`（回放、测试身份、真实接口冒烟），发布产物不开启（P2 清单 Q15）
-dev = ["bili23-app/dev", "dep:qrcode", "dep:serde_json", "dep:tokio"]
+dev = ["bili23-app/dev"]
 
 [dependencies]
 bili23-app = { workspace = true }
 bili23-domain = { workspace = true }
 clap.workspace = true
-qrcode = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros"], optional = true }
+clap_complete.workspace = true
+indicatif.workspace = true
+qrcode = { workspace = true }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "time"] }
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+bili23-api = { workspace = true, features = ["replay"] }
+bili23-testkit = { workspace = true, features = ["fake-cdn"] }
+insta.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

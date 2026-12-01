@@ -151,6 +151,10 @@ fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<(TaskSummary, i64
         completed_at_ms: row.get("completed_at")?,
         total_bytes: total.and_then(|t| u64::try_from(t).ok()),
         done_bytes: u64::try_from(done).unwrap_or(0),
+        final_path: row.get("final_path")?,
+        outcome: row
+            .get::<_, Option<String>>("outcome")?
+            .and_then(|t| serde_json::from_str(&t).ok()),
     };
     let rid: i64 = row.get("rid")?;
     let key = match row.get_ref("sort_key")? {

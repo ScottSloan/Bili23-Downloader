@@ -897,7 +897,10 @@ impl TaskPipeline for AppPipeline {
             {
                 Ok(_) => {}
                 Err(bili23_media::runner::RunError::Cancelled) => return Ok(Vec::new()),
-                Err(bili23_media::runner::RunError::Failed(e)) => return Err(e),
+                Err(bili23_media::runner::RunError::Failed(e)) => {
+                    tracing::info!(task_id = %ctx.record.id, code = %e.code, context = ?e.context, "ffmpeg failed");
+                    return Err(e);
+                }
             }
             // 覆盖：旧变体移入回收站后改用它原来的基名；回收站失败只警告，新产物按预留的基名另存，旧文件保留（W8-2）
             let mut stem = plan.stem.clone();

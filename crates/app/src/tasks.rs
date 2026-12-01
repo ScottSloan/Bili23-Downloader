@@ -66,6 +66,17 @@ pub(crate) struct HubObserver {
 
 impl EngineObserver for HubObserver {
     fn transitions(&self, batch: Vec<TaskTransition>) {
+        for t in &batch {
+            match t.to {
+                TaskState::Failed => {
+                    tracing::info!(task_id = %t.id, detail = ?t.detail, "task failed");
+                }
+                TaskState::Completed | TaskState::CompletedWithWarnings | TaskState::Skipped => {
+                    tracing::info!(task_id = %t.id, state = %t.to, "task finished");
+                }
+                _ => tracing::debug!(task_id = %t.id, state = %t.to, "task state"),
+            }
+        }
         let (created, changed): (Vec<_>, Vec<_>) =
             batch.into_iter().partition(|t| t.from.is_none());
         if !created.is_empty() {

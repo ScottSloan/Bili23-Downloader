@@ -21,6 +21,7 @@ pub mod events;
 pub mod ids;
 pub mod interactive_ops;
 pub mod library_ops;
+pub mod logging;
 pub mod login;
 pub mod media_ops;
 pub mod naming_ops;
@@ -73,6 +74,8 @@ pub struct AppOptions {
     pub program: String,
     /// 检查更新用的传输层（测试注入；默认按代理配置新建一个不带 B 站 Cookie 的客户端）
     pub update_transport: Option<Arc<dyn Transport>>,
+    /// 本次运行使用的手动 HTTP 代理（CLI `--proxy`），只在内存中覆盖配置，不写回配置文件
+    pub proxy_override: Option<String>,
 }
 
 impl std::fmt::Debug for AppOptions {
@@ -166,7 +169,19 @@ impl App {
         } else {
             &opts.locale
         })?;
-        let config = loaded.config;
+        let mut config = loaded.config;
+        if let Some(url) = &opts.proxy_override {
+            config.network.proxy = bili23_store::config::Proxy {
+                mode: bili23_store::config::ProxyMode::Manual,
+                url: Some(url.clone()),
+                username: None,
+            };
+            config.validate().map_err(|i| {
+                CoreError::new(ErrorCode::ArgInvalid, i.reason)
+                    .with("field", "proxy")
+                    .with("key", i.key)
+            })?;
+        }
         // 非 Windows 平台上收紧配置与数据的权限（P4-03；Windows 上是空操作）
         bili23_platform::perm::harden_dir(&paths.config);
         bili23_platform::perm::harden_file(&store.path());
@@ -253,6 +268,7 @@ impl App {
             let Some(inner) = weak.upgrade() else { return };
             match sig {
                 RiskSignal::Blocked { endpoint, code } => {
+                    tracing::warn!(endpoint, code = %code, "risk blocked: auto loading and task dispatch paused");
                     if !inner.risk_paused.swap(true, Ordering::SeqCst) {
                         // sticky 通知：启动、重连时可以从收件箱取回（ADR-006 §4）
                         inner.events.publish(
@@ -264,7 +280,8 @@ impl App {
                     // 下载队列停止派发新的取流，运行中的任务照常完成（P4 清单 Q3）
                     App { inner }.apply_hold();
                 }
-                RiskSignal::Throttled { .. } => {
+                RiskSignal::Throttled { endpoint } => {
+                    tracing::info!(endpoint, "throttled: slowing down api requests");
                     // -509 / -799：60 秒降速窗口，窗口内再次收到则顺延（P4 清单 Q3）
                     inner.api.slow_down(THROTTLE_WINDOW);
                 }

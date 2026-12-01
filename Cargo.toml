@@ -88,8 +88,15 @@ proptest = "1"
 base64 = "0.23"
 tempfile = "3"
 
+# 日志（P4 清单 Q4、Q10；Plan 10.3）：core 各适配器只用 `tracing` 的宏，输出与滚动由 app 的 `logging` 模块统一初始化
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std", "ansi"] }
+tracing-appender = "0.2"
+
 # bili23-cli
 clap = { version = "4", features = ["derive"] }
+clap_complete = "4"
+indicatif = "0.18"
 qrcode = { version = "0.15", default-features = false }
 
 # GUI 空壳

@@ -121,6 +121,7 @@ impl App {
                 .unwrap_or(Value::Null)
         };
         let restart_required = needs_restart(&old, &new);
+        tracing::info!(key, restart_required, "config changed");
         *self
             .inner
             .config

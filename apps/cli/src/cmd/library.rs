@@ -1,0 +1,291 @@
+//! `library`（草案 03 §10；名称以 app 的用例为准）。长操作在前台等待 `operation.finished`。
+
+use bili23_app::{App, Filter};
+use bili23_domain::{
+    CheckScope, CoreError, ErrorCode, EventKind, LibraryListQuery, MediaItemId, OperationId,
+    RemoveFiles, RevealTarget,
+};
+use serde_json::{Value, json};
+
+use crate::cli::{LibraryCmd, RemoveFilesArg, ScopeArgs};
+use crate::ctx::Ctx;
+use crate::{exit, msg};
+
+fn item_id(s: &str) -> Result<MediaItemId, CoreError> {
+    s.parse().map_err(|e: bili23_domain::IdParseError| {
+        CoreError::new(ErrorCode::ArgInvalid, e.to_string()).with("item_id", s.to_owned())
+    })
+}
+
+fn scope(a: &ScopeArgs) -> Result<CheckScope, CoreError> {
+    if let Some(root_id) = a.root {
+        return Ok(CheckScope::Root { root_id });
+    }
+    if !a.item.is_empty() {
+        return Ok(CheckScope::Items {
+            item_ids: a
+                .item
+                .iter()
+                .map(|s| item_id(s))
+                .collect::<Result<_, _>>()?,
+        });
+    }
+    Ok(CheckScope::All)
+}
+
+/// 启动一个长操作并等它结束，返回 `operation.finished` 中的结果（失败时返回其中的错误）。
+async fn wait_op<F, Fut>(ctx: &Ctx, app: &App, start: F) -> Result<Value, CoreError>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<OperationId, CoreError>>,
+{
+    let mut sub = app.subscribe(
+        Filter {
+            kinds: vec![EventKind::OperationProgress, EventKind::OperationFinished],
+            ..Filter::default()
+        },
+        None,
+    );
+    let op = start().await?;
+    loop {
+        let Some(e) = sub.recv().await else {
+            return Err(CoreError::new(ErrorCode::Internal, "event stream closed"));
+        };
+        if e.scope.operation_id != Some(op) {
+            continue;
+        }
+        ctx.event(&e);
+        if e.kind == EventKind::OperationFinished {
+            if e.payload["ok"] == json!(true) {
+                return Ok(e.payload["result"].clone());
+            }
+            return Err(
+                serde_json::from_value(e.payload["error"].clone()).unwrap_or_else(|_| {
+                    CoreError::new(ErrorCode::Internal, "operation failed without error")
+                }),
+            );
+        }
+    }
+}
+
+fn show(ctx: &Ctx, v: &Value) {
+    ctx.result(v, |c| {
+        c.out(&serde_json::to_string_pretty(v).unwrap_or_default());
+    });
+}
+
+#[allow(clippy::too_many_lines)] // 每个子命令一段，按草案 03 §10 的顺序排列
+pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
+    let app = ctx.app()?;
+    match c {
+        LibraryCmd::Lookup { keys } => {
+            let r = app.library_lookup(keys).await?;
+            ctx.result(&r, |c| {
+                for e in &r {
+                    c.out(&format!(
+                        "{}  {}{}",
+                        e.source_key,
+                        e.status.map_or("不在库中", |s| s.as_str()),
+                        e.item_id.map(|i| format!("  {i}")).unwrap_or_default()
+                    ));
+                }
+            });
+        }
+        LibraryCmd::Item { id } => {
+            let d = app.library_item(&id).await?;
+            ctx.result(&d, |c| {
+                c.out(&format!(
+                    "{}  {}  [{}]",
+                    d.item_id,
+                    d.title,
+                    d.status.as_str()
+                ));
+                for v in &d.variants {
+                    c.out(&format!(
+                        "  变体 {}  {}  [{}]",
+                        v.variant_id,
+                        serde_json::to_string(&v.profile).unwrap_or_default(),
+                        v.status.as_str()
+                    ));
+                    for f in &v.files {
+                        c.out(&format!(
+                            "    {}  {}  [{}]",
+                            f.file_id,
+                            f.path,
+                            f.state.as_str()
+                        ));
+                    }
+                }
+            });
+        }
+        LibraryCmd::List { limit, after } => {
+            let p = app
+                .library_list(LibraryListQuery {
+                    after,
+                    limit: limit.clamp(1, 1000),
+                    ..LibraryListQuery::default()
+                })
+                .await?;
+            ctx.result(&p, |c| {
+                for i in &p.items {
+                    c.out(&format!(
+                        "{}  {:<11}  {}",
+                        i.item_id,
+                        i.status.as_str(),
+                        i.title
+                    ));
+                }
+                if let Some(n) = &p.next {
+                    c.note(&format!("还有更多：--after {n}"));
+                }
+            });
+        }
+        LibraryCmd::Roots => {
+            let r = app.library_roots().await?;
+            ctx.result(&r, |c| {
+                for x in &r {
+                    c.out(&format!(
+                        "{}  {}{}  {} 个文件",
+                        x.root_id,
+                        x.path,
+                        x.label
+                            .as_ref()
+                            .map(|l| format!("（{l}）"))
+                            .unwrap_or_default(),
+                        x.file_count
+                    ));
+                }
+            });
+        }
+        LibraryCmd::Check { scope: s, force } => {
+            let sc = scope(&s)?;
+            let v = wait_op(ctx, &app, || app.library_check(sc, force)).await?;
+            show(ctx, &v);
+        }
+        LibraryCmd::Verify { scope: s } => {
+            let sc = scope(&s)?;
+            let v = wait_op(ctx, &app, || app.library_verify_full(sc)).await?;
+            show(ctx, &v);
+        }
+        LibraryCmd::FindMoved {
+            search_dir,
+            scope: s,
+        } => {
+            let sc = scope(&s)?;
+            let v = wait_op(ctx, &app, || app.library_find_moved(sc, search_dir)).await?;
+            show(ctx, &v);
+        }
+        LibraryCmd::Adopt { dir } => {
+            let v = wait_op(ctx, &app, || app.library_adopt(dir)).await?;
+            show(ctx, &v);
+        }
+        LibraryCmd::Relocate {
+            root_id,
+            new_path,
+            yes,
+            force,
+        } => {
+            let report = app
+                .library_relocate_preview(root_id, new_path.clone())
+                .await?;
+            ctx.note(&format!(
+                "抽样 {} 个，在新位置找到且一致的 {} 个{}",
+                report.sampled,
+                report.matched,
+                if report.passed {
+                    ""
+                } else {
+                    "（没有达到阈值）"
+                }
+            ));
+            let go = if yes {
+                true
+            } else if ctx.interactive() {
+                ctx.ask("提交重新指定位置？[y/N] ")
+                    .is_some_and(|a| a.eq_ignore_ascii_case("y"))
+            } else {
+                return Err(CoreError::new(
+                    ErrorCode::ArgInvalid,
+                    "relocate needs --yes in non-interactive mode",
+                )
+                .with("field", "yes"));
+            };
+            if !go {
+                ctx.result(&json!({"committed": false, "report": report}), |c| {
+                    c.out("未提交");
+                });
+                return Ok(exit::OK);
+            }
+            app.library_relocate_commit(root_id, new_path, force)
+                .await?;
+            ctx.result(&json!({"committed": true, "report": report}), |c| {
+                c.out("已提交");
+            });
+        }
+        LibraryCmd::UndoRelocate { root_id } => {
+            app.library_undo_relocate(root_id).await?;
+            ctx.result(&json!({"root_id": root_id}), |c| c.out("已撤销"));
+        }
+        LibraryCmd::RenameRoot { root_id, label } => {
+            app.library_rename_root(root_id, label.clone()).await?;
+            ctx.result(&json!({"root_id": root_id, "label": label}), |c| {
+                c.out("已更新");
+            });
+        }
+        LibraryCmd::AcceptChanged { file_ids } => {
+            app.library_accept_changed(file_ids.clone()).await?;
+            ctx.result(&json!({"file_ids": file_ids}), |c| c.out("已接受"));
+        }
+        LibraryCmd::Remove {
+            item_ids,
+            files,
+            yes,
+        } => {
+            if files == RemoveFilesArg::Permanent && !yes {
+                return Err(CoreError::new(
+                    ErrorCode::ArgInvalid,
+                    "permanent deletion needs --yes",
+                )
+                .with("field", "yes"));
+            }
+            let ids = item_ids
+                .iter()
+                .map(|s| item_id(s))
+                .collect::<Result<_, _>>()?;
+            let files = match files {
+                RemoveFilesArg::None => RemoveFiles::None,
+                RemoveFilesArg::Trash => RemoveFiles::Trash,
+                RemoveFilesArg::Permanent => RemoveFiles::Permanent,
+            };
+            let r = app.library_remove_records(ids, files).await?;
+            ctx.result(&r, |c| {
+                c.out(&format!(
+                    "删除记录 {} 条，处理文件 {} 个，保留共享文件 {} 个",
+                    r.removed.len(),
+                    r.deleted_files.len(),
+                    r.kept_shared.len()
+                ));
+                for (id, e) in &r.failed {
+                    c.note(&format!("  {id}：{}", msg::message(e)));
+                }
+            });
+            if !r.failed.is_empty() {
+                return Ok(exit::ERROR);
+            }
+        }
+        LibraryCmd::Reveal { item, file } => {
+            let target = match (item, file) {
+                (Some(i), _) => RevealTarget::Item {
+                    item_id: item_id(&i)?,
+                },
+                (None, Some(f)) => RevealTarget::File { file_id: f },
+                (None, None) => return Err(super::usage("--item or --file is required")),
+            };
+            let r = app.library_reveal(target).await?;
+            ctx.result(&r, |c| {
+                c.out(&serde_json::to_string(&r).unwrap_or_default());
+            });
+        }
+    }
+    Ok(exit::OK)
+}

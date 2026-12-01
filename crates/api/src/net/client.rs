@@ -236,6 +236,7 @@ impl ApiClient {
     }
 
     fn signal(&self, s: &RiskSignal) {
+        tracing::info!(signal = ?s, "risk signal");
         if let Some(h) = self.hooks() {
             h.on_signal(s);
         }
@@ -331,7 +332,9 @@ impl ApiClient {
                         tokio::time::sleep(Duration::from_secs(u64::from(st.conn))).await;
                         continue;
                     }
-                    return Err(te.into_core(req.endpoint.id, self.proxy_mode));
+                    let err = te.into_core(req.endpoint.id, self.proxy_mode);
+                    tracing::info!(endpoint = req.endpoint.id, code = %err.code, dev_message = %err.dev_message, "api request failed");
+                    return Err(err);
                 }
             };
             for sc in resp.headers_named("set-cookie") {
@@ -346,8 +349,16 @@ impl ApiClient {
             };
             match next {
                 Next::Retry => {}
-                Next::Fail(e) => return Err(e),
+                Next::Fail(e) => {
+                    tracing::info!(endpoint = req.endpoint.id, status = resp.status, code = %e.code, dev_message = %e.dev_message, "api request failed");
+                    return Err(e);
+                }
                 Next::Accept => {
+                    tracing::debug!(
+                        endpoint = req.endpoint.id,
+                        status = resp.status,
+                        "api request ok"
+                    );
                     return Ok(ApiResponse {
                         payload: resp.payload,
                         headers: resp.headers,
