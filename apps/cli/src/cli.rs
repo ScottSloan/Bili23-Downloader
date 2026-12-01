@@ -124,7 +124,7 @@ pub struct ParseArgs {
     /// 链接；`-` 表示从标准输入读取（每行一个）
     #[arg(required = true, value_name = "URL")]
     pub urls: Vec<String>,
-    /// 选择表达式（例如 `all`、`target`、`1-20`、`main,!preview`、`not-in-library`），只列出被选中的条目
+    /// 选择表达式（例如 `all`、`target`、`1-20`、`main available`、`not-in-library`；多个子句用空格分隔，取交集），只列出被选中的条目
     #[arg(long, value_name = "EXPR")]
     pub select: Option<String>,
     /// 列表类来源加载剩余页，至多 N 页
@@ -157,7 +157,7 @@ pub struct DownloadArgs {
     /// 输出目录（不给时用配置 `download.default_dir`）
     #[arg(short = 'o', long = "dir", value_name = "DIR")]
     pub dir: Option<PathBuf>,
-    /// 选择表达式。默认 `auto`：链接指向某个条目时只下载它，列表类链接下载全部
+    /// 选择表达式（语法同 `parse --select`）。默认 `auto`：链接指向某个条目时只下载它，列表类链接下载全部
     #[arg(long, value_name = "EXPR", default_value = "auto")]
     pub select: String,
     /// 选择"全部"时，列表类来源至多加载多少页
@@ -166,13 +166,13 @@ pub struct DownloadArgs {
     /// 最多建多少个任务（按选择结果的顺序截取）
     #[arg(long, value_name = "N")]
     pub limit: Option<usize>,
-    /// 画质（例如 `1080p`、`4k`、`1080p60`）；不给时按配置的优先级
+    /// 画质（例如 `1080p`、`1080p+`、`1080p60`、`4k`、`hdr`、`dolby_vision`，不区分大小写）；不给时按配置的优先级
     #[arg(long, value_name = "QUALITY")]
     pub quality: Option<String>,
     /// 视频编码：`avc` / `hevc` / `av1`；不给时按配置的优先级
     #[arg(long, value_name = "CODEC")]
     pub codec: Option<String>,
-    /// 音质（例如 `192k`、`hires`、`dolby`）；不给时按配置的优先级
+    /// 音质（例如 `192k`、`132k`、`hi_res`、`dolby_atmos`）；不给时按配置的优先级
     #[arg(long, value_name = "QUALITY")]
     pub audio: Option<String>,
     /// 下载哪几路流

@@ -31,6 +31,7 @@
 | `docs/audits/` | 仓库审计报告（2026-11-30 半期审计） |
 | `docs/ffmpeg-components.md` | 随包 FFmpeg 的组件需求清单，被 `bili23-media` 用 `include_str!` 编译进程序，必须入库 |
 | `docs/porting-ledger.md` | 2.x 修复与 3.x 待办的对照表，以及有意差异 |
+| `docs/cli.md` | 命令行（`bili23`）的使用说明：命令、选项、输出约定、退出码 |
 | `docs/deferred-items.md` | 推迟事项总表：按去向分组，逐条注明状态与出处；STATUS 第 4 节是它的摘要 |
 | `docs/phases/` | 各阶段的阶段报告（从 P0 开始） |
 

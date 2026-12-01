@@ -71,7 +71,7 @@ Options:
           以 JSON 输出最终结果（`{"schema_version": 1, "result": …}` 或 `{"schema_version": 1, "error": …}`）
 
       --select <EXPR>
-          选择表达式。默认 `auto`：链接指向某个条目时只下载它，列表类链接下载全部
+          选择表达式（语法同 `parse --select`）。默认 `auto`：链接指向某个条目时只下载它，列表类链接下载全部
           
           [default: auto]
 
@@ -90,7 +90,7 @@ Options:
           不做任何交互：需要登录时返回 4，查重的"询问"按跳过处理
 
       --quality <QUALITY>
-          画质（例如 `1080p`、`4k`、`1080p60`）；不给时按配置的优先级
+          画质（例如 `1080p`、`1080p+`、`1080p60`、`4k`、`hdr`、`dolby_vision`，不区分大小写）；不给时按配置的优先级
 
   -v, --verbose...
           在标准错误输出更多日志（-v 为 info，-vv 为 debug）
@@ -102,7 +102,7 @@ Options:
           不在标准错误输出日志与提示
 
       --audio <QUALITY>
-          音质（例如 `192k`、`hires`、`dolby`）；不给时按配置的优先级
+          音质（例如 `192k`、`132k`、`hi_res`、`dolby_atmos`）；不给时按配置的优先级
 
       --no-color
           不使用颜色（也可以设置环境变量 `NO_COLOR`）
