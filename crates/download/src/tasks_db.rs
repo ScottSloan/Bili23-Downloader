@@ -741,7 +741,7 @@ fn list_blocking(conn: &rusqlite::Connection, q: &TaskListQuery) -> Result<TaskP
     };
     let sql = format!(
         "SELECT rid, task_id, state, title, content_kind, source_key, created_at, completed_at,
-                total_bytes, done_bytes, {key_col} AS sort_key
+                total_bytes, done_bytes, final_path, outcome, {key_col} AS sort_key
          FROM tasks {where_sql} ORDER BY {order} LIMIT {}",
         q.limit + 1
     );

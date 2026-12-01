@@ -1,0 +1,20 @@
+---
+source: apps/cli/tests/e2e.rs
+expression: norm
+---
+{
+  "duplicates": [],
+  "tasks": [
+    {
+      "id": "<task_id>",
+      "title": "【官方 MV】Never Gonna Give You Up - Rick Astley",
+      "source_key": "bili:ugc:80433022:137649199",
+      "state": "completed",
+      "final_path": "<final_path>"
+    }
+  ],
+  "counts": {
+    "completed": 1
+  },
+  "risk_paused": false
+}

@@ -77,6 +77,10 @@ pub struct AppOptions {
     pub update_transport: Option<Arc<dyn Transport>>,
     /// 本次运行使用的手动 HTTP 代理（CLI `--proxy`），只在内存中覆盖配置，不写回配置文件
     pub proxy_override: Option<String>,
+    /// 媒体库的平台端口（卷识别、回收站、打开文件位置）；测试注入假的回收站，默认用 `bili23-platform` 的实现。
+    /// 不属于契约
+    #[doc(hidden)]
+    pub library_ports: Option<bili23_library::Ports>,
 }
 
 impl std::fmt::Debug for AppOptions {
@@ -161,6 +165,7 @@ impl App {
     ///
     /// 取不到用户目录（`IO_NOT_FOUND`）、配置无效或版本过新（`CFG_*`）、凭据库不可用（`IO_SECRET_UNAVAILABLE`，
     /// 只在需要读凭据时）、HTTP 客户端初始化失败。
+    #[allow(clippy::too_many_lines)] // 按顺序组装各适配器
     pub fn start(opts: AppOptions) -> Result<Self, CoreError> {
         let paths = bili23_platform::paths::resolve(opts.data_dir.clone())
             .map_err(|e| CoreError::new(ErrorCode::IoNotFound, e.to_string()))?;
@@ -217,7 +222,11 @@ impl App {
                 .with_next_day(move |now| next_local_midnight(now, &tz)),
         );
         api.set_hooks(risk.clone());
-        let (library, backup_err) = library_ops::open_library(&paths.data)?;
+        let (library, backup_err) = library_ops::open_library(
+            &paths.data,
+            opts.library_ports
+                .unwrap_or_else(library_ops::platform_ports),
+        )?;
         let covers = cover_cache::CoverCache::new(
             paths.cache.join("covers"),
             cover_cache::DEFAULT_CAP_BYTES,

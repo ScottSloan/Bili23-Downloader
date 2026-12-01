@@ -402,6 +402,7 @@ dependencies = [
  "bili23-api",
  "bili23-app",
  "bili23-domain",
+ "bili23-library",
  "bili23-testkit",
  "clap",
  "clap_complete",

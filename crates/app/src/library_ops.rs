@@ -371,10 +371,13 @@ impl App {
 }
 
 /// 打开媒体库并做每周滚动备份（W8-3）。备份失败只记录，不阻止启动。
-pub(crate) fn open_library(data_dir: &Path) -> Result<(Library, Option<CoreError>), CoreError> {
+pub(crate) fn open_library(
+    data_dir: &Path,
+    ports: Ports,
+) -> Result<(Library, Option<CoreError>), CoreError> {
     let (lib, _report) = Library::open(
         &data_dir.join(bili23_library::DB_NAME),
-        platform_ports(),
+        ports,
         bili23_library::LibraryConfig::default(),
     )?;
     bili23_platform::perm::harden_db(&data_dir.join(bili23_library::DB_NAME));

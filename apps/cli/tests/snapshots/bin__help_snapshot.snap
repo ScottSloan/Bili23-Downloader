@@ -1,0 +1,305 @@
+---
+source: apps/cli/tests/bin.rs
+expression: out
+---
+===== 
+Bili23 Downloader 3.x 命令行（alpha，只供内部试用）
+
+Usage: bili23 [OPTIONS] [COMMAND]
+
+Commands:
+  login        登录与登录状态
+  logout       退出登录（删除本机保存的凭据）
+  parse        解析链接，列出条目
+  download     解析并下载
+  task         管理下载任务
+  config       查看与修改配置
+  library      媒体库
+  doctor       诊断：FFmpeg、目录、凭据库、代理、网络、更新
+  version      版本信息
+  completions  生成命令补全脚本
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+      --data-dir <DIR>
+          数据根目录（覆盖系统目录与 `BILI23_DATA_DIR`；配置、数据、缓存、日志都放在它下面）
+
+      --json
+          以 JSON 输出最终结果（`{"schema_version": 1, "result": …}` 或 `{"schema_version": 1, "error": …}`）
+
+      --jsonl
+          逐行输出事件封套（JSON Lines），最后一行是结果或错误
+
+      --non-interactive
+          不做任何交互：需要登录时返回 4，查重的"询问"按跳过处理
+
+  -v, --verbose...
+          在标准错误输出更多日志（-v 为 info，-vv 为 debug）
+
+  -q, --quiet
+          不在标准错误输出日志与提示
+
+      --no-color
+          不使用颜色（也可以设置环境变量 `NO_COLOR`）
+
+      --proxy <URL>
+          本次运行使用的 HTTP 代理，例如 `http://127.0.0.1:7890`（不写入配置）
+
+  -h, --help
+          Print help
+
+  -V, --version
+          Print version
+
+===== download
+解析并下载
+
+Usage: download [OPTIONS] <URL>...
+
+Arguments:
+  <URL>...
+          链接；`-` 表示从标准输入读取（每行一个）
+
+Options:
+      --data-dir <DIR>
+          数据根目录（覆盖系统目录与 `BILI23_DATA_DIR`；配置、数据、缓存、日志都放在它下面）
+
+  -o, --dir <DIR>
+          输出目录（不给时用配置 `download.default_dir`）
+
+      --json
+          以 JSON 输出最终结果（`{"schema_version": 1, "result": …}` 或 `{"schema_version": 1, "error": …}`）
+
+      --select <EXPR>
+          选择表达式。默认 `auto`：链接指向某个条目时只下载它，列表类链接下载全部
+          
+          [default: auto]
+
+      --jsonl
+          逐行输出事件封套（JSON Lines），最后一行是结果或错误
+
+      --max-pages <N>
+          选择"全部"时，列表类来源至多加载多少页
+          
+          [default: 100]
+
+      --limit <N>
+          最多建多少个任务（按选择结果的顺序截取）
+
+      --non-interactive
+          不做任何交互：需要登录时返回 4，查重的"询问"按跳过处理
+
+      --quality <QUALITY>
+          画质（例如 `1080p`、`4k`、`1080p60`）；不给时按配置的优先级
+
+  -v, --verbose...
+          在标准错误输出更多日志（-v 为 info，-vv 为 debug）
+
+      --codec <CODEC>
+          视频编码：`avc` / `hevc` / `av1`；不给时按配置的优先级
+
+  -q, --quiet
+          不在标准错误输出日志与提示
+
+      --audio <QUALITY>
+          音质（例如 `192k`、`hires`、`dolby`）；不给时按配置的优先级
+
+      --no-color
+          不使用颜色（也可以设置环境变量 `NO_COLOR`）
+
+      --proxy <URL>
+          本次运行使用的 HTTP 代理，例如 `http://127.0.0.1:7890`（不写入配置）
+
+      --streams <STREAMS>
+          下载哪几路流
+
+          Possible values:
+          - av:         视频与音频
+          - video-only: 只要视频
+          - audio-only: 只要音频
+          - none:       只下载附加内容
+
+      --on-exists <ACTION>
+          库中已有时怎么做：`skip`（跳过）、`download_anyway` / `new_variant`（两份都留）、`overwrite` / `replace` （新的完成后把旧的移入回收站）。不给时按配置 `library.dedup`，终端中会询问
+
+      --dry-run
+          只列出将要下载的条目，不建任务
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+===== task
+管理下载任务
+
+Usage: task [OPTIONS] <COMMAND>
+
+Commands:
+  list     列出任务
+  get      一个任务的详情
+  run      运行库中排队的任务，直到全部结束（同时解除风控暂停）
+  pause    暂停
+  resume   继续（并在前台运行到结束）
+  cancel   取消
+  retry    重试失败的任务（并在前台运行到结束）
+  remove   删除任务记录（不删除任何文件）
+  resolve  回答查重问题（等待决定的任务）
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --data-dir <DIR>
+          数据根目录（覆盖系统目录与 `BILI23_DATA_DIR`；配置、数据、缓存、日志都放在它下面）
+
+      --json
+          以 JSON 输出最终结果（`{"schema_version": 1, "result": …}` 或 `{"schema_version": 1, "error": …}`）
+
+      --jsonl
+          逐行输出事件封套（JSON Lines），最后一行是结果或错误
+
+      --non-interactive
+          不做任何交互：需要登录时返回 4，查重的"询问"按跳过处理
+
+  -v, --verbose...
+          在标准错误输出更多日志（-v 为 info，-vv 为 debug）
+
+  -q, --quiet
+          不在标准错误输出日志与提示
+
+      --no-color
+          不使用颜色（也可以设置环境变量 `NO_COLOR`）
+
+      --proxy <URL>
+          本次运行使用的 HTTP 代理，例如 `http://127.0.0.1:7890`（不写入配置）
+
+  -h, --help
+          Print help
+
+===== library
+媒体库
+
+Usage: library [OPTIONS] <COMMAND>
+
+Commands:
+  lookup          按来源键查询库内状态
+  item            条目详情（按条目 ID 或来源键）
+  list            条目列表
+  roots           根目录
+  check           检查文件状态（存在 / 缺失 / 无法访问）
+  verify          完整校验（读全部内容算哈希，较慢）
+  relocate        根目录整体搬家后重新指定位置（先抽样验证）
+  undo-relocate   撤销上一次重新指定位置
+  rename-root     给根目录起名
+  find-moved      在一个目录中查找移动过的文件
+  accept-changed  接受"已变更"文件的新状态
+  remove          删除条目记录（默认只删记录）
+  reveal          在文件管理器中显示
+  adopt           接管一个目录中已有的文件（只读扫描，登记进媒体库）
+  help            Print this message or the help of the given subcommand(s)
+
+Options:
+      --data-dir <DIR>
+          数据根目录（覆盖系统目录与 `BILI23_DATA_DIR`；配置、数据、缓存、日志都放在它下面）
+
+      --json
+          以 JSON 输出最终结果（`{"schema_version": 1, "result": …}` 或 `{"schema_version": 1, "error": …}`）
+
+      --jsonl
+          逐行输出事件封套（JSON Lines），最后一行是结果或错误
+
+      --non-interactive
+          不做任何交互：需要登录时返回 4，查重的"询问"按跳过处理
+
+  -v, --verbose...
+          在标准错误输出更多日志（-v 为 info，-vv 为 debug）
+
+  -q, --quiet
+          不在标准错误输出日志与提示
+
+      --no-color
+          不使用颜色（也可以设置环境变量 `NO_COLOR`）
+
+      --proxy <URL>
+          本次运行使用的 HTTP 代理，例如 `http://127.0.0.1:7890`（不写入配置）
+
+  -h, --help
+          Print help
+
+===== config
+查看与修改配置
+
+Usage: config [OPTIONS] <COMMAND>
+
+Commands:
+  get     查看整份配置或一个键（点分键，例如 `download.max_concurrent_tasks`）
+  set     设置一个键。值按 JSON 解析（`3`、`true`、`"x"`、`null`），解析不了时当作字符串
+  reset   把一个键（或整份配置）恢复为默认值
+  schema  配置的 JSON Schema
+  path    配置文件与各目录的位置
+  export  导出配置（不含任何凭据）
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --data-dir <DIR>
+          数据根目录（覆盖系统目录与 `BILI23_DATA_DIR`；配置、数据、缓存、日志都放在它下面）
+
+      --json
+          以 JSON 输出最终结果（`{"schema_version": 1, "result": …}` 或 `{"schema_version": 1, "error": …}`）
+
+      --jsonl
+          逐行输出事件封套（JSON Lines），最后一行是结果或错误
+
+      --non-interactive
+          不做任何交互：需要登录时返回 4，查重的"询问"按跳过处理
+
+  -v, --verbose...
+          在标准错误输出更多日志（-v 为 info，-vv 为 debug）
+
+  -q, --quiet
+          不在标准错误输出日志与提示
+
+      --no-color
+          不使用颜色（也可以设置环境变量 `NO_COLOR`）
+
+      --proxy <URL>
+          本次运行使用的 HTTP 代理，例如 `http://127.0.0.1:7890`（不写入配置）
+
+  -h, --help
+          Print help
+
+===== login
+登录与登录状态
+
+Usage: login [OPTIONS] <COMMAND>
+
+Commands:
+  qr      扫码登录：在终端显示二维码，用哔哩哔哩手机客户端扫描
+  cookie  导入 Cookie 文本（`SESSDATA=…; bili_jct=…; DedeUserID=…`），从文件或标准输入读取
+  status  登录状态（联网核对）
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --data-dir <DIR>
+          数据根目录（覆盖系统目录与 `BILI23_DATA_DIR`；配置、数据、缓存、日志都放在它下面）
+
+      --json
+          以 JSON 输出最终结果（`{"schema_version": 1, "result": …}` 或 `{"schema_version": 1, "error": …}`）
+
+      --jsonl
+          逐行输出事件封套（JSON Lines），最后一行是结果或错误
+
+      --non-interactive
+          不做任何交互：需要登录时返回 4，查重的"询问"按跳过处理
+
+  -v, --verbose...
+          在标准错误输出更多日志（-v 为 info，-vv 为 debug）
+
+  -q, --quiet
+          不在标准错误输出日志与提示
+
+      --no-color
+          不使用颜色（也可以设置环境变量 `NO_COLOR`）
+
+      --proxy <URL>
+          本次运行使用的 HTTP 代理，例如 `http://127.0.0.1:7890`（不写入配置）
+
+  -h, --help
+          Print help

@@ -54,10 +54,20 @@ pub struct BatchReport {
 impl BatchReport {
     /// 汇总，用来算退出码。
     pub fn outcome(&self) -> BatchOutcome {
-        let mut o = BatchOutcome::default();
+        let mut o = BatchOutcome {
+            total: self.tasks.len(),
+            ..BatchOutcome::default()
+        };
+        let mut codes = std::collections::BTreeSet::new();
         for t in &self.tasks {
             match t.state {
-                TaskState::Failed => o.failed += 1,
+                TaskState::Failed => {
+                    o.failed += 1;
+                    codes.insert(
+                        failure(t.detail.as_ref())
+                            .map_or(crate::exit::ERROR, |e| e.code.exit_code()),
+                    );
+                }
                 TaskState::Skipped
                     if t.detail
                         .as_ref()
@@ -71,8 +81,18 @@ impl BatchReport {
                 _ => {}
             }
         }
+        if codes.len() == 1 {
+            o.all_failed_code = codes.pop_first();
+        }
         o
     }
+}
+
+/// 失败任务附带的错误（`detail.error`，或者 `detail` 本身就是错误）。
+fn failure(detail: Option<&Value>) -> Option<CoreError> {
+    detail
+        .and_then(|d| d.get("error").or(Some(d)))
+        .and_then(|v| serde_json::from_value::<CoreError>(v.clone()).ok())
 }
 
 fn running(s: TaskState) -> bool {
@@ -144,10 +164,7 @@ fn describe(t: &TaskOutcome) -> String {
     let detail = t.detail.as_ref();
     match t.state {
         TaskState::Failed => {
-            if let Some(e) = detail
-                .and_then(|d| d.get("error").or(Some(d)))
-                .and_then(|v| serde_json::from_value::<CoreError>(v.clone()).ok())
-            {
+            if let Some(e) = failure(detail) {
                 line.push_str(&format!("：{}", msg::message(&e)));
             }
         }

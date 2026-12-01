@@ -35,7 +35,9 @@ tokio-util.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+# 端到端测试：回放传输层、假 CDN、假回收站（D4 只限制 normal 依赖）
 bili23-api = { workspace = true, features = ["replay"] }
+bili23-library.workspace = true
 bili23-testkit = { workspace = true, features = ["fake-cdn"] }
 insta.workspace = true
 tempfile.workspace = true
