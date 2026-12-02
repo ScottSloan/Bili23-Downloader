@@ -136,6 +136,8 @@ interface ParseState {
   loadingIds: Set<string>;
   setActive: (id: string) => void;
   close: (id: string) => void;
+  /** 一次关闭多个标签（关闭其他 / 右侧 / 全部）；当前标签被关掉时切到剩下的最近一个 */
+  closeTabs: (ids: string[]) => void;
   setView: (id: string, v: ViewMode) => void;
   setSelection: (id: string, sel: Set<string>) => void;
   toggle: (id: string, itemIds: string[], on: boolean) => void;
@@ -201,6 +203,18 @@ export const useParse = create<ParseState>((set, get) => ({
       const sessions = s.sessions.filter((x) => x.id !== id);
       const activeId =
         s.activeId === id ? (sessions[Math.min(i, sessions.length - 1)]?.id ?? "") : s.activeId;
+      return { sessions, activeId };
+    }),
+  closeTabs: (ids) =>
+    set((s) => {
+      const gone = new Set(ids);
+      const sessions = s.sessions.filter((x) => !gone.has(x.id));
+      let activeId = s.activeId;
+      if (gone.has(activeId)) {
+        const i = s.sessions.findIndex((x) => x.id === activeId);
+        const before = s.sessions.slice(0, i).reverse().find((x) => !gone.has(x.id));
+        activeId = (before ?? sessions[0])?.id ?? "";
+      }
       return { sessions, activeId };
     }),
   setView: (id, v) => set((s) => ({ view: { ...s.view, [id]: v } })),

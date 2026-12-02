@@ -16,6 +16,7 @@ import {
   MenuPopover,
   MenuTrigger,
   Skeleton,
+  Spinner,
   SkeletonItem,
   Text,
   Toast,
@@ -29,6 +30,18 @@ import {
 } from "@fluentui/react-components";
 import {
   Add16Regular,
+  ArrowDownload16Filled,
+  CheckmarkCircle16Filled,
+  ErrorCircle16Filled,
+  LinkMultiple16Regular,
+  MoreHorizontal16Regular,
+  Checkmark16Regular,
+  MoviesAndTv16Regular,
+  Person16Regular,
+  Stack16Regular,
+  Star16Regular,
+  Video16Regular,
+  VideoClipMultiple16Regular,
   ArrowDownload20Filled,
   ArrowRight20Filled,
   Dismiss12Regular,
@@ -66,7 +79,8 @@ const useStyles = makeStyles({
     gap: "2px",
     padding: "8px 12px 0",
     borderBottom: "1px solid var(--b23-stroke)",
-    overflowX: "auto",
+    // 不出现滚动条：标签多了就一起变窄
+    overflow: "hidden",
     flexShrink: 0,
   },
   tab: {
@@ -75,8 +89,11 @@ const useStyles = makeStyles({
     alignItems: "center",
     gap: "8px",
     height: "36px",
-    padding: "0 6px 0 12px",
-    maxWidth: "240px",
+    padding: "0 6px 0 10px",
+    // 所有标签等宽（基准 200px），放不下时一起按比例缩小；极多时只剩状态图标（标题、关闭按钮被裁掉），从右侧菜单切换
+    flex: "0 1 200px",
+    minWidth: "32px",
+    overflow: "hidden",
     border: "none",
     background: "transparent",
     color: tokens.colorNeutralForeground2,
@@ -84,13 +101,22 @@ const useStyles = makeStyles({
     borderRadius: "var(--b23-r-m) var(--b23-r-m) 0 0",
     fontFamily: "inherit",
     fontSize: tokens.fontSizeBase300,
-    flexShrink: 0,
+    textAlign: "left",
     ":hover": { background: tokens.colorSubtleBackgroundHover },
   },
-  tabOn: { color: tokens.colorNeutralForeground1, background: "var(--b23-card)", ":hover": { background: "var(--b23-card)" } },
+  tabOn: {
+    color: tokens.colorNeutralForeground1,
+    background: "var(--b23-card)",
+    ":hover": { background: "var(--b23-card)" },
+    // 当前标签更宽一些（基准 260px），变窄时也缩得更慢，并且至少保留 150px，标题尽量看得全
+    flex: "0 0.35 260px",
+    minWidth: "150px",
+    fontWeight: tokens.fontWeightSemibold,
+  },
   tabLine: { position: "absolute", left: "10px", right: "10px", bottom: 0, height: "3px", borderRadius: "3px 3px 0 0", background: "var(--b23-brand)" },
-  tabTitle: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  tabClose: { width: "20px", height: "20px", display: "grid", placeItems: "center", borderRadius: "4px", ":hover": { background: tokens.colorSubtleBackgroundPressed } },
+  tabTitle: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  tabIcon: { width: "16px", height: "16px", display: "grid", placeItems: "center", flexShrink: 0 },
+  tabClose: { width: "20px", height: "20px", flexShrink: 0, display: "grid", placeItems: "center", borderRadius: "4px", ":hover": { background: tokens.colorSubtleBackgroundPressed } },
   head: { display: "flex", alignItems: "center", gap: "14px", padding: "14px 16px 10px", flexShrink: 0 },
   headCover: { width: "112px", height: "63px", borderRadius: "var(--b23-r-m)", overflow: "hidden", flexShrink: 0, boxShadow: "var(--b23-shadow)" },
   headTitle: { fontSize: tokens.fontSizeBase500, fontWeight: tokens.fontWeightSemibold, lineHeight: "26px" },
@@ -261,6 +287,66 @@ function EmptyState() {
   );
 }
 
+/**
+ * 标签前面的状态图标（优先级从上到下）：
+ * 解析中（转圈）→ 有链接解析失败（红色）→ 有条目正在下载 / 排队（下载箭头；只有排队时跳动）
+ * → 可下载的条目都已下载（绿色对勾）→ 其余按来源类型显示（番剧、合集、收藏夹、批量……）。
+ */
+function TabStatus({ session, loading }: { session: ParseSession; loading: boolean }) {
+  const s = useStyles();
+  const st = useMemo(() => {
+    let downloading = 0;
+    let queued = 0;
+    let ok = 0;
+    let done = 0;
+    for (const it of leaves(session)) {
+      if (it.lib === "downloading") downloading++;
+      else if (it.lib === "queued") queued++;
+      if (it.access === "ok") {
+        ok++;
+        if (it.lib === "complete") done++;
+      }
+    }
+    return { downloading, queued, allDone: ok > 0 && done === ok, failed: session.sources.filter((x) => x.state === "failed").length };
+  }, [session]);
+
+  let icon: React.ReactElement;
+  let tip: string;
+  if (loading) {
+    icon = <Spinner size="extra-tiny" />;
+    tip = "正在解析";
+  } else if (st.failed) {
+    icon = <ErrorCircle16Filled color={tokens.colorStatusDangerForeground1} />;
+    tip = `${st.failed} 个链接解析失败`;
+  } else if (st.downloading || st.queued) {
+    icon = <ArrowDownload16Filled color="var(--b23-brand)" className={st.downloading ? undefined : "b23-dl-pulse"} />;
+    tip = [st.downloading && `${st.downloading} 项正在下载`, st.queued && `${st.queued} 项排队中`].filter(Boolean).join("，");
+  } else if (st.allDone) {
+    icon = <CheckmarkCircle16Filled color={tokens.colorPaletteGreenForeground1} />;
+    tip = "全部已下载";
+  } else {
+    const kind = session.sources.length > 1 ? "批量" : (session.sources[0]?.kindLabel ?? "");
+    icon = KIND_ICON[kind] ?? <Video16Regular />;
+    tip = kind || "已解析";
+  }
+  return (
+    <Tooltip content={tip} relationship="description">
+      <span className={s.tabIcon} aria-label={tip}>
+        {icon}
+      </span>
+    </Tooltip>
+  );
+}
+
+const KIND_ICON: Record<string, React.ReactElement> = {
+  番剧: <MoviesAndTv16Regular />,
+  合集: <Stack16Regular />,
+  收藏夹: <Star16Regular />,
+  多P视频: <VideoClipMultiple16Regular />,
+  "UP 主投稿": <Person16Regular />,
+  批量: <LinkMultiple16Regular />,
+};
+
 function LoadingSkeleton() {
   const s = useStyles();
   // 骨架与最终布局一致（借鉴竞品 C）
@@ -337,6 +423,7 @@ export function ParsePage() {
   const activeId = useParse((x) => x.activeId);
   const setActive = useParse((x) => x.setActive);
   const close = useParse((x) => x.close);
+  const closeTabs = useParse((x) => x.closeTabs);
   const viewMap = useParse((x) => x.view);
   const setView = useParse((x) => x.setView);
   const selMap = useParse((x) => x.selection);
@@ -513,14 +600,8 @@ export function ParsePage() {
                   transition={layoutSpring}
                   title={x.title}
                 >
+                  <TabStatus session={x} loading={loadingIds.has(x.id)} />
                   <span className={s.tabTitle}>{x.title}</span>
-                  {loadingIds.has(x.id) ? (
-                    <Badge size="tiny" appearance="ghost">
-                      解析中
-                    </Badge>
-                  ) : (
-                    <span style={{ fontSize: 11, opacity: 0.6 }}>{[...leaves(x)].length}</span>
-                  )}
                   <span
                     className={s.tabClose}
                     role="button"
@@ -538,9 +619,59 @@ export function ParsePage() {
             })}
           </AnimatePresence>
           <Tooltip content="新标签（也可以直接在标题栏粘贴链接）" relationship="label">
-            <Button appearance="subtle" size="small" icon={<Add16Regular />} onClick={() => setActive("")} style={{ marginBottom: 4 }} />
+            <Button appearance="subtle" size="small" icon={<Add16Regular />} onClick={() => setActive("")} style={{ marginBottom: 4, flexShrink: 0 }} />
           </Tooltip>
         </LayoutGroup>
+        <div style={{ flex: "1 1 0", minWidth: 0 }} />
+        {/* 标签菜单：标签变窄后标题看不全，这里列出全部标签；以及批量关闭 */}
+        <Menu positioning={{ align: "end" }}>
+          <MenuTrigger disableButtonEnhancement>
+            <Tooltip content="标签菜单" relationship="label">
+              <Button appearance="subtle" size="small" icon={<MoreHorizontal16Regular />} style={{ marginBottom: 4, flexShrink: 0 }} />
+            </Tooltip>
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList style={{ maxWidth: 360 }}>
+              {/* 标签列表单独滚动（标签很多时不撑出屏幕）；打开时把当前标签滚到可见处。下面的操作项始终可见 */}
+              <div
+                ref={(el) => el?.querySelector<HTMLElement>("[data-active-tab]")?.scrollIntoView({ block: "nearest" })}
+                style={{ maxHeight: "min(360px, calc(100vh - 300px))", overflowY: "auto", display: "grid", gap: 2 }}
+              >
+                {sessions.map((x) => (
+                  <MenuItem
+                    key={x.id}
+                    data-active-tab={x.id === activeId ? "" : undefined}
+                    icon={x.id === activeId ? <Checkmark16Regular /> : <span style={{ width: 16 }} />}
+                    onClick={() => setActive(x.id)}
+                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                  >
+                    <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 280 }}>{x.title}</span>
+                  </MenuItem>
+                ))}
+              </div>
+              {sessions.length > 0 && <MenuDivider />}
+              <MenuItem icon={<Add16Regular />} onClick={() => setActive("")}>
+                新建标签
+              </MenuItem>
+              <MenuDivider />
+              <MenuItem disabled={!activeId} onClick={() => activeId && close(activeId)}>
+                关闭当前标签
+              </MenuItem>
+              <MenuItem disabled={sessions.length < 2 || !activeId} onClick={() => closeTabs(sessions.filter((x) => x.id !== activeId).map((x) => x.id))}>
+                关闭其他标签
+              </MenuItem>
+              <MenuItem
+                disabled={!activeId || sessions.findIndex((x) => x.id === activeId) === sessions.length - 1}
+                onClick={() => closeTabs(sessions.slice(sessions.findIndex((x) => x.id === activeId) + 1).map((x) => x.id))}
+              >
+                关闭右侧标签
+              </MenuItem>
+              <MenuItem disabled={!sessions.length} onClick={() => closeTabs(sessions.map((x) => x.id))}>
+                关闭所有标签
+              </MenuItem>
+            </MenuList>
+          </MenuPopover>
+        </Menu>
       </div>
 
       {!session ? (
@@ -673,7 +804,7 @@ export function ParsePage() {
               </button>
             </Tooltip>
             <Button ref={dlBtn} appearance="primary" size="large" icon={<ArrowDownload20Filled />} disabled={!selectedItems.length} onClick={download}>
-              下载 {selectedItems.length || ""} 项<span className={s.kbd}>Ctrl+Enter</span>
+              {selectedItems.length ? `下载 ${selectedItems.length} 项` : "下载"}<span className={s.kbd}>Ctrl+Enter</span>
             </Button>
           </div>
           <DownloadOptionsDialog
