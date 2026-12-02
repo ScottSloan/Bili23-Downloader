@@ -261,8 +261,8 @@ export function SettingsPage() {
           </Item>
         </Section>
         <Section id="naming" title="命名">
-          <Item label="命名规则" desc="为番剧、合集、多P视频等分别设置默认规则">
-            <Button icon={<ChevronRight16Regular />} iconPosition="after" onClick={() => setPage("naming")}>
+          <Item label="命名规则" desc="可视化编辑文件夹与文件名；为番剧、合集、多P视频等分别设置默认规则">
+            <Button appearance="primary" icon={<ChevronRight16Regular />} iconPosition="after" onClick={() => setPage("naming")}>
               管理规则
             </Button>
           </Item>

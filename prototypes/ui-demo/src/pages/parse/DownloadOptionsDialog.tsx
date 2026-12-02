@@ -45,7 +45,7 @@ import { motion } from "motion/react";
 import type { ParseItem } from "../../mock/parse";
 import { fmtBytes } from "../../mock/rand";
 import { SAMPLES } from "../../mock/naming";
-import { useNaming } from "../../store";
+import { useNaming, useUi } from "../../store";
 import { fakePath } from "../naming/fakeRender";
 import { Cover } from "../../components/Cover";
 import { OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
@@ -444,7 +444,7 @@ export function DownloadOptionsDialog({
           label="命名规则"
           desc={
             <>
-              用于{kind || "全部类型"}；要新建或修改规则，请到 <Link>命名规则</Link>
+              用于{kind || "全部类型"}；要新建或修改规则，请到 <Link onClick={() => useUi.getState().setPage("naming")}>设置 › 命名规则</Link>
             </>
           }
           control={

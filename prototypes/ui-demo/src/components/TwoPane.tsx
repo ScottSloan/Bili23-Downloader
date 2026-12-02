@@ -3,6 +3,8 @@
  * 侧栏贯通布局（简约）时页面标题已显示在顶部标题栏，这里不再重复。
  */
 import { forwardRef } from "react";
+import { Button } from "@fluentui/react-components";
+import { ArrowLeft16Regular } from "@fluentui/react-icons";
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { PAGE_PAD, PageTitle } from "./PageTitle";
 
@@ -53,13 +55,20 @@ interface Props {
   smooth?: boolean;
   /** 主内容的额外样式（例如命名页的网格间距） */
   contentClassName?: string;
+  /** 子页面的返回入口（例如命名规则返回设置），显示在侧栏标题上方 */
+  back?: { label: string; onClick: () => void };
 }
 
-export const TwoPane = forwardRef<HTMLDivElement, Props>(function TwoPane({ title, sideLabel, side, children, smooth, contentClassName }, mainRef) {
+export const TwoPane = forwardRef<HTMLDivElement, Props>(function TwoPane({ title, sideLabel, side, children, smooth, contentClassName, back }, mainRef) {
   const s = useStyles();
   return (
     <div className={s.root}>
       <nav className={s.side} aria-label={sideLabel}>
+        {back && (
+          <Button appearance="subtle" size="small" icon={<ArrowLeft16Regular />} onClick={back.onClick} style={{ alignSelf: "flex-start", marginBottom: 6 }}>
+            {back.label}
+          </Button>
+        )}
         <PageTitle className={s.title}>{title}</PageTitle>
         {side}
       </nav>

@@ -84,7 +84,7 @@ function commands(dark: boolean): Cmd[] {
     { id: "go-parse", title: "前往 解析", keys: ["parse", "jiexi", "链接"], icon: "parse", run: go("parse") },
     { id: "go-downloads", title: "前往 下载", keys: ["download", "xiazai", "任务", "队列"], icon: "download", run: go("downloads") },
     { id: "go-library", title: "前往 媒体库", keys: ["library", "meitiku", "已下载"], icon: "library", run: go("library") },
-    { id: "go-naming", title: "前往 命名规则", keys: ["naming", "命名", "文件名"], icon: "naming", run: go("naming") },
+    { id: "go-naming", title: "前往 设置 › 命名规则", keys: ["naming", "命名", "文件名", "规则"], icon: "naming", run: go("naming") },
     { id: "go-settings", title: "前往 设置", keys: ["settings", "shezhi", "选项", "偏好"], icon: "settings", run: go("settings") },
     {
       id: "new-tab",

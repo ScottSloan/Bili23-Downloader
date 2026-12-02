@@ -73,7 +73,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { motion } from "motion/react";
-import { useNaming } from "../../store";
+import { useNaming, useUi } from "../../store";
 import { layoutSpring } from "../../theme/motion";
 import { FORMATTER_LABEL, SAMPLES, VARIABLES, segId, type Formatter, type NamingRule, type RuleRow, type Segment } from "../../mock/naming";
 import { fakeRender } from "./fakeRender";
@@ -669,6 +669,7 @@ export function NamingPage() {
     <TwoPane
       title="命名规则"
       sideLabel="规则库"
+      back={{ label: "设置", onClick: () => useUi.getState().setPage("settings") }}
       contentClassName={s.main}
       side={
         <>

@@ -212,13 +212,13 @@ export interface PickMods {
 
 const mods = (e: React.MouseEvent | React.KeyboardEvent, toggle = false): PickMods => ({ ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, toggle });
 
-/** 框选外壳：包住虚拟列表，画出选框 */
+/** 框选外壳：包住虚拟列表，画出选框；列表内禁止文本选择，拖动一律是框选 */
 function BoxSelect({ onBox, children }: { onBox: ViewProps["onBox"]; children: (setEl: (el: HTMLDivElement | null) => void) => React.ReactNode }) {
   const s = useStyles();
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const box = useMarquee(el, onBox);
   return (
-    <div className={s.boxWrap}>
+    <div className={s.boxWrap} style={{ userSelect: "none" }}>
       {children(setEl)}
       {box && <div className={s.marquee} style={box} />}
     </div>

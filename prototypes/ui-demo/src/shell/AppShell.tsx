@@ -24,8 +24,6 @@ import {
   ArrowDownload24Regular,
   Library24Filled,
   Library24Regular,
-  Rename24Filled,
-  Rename24Regular,
   Search24Filled,
   Search24Regular,
   Star24Filled,
@@ -154,14 +152,14 @@ const useStyles = makeStyles({
   navItemNeutral: { ":hover": { background: "rgba(127,127,127,.12)" } },
 });
 
-const PAGE_TITLE: Record<Page, string> = { parse: "解析", downloads: "下载", library: "媒体库", naming: "命名规则", settings: "设置" };
+const PAGE_TITLE: Record<Page, string> = { parse: "解析", downloads: "下载", library: "媒体库", naming: "设置 › 命名规则", settings: "设置" };
 
 const NAV: { id: Page; label: string; icon: React.ReactElement; iconOn: React.ReactElement }[] = [
   { id: "parse", label: "解析", icon: <Search24Regular />, iconOn: <Search24Filled /> },
   { id: "downloads", label: "下载", icon: <ArrowDownload24Regular />, iconOn: <ArrowDownload24Filled /> },
   { id: "library", label: "媒体库", icon: <Library24Regular />, iconOn: <Library24Filled /> },
-  { id: "naming", label: "命名规则", icon: <Rename24Regular />, iconOn: <Rename24Filled /> },
 ];
+// 命名规则不在导航栏：它是设置的子页面（设置 → 命名 → 命名规则），打开时导航栏高亮"设置"
 
 function useWide() {
   const [wide, setWide] = useState(() => innerWidth >= 1100);
@@ -208,7 +206,7 @@ export function AppShell() {
   const isDark = useEffective().mode === "dark";
 
   const navButton = (n: (typeof NAV)[number] | { id: Page; label: string; icon: React.ReactElement; iconOn: React.ReactElement }) => {
-    const on = page === n.id;
+    const on = page === n.id || (n.id === "settings" && page === "naming");
     return (
       <button
         key={n.id}

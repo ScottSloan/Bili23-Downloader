@@ -1,9 +1,9 @@
 /**
  * 鼠标框选（在滚动容器里拖出矩形，选中与之相交的条目）。
  *
- * - 只有按住 Ctrl（macOS 为 ⌘）按下鼠标才开始框选；不按 Ctrl 时拖动是普通的文本选择；
+ * - 与 Windows 资源管理器一致：直接按住左键拖动就是框选（从空白处或条目上都可以）；列表内不做文本选择；
  * - 条目用 data-sel-id 标记；按下后移动超过 5px 才算框选，否则仍是普通点击；
- * - Ctrl 框选替换当前选择，Ctrl+Shift 框选是"追加"；
+ * - 直接框选替换当前选择；按住 Ctrl（macOS 为 ⌘）或 Shift 框选是"追加"；
  * - 拖到容器上下边缘会自动滚动；虚拟列表滚出视口的条目会被卸载，所以每个条目第一次出现时记下它在内容坐标中的位置，
  *   之后即使被卸载，也按记下的位置判断是否在框内；
  * - 从按钮、复选框、输入框上按下不会开始框选。
@@ -117,13 +117,13 @@ export function useMarquee(
     };
 
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
+      if (e.button !== 0) return;
       const t = e.target as HTMLElement;
       if (t.closest("button, input, a, [role=button], [data-no-marquee]")) return;
       // 点在滚动条上
       if (e.clientX - el.getBoundingClientRect().left > el.clientWidth) return;
       const p = toContent(e.clientX, e.clientY);
-      st = { x0: p.x, y0: p.y, cx: e.clientX, cy: e.clientY, active: false, additive: e.shiftKey, cache: new Map(), raf: 0 };
+      st = { x0: p.x, y0: p.y, cx: e.clientX, cy: e.clientY, active: false, additive: e.shiftKey || e.ctrlKey || e.metaKey, cache: new Map(), raf: 0 };
       addEventListener("pointermove", onMove);
       addEventListener("pointerup", onUp);
     };
