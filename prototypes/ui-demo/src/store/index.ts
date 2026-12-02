@@ -138,6 +138,8 @@ interface ParseState {
   close: (id: string) => void;
   /** 一次关闭多个标签（关闭其他 / 右侧 / 全部）；当前标签被关掉时切到剩下的最近一个 */
   closeTabs: (ids: string[]) => void;
+  /** 拖动标签调整顺序：把 id 移到 toId 所在的位置 */
+  moveTab: (id: string, toId: string) => void;
   setView: (id: string, v: ViewMode) => void;
   setSelection: (id: string, sel: Set<string>) => void;
   toggle: (id: string, itemIds: string[], on: boolean) => void;
@@ -204,6 +206,16 @@ export const useParse = create<ParseState>((set, get) => ({
       const activeId =
         s.activeId === id ? (sessions[Math.min(i, sessions.length - 1)]?.id ?? "") : s.activeId;
       return { sessions, activeId };
+    }),
+  moveTab: (id, toId) =>
+    set((s) => {
+      const from = s.sessions.findIndex((x) => x.id === id);
+      const to = s.sessions.findIndex((x) => x.id === toId);
+      if (from < 0 || to < 0 || from === to) return {};
+      const sessions = [...s.sessions];
+      const [x] = sessions.splice(from, 1);
+      sessions.splice(to, 0, x);
+      return { sessions };
     }),
   closeTabs: (ids) =>
     set((s) => {

@@ -47,7 +47,7 @@ import {
   Info20Regular,
 } from "@fluentui/react-icons";
 import { useDownloads, useUi } from "../../store";
-import { useSidebarLayout } from "../../theme/context";
+import { PAGE_PAD, PageTitle } from "../../components/PageTitle";
 import { STATUS_LABEL, TASK_KINDS, type Task, type TaskStatus } from "../../mock/downloads";
 import { fmtBytes } from "../../mock/rand";
 import { Cover } from "../../components/Cover";
@@ -55,7 +55,8 @@ import { VirtualRows } from "../../components/VirtualRows";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", height: "100%" },
-  head: { padding: "14px 16px 8px 20px", display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" },
+  // 顶部对齐：标题与其他页面的标题在同一高度，右侧的速度信息不会把标题挤下去
+  head: { padding: `${PAGE_PAD.top}px 16px 8px ${PAGE_PAD.left}px`, display: "flex", alignItems: "flex-start", gap: "16px", flexWrap: "wrap" },
   // 当前速度：一块紧凑的卡片（速度 + 最近一分钟的速度折线 + 一行说明），不再平铺大号数字
   speedBox: {
     marginLeft: "auto",
@@ -187,7 +188,6 @@ export function DownloadsPage() {
   const setStatus = useDownloads((x) => x.setStatus);
   const remove = useDownloads((x) => x.remove);
   const setPage = useUi((x) => x.setPage);
-  const sidebarLayout = useSidebarLayout();
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   // 2.x 的筛选与排序（top_widget.py）：类型、画质；加入时间 / 标题 / 文件大小 / 进度，升序或降序
@@ -275,11 +275,7 @@ export function DownloadsPage() {
   return (
     <div className={s.root}>
       <div className={s.head}>
-        {!sidebarLayout && (
-          <Text size={500} weight="semibold">
-            下载
-          </Text>
-        )}
+        <PageTitle>下载</PageTitle>
         <div className={s.speedBox} aria-live="polite">
           <ArrowDownload20Filled color="var(--b23-brand)" />
           <div className={s.speedText}>

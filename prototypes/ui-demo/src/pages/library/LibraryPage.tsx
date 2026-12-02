@@ -6,7 +6,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Badge,
   Button,
-  Divider,
   DrawerBody,
   DrawerHeader,
   DrawerHeaderTitle,
@@ -15,6 +14,11 @@ import {
   MessageBarActions,
   MessageBarBody,
   MessageBarTitle,
+  Menu,
+  MenuItemRadio,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
   OverlayDrawer,
   Tab,
   TabList,
@@ -26,6 +30,7 @@ import {
   Add20Regular,
   ArrowSync20Regular,
   Dismiss24Regular,
+  Filter20Regular,
   FolderOpen20Regular,
   Grid20Regular,
   List20Regular,
@@ -37,12 +42,12 @@ import { FILE_STATE_LABEL, ROOTS, makeLibrary, workState, type FileState, type L
 import { fmtBytes } from "../../mock/rand";
 import { Cover } from "../../components/Cover";
 import { enter } from "../../theme/motion";
-import { useSidebarLayout } from "../../theme/context";
+import { PAGE_PAD, PageTitle } from "../../components/PageTitle";
 import { useUi } from "../../store";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", height: "100%" },
-  head: { padding: "18px 20px 8px", display: "flex", alignItems: "baseline", gap: "12px" },
+  head: { padding: `${PAGE_PAD.top}px 20px 8px ${PAGE_PAD.left}px`, display: "flex", alignItems: "baseline", gap: "12px" },
   bar: { display: "flex", alignItems: "center", gap: "8px", padding: "4px 16px 10px", flexWrap: "wrap" },
   scroll: { flex: 1, overflow: "auto", padding: "4px 20px 24px" },
   grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "18px 16px" },
@@ -76,7 +81,6 @@ function StateBadge({ state }: { state: FileState }) {
 export function LibraryPage() {
   const s = useStyles();
   const works = useMemo(makeLibrary, []);
-  const sidebarLayout = useSidebarLayout();
   const [view, setView] = useState<"wall" | "list">("wall");
   const [filter, setFilter] = useState<"all" | FileState>("all");
   const [q, setQ] = useState("");
@@ -98,21 +102,17 @@ export function LibraryPage() {
   return (
     <div className={s.root}>
       <div className={s.head}>
-        {!sidebarLayout && (
-          <Text size={600} weight="semibold">
-            媒体库
-          </Text>
-        )}
+        <PageTitle>媒体库</PageTitle>
         <span className={s.muted}>
           {works.length} 个作品 · {works.reduce((n, w) => n + w.entries.length, 0)} 个条目 · {fmtBytes(totalSize)}
         </span>
       </div>
       {offline > 0 && (
         <div style={{ padding: "0 16px 8px" }}>
-          <MessageBar intent="info" layout="multiline">
+          <MessageBar intent="warning">
             <MessageBarBody>
-              <MessageBarTitle>{ROOTS[1].label}</MessageBarTitle>
-              其中 {offline} 个作品暂时无法访问。接入磁盘后会自动恢复；如果文件已搬到别处，可以重新指定位置。
+              <MessageBarTitle>{ROOTS[1].path}</MessageBarTitle>
+              未找到，请检查路径是否存在或重新指定位置。
             </MessageBarBody>
             <MessageBarActions>
               <Button size="small" icon={<ArrowRouting20Regular />}>
@@ -131,14 +131,33 @@ export function LibraryPage() {
             列表
           </Tab>
         </TabList>
-        <Divider vertical style={{ height: 20, flexGrow: 0 }} />
-        <TabList size="small" selectedValue={filter} onTabSelect={(_, d) => setFilter(d.value as typeof filter)} appearance="subtle">
-          <Tab value="all">全部</Tab>
-          <Tab value="missing">缺失 {missing}</Tab>
-          <Tab value="unreachable">无法访问 {offline}</Tab>
-        </TabList>
         <div style={{ flex: 1 }} />
         <Input size="small" value={q} onChange={(_, d) => setQ(d.value)} contentBefore={<Search20Regular />} placeholder="搜索作品" style={{ width: 200 }} />
+        {/* 按文件状态筛选：收进一个按钮，选了条件时按钮上显示当前条件 */}
+        <Menu
+          checkedValues={{ state: [filter] }}
+          onCheckedValueChange={(_, d) => setFilter((d.checkedItems[0] ?? "all") as typeof filter)}
+          positioning={{ align: "end" }}
+        >
+          <MenuTrigger disableButtonEnhancement>
+            <Button size="small" appearance={filter === "all" ? "secondary" : "primary"} icon={<Filter20Regular />}>
+              {filter === "all" ? "筛选" : filter === "missing" ? "缺失" : "无法访问"}
+            </Button>
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              <MenuItemRadio name="state" value="all" secondaryContent={works.length}>
+                全部
+              </MenuItemRadio>
+              <MenuItemRadio name="state" value="missing" secondaryContent={missing}>
+                缺失
+              </MenuItemRadio>
+              <MenuItemRadio name="state" value="unreachable" secondaryContent={offline}>
+                无法访问
+              </MenuItemRadio>
+            </MenuList>
+          </MenuPopover>
+        </Menu>
         <Button size="small" icon={<ArrowSync20Regular />}>
           检查文件
         </Button>
