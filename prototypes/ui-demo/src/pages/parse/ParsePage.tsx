@@ -83,6 +83,7 @@ import { ExpandBox } from "../../components/ExpandBox";
 import { StartSections } from "./StartSections";
 import { ExprDialog } from "./ExprDialog";
 import { AppMark } from "../../components/AppMark";
+import { zhDndA11y } from "../../components/dndA11y";
 import { flyToDownloads } from "../../components/fly";
 
 /** 标签的基准宽度：随窗口变化，最大 200px */
@@ -443,7 +444,7 @@ function SessionHead({ session, actions }: { session: ParseSession; actions: Rea
 /** 不用 dnd-kit 的变换预演，顺序在拖动中直接改，位置变化交给 motion 的布局动画 */
 const noPreview = () => null;
 
-function SortableTab({ session, on, loading, onSelect, onClose }: { session: ParseSession; on: boolean; loading: boolean; onSelect: () => void; onClose: () => void }) {
+function SortableTab({ session, on, loading, onSelect, onClose, onMove }: { session: ParseSession; on: boolean; loading: boolean; onSelect: () => void; onClose: () => void; onMove: (dir: -1 | 1) => void }) {
   const s = useStyles();
   const { attributes, listeners, setNodeRef, isDragging } = useSortable({ id: session.id });
   return (
@@ -453,11 +454,19 @@ function SortableTab({ session, on, loading, onSelect, onClose }: { session: Par
       {...listeners}
       layout
       role="tab"
+      data-tab-id={session.id}
       aria-selected={on}
       aria-roledescription="可拖动的标签"
       className={mergeClasses(s.tab, on && s.tabOn)}
       onClick={onSelect}
       onAuxClick={(e) => e.button === 1 && onClose()}
+      onKeyDown={(e) => {
+        // 键盘调整顺序：Ctrl+Shift+左右方向键（与浏览器移动标签的习惯一致；空格仍是切换到这个标签）
+        if (e.ctrlKey && e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          e.preventDefault();
+          onMove(e.key === "ArrowLeft" ? -1 : 1);
+        }
+      }}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: isDragging ? 0.4 : 1, y: 0, transition: enter }}
       exit={{ opacity: 0, scale: 0.9, transition: exit }}
@@ -491,6 +500,7 @@ export function ParsePage() {
   const close = useParse((x) => x.close);
   const closeTabs = useParse((x) => x.closeTabs);
   const moveTab = useParse((x) => x.moveTab);
+  const [tabAnnounce, setTabAnnounce] = useState("");
   const tabSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const [dragTab, setDragTab] = useState<string | null>(null);
   const dragTabSession = dragTab ? sessions.find((x) => x.id === dragTab) : undefined;
@@ -670,10 +680,14 @@ export function ParsePage() {
   return (
     <div className={s.root}>
       <div className={s.tabs} role="tablist" aria-label="解析会话">
+        <span aria-live="polite" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
+          {tabAnnounce}
+        </span>
         <LayoutGroup id="tabs">
           {/* 标签可以左右拖动调整顺序（按下后移动 6px 才开始拖，单击仍是切换标签） */}
           <DndContext
             sensors={tabSensors}
+            accessibility={zhDndA11y("这个标签", (id) => `"${sessions.find((x) => x.id === id)?.title ?? ""}"标签`, "按住鼠标左右拖动可以调整标签的顺序；用键盘时按 Ctrl+Shift+左右方向键移动当前标签。")}
             collisionDetection={closestCenter}
             measuring={{ droppable: { measure: (el) => getClientRect(el, { ignoreTransform: true }) } }}
             onDragStart={(e) => setDragTab(String(e.active.id))}
@@ -697,6 +711,15 @@ export function ParsePage() {
                     loading={loadingIds.has(x.id)}
                     onSelect={() => setActive(x.id)}
                     onClose={() => close(x.id)}
+                    onMove={(d) => {
+                      const i = sessions.findIndex((y) => y.id === x.id);
+                      const to = sessions[i + d];
+                      if (!to) return;
+                      moveTab(x.id, to.id);
+                      setTabAnnounce(`"${x.title}"标签移到了第 ${i + d + 1} 个，共 ${sessions.length} 个`);
+                      // 移动后焦点留在这个标签上，方便连续移动
+                      setTimeout(() => document.querySelector<HTMLElement>(`[data-tab-id="${x.id}"]`)?.focus(), 0);
+                    }}
                   />
                 ))}
               </AnimatePresence>

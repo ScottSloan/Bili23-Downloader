@@ -14,6 +14,7 @@ import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyb
 import { CSS } from "@dnd-kit/utilities";
 import { DEFAULT_TREE_COLUMNS, useUi, type TreeColumnKey, type TreeColumnPref } from "../../store";
 import type { ParseItem } from "../../mock/parse";
+import { zhDndA11y } from "../../components/dndA11y";
 
 export interface ColumnDef {
   key: TreeColumnKey;
@@ -85,20 +86,7 @@ const useStyles = makeStyles({
   handle: { display: "grid", placeItems: "center", width: "20px", color: tokens.colorNeutralForeground3, cursor: "grab", touchAction: "none" },
 });
 
-// ---------------- 拖动时的读屏播报（dnd-kit 默认是英文） ----------------
-
-const label = (id: unknown) => COLUMNS[id as TreeColumnKey]?.label ?? String(id);
-const zhA11y = {
-  screenReaderInstructions: { draggable: "按空格键拿起这一列，用方向键移动，再按空格键放下；按 Esc 取消。" },
-  announcements: {
-    onDragStart: ({ active }: { active: { id: unknown } }) => `拿起了"${label(active.id)}"列`,
-    onDragOver: ({ active, over }: { active: { id: unknown }; over: { id: unknown } | null }) =>
-      over ? `"${label(active.id)}"列移到了"${label(over.id)}"的位置` : `"${label(active.id)}"列不在可放下的位置`,
-    onDragEnd: ({ active, over }: { active: { id: unknown }; over: { id: unknown } | null }) =>
-      over ? `"${label(active.id)}"列放在了"${label(over.id)}"的位置` : `放下了"${label(active.id)}"列`,
-    onDragCancel: ({ active }: { active: { id: unknown } }) => `取消了移动"${label(active.id)}"列`,
-  },
-};
+const zhA11y = zhDndA11y("这一列", (id) => `"${COLUMNS[id as TreeColumnKey]?.label ?? String(id)}"列`);
 
 // ---------------- 表头 ----------------
 

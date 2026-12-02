@@ -78,6 +78,7 @@ import { layoutSpring } from "../../theme/motion";
 import { FORMATTER_LABEL, SAMPLES, VARIABLES, segId, type Formatter, type NamingRule, type RuleRow, type Segment } from "../../mock/naming";
 import { fakeRender } from "./fakeRender";
 import { PaneItem, TwoPane } from "../../components/TwoPane";
+import { zhDndA11y } from "../../components/dndA11y";
 
 const useStyles = makeStyles({
   // 主内容的排布（滚动、内边距、最大宽度由 TwoPane 统一提供）
@@ -159,6 +160,14 @@ const useStyles = makeStyles({
 const INDENT = 24;
 
 const varDef = (name: string) => VARIABLES.find((v) => v.name === name);
+
+/** 读屏播报中片段的名字 */
+function segName(seg?: Segment): string {
+  if (!seg) return "片段";
+  if (seg.type === "var") return `"${varDef(seg.name)?.label ?? seg.name}"片段`;
+  if (seg.type === "text") return `文字"${seg.value}"`;
+  return "可选段";
+}
 
 /** AST → 文本语法（草案 02 §9），只读展示 */
 function segToText(seg: Segment): string {
@@ -520,6 +529,7 @@ function RowChips({ segments, onChange }: { segments: Segment[]; onChange: (segs
   return (
     <DndContext
       sensors={sensors}
+      accessibility={zhDndA11y("这个片段", (id) => segName(find(segments, String(id))))}
       collisionDetection={collision}
       onDragStart={(e) => setActiveId(String(e.active.id))}
       onDragOver={tryMove}
@@ -714,7 +724,12 @@ export function NamingPage() {
         {mode === "visual" ? (
           <div style={{ display: "grid", gap: 8 }}>
             {/* 目录层可以上下拖动调整顺序（按住左侧"第 N 层目录"拖）；文件名一行固定在最后 */}
-            <DndContext sensors={rowSensors} collisionDetection={closestCenter} onDragEnd={onRowDragEnd}>
+            <DndContext
+              sensors={rowSensors}
+              accessibility={zhDndA11y("这一层目录", (id) => `第 ${rule.rows.findIndex((r) => r.id === id) + 1} 层目录`)}
+              collisionDetection={closestCenter}
+              onDragEnd={onRowDragEnd}
+            >
               <SortableContext items={rule.rows.slice(0, -1).map((r) => r.id)} strategy={verticalListSortingStrategy}>
                 {rule.rows.map((row, i) => (
                   <RuleRowCard
