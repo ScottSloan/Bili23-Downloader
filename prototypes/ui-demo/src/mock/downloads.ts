@@ -26,6 +26,19 @@ export interface Task {
   /** 当前阶段，例如"视频流""音频流""合并" */
   stage?: string;
   createdAt: number;
+  // ---- 与 2.x 任务卡片对齐的信息（gui/component/download_list/item_delegate.py）----
+  /** UP 主 / 出品方 */
+  up?: string;
+  /** 时长（秒），显示在封面右下角 */
+  duration?: number;
+  /** 音质，例如 192K */
+  audio?: string;
+  /** 产物格式，例如 MP4 */
+  container?: string;
+  /** 附加内容：弹幕、字幕、封面、元数据 */
+  extras?: string[];
+  /** 完成时间（毫秒） */
+  completedAt?: number;
 }
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
@@ -72,8 +85,14 @@ export function makeTasks(n = 1200): Task[] {
       title: `${pick(r, WORDS.places)}${pick(r, WORDS.acts)}${i % 7 === 0 ? `（P${int(r, 1, 12)}）` : ""}`,
       ...(() => {
         const kind = pick(r, TASK_KINDS);
-        return { sub: `${pick(r, WORDS.ups)} · ${kind}`, kind };
+        const up = pick(r, WORDS.ups);
+        return { sub: `${up} · ${kind}`, kind, up };
       })(),
+      duration: int(r, 90, 1500),
+      audio: pick(r, ["192K", "132K", "192K", "Hi-Res 无损"]),
+      container: "MP4",
+      extras: ["弹幕", "字幕", "封面", "元数据"].filter(() => r() < 0.55),
+      completedAt: status === "completed" || status === "skipped" ? now - i * 97_000 + 600_000 : undefined,
       quality: pick(r, QUALITIES),
       size,
       progress,

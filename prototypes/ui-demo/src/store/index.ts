@@ -334,6 +334,11 @@ export const useDownloads = create<DownloadState>((set) => ({
           sub: it.sub,
           kind: it.kind,
           quality: "1080P 高码率 · AVC",
+          up: it.sub,
+          duration: 600 + i * 41,
+          audio: "192K",
+          container: "MP4",
+          extras: ["弹幕", "字幕", "元数据"],
           size: (200 + i * 37) * 1024 * 1024,
           progress: 0,
           speed: 0,
@@ -366,7 +371,7 @@ export const useDownloads = create<DownloadState>((set) => ({
           if (p >= 1) return { ...t, progress: 1, status: "merging" as const, speed: 0, stage: "合并音视频" };
           return { ...t, progress: p, speed: (4 + Math.random() * 12) * 1024 * 1024 };
         }
-        if (t.status === "merging" && Math.random() < 0.08) return { ...t, status: "completed" as const, stage: undefined };
+        if (t.status === "merging" && Math.random() < 0.08) return { ...t, status: "completed" as const, stage: undefined, completedAt: Date.now() };
         return t;
       });
       if (active < 4) {

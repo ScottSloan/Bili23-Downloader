@@ -41,15 +41,15 @@ import {
   ArrowSortUp20Regular,
   Dismiss12Regular,
   ArrowDownload24Regular,
-  ArrowDownload20Filled,
+  ArrowDownload16Regular,
   CheckmarkCircle20Filled,
   ErrorCircle20Filled,
   Info20Regular,
 } from "@fluentui/react-icons";
 import { useDownloads, useUi } from "../../store";
 import { PAGE_PAD, PageTitle } from "../../components/PageTitle";
-import { STATUS_LABEL, TASK_KINDS, type Task, type TaskStatus } from "../../mock/downloads";
-import { fmtBytes } from "../../mock/rand";
+import { TASK_KINDS, type Task, type TaskStatus } from "../../mock/downloads";
+import { fmtBytes, fmtDuration } from "../../mock/rand";
 import { Cover } from "../../components/Cover";
 import { VirtualRows } from "../../components/VirtualRows";
 
@@ -57,22 +57,19 @@ const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", height: "100%" },
   // 顶部对齐：标题与其他页面的标题在同一高度，右侧的速度信息不会把标题挤下去
   head: { padding: `${PAGE_PAD.top}px 16px 8px ${PAGE_PAD.left}px`, display: "flex", alignItems: "flex-start", gap: "16px", flexWrap: "wrap" },
-  // 当前速度：一块紧凑的卡片（速度 + 最近一分钟的速度折线 + 一行说明），不再平铺大号数字
-  speedBox: {
+  // 当前速度：只显示一个速度值（不画曲线、不做卡片），悬停看下载中的任务数与预计完成时间
+  speedInline: {
     marginLeft: "auto",
-    display: "flex",
+    alignSelf: "center",
+    display: "inline-flex",
     alignItems: "center",
-    gap: "12px",
-    padding: "6px 8px 6px 12px",
-    borderRadius: "var(--b23-r-l)",
-    background: "var(--b23-card)",
-    border: "1px solid var(--b23-stroke)",
-    boxShadow: "var(--b23-shadow)",
+    gap: "6px",
+    fontSize: tokens.fontSizeBase300,
+    color: tokens.colorNeutralForeground2,
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
   },
   chips: { display: "flex", alignItems: "center", gap: "6px", padding: "6px 16px", borderBottom: "1px solid var(--b23-stroke)", flexWrap: "wrap" },
-  speedText: { display: "grid", lineHeight: "18px" },
-  speedNum: { fontSize: tokens.fontSizeBase400, fontWeight: tokens.fontWeightSemibold, fontVariantNumeric: "tabular-nums" },
-  speedSub: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, whiteSpace: "nowrap" },
   bar: { display: "flex", alignItems: "center", gap: "8px", padding: "6px 16px 8px", borderBottom: "1px solid var(--b23-stroke)", flexWrap: "wrap" },
   list: { flex: 1, minHeight: 0 },
   section: {
@@ -83,25 +80,42 @@ const useStyles = makeStyles({
     background: "var(--b23-canvas)",
     fontWeight: tokens.fontWeightSemibold,
   },
+  // 任务卡片（信息对齐 2.x）：封面（左上类型、右下时长）| 标题、UP 主、媒体信息标签 | 进度条与状态行 | 操作
   row: {
-    height: "calc(100% - 6px)",
+    height: "calc(100% - 8px)",
     display: "grid",
-    gridTemplateColumns: "28px 72px minmax(0, 1fr) minmax(200px, 300px) 104px",
+    gridTemplateColumns: "28px 136px minmax(0, 1fr) minmax(240px, 340px) 104px",
     alignItems: "center",
-    gap: "12px",
-    padding: "0 10px",
+    gap: "14px",
+    padding: "0 12px",
     borderRadius: "var(--b23-r-l)",
     background: "var(--b23-card)",
     border: "1px solid transparent",
+    boxShadow: "var(--b23-shadow)",
     ":hover": { background: "var(--b23-card-hover)" },
     ":hover .b23-actions": { opacity: 1 },
   },
   rowSel: { border: "1px solid var(--b23-brand)", background: "var(--b23-brand-softer)" },
-  thumb: { width: "72px", height: "40px", borderRadius: "var(--b23-r-s)", overflow: "hidden" },
+  thumb: { position: "relative", width: "136px", height: "76px", borderRadius: "var(--b23-r-m)", overflow: "hidden" },
+  thumbPill: {
+    position: "absolute",
+    padding: "0 6px",
+    borderRadius: "999px",
+    background: "rgba(0,0,0,.55)",
+    color: "#fff",
+    fontSize: "11px",
+    lineHeight: "18px",
+    fontVariantNumeric: "tabular-nums",
+  },
+  mid: { minWidth: 0, display: "grid", gap: "4px", alignContent: "center" },
   title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  taskTitle: { fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   sub: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  prog: { display: "grid", gap: "4px" },
-  progMeta: { display: "flex", justifyContent: "space-between", fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums" },
+  tags: { display: "flex", gap: "4px", flexWrap: "nowrap", overflow: "hidden", marginTop: "2px" },
+  prog: { display: "grid", gap: "6px" },
+  progTop: { display: "grid", gridTemplateColumns: "minmax(0,1fr) 40px", alignItems: "center", gap: "8px" },
+  pct: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground2, textAlign: "right", fontVariantNumeric: "tabular-nums" },
+  statusLine: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   actions: { display: "flex", justifyContent: "flex-end", gap: "2px", opacity: 0.55, transitionProperty: "opacity", transitionDuration: tokens.durationFast },
   empty: { display: "grid", placeItems: "center", height: "100%", color: tokens.colorNeutralForeground3, gap: "8px", alignContent: "center" },
 });
@@ -113,59 +127,88 @@ const SECTIONS: { key: string; title: string; match: (t: Task) => boolean }[] = 
   { key: "done", title: "已完成", match: (t) => t.status === "completed" || t.status === "skipped" },
 ];
 
-/** 速度折线：面积 + 线，纵轴按最近的最大值归一 */
-function Sparkline({ values }: { values: number[] }) {
-  const w = 120;
-  const h = 32;
-  // 纵轴上限留 30% 余量，折线落在中部；横轴按已有采样铺开（至少按 12 个算，刚打开时不会只有一个点）
-  const max = Math.max(1, ...values) * 1.3;
-  const n = Math.max(12, values.length);
-  const pts = values.map((v, i) => [w - (values.length - 1 - i) * (w / (n - 1)), h - 2 - (v / max) * (h - 4)] as const);
-  if (pts.length < 2) return <svg width={w} height={h} aria-hidden />;
-  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const area = `${line} L${w},${h} L${pts[0][0].toFixed(1)},${h} Z`;
-  return (
-    <svg width={w} height={h} aria-hidden style={{ display: "block" }}>
-      <path d={area} fill="var(--b23-brand)" opacity={0.14} />
-      <path d={line} fill="none" stroke="var(--b23-brand)" strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 type SortKey = "created" | "title" | "size" | "progress";
 const SORT_LABEL: Record<SortKey, string> = { created: "加入时间", title: "标题", size: "文件大小", progress: "下载进度" };
 
 type Row = { kind: "section"; key: string; title: string; count: number } | { kind: "task"; key: string; t: Task };
 
+function fmtEta(sec: number): string {
+  if (sec < 60) return `${Math.max(1, Math.round(sec))} 秒`;
+  if (sec < 3600) return `${Math.floor(sec / 60)} 分 ${Math.round(sec % 60)} 秒`;
+  return `${Math.floor(sec / 3600)} 小时 ${Math.round((sec % 3600) / 60)} 分`;
+}
+
+function fmtTime(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** 媒体信息标签（2.x 的 getTagList + getAdditionalTagList）：画质、编码、音质、格式，以及附加内容 */
+function TaskTags({ t }: { t: Task }) {
+  const s = useStyles();
+  const [vq, codec] = t.quality.split(" · ");
+  const media = [vq, codec, t.audio, t.container].filter(Boolean) as string[];
+  return (
+    <div className={s.tags}>
+      {media.map((m) => (
+        <Badge key={m} appearance="outline" color="informative" size="small" shape="rounded">
+          {m}
+        </Badge>
+      ))}
+      {(t.extras ?? []).map((m) => (
+        <Badge key={m} appearance="tint" color="subtle" size="small" shape="rounded">
+          {m}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 右侧状态区（2.x 的 getStatusText）：进行中的任务是"进度条 + 百分比"，下面一行是
+ * "阶段 · 已下载 / 总大小 · 速度 · 剩余时间"；完成后是"大小 · 完成于 时间"；失败显示原因。
+ */
 function StatusCell({ t }: { t: Task }) {
   const s = useStyles();
   if (t.status === "downloading" || t.status === "paused" || t.status === "queued" || t.status === "merging") {
     const pct = Math.round(t.progress * 100);
-    const eta = t.speed ? Math.round(((1 - t.progress) * t.size) / t.speed) : 0;
+    const done = `${fmtBytes(t.progress * t.size)} / ${fmtBytes(t.size)}`;
+    const line =
+      t.status === "downloading"
+        ? [t.stage, done, `${fmtBytes(t.speed)}/s`, t.speed ? `剩余 ${fmtEta(((1 - t.progress) * t.size) / t.speed)}` : ""]
+        : t.status === "merging"
+          ? [fmtBytes(t.size), "正在合并音视频"]
+          : t.status === "paused"
+            ? [done, "已暂停"]
+            : [fmtBytes(t.size), "排队中"];
     return (
       <div className={s.prog}>
-        <div className={s.progMeta}>
-          <span>
-            {t.status === "downloading" ? `${t.stage} · ${pct}%` : t.status === "merging" ? "合并音视频…" : STATUS_LABEL[t.status]}
-          </span>
-          <span>{t.status === "downloading" ? `${fmtBytes(t.speed)}/s · 剩 ${eta}s` : fmtBytes(t.size)}</span>
+        <div className={s.progTop}>
+          <ProgressBar
+            value={t.status === "merging" ? undefined : t.progress}
+            thickness="large"
+            color={t.status === "paused" ? "warning" : "brand"}
+            shape="rounded"
+            style={{ transition: "none" }}
+          />
+          <span className={s.pct}>{t.status === "merging" ? "" : `${pct}%`}</span>
         </div>
-        <ProgressBar
-          value={t.status === "merging" ? undefined : t.progress}
-          thickness="large"
-          color={t.status === "paused" ? "warning" : "brand"}
-          shape="rounded"
-          style={{ transition: "none" }}
-        />
+        <span className={s.statusLine}>{line.filter(Boolean).join(" · ")}</span>
       </div>
     );
   }
   if (t.status === "failed")
     return (
       <Tooltip content={t.error ?? ""} relationship="description">
-        <span style={{ display: "flex", gap: 6, alignItems: "center", color: tokens.colorStatusDangerForeground1, fontSize: 12, minWidth: 0 }}>
-          <ErrorCircle20Filled style={{ flexShrink: 0 }} />
-          <span className={s.title}>{t.error}</span>
+        <span style={{ display: "grid", gap: 4, minWidth: 0 }}>
+          <span style={{ display: "flex", gap: 6, alignItems: "center", color: tokens.colorStatusDangerForeground1, fontSize: 12, minWidth: 0 }}>
+            <ErrorCircle20Filled style={{ flexShrink: 0 }} />
+            <span className={s.title}>{t.error}</span>
+          </span>
+          <span className={s.statusLine}>
+            {fmtBytes(t.progress * t.size)} / {fmtBytes(t.size)} · 已下载的部分会保留，重试时继续
+          </span>
         </span>
       </Tooltip>
     );
@@ -176,8 +219,9 @@ function StatusCell({ t }: { t: Task }) {
       </span>
     );
   return (
-    <span style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: tokens.colorNeutralForeground3 }}>
-      <CheckmarkCircle20Filled color={tokens.colorPaletteGreenForeground1} /> {fmtBytes(t.size)} · 已入库
+    <span style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums" }}>
+      <CheckmarkCircle20Filled color={tokens.colorPaletteGreenForeground1} style={{ flexShrink: 0 }} />
+      {fmtBytes(t.size)} · 完成于 {fmtTime(t.completedAt ?? t.createdAt)} · 已入库
     </span>
   );
 }
@@ -253,11 +297,6 @@ export function DownloadsPage() {
     return out;
   }, [tasks, filter, q, kinds, quals, sortKey, sortDir]);
 
-  // 最近 60 个采样（约 36 秒）的总速度，用于折线
-  const [history, setHistory] = useState<number[]>([]);
-  useEffect(() => {
-    setHistory((h) => [...h.slice(-59), counts.speed]);
-  }, [counts.speed]);
   const etaSec = counts.speed ? counts.remaining / counts.speed : 0;
   const eta = etaSec < 60 ? "不到 1 分钟" : etaSec < 3600 ? `约 ${Math.round(etaSec / 60)} 分钟` : `约 ${(etaSec / 3600).toFixed(1)} 小时`;
 
@@ -268,7 +307,7 @@ export function DownloadsPage() {
       else n.add(id);
       return n;
     });
-  const estimate = useCallback((r: Row) => (r.kind === "section" ? 40 : 62), []);
+  const estimate = useCallback((r: Row) => (r.kind === "section" ? 40 : 100), []);
   const isSticky = useCallback((r: Row) => r.kind === "section", []);
   const ids = [...sel];
 
@@ -276,16 +315,15 @@ export function DownloadsPage() {
     <div className={s.root}>
       <div className={s.head}>
         <PageTitle>下载</PageTitle>
-        <div className={s.speedBox} aria-live="polite">
-          <ArrowDownload20Filled color="var(--b23-brand)" />
-          <div className={s.speedText}>
-            <span className={s.speedNum}>{counts.downloading ? `${fmtBytes(counts.speed)}/s` : "空闲"}</span>
-            <span className={s.speedSub}>
-              {counts.downloading ? `${counts.downloading} 个任务下载中 · ${eta}完成` : counts.active ? `${counts.active} 个任务排队或暂停` : "当前没有下载任务"}
-            </span>
-          </div>
-          <Sparkline values={history} />
-        </div>
+        <Tooltip
+          content={counts.downloading ? `${counts.downloading} 个任务下载中 · ${eta}完成` : counts.active ? `${counts.active} 个任务排队或暂停` : "当前没有下载任务"}
+          relationship="description"
+        >
+          <span className={s.speedInline} aria-live="polite" aria-label="当前下载速度">
+            <ArrowDownload16Regular />
+            {counts.downloading ? `${fmtBytes(counts.speed)}/s` : "空闲"}
+          </span>
+        </Tooltip>
       </div>
       <div className={s.bar}>
         <TabList size="small" selectedValue={filter} onTabSelect={(_, d) => setFilter(d.value as Filter)}>
@@ -440,12 +478,23 @@ export function DownloadsPage() {
                   <Checkbox checked={sel.has(r.t.id)} onChange={() => toggle(r.t.id)} aria-label="选择任务" />
                   <div className={s.thumb}>
                     <Cover seed={r.t.coverSeed} dim={r.t.status === "failed"} />
+                    <span className={s.thumbPill} style={{ top: 4, left: 4 }}>
+                      {r.t.kind}
+                    </span>
+                    {r.t.duration ? (
+                      <span className={s.thumbPill} style={{ bottom: 4, right: 4 }}>
+                        {fmtDuration(r.t.duration)}
+                      </span>
+                    ) : null}
                   </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div className={s.title}>{r.t.title}</div>
-                    <div className={s.sub}>
-                      {r.t.sub} · {r.t.quality}
+                  <div className={s.mid}>
+                    <div className={s.taskTitle} title={r.t.title}>
+                      {r.t.title}
                     </div>
+                    <div className={s.sub}>
+                      {r.t.up ?? r.t.sub} · 加入于 {fmtTime(r.t.createdAt)}
+                    </div>
+                    <TaskTags t={r.t} />
                   </div>
                   <StatusCell t={r.t} />
                   <div className={mergeClasses("b23-actions", s.actions)}>
