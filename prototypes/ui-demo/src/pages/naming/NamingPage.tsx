@@ -42,7 +42,6 @@ import {
   Dismiss12Regular,
   Folder20Regular,
   Document20Regular,
-  ReOrderDotsVertical16Regular,
   Star16Filled,
   TextT20Regular,
   Warning16Filled,
@@ -87,24 +86,48 @@ const useStyles = makeStyles({
   },
   rowLabel: { display: "flex", alignItems: "center", gap: "6px", fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
   chips: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", minHeight: "34px" },
+  // 整个片段都可以拖动排序（按下后移动 4px 才开始拖，单击仍是打开 / 编辑）
   chip: {
+    position: "relative",
     display: "inline-flex",
     alignItems: "center",
     gap: "4px",
     height: "30px",
-    padding: "0 6px 0 2px",
+    padding: "0 8px",
     borderRadius: "var(--b23-r-m)",
     fontSize: tokens.fontSizeBase300,
-    cursor: "pointer",
+    cursor: "grab",
     userSelect: "none",
     border: "1px solid transparent",
     touchAction: "none",
+    ":active": { cursor: "grabbing" },
+    // 悬停在片段上时才显示右上角的删除按钮（只看自己这一层，不连带外层可选段）
+    ":hover > .b23-chip-x": { opacity: 1, transform: "scale(1)" },
+  },
+  // 删除按钮：浮在片段右上角，默认隐藏
+  chipX: {
+    position: "absolute",
+    top: "-7px",
+    right: "-7px",
+    width: "16px",
+    height: "16px",
+    borderRadius: "50%",
+    display: "grid",
+    placeItems: "center",
+    background: tokens.colorNeutralForeground2,
+    color: tokens.colorNeutralBackground1,
+    cursor: "pointer",
+    opacity: 0,
+    transform: "scale(.6)",
+    transitionProperty: "opacity, transform",
+    transitionDuration: tokens.durationFaster,
+    zIndex: 2,
+    ":hover": { background: tokens.colorStatusDangerForeground1 },
   },
   chipVar: { background: "var(--b23-brand-soft)", color: tokens.colorNeutralForeground1, border: "1px solid color-mix(in srgb, var(--b23-brand) 35%, transparent)" },
   chipText: { background: tokens.colorNeutralBackground3, border: `1px solid ${tokens.colorNeutralStroke2}`, fontFamily: tokens.fontFamilyMonospace, fontSize: "12px" },
-  chipOpt: { border: `1.5px dashed ${tokens.colorNeutralStroke1}`, padding: "2px 6px 2px 2px", height: "auto", minHeight: "34px", gap: "6px", background: "transparent" },
+  chipOpt: { border: `1.5px dashed ${tokens.colorNeutralStroke1}`, padding: "2px 8px", height: "auto", minHeight: "34px", gap: "6px", background: "transparent" },
   chipUnavailable: { opacity: 0.55 },
-  handle: { display: "grid", placeItems: "center", color: tokens.colorNeutralForeground3, cursor: "grab", width: "16px" },
   fmt: { fontSize: "11px", padding: "0 5px", borderRadius: "4px", background: "rgba(127,127,127,.16)", color: tokens.colorNeutralForeground2 },
   preview: { display: "grid", gap: "10px", padding: "14px", borderRadius: "var(--b23-r-l)", background: "var(--b23-card)", border: "1px solid var(--b23-stroke)" },
   path: { fontFamily: tokens.fontFamilyMonospace, fontSize: "13px", lineHeight: "22px", wordBreak: "break-all" },
@@ -115,6 +138,9 @@ const useStyles = makeStyles({
   diag: { display: "flex", alignItems: "flex-start", gap: "6px", fontSize: tokens.fontSizeBase200 },
   code: { fontFamily: tokens.fontFamilyMonospace, fontSize: "13px", padding: "12px 14px", borderRadius: "var(--b23-r-l)", background: tokens.colorNeutralBackground3, wordBreak: "break-all", lineHeight: "22px" },
 });
+
+/** 每层目录的缩进 */
+const INDENT = 24;
 
 const varDef = (name: string) => VARIABLES.find((v) => v.name === name);
 
@@ -202,43 +228,49 @@ function SortableChip({ seg, onChange, onRemove }: { seg: Segment; onChange: (s:
     zIndex: isDragging ? 5 : undefined,
     boxShadow: isDragging ? "0 6px 16px rgba(0,0,0,.2)" : undefined,
   };
-  const handle = (
-    <span className={s.handle} {...attributes} {...listeners} aria-label="拖动以调整顺序">
-      <ReOrderDotsVertical16Regular />
+  // 拖动绑定在整个片段上
+  const drag = { ...attributes, ...listeners, "aria-roledescription": "可拖动的片段" };
+  const removeBtn = (label: string) => (
+    <span
+      className={mergeClasses("b23-chip-x", s.chipX)}
+      role="button"
+      aria-label={label}
+      onPointerDown={(e) => e.stopPropagation() /* 不触发拖动 */}
+      onClick={(e) => {
+        e.stopPropagation();
+        onRemove();
+      }}
+    >
+      <Dismiss12Regular style={{ width: 10, height: 10 }} />
     </span>
   );
 
   if (seg.type === "text")
     return (
-      <span ref={setNodeRef} style={style} className={mergeClasses(s.chip, s.chipText)}>
-        {handle}
+      <span ref={setNodeRef} style={style} className={mergeClasses(s.chip, s.chipText)} {...drag}>
         <input
           value={seg.value}
           onChange={(e) => onChange({ ...seg, value: e.target.value })}
           size={Math.max(1, seg.value.length)}
-          style={{ border: "none", background: "transparent", color: "inherit", font: "inherit", outline: "none", whiteSpace: "pre" }}
+          style={{ border: "none", background: "transparent", color: "inherit", font: "inherit", outline: "none", whiteSpace: "pre", cursor: "text" }}
           aria-label="文字片段"
+          // 在输入框里按键是编辑文字，不是键盘拖动
+          onKeyDown={(e) => e.stopPropagation()}
         />
-        <span role="button" aria-label="删除" onClick={onRemove} style={{ opacity: 0.5, display: "grid" }}>
-          <Dismiss12Regular />
-        </span>
+        {removeBtn("删除")}
       </span>
     );
 
   if (seg.type === "optional")
     return (
-      <span ref={setNodeRef} style={style} className={mergeClasses(s.chip, s.chipOpt)}>
-        {handle}
+      <span ref={setNodeRef} style={style} className={mergeClasses(s.chip, s.chipOpt)} {...drag}>
         <Tooltip content="可选段：里面任何一个变量为空时，整段省略" relationship="description">
           <span style={{ fontSize: 11, color: tokens.colorNeutralForeground3 }}>可选</span>
         </Tooltip>
-        <ChipList
-          segments={seg.children}
-          onChange={(children) => onChange({ ...seg, children })}
-        />
-        <span role="button" aria-label="删除可选段" onClick={onRemove} style={{ opacity: 0.5, display: "grid" }}>
-          <Dismiss12Regular />
+        <span onPointerDown={(e) => e.stopPropagation() /* 拖里面的片段时不带动整个可选段 */}>
+          <ChipList segments={seg.children} onChange={(children) => onChange({ ...seg, children })} />
         </span>
+        {removeBtn("删除可选段")}
       </span>
     );
 
@@ -246,8 +278,7 @@ function SortableChip({ seg, onChange, onRemove }: { seg: Segment; onChange: (s:
   return (
     <Popover withArrow trapFocus positioning="below-start">
       <PopoverTrigger disableButtonEnhancement>
-        <span ref={setNodeRef} style={style} className={mergeClasses(s.chip, s.chipVar, def?.unavailable && s.chipUnavailable)} tabIndex={0}>
-          {handle}
+        <span ref={setNodeRef} style={style} className={mergeClasses(s.chip, s.chipVar, def?.unavailable && s.chipUnavailable)} {...drag}>
           <BracesVariable20Regular style={{ width: 16, height: 16, color: "var(--b23-brand)" }} />
           {def?.label ?? seg.name}
           {seg.formatters.map((f, i) => (
@@ -255,6 +286,7 @@ function SortableChip({ seg, onChange, onRemove }: { seg: Segment; onChange: (s:
               {FORMATTER_LABEL[f.kind]} {f.arg}
             </span>
           ))}
+          {removeBtn("删除变量")}
         </span>
       </PopoverTrigger>
       <PopoverSurface>
@@ -411,7 +443,16 @@ export function NamingPage() {
               {rule.rows.map((row, i) => {
                 const last = i === rule.rows.length - 1;
                 return (
-                  <motion.div key={row.id} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} className={s.rowCard}>
+                  <motion.div
+                    key={row.id}
+                    layout
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className={s.rowCard}
+                    // 每深一层目录向右缩进一格，文件名与最深一层目录同级之下，看起来就是一棵目录树
+                    style={{ marginLeft: i * INDENT }}
+                  >
                     <span className={s.rowLabel}>
                       {last ? <Document20Regular /> : <Folder20Regular />}
                       {last ? "文件名" : `第 ${i + 1} 层目录`}
