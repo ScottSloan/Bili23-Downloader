@@ -20,6 +20,21 @@ export type SearchFocus =
   | { kind: "parseItem"; sessionId: string; itemId: string };
 /** auto = 跟随主题风格（晴空展开、放映厅窄栏） */
 export type NavStyle = "auto" | "rail" | "expanded";
+
+export type TreeColumnKey = "order" | "title" | "flags" | "lib" | "duration" | "time" | "up";
+export interface TreeColumnPref {
+  key: TreeColumnKey;
+  show: boolean;
+}
+export const DEFAULT_TREE_COLUMNS: TreeColumnPref[] = [
+  { key: "order", show: true },
+  { key: "title", show: true },
+  { key: "flags", show: true },
+  { key: "lib", show: true },
+  { key: "duration", show: true },
+  { key: "time", show: true },
+  { key: "up", show: false },
+];
 /** 标题栏窗口按钮：auto = 按系统（macOS 红绿灯，其他系统用 Windows 式按钮）；demo 可在控制台强制切换 */
 export type WindowControls = "auto" | "windows" | "mac";
 
@@ -36,6 +51,8 @@ interface UiState {
   windowControls: WindowControls;
   /** 解析结果的默认视图（设置 → 解析）；新开的标签用它，页面上临时切换不影响默认值 */
   defaultView: ViewMode;
+  /** 列表视图显示哪些列、按什么顺序（2.x 的 parse_list_column）；标题列不能隐藏 */
+  treeColumns: TreeColumnPref[];
   loggedIn: boolean;
   loginOpen: boolean;
   firstRunOpen: boolean;
@@ -53,6 +70,7 @@ interface UiState {
   setNavStyle: (n: NavStyle) => void;
   setWindowControls: (w: WindowControls) => void;
   setDefaultView: (v: ViewMode) => void;
+  setTreeColumns: (c: TreeColumnPref[]) => void;
   setLoginOpen: (v: boolean) => void;
   setLoggedIn: (v: boolean) => void;
   setFirstRunOpen: (v: boolean) => void;
@@ -78,6 +96,7 @@ export const useUi = create<UiState>()(
       navStyle: "auto",
       windowControls: "auto",
       defaultView: "cards",
+      treeColumns: DEFAULT_TREE_COLUMNS,
       loggedIn: true,
       loginOpen: false,
       firstRunOpen: false,
@@ -94,6 +113,7 @@ export const useUi = create<UiState>()(
       setNavStyle: (navStyle) => set({ navStyle }),
       setWindowControls: (windowControls) => set({ windowControls }),
       setDefaultView: (defaultView) => set({ defaultView }),
+      setTreeColumns: (treeColumns) => set({ treeColumns }),
       setLoginOpen: (loginOpen) => set({ loginOpen }),
       setLoggedIn: (loggedIn) => set({ loggedIn }),
       setFirstRunOpen: (firstRunOpen) => set({ firstRunOpen }),
@@ -103,7 +123,7 @@ export const useUi = create<UiState>()(
     {
       name: "b23-ui-demo",
       version: 5,
-      partialize: (s) => ({ direction: s.direction, mode: s.mode, motion: s.motion, accent: s.accent, cardStyle: s.cardStyle, navStyle: s.navStyle, defaultView: s.defaultView, windowControls: s.windowControls }),
+      partialize: (s) => ({ direction: s.direction, mode: s.mode, motion: s.motion, accent: s.accent, cardStyle: s.cardStyle, navStyle: s.navStyle, defaultView: s.defaultView, windowControls: s.windowControls, treeColumns: s.treeColumns }),
       // 旧版本的偏好（含已淘汰的"樱桃汽水"、没有"跟随主题风格"的导航栏）直接丢弃
       migrate: () => ({}),
     },

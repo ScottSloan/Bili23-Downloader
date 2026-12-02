@@ -27,6 +27,18 @@ export interface ParseItem {
   isTarget?: boolean;
   /** 多P视频的分P（树视图里可展开；卡片视图里成为二级分组） */
   parts?: ParseItem[];
+  /** 时间（毫秒）：按来源不同是投稿时间、收藏时间、观看时间或添加时间（列表视图的"时间"列，见 timeLabelOf） */
+  time?: number;
+  /** UP 主（列表视图的可选列） */
+  up?: string;
+}
+
+/** 列表视图"时间"列在这个来源里代表什么（2.x 的 dyn_time：发布 / 收藏 / 观看时间） */
+export function timeLabelOf(src: { kindLabel: string }): string {
+  if (src.kindLabel === "收藏夹") return "收藏时间";
+  if (src.kindLabel === "历史记录") return "观看时间";
+  if (src.kindLabel === "稍后再看") return "添加时间";
+  return "投稿时间";
 }
 
 export interface ParseGroup {
@@ -70,15 +82,20 @@ function item(
   title: string,
   extra: Partial<ParseItem> = {},
 ): ParseItem {
+  const duration = int(r, 90, 1600);
+  const coverSeed = int(r, 1, 99999);
   return {
     id: nid("n"),
     order,
     title,
-    duration: int(r, 90, 1600),
-    coverSeed: int(r, 1, 99999),
+    duration,
+    coverSeed,
     access: "ok",
     flags: [],
     lib: "none",
+    // 由已有的值推出来，不额外消耗随机数（其余模拟数据保持不变）
+    time: Date.UTC(2026, 10, 30, 20) - ((coverSeed * 7919) % 1400) * 86_400_000 - (coverSeed % 86_400) * 1000,
+    up: WORDS.ups[coverSeed % WORDS.ups.length],
     ...extra,
   };
 }

@@ -14,13 +14,14 @@ import {
   ArrowDown16Regular,
 } from "@fluentui/react-icons";
 import { motion } from "motion/react";
-import type { ParseItem, ParseSession, ParseSource } from "../../mock/parse";
+import { timeLabelOf, type ParseItem, type ParseSession, type ParseSource } from "../../mock/parse";
 import { fmtDuration } from "../../mock/rand";
 import { Cover } from "../../components/Cover";
 import { FlagBadges, LibIcon, QualityBadge } from "../../components/LibBadge";
 import { VirtualRows } from "../../components/VirtualRows";
 import { useMarquee, type MarqueePhase } from "../../components/marquee";
-import { useParse } from "../../store";
+import { useParse, useUi, type TreeColumnKey } from "../../store";
+import { TreeHeader, fmtDate, gridTemplate, sortItems, type SortState } from "./treeColumns";
 import { cardRows, leafIdsOfGroup, leafIdsOfItem, leafIdsOfSource, rowIndexOf, selectableIds, treeRows, triState, type Row } from "./rows";
 import { layoutSpring } from "../../theme/motion";
 
@@ -568,6 +569,10 @@ export function CardView({ session, selection, onToggle, onPick, onBox, focus, s
 export function TreeView({ session, selection, onToggle, onPick, onBox, focus, scrollKey, morph, query }: ViewProps) {
   const s = useStyles();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [sort, setSort] = useState<SortState>(null);
+  const prefs = useUi((x) => x.treeColumns);
+  const cols = useMemo(() => prefs.filter((p) => p.show).map((p) => p.key), [prefs]);
+  const template = gridTemplate(cols);
   const toggleCollapse = (id: string) =>
     setCollapsed((c) => {
       const n = new Set(c);
@@ -575,124 +580,194 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, focus, s
       else n.add(id);
       return n;
     });
-  const rows = useMemo(() => treeRows(session, collapsed, query.toLowerCase()), [session, collapsed, query]);
+  // 点表头：升序 → 降序 → 恢复原顺序
+  const onSort = (k: TreeColumnKey) =>
+    setSort((cur) => (cur?.key !== k ? { key: k, dir: "asc" } : cur.dir === "asc" ? { key: k, dir: "desc" } : null));
+  // 排序只在各分组内进行，不打乱分组与分P
+  const sorted = useMemo<ParseSession>(
+    () => (sort ? { ...session, sources: session.sources.map((src) => ({ ...src, groups: src.groups.map((g) => ({ ...g, items: sortItems(g.items, sort) })) })) } : session),
+    [session, sort],
+  );
+  // "时间"列的含义随来源变化：收藏夹是收藏时间、历史记录是观看时间……混在一起时就叫"时间"
+  const timeLabel = useMemo(() => {
+    const labels = [...new Set(session.sources.map(timeLabelOf))];
+    return labels.length === 1 ? labels[0] : "时间";
+  }, [session]);
+  const rows = useMemo(() => treeRows(sorted, collapsed, query.toLowerCase()), [sorted, collapsed, query]);
   const estimate = useCallback((r: Row) => (r.kind === "source" ? 76 : r.kind === "group" ? 44 : 40), []);
   const isSticky = useCallback((r: Row) => r.kind === "group", []);
   const scrollTo = useMemo(() => (focus ? { index: rowIndexOf(rows, focus.id), nonce: focus.nonce } : null), [focus, rows]);
 
-  return (
-    <BoxSelect onBox={onBox}>
-      {(setEl) => (
-    <VirtualRows
-      rows={rows}
-      rowKey={(r) => r.key}
-      estimate={estimate}
-      isSticky={isSticky}
-      measureKey={collapsed.size}
-      onScrollEl={setEl}
-      scrollTo={scrollTo}
-      scrollKey={`${scrollKey}:tree`}
-      render={(r, { stuck }) => {
-        switch (r.kind) {
-          case "source":
-            return (
-              <SourceRow
-                src={r.src}
-                selection={selection}
-                onToggle={onToggle}
-                session={session}
-                collapsed={collapsed.has(r.src.id)}
-                onCollapse={() => toggleCollapse(r.src.id)}
-              />
-            );
-          case "group": {
-            const ids = selectableIds(leafIdsOfGroup(r.group), session);
-            return (
-              <GroupHead
-                title={r.group.title}
-                count={leafIdsOfGroup(r.group).length}
-                ids={ids}
-                selection={selection}
-                onToggle={onToggle}
-                stuck={stuck}
-                collapsed={collapsed.has(r.group.id)}
-                onCollapse={() => toggleCollapse(r.group.id)}
-              />
-            );
-          }
-          case "parent": {
-            const ids = leafIdsOfItem(r.item);
-            const st = triState(ids, selection);
-            return (
-              <div className={s.treeRow} style={{ paddingLeft: r.depth * 20 }}>
-                <span className={s.chev} onClick={() => toggleCollapse(r.item.id)}>
-                  {collapsed.has(r.item.id) ? <ChevronRight16Regular /> : <ChevronDown16Regular />}
-                </span>
-                <Checkbox checked={st} onChange={() => onToggle(ids, st !== true)} />
-                <div className={s.treeThumb}>
-                  <Cover seed={r.item.coverSeed} />
-                </div>
-                <span className={s.order}>#{r.item.order}</span>
-                <span className={s.treeTitle}>
-                  <Text weight="semibold">{r.item.title}</Text> <span className={s.muted}>· {ids.length} 个分P</span>
-                </span>
-                <span style={{ display: "flex", gap: 4 }}>
-                  <QualityBadge quality={r.item.quality} />
-                  <LibIcon status={r.item.lib} note={r.item.libNote} />
-                </span>
-              </div>
-            );
-          }
-          case "item": {
-            const it = r.item;
-            const on = selection.has(it.id);
-            const disabled = it.access !== "ok";
-            return (
-              <div
-                className={mergeClasses(s.treeRow, on && s.treeRowSel, focus?.flash && focus.id === it.id && s.flash)}
-                data-sel-id={disabled ? undefined : it.id}
-                style={{ paddingLeft: r.depth * 20 + 24, opacity: disabled ? 0.6 : 1, cursor: disabled ? "not-allowed" : "pointer" }}
-                onClick={(e) => !disabled && onPick(it.id, mods(e))}
-                onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-              >
+  /** 一行的各列（标题列里带缩进、展开箭头、缩略图） */
+  const cells = (it: ParseItem, depth: number, opts: { parent?: boolean; disabled?: boolean; partCount?: number }) =>
+    cols.map((k) => {
+      switch (k) {
+        case "order":
+          return (
+            <span key={k} className={s.order} style={{ width: "auto" }}>
+              #{it.order}
+            </span>
+          );
+        case "title":
+          return (
+            <span key={k} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, paddingLeft: Math.max(0, depth - 1) * 20 }}>
+              {opts.parent ? (
                 <span
-                  style={{ display: "contents" }}
+                  className={s.chev}
                   onClick={(e) => {
-                    // 点复选框 = 切换这一项，不影响其他已选条目
                     e.stopPropagation();
-                    e.preventDefault();
-                    if (!disabled) onPick(it.id, mods(e, true));
+                    toggleCollapse(it.id);
                   }}
                 >
-                  <Checkbox checked={on} disabled={disabled} tabIndex={-1} />
+                  {collapsed.has(it.id) ? <ChevronRight16Regular /> : <ChevronDown16Regular />}
                 </span>
-                <Morph id={it.id} morph={morph} className={s.treeThumb}>
-                  <Cover seed={it.coverSeed} dim={disabled} />
-                </Morph>
-                <span className={s.order}>#{it.order}</span>
-                <span className={s.treeTitle}>
-                  {it.isTarget && (
-                    <Tooltip content="链接指向的条目" relationship="label">
-                      <Location16Filled color="var(--b23-brand)" style={{ verticalAlign: "-3px", marginRight: 4 }} />
-                    </Tooltip>
-                  )}
-                  {it.title}
-                </span>
-                <span style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                  <FlagBadges flags={it.flags} access={it.access} />
-                  <QualityBadge quality={it.quality} />
-                  <LibIcon status={it.lib} note={it.libNote} progress={it.progress} />
-                </span>
-                <span className={s.dur}>{fmtDuration(it.duration)}</span>
-              </div>
-            );
-          }
-          default:
-            return null;
-        }
-      }}
-    />
-      )}
-    </BoxSelect>
+              ) : (
+                // 没有分P的条目也留出展开箭头的位置，标题才能和多P稿件对齐
+                <span style={{ width: 24, flexShrink: 0 }} />
+              )}
+              <Morph id={it.id} morph={morph && !opts.parent} className={s.treeThumb}>
+                <Cover seed={it.coverSeed} dim={opts.disabled} />
+              </Morph>
+              <span className={s.treeTitle}>
+                {it.isTarget && (
+                  <Tooltip content="链接指向的条目" relationship="label">
+                    <Location16Filled color="var(--b23-brand)" style={{ verticalAlign: "-3px", marginRight: 4 }} />
+                  </Tooltip>
+                )}
+                {opts.parent ? <Text weight="semibold">{it.title}</Text> : it.title}
+                {opts.parent && <span className={s.muted}> · {opts.partCount} 个分P</span>}
+              </span>
+            </span>
+          );
+        case "flags":
+          return (
+            <span key={k} style={{ display: "flex", gap: 4, overflow: "hidden" }}>
+              <FlagBadges flags={it.flags} access={it.access} />
+            </span>
+          );
+        case "lib":
+          return (
+            <span key={k} style={{ display: "flex", gap: 4, alignItems: "center" }}>
+              <LibIcon status={it.lib} note={it.libNote} progress={it.progress} />
+              <QualityBadge quality={it.quality} />
+            </span>
+          );
+        case "duration":
+          return (
+            <span key={k} className={s.dur} style={{ width: "auto" }}>
+              {fmtDuration(opts.parent && it.parts ? it.parts.reduce((n, p) => n + p.duration, 0) : it.duration)}
+            </span>
+          );
+        case "time":
+          return (
+            <span key={k} className={s.dur} style={{ width: "auto" }}>
+              {fmtDate(it.time)}
+            </span>
+          );
+        case "up":
+          return (
+            <span key={k} className={s.muted} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {it.up ?? "—"}
+            </span>
+          );
+      }
+    });
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      <TreeHeader timeLabel={timeLabel} sort={sort} onSort={onSort} />
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <BoxSelect onBox={onBox}>
+          {(setEl) => (
+            <VirtualRows
+              rows={rows}
+              rowKey={(r) => r.key}
+              estimate={estimate}
+              isSticky={isSticky}
+              measureKey={`${collapsed.size}:${template}`}
+              onScrollEl={setEl}
+              scrollTo={scrollTo}
+              scrollKey={`${scrollKey}:tree`}
+              render={(r, { stuck }) => {
+                switch (r.kind) {
+                  case "source":
+                    return (
+                      <SourceRow
+                        src={r.src}
+                        selection={selection}
+                        onToggle={onToggle}
+                        session={session}
+                        collapsed={collapsed.has(r.src.id)}
+                        onCollapse={() => toggleCollapse(r.src.id)}
+                      />
+                    );
+                  case "group": {
+                    const ids = selectableIds(leafIdsOfGroup(r.group), session);
+                    return (
+                      <GroupHead
+                        title={r.group.title}
+                        count={leafIdsOfGroup(r.group).length}
+                        ids={ids}
+                        selection={selection}
+                        onToggle={onToggle}
+                        stuck={stuck}
+                        collapsed={collapsed.has(r.group.id)}
+                        onCollapse={() => toggleCollapse(r.group.id)}
+                      />
+                    );
+                  }
+                  case "parent": {
+                    const ids = leafIdsOfItem(r.item);
+                    const st = triState(ids, selection);
+                    return (
+                      <div className={s.treeRow} style={{ display: "grid", gridTemplateColumns: template, columnGap: 12, padding: "0 10px" }}>
+                        <Checkbox checked={st} onChange={() => onToggle(ids, st !== true)} />
+                        {cells(r.item, r.depth, { parent: true, partCount: ids.length })}
+                      </div>
+                    );
+                  }
+                  case "item": {
+                    const it = r.item;
+                    const on = selection.has(it.id);
+                    const disabled = it.access !== "ok";
+                    return (
+                      <div
+                        className={mergeClasses(s.treeRow, on && s.treeRowSel, focus?.flash && focus.id === it.id && s.flash)}
+                        data-sel-id={disabled ? undefined : it.id}
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: template,
+                          columnGap: 12,
+                          padding: "0 10px",
+                          opacity: disabled ? 0.6 : 1,
+                          cursor: disabled ? "not-allowed" : "pointer",
+                        }}
+                        onClick={(e) => !disabled && onPick(it.id, mods(e))}
+                        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+                      >
+                        <span
+                          style={{ display: "contents" }}
+                          onClick={(e) => {
+                            // 点复选框 = 切换这一项，不影响其他已选条目
+                            e.stopPropagation();
+                            e.preventDefault();
+                            if (!disabled) onPick(it.id, mods(e, true));
+                          }}
+                        >
+                          <Checkbox checked={on} disabled={disabled} tabIndex={-1} />
+                        </span>
+                        {cells(it, r.depth, { disabled })}
+                      </div>
+                    );
+                  }
+                  default:
+                    return null;
+                }
+              }}
+            />
+          )}
+        </BoxSelect>
+      </div>
+    </div>
   );
 }

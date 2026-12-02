@@ -33,6 +33,7 @@ import { useUi } from "../../store";
 import { PaneItem, TwoPane } from "../../components/TwoPane";
 import { OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
 import { useDownloadOptions } from "../parse/DownloadOptionsDialog";
+import { ColumnEditor } from "../parse/treeColumns";
 import { AccentPicker, CardStylePicker, StylePicker } from "../../components/Appearance";
 
 const useStyles = makeStyles({
@@ -201,6 +202,9 @@ export function SettingsPage() {
               <Radio value="cards" label="卡片" />
               <Radio value="tree" label="列表（经典树形）" />
             </RadioGroup>
+          </Item>
+          <Item label="列表视图的列" desc="显示哪些列、按什么顺序（在列表视图的表头也可以直接拖动调整）" stacked>
+            <ColumnEditor />
           </Item>
           <Item label="默认勾选" desc="解析完成后自动勾选哪些条目">
             <Dd options={["链接指向的条目（没有时全选）", "全部可用条目", "不勾选"]} />
