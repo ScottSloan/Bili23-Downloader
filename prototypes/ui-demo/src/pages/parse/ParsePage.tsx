@@ -80,6 +80,7 @@ import { DuplicateDialog, buildCases, type DupCase } from "./DuplicateDialog";
 import { EXPR_HINTS, resolveExpr } from "./selectExpr";
 import { TOASTER_ID } from "../../components/toaster";
 import { ExpandBox } from "../../components/ExpandBox";
+import { StartSections } from "./StartSections";
 import { ExprDialog } from "./ExprDialog";
 import { AppMark } from "../../components/AppMark";
 import { flyToDownloads } from "../../components/fly";
@@ -197,8 +198,9 @@ const useStyles = makeStyles({
     fontFamily: "inherit",
     ":hover": { background: tokens.colorSubtleBackgroundHover },
   },
-  empty: { flex: 1, display: "grid", placeItems: "center", padding: "24px" },
-  emptyBox: { width: "min(680px, 100%)", display: "grid", gap: "28px", justifyItems: "center" },
+  // 新标签页（起始页）：上方是链接框，下方是"我的收藏"与"最近解析"；内容多时整页滚动
+  empty: { flex: 1, minHeight: 0, overflowY: "auto", display: "grid", justifyItems: "center", alignContent: "start", gap: "36px", padding: "clamp(24px, 7vh, 72px) 24px 48px" },
+  emptyBox: { width: "min(680px, 100%)", display: "grid", gap: "24px", justifyItems: "center" },
   // 新标签页的链接框：圆角大框，右下角一个圆形"解析"按钮；内容多行时整体长高
   linkBox: {
     width: "100%",
@@ -276,7 +278,7 @@ function EmptyState() {
   return (
     <div className={s.empty}>
       <motion.div className={s.emptyBox} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: enter }}>
-        <AppMark size={64} />
+        <AppMark size={52} />
         <div className={s.linkBox}>
           <textarea
             ref={ta}
@@ -300,6 +302,9 @@ function EmptyState() {
             </button>
           </Tooltip>
         </div>
+      </motion.div>
+      <motion.div style={{ width: "100%", display: "grid", justifyItems: "center" }} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: { ...enter, delay: 0.06 } }}>
+        <StartSections />
       </motion.div>
     </div>
   );
@@ -696,6 +701,17 @@ export function ParsePage() {
                 ))}
               </AnimatePresence>
             </SortableContext>
+            {/* 新标签页：还没有解析内容时显示一个"新标签"，关掉它回到上一个标签 */}
+            {activeId === "" && sessions.length > 0 && (
+              <motion.div className={mergeClasses(s.tab, s.tabOn)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: enter }} role="tab" aria-selected>
+                <Add16Regular style={{ flexShrink: 0 }} />
+                <span className={s.tabTitle}>新标签</span>
+                <span className={s.tabClose} role="button" aria-label="关闭标签" onClick={() => setActive(sessions[sessions.length - 1].id)}>
+                  <Dismiss12Regular />
+                </span>
+                <motion.span layoutId="tab-line" className={s.tabLine} transition={layoutSpring} />
+              </motion.div>
+            )}
             <DragOverlay dropAnimation={null}>
               {dragTabSession ? (
                 <div className={mergeClasses(s.tab, s.tabOn, s.tabGhost)}>
