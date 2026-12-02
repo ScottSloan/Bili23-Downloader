@@ -115,11 +115,20 @@ export function LibIcon({ status, note, progress }: { status: LibStatus; note?: 
 }
 
 /** 已下载文件的清晰度，单独一个徽标 */
-export function QualityBadge({ quality }: { quality?: string }) {
+/**
+ * onDark：叠在封面上时用半透明深底白字（与时长胶囊一致），否则描边样式的深色文字压在封面渐变上看不清。
+ */
+export function QualityBadge({ quality, onDark }: { quality?: string; onDark?: boolean }) {
   if (!quality) return null;
   return (
     <Tooltip content={`媒体库中已有文件的清晰度：${quality}`} relationship="description">
-      <Badge appearance="outline" color="informative" size="small" shape="rounded">
+      <Badge
+        appearance="outline"
+        color="informative"
+        size="small"
+        shape="rounded"
+        style={onDark ? { color: "#fff", background: "rgba(0,0,0,.55)", borderColor: "rgba(255,255,255,.35)", backdropFilter: "blur(6px)" } : undefined}
+      >
         {quality}
       </Badge>
     </Tooltip>

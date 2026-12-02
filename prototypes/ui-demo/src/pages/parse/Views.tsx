@@ -257,7 +257,7 @@ const ItemCard = memo(function ItemCard({
   const badges = (
     <>
       <LibIcon status={it.lib} note={it.libNote} progress={it.progress} />
-      <QualityBadge quality={it.quality} />
+      <QualityBadge quality={it.quality} onDark={overlay} />
       <FlagBadges flags={it.flags} access={it.access} />
     </>
   );
