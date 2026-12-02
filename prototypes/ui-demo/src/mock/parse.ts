@@ -218,7 +218,7 @@ function batch(): ParseSession {
   });
   return {
     id: "s-batch",
-    title: "批量解析（3 个链接）",
+    title: "批量解析",
     sources: [
       {
         id: "src-w",
@@ -384,7 +384,7 @@ export function sessionFromCollections(list: MyCollection[]): ParseSession {
   });
   return {
     id: nid("s"),
-    title: list.length === 1 ? list[0].title : `批量解析（${list.length} 个收藏）`,
+    title: list.length === 1 ? list[0].title : "批量解析",
     sources,
   };
 }
