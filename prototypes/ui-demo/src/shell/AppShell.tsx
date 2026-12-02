@@ -11,11 +11,6 @@ import {
   Button,
   CounterBadge,
   Toaster,
-  Menu,
-  MenuItemRadio,
-  MenuList,
-  MenuPopover,
-  MenuTrigger,
   Popover,
   PopoverSurface,
   PopoverTrigger,
@@ -286,37 +281,17 @@ export function AppShell() {
       <Tooltip content="外观：主题风格、强调色、卡片样式（Demo 控制台）" relationship="label">
         <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setDemoPanelOpen(true)} />
       </Tooltip>
-      {/* 明暗：跟随系统（默认，电脑图标）/ 浅色 / 深色；按钮图标显示当前选择 */}
-      <Menu
-        checkedValues={{ mode: [mode] }}
-        onCheckedValueChange={(_, d) => setMode((d.checkedItems[0] ?? "system") as typeof mode)}
-        positioning={{ align: "end" }}
+      {/* 明暗：点一下在 跟随系统（默认，电脑图标）→ 浅色 → 深色 之间轮换；图标显示当前选择 */}
+      <Tooltip
+        content={`明暗：${mode === "system" ? `跟随系统（当前${isDark ? "深色" : "浅色"}）` : mode === "dark" ? "深色" : "浅色"}，点击切换为${mode === "system" ? "浅色" : mode === "light" ? "深色" : "跟随系统"}`}
+        relationship="label"
       >
-        <MenuTrigger disableButtonEnhancement>
-          <Tooltip
-            content={`明暗：${mode === "system" ? `跟随系统（当前${isDark ? "深色" : "浅色"}）` : mode === "dark" ? "深色" : "浅色"}`}
-            relationship="label"
-          >
-            <Button
-              appearance="subtle"
-              icon={mode === "system" ? <Desktop20Regular /> : mode === "dark" ? <WeatherMoon20Regular /> : <WeatherSunny20Regular />}
-            />
-          </Tooltip>
-        </MenuTrigger>
-        <MenuPopover>
-          <MenuList>
-            <MenuItemRadio name="mode" value="system" icon={<Desktop20Regular />}>
-              跟随系统
-            </MenuItemRadio>
-            <MenuItemRadio name="mode" value="light" icon={<WeatherSunny20Regular />}>
-              浅色
-            </MenuItemRadio>
-            <MenuItemRadio name="mode" value="dark" icon={<WeatherMoon20Regular />}>
-              深色
-            </MenuItemRadio>
-          </MenuList>
-        </MenuPopover>
-      </Menu>
+        <Button
+          appearance="subtle"
+          icon={mode === "system" ? <Desktop20Regular /> : mode === "dark" ? <WeatherMoon20Regular /> : <WeatherSunny20Regular />}
+          onClick={() => setMode(mode === "system" ? "light" : mode === "light" ? "dark" : "system")}
+        />
+      </Tooltip>
       {/* 窗口按钮跟随平台而不是主题：Windows 在右上角，macOS 是左上角的红绿灯 */}
       {mac ? <span style={{ width: 10 }} /> : (
         <>
