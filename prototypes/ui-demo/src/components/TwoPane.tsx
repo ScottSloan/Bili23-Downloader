@@ -3,20 +3,21 @@
  * 侧栏贯通布局（简约）时页面标题已显示在顶部标题栏，这里不再重复。
  */
 import { forwardRef } from "react";
-import { Text, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
-import { useSidebarLayout } from "../theme/context";
+import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { PAGE_PAD, PageTitle } from "./PageTitle";
 
-/** 侧栏宽度与主内容最大宽度（两页共用） */
+/** 侧栏宽度（两页共用） */
 export const PANE_SIDE_WIDTH = 220;
-export const PANE_CONTENT_MAX = 860;
 
 const useStyles = makeStyles({
   root: { display: "grid", gridTemplateColumns: `${PANE_SIDE_WIDTH}px minmax(0,1fr)`, height: "100%" },
-  side: { padding: "18px 10px", borderRight: "1px solid var(--b23-stroke)", display: "flex", flexDirection: "column", gap: "2px", overflowY: "auto" },
-  title: { padding: "0 12px 12px" },
+  side: { padding: `${PAGE_PAD.top}px 10px`, borderRight: "1px solid var(--b23-stroke)", display: "flex", flexDirection: "column", gap: "2px", overflowY: "auto" },
+  // 侧栏左内边距 10px + 10px = 页面统一的 20px
+  title: { padding: `0 ${PAGE_PAD.left - 10}px 12px` },
   main: { overflow: "auto", padding: "18px 28px 60px" },
   smooth: { scrollBehavior: "smooth" },
-  content: { maxWidth: `${PANE_CONTENT_MAX}px` },
+  // 内容区拉通到右边（与下载页一致），不再限制最大宽度
+  content: {},
   item: {
     display: "flex",
     alignItems: "center",
@@ -56,15 +57,10 @@ interface Props {
 
 export const TwoPane = forwardRef<HTMLDivElement, Props>(function TwoPane({ title, sideLabel, side, children, smooth, contentClassName }, mainRef) {
   const s = useStyles();
-  const sidebarLayout = useSidebarLayout();
   return (
     <div className={s.root}>
       <nav className={s.side} aria-label={sideLabel}>
-        {!sidebarLayout && (
-          <Text size={500} weight="semibold" className={s.title}>
-            {title}
-          </Text>
-        )}
+        <PageTitle className={s.title}>{title}</PageTitle>
         {side}
       </nav>
       <div ref={mainRef} className={mergeClasses(s.main, smooth && s.smooth)}>

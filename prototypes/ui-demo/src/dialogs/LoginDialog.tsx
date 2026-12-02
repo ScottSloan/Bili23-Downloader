@@ -114,11 +114,6 @@ export function LoginDialog() {
                   </AnimatePresence>
                 </div>
                 <Text weight="semibold">{caption[state]}</Text>
-                <Text size={200} style={{ color: tokens.colorNeutralForeground3, textAlign: "center" }}>
-                  demo 中的二维码是占位图案，不能扫描；3 秒后会模拟"已扫码"。
-                  <br />
-                  登录信息只保存在本机的系统凭据库中。
-                </Text>
               </div>
             ) : (
               <div style={{ display: "grid", gap: 10, padding: "24px 8px", textAlign: "center" }}>

@@ -53,6 +53,19 @@ import {
   TextBulletListTree20Regular,
 } from "@fluentui/react-icons";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  closestCenter,
+  getClientRect,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragMoveEvent,
+  type DragOverEvent,
+} from "@dnd-kit/core";
+import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import { useDownloads, useParse, useUi, type ViewMode } from "../../store";
 import { useEffective } from "../../theme/context";
 import { getDirection } from "../../theme/directions";
@@ -70,6 +83,9 @@ import { ExpandBox } from "../../components/ExpandBox";
 import { ExprDialog } from "./ExprDialog";
 import { AppMark } from "../../components/AppMark";
 import { flyToDownloads } from "../../components/fly";
+
+/** 标签的基准宽度：随窗口变化，最大 200px */
+const TAB_W = "clamp(120px, 15%, 200px)";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", height: "100%", minHeight: 0 },
@@ -90,8 +106,9 @@ const useStyles = makeStyles({
     gap: "8px",
     height: "36px",
     padding: "0 6px 0 10px",
-    // 所有标签等宽（基准 200px），放不下时一起按比例缩小；极多时只剩状态图标（标题、关闭按钮被裁掉），从右侧菜单切换
-    flex: "0 1 200px",
+    // 所有标签等宽，宽度随窗口变化（标签栏宽度的 15%，介于 120～200px）；放不下时一起按比例缩小，
+    // 极多时只剩状态图标（标题、关闭按钮被裁掉），从右侧菜单切换
+    flex: `0 1 ${TAB_W}`,
     minWidth: "32px",
     overflow: "hidden",
     border: "none",
@@ -108,11 +125,12 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
     background: "var(--b23-card)",
     ":hover": { background: "var(--b23-card)" },
-    // 当前标签更宽一些（基准 260px），变窄时也缩得更慢，并且至少保留 150px，标题尽量看得全
-    flex: "0 0.35 260px",
-    minWidth: "150px",
+    // 当前标签平时和其他标签一样宽；标签多到一起变窄时，它不跟着缩，保持完整宽度，标题看得全
+    flex: `0 0 ${TAB_W}`,
     fontWeight: tokens.fontWeightSemibold,
   },
+  // 拖动标签时跟随指针的副本
+  tabGhost: { width: "160px", boxShadow: "0 8px 20px rgba(0,0,0,.3)", borderRadius: "var(--b23-r-m)", cursor: "grabbing" },
   tabLine: { position: "absolute", left: "10px", right: "10px", bottom: 0, height: "3px", borderRadius: "3px 3px 0 0", background: "var(--b23-brand)" },
   tabTitle: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   tabIcon: { width: "16px", height: "16px", display: "grid", placeItems: "center", flexShrink: 0 },
@@ -417,6 +435,49 @@ function SessionHead({ session, actions }: { session: ParseSession; actions: Rea
   );
 }
 
+/** 不用 dnd-kit 的变换预演，顺序在拖动中直接改，位置变化交给 motion 的布局动画 */
+const noPreview = () => null;
+
+function SortableTab({ session, on, loading, onSelect, onClose }: { session: ParseSession; on: boolean; loading: boolean; onSelect: () => void; onClose: () => void }) {
+  const s = useStyles();
+  const { attributes, listeners, setNodeRef, isDragging } = useSortable({ id: session.id });
+  return (
+    <motion.button
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      layout
+      role="tab"
+      aria-selected={on}
+      aria-roledescription="可拖动的标签"
+      className={mergeClasses(s.tab, on && s.tabOn)}
+      onClick={onSelect}
+      onAuxClick={(e) => e.button === 1 && onClose()}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: isDragging ? 0.4 : 1, y: 0, transition: enter }}
+      exit={{ opacity: 0, scale: 0.9, transition: exit }}
+      transition={layoutSpring}
+      title={session.title}
+    >
+      <TabStatus session={session} loading={loading} />
+      <span className={s.tabTitle}>{session.title}</span>
+      <span
+        className={s.tabClose}
+        role="button"
+        aria-label="关闭标签"
+        onPointerDown={(e) => e.stopPropagation() /* 点关闭不触发拖动 */}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose();
+        }}
+      >
+        <Dismiss12Regular />
+      </span>
+      {on && <motion.span layoutId="tab-line" className={s.tabLine} transition={layoutSpring} />}
+    </motion.button>
+  );
+}
+
 export function ParsePage() {
   const s = useStyles();
   const sessions = useParse((x) => x.sessions);
@@ -424,6 +485,29 @@ export function ParsePage() {
   const setActive = useParse((x) => x.setActive);
   const close = useParse((x) => x.close);
   const closeTabs = useParse((x) => x.closeTabs);
+  const moveTab = useParse((x) => x.moveTab);
+  const tabSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const [dragTab, setDragTab] = useState<string | null>(null);
+  const dragTabSession = dragTab ? sessions.find((x) => x.id === dragTab) : undefined;
+  // 拖动标签：指针越过相邻标签的中线就换位；换位后等布局稳定（约 60ms）再允许下一次
+  const tabMoved = useRef(false);
+  const onTabMove = (e: DragMoveEvent | DragOverEvent | DragEndEvent) => {
+    if (!e.over || tabMoved.current) return;
+    const a = String(e.active.id);
+    const o = String(e.over.id);
+    if (a === o) return;
+    const ids = useParse.getState().sessions.map((x) => x.id);
+    const i = ids.indexOf(a);
+    const j = ids.indexOf(o);
+    if (i < 0 || j < 0) return;
+    const ev = e.activatorEvent as PointerEvent;
+    const px = ev.clientX + e.delta.x;
+    const after = px > e.over.rect.left + e.over.rect.width / 2;
+    if ((j > i && !after) || (j < i && after)) return;
+    tabMoved.current = true;
+    moveTab(a, o);
+    setTimeout(() => (tabMoved.current = false), 60);
+  };
   const viewMap = useParse((x) => x.view);
   const setView = useParse((x) => x.setView);
   const selMap = useParse((x) => x.selection);
@@ -582,42 +666,45 @@ export function ParsePage() {
     <div className={s.root}>
       <div className={s.tabs} role="tablist" aria-label="解析会话">
         <LayoutGroup id="tabs">
-          <AnimatePresence initial={false}>
-            {sessions.map((x) => {
-              const on = x.id === activeId;
-              return (
-                <motion.button
-                  layout
-                  key={x.id}
-                  role="tab"
-                  aria-selected={on}
-                  className={mergeClasses(s.tab, on && s.tabOn)}
-                  onClick={() => setActive(x.id)}
-                  onAuxClick={(e) => e.button === 1 && close(x.id)}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0, transition: enter }}
-                  exit={{ opacity: 0, scale: 0.9, transition: exit }}
-                  transition={layoutSpring}
-                  title={x.title}
-                >
-                  <TabStatus session={x} loading={loadingIds.has(x.id)} />
-                  <span className={s.tabTitle}>{x.title}</span>
-                  <span
-                    className={s.tabClose}
-                    role="button"
-                    aria-label="关闭标签"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      close(x.id);
-                    }}
-                  >
-                    <Dismiss12Regular />
-                  </span>
-                  {on && <motion.span layoutId="tab-line" className={s.tabLine} transition={layoutSpring} />}
-                </motion.button>
-              );
-            })}
-          </AnimatePresence>
+          {/* 标签可以左右拖动调整顺序（按下后移动 6px 才开始拖，单击仍是切换标签） */}
+          <DndContext
+            sensors={tabSensors}
+            collisionDetection={closestCenter}
+            measuring={{ droppable: { measure: (el) => getClientRect(el, { ignoreTransform: true }) } }}
+            onDragStart={(e) => setDragTab(String(e.active.id))}
+            onDragOver={onTabMove}
+            onDragMove={onTabMove}
+            onDragEnd={(e) => {
+              // 松手时再判断一次：指针停下时可能正处在"等待布局稳定"的间隙里，最后一次换位还没做
+              tabMoved.current = false;
+              onTabMove(e);
+              setDragTab(null);
+            }}
+            onDragCancel={() => setDragTab(null)}
+          >
+            <SortableContext items={sessions.map((x) => x.id)} strategy={noPreview}>
+              <AnimatePresence initial={false}>
+                {sessions.map((x) => (
+                  <SortableTab
+                    key={x.id}
+                    session={x}
+                    on={x.id === activeId}
+                    loading={loadingIds.has(x.id)}
+                    onSelect={() => setActive(x.id)}
+                    onClose={() => close(x.id)}
+                  />
+                ))}
+              </AnimatePresence>
+            </SortableContext>
+            <DragOverlay dropAnimation={null}>
+              {dragTabSession ? (
+                <div className={mergeClasses(s.tab, s.tabOn, s.tabGhost)}>
+                  <TabStatus session={dragTabSession} loading={false} />
+                  <span className={s.tabTitle}>{dragTabSession.title}</span>
+                </div>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
           <Tooltip content="新标签（也可以直接在标题栏粘贴链接）" relationship="label">
             <Button appearance="subtle" size="small" icon={<Add16Regular />} onClick={() => setActive("")} style={{ marginBottom: 4, flexShrink: 0 }} />
           </Tooltip>
