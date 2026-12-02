@@ -11,6 +11,11 @@ import {
   Button,
   CounterBadge,
   Toaster,
+  Menu,
+  MenuItemRadio,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
   Popover,
   PopoverSurface,
   PopoverTrigger,
@@ -33,6 +38,7 @@ import {
   Settings24Filled,
   Settings24Regular,
   Color20Regular,
+  Desktop20Regular,
   WeatherMoon20Regular,
   WeatherSunny20Regular,
 } from "@fluentui/react-icons";
@@ -178,6 +184,7 @@ export function AppShell() {
   const setPage = useUi((x) => x.setPage);
   const navStyle = useUi((x) => x.navStyle);
   const dir = getDirection(useUi((x) => x.direction));
+  const mode = useUi((x) => x.mode);
   const setMode = useUi((x) => x.setMode);
   const loggedIn = useUi((x) => x.loggedIn);
   const setLoginOpen = useUi((x) => x.setLoginOpen);
@@ -279,9 +286,37 @@ export function AppShell() {
       <Tooltip content="外观：主题风格、强调色、卡片样式（Demo 控制台）" relationship="label">
         <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setDemoPanelOpen(true)} />
       </Tooltip>
-      <Tooltip content={isDark ? "切换为浅色" : "切换为深色"} relationship="label">
-        <Button appearance="subtle" icon={isDark ? <WeatherSunny20Regular /> : <WeatherMoon20Regular />} onClick={() => setMode(isDark ? "light" : "dark")} />
-      </Tooltip>
+      {/* 明暗：跟随系统（默认，电脑图标）/ 浅色 / 深色；按钮图标显示当前选择 */}
+      <Menu
+        checkedValues={{ mode: [mode] }}
+        onCheckedValueChange={(_, d) => setMode((d.checkedItems[0] ?? "system") as typeof mode)}
+        positioning={{ align: "end" }}
+      >
+        <MenuTrigger disableButtonEnhancement>
+          <Tooltip
+            content={`明暗：${mode === "system" ? `跟随系统（当前${isDark ? "深色" : "浅色"}）` : mode === "dark" ? "深色" : "浅色"}`}
+            relationship="label"
+          >
+            <Button
+              appearance="subtle"
+              icon={mode === "system" ? <Desktop20Regular /> : mode === "dark" ? <WeatherMoon20Regular /> : <WeatherSunny20Regular />}
+            />
+          </Tooltip>
+        </MenuTrigger>
+        <MenuPopover>
+          <MenuList>
+            <MenuItemRadio name="mode" value="system" icon={<Desktop20Regular />}>
+              跟随系统
+            </MenuItemRadio>
+            <MenuItemRadio name="mode" value="light" icon={<WeatherSunny20Regular />}>
+              浅色
+            </MenuItemRadio>
+            <MenuItemRadio name="mode" value="dark" icon={<WeatherMoon20Regular />}>
+              深色
+            </MenuItemRadio>
+          </MenuList>
+        </MenuPopover>
+      </Menu>
       {/* 窗口按钮跟随平台而不是主题：Windows 在右上角，macOS 是左上角的红绿灯 */}
       {mac ? <span style={{ width: 10 }} /> : (
         <>
