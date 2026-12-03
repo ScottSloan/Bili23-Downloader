@@ -1,5 +1,4 @@
 from ..common.config import config, DefaultValue
-from ..common.enum import Area
 
 from urllib.parse import urlparse
 from threading import Lock
@@ -70,7 +69,13 @@ class HostHealth:
 class CDN:
     @staticmethod
     def get_candidate_urls(url_list: list[str]) -> list[str]:
-        # 返回一份**有序**的候选列表：用户偏好的那一层排在前，另一层兜底排在后面。
+        primary, fallback = CDN.get_candidate_layers(url_list)
+
+        return primary + fallback
+
+    @staticmethod
+    def get_candidate_layers(url_list: list[str]) -> tuple[list[str], list[str]]:
+        # 返回（首选层, 兜底层）两份**有序**的候选列表：用户偏好的那一层在前，另一层兜底。
         #
         # 这里刻意只表达顺序，不再像以前那样切成两层、各给一份时间预算。分层预算会把兜底层
         # 饿死：首选层用满自己的份额时，兜底层连一批请求都发不完就撞上总预算，候选一多就表现
@@ -89,9 +94,13 @@ class CDN:
         replaced_url_list = CDN.replace(filtered_url_list)
 
         if config.get(config.prefer_cdn_server_provider):
-            # 替换后的链接优先，B 站原始调度链接作为兜底
+            # 用户指定了节点优先：替换后的链接在前，B 站原始调度链接兜底
             primary, fallback = replaced_url_list, filtered_url_list
         else:
+            # 默认信任 B 站的调度。playurl 签发链接时已经按请求出口挑过地区与节点，
+            # 原生链接天然就是"该地区可用"的那一批；节点列表只在它们全军覆没时兜底。
+            # 程序这边原先要求用户选国内 / 海外再套一份对应的节点列表，等于把 B 站已经做过的
+            # 判断再猜一遍，猜错（或者像 cosov 那样列表里的节点出了状况）就整轮失败
             primary, fallback = filtered_url_list, replaced_url_list
 
         # 两次 arrange 分开调用、最后拼接，而不是 arrange(primary + fallback)：
@@ -100,7 +109,7 @@ class CDN:
         # 东西，不能再被 arrange 重新洗一遍
         primary = CDN.arrange(primary)
 
-        return primary + CDN.arrange(fallback, exclude = set(primary))
+        return primary, CDN.arrange(fallback, exclude = set(primary))
 
     @staticmethod
     def arrange(url_list: list[str], exclude: set[str] = None) -> list[str]:
@@ -206,22 +215,13 @@ class CDN:
 
     @staticmethod
     def get_cdn_server_list():
-        if config.get(config.area) == Area.CN:
-            return config.get(config.cn_cdn_server_list)
-        else:
-            return config.get(config.ov_cdn_server_list)
+        return config.get(config.cdn_server_list)
 
     @staticmethod
     def set_cdn_server_list(cdn_list: list[dict]):
-        if config.get(config.area) == Area.CN:
-            config.set(config.cn_cdn_server_list, cdn_list)
-        else:
-            config.set(config.ov_cdn_server_list, cdn_list)
+        config.set(config.cdn_server_list, cdn_list)
 
     @staticmethod
     def get_default_cdn_server_list() -> list[dict]:
         # 必须返回深拷贝：调用方会原地编辑其中的 dict，直接返回会把默认值本身改掉
-        if config.get(config.area) == Area.CN:
-            return deepcopy(DefaultValue.cn_cdn_server_list)
-        else:
-            return deepcopy(DefaultValue.ov_cdn_server_list)
+        return deepcopy(DefaultValue.cdn_server_list)

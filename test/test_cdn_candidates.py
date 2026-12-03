@@ -63,7 +63,7 @@ def prefer_provider(monkeypatch):
 
 @pytest.fixture
 def nodes(monkeypatch):
-    # 节点列表同样打桩：默认列表会被配置迁移用例改动，且区域判定会决定读国内还是海外那份
+    # 节点列表同样打桩：默认列表会被配置迁移用例改动
     def apply(hosts = None):
         monkeypatch.setattr(CDN, "get_cdn_server_list", lambda: [{"host": host} for host in (hosts or NODES)])
 

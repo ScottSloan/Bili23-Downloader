@@ -7,7 +7,8 @@ util/common/config.py 的 patch_config() —— 配置文件跨版本迁移。
 * 2.14.0 的迁移若漏掉，SDR 增强画质（qn 122）不在优先级列表里，
   该画质永远选不中，而且优先级对话框保存一次就会把它彻底删掉；
 * 2.20.0 的迁移若漏掉，收藏夹、个人空间里多P视频的稿件标题会被丢掉（#461）；
-* 2.20.0 的迁移若漏掉，海外解析每次都要白占一个并发探测位去撞 Akamai 的 403。
+* 2.20.0 的迁移若漏掉，海外解析每次都要白占一个并发探测位去撞 Akamai 的 403；
+* 2.22.0 的迁移若漏掉，用户自定义过的国内 / 海外节点列表会随地区选择一起丢掉。
 
 2.15.0 那条「为会员购商城课程补默认规则」已经连同该命名类型一起删掉了
 （见 ConventionType 的注释），这里不再有用例。
@@ -32,7 +33,8 @@ def restore_config():
         "proxy_mode": config.get(config.proxy_mode),
         "video_quality_priority": list(config.get(config.video_quality_priority)),
         "naming_rule_list": [dict(entry) for entry in config.get(config.naming_rule_list)],
-        "ov_cdn_server_list": [dict(entry) for entry in config.get(config.ov_cdn_server_list)],
+        "cdn_server_list": [dict(entry) for entry in config.get(config.cdn_server_list)],
+        "prefer_cdn_server_provider": config.get(config.prefer_cdn_server_provider),
         "config_version": config.get(config.config_version),
         "rules_reset": runtime.naming.rules_reset,
     }
@@ -42,7 +44,8 @@ def restore_config():
     config.set(config.proxy_mode, saved["proxy_mode"])
     config.set(config.video_quality_priority, saved["video_quality_priority"])
     config.set(config.naming_rule_list, saved["naming_rule_list"])
-    config.set(config.ov_cdn_server_list, saved["ov_cdn_server_list"])
+    config.set(config.cdn_server_list, saved["cdn_server_list"])
+    config.set(config.prefer_cdn_server_provider, saved["prefer_cdn_server_provider"])
     config.set(config.config_version, saved["config_version"])
     runtime.naming.rules_reset = saved["rules_reset"]
 
@@ -227,94 +230,168 @@ class TestVersionBump:
         assert not any(entry.get("type") == 31 for entry in config.get(config.naming_rule_list))
 
 
-class TestCDNServerListMigration:
+CN_LEGACY = [
+    {"host": "upos-sz-mirror08c.bilivideo.com", "provider": "HUAWEI"},
+    {"host": "upos-sz-mirrorhw.bilivideo.com", "provider": "HUAWEI"},
+    {"host": "upos-sz-mirrorhwb.bilivideo.com", "provider": "HUAWEI"},
+    {"host": "upos-sz-mirrorcos.bilivideo.com", "provider": "TENCENT"},
+    {"host": "upos-sz-mirrorcosb.bilivideo.com", "provider": "TENCENT"},
+    {"host": "upos-sz-mirrorcoso1.bilivideo.com", "provider": "TENCENT"},
+    {"host": "upos-sz-mirrorali.bilivideo.com", "provider": "ALIYUN"},
+    {"host": "upos-sz-mirroralib.bilivideo.com", "provider": "ALIYUN"},
+]
+
+OV_LEGACY = [
+    {"host": "upos-sz-mirroraliov.bilivideo.com", "provider": "ALIYUN"},
+    {"host": "upos-sz-mirrorcosov.bilivideo.com", "provider": "TENCENT"},
+]
+
+AKAMAI_HOST = "upos-hz-mirrorakam.akamaized.net"
+
+
+def legacy_data(cn = None, ov = None, prefer = True) -> dict:
+    """造一份 2.22.0 之前的配置文件内容：两份节点列表各自落盘"""
+    advanced = {"prefer_cdn_server_provider_": prefer}
+
+    if cn is not None:
+        advanced["cn_cdn_server_list"] = cn
+
+    if ov is not None:
+        advanced["ov_cdn_server_list"] = ov
+
+    return {"Advanced": advanced}
+
+
+def merged_hosts() -> list:
+    return [entry.get("host") for entry in config.get(config.cdn_server_list)]
+
+
+class TestCDNServerListMerge:
     """
-    2.20.0：默认海外 CDN 列表移除 Akamai
+    2.22.0：取消地区选择，国内 / 海外两份节点列表合并为一份
 
-    upos-hz-mirrorakam.akamaized.net 不能作为替换目标：把别的 host 的签名链接改写
-    过去一律返回 403，直连与经代理结果一致、与出口地区无关。而这份列表的用途正是
-    替换 host，探测它必然是白占一个并发槽。（B 站原生签发的 Akamai 链接可用，
-    不受此影响。）
-
-    这条迁移存在的唯一理由是 **config 是落盘的** —— 改掉 DefaultValue 对已有用户
-    毫无影响，他们配置里那份副本得靠这里删。
+    playurl 签发的链接本身就按出口地区分配过节点，程序不必再替用户判断地区。
+    旧的两份列表要从配置文件的原始内容里读 —— 对应的配置项已经删掉，
+    qconfig.load 不会再加载它们，漏读就等于把用户的自定义节点悄悄丢掉。
     """
 
-    AKAMAI_HOST = "upos-hz-mirrorakam.akamaized.net"
+    def test_untouched_defaults_merge_into_the_new_default(self):
+        # 两份都是旧默认值：合并结果必须恰好等于新默认值，否则老用户与新用户拿到的列表不一样
+        config.set(config.cdn_server_list, [])
 
-    @classmethod
-    def legacy_list(cls):
-        """旧版默认值：Akamai 在首位"""
-        return [
-            {"host": cls.AKAMAI_HOST, "provider": "AKAMAI"},
-            {"host": "upos-sz-mirroraliov.bilivideo.com", "provider": "ALIYUN"},
-            {"host": "upos-sz-mirrorcosov.bilivideo.com", "provider": "TENCENT"},
-        ]
+        patch_config(2200, legacy_data(cn = CN_LEGACY, ov = OV_LEGACY))
 
-    def hosts(self):
-        return [entry.get("host") for entry in config.get(config.ov_cdn_server_list)]
+        assert config.get(config.cdn_server_list) == DefaultValue.cdn_server_list
 
-    def test_akamai_removed_and_rest_kept(self):
-        config.set(config.ov_cdn_server_list, self.legacy_list())
+    def test_user_customizations_are_kept_in_order(self):
+        # 用户调过顺序、删过节点、加过自建节点：全部原样保留，国内那份在前
+        cn = [CN_LEGACY[3], CN_LEGACY[0], {"host": "my.own.node.example.com", "provider": "CUSTOM"}]
+        ov = [OV_LEGACY[1]]
 
-        patch_config(2160, {})
+        patch_config(2200, legacy_data(cn = cn, ov = ov))
 
-        assert self.hosts() == [
-            "upos-sz-mirroraliov.bilivideo.com",
-            "upos-sz-mirrorcosov.bilivideo.com",
-        ]
-
-    def test_user_added_nodes_untouched(self):
-        # 这份列表在设置界面里可编辑，用户自己加的节点不能被顺手清掉
-        config.set(config.ov_cdn_server_list, self.legacy_list() + [
-            {"host": "upos-sz-mirrorcoso1.bilivideo.com", "provider": "TENCENT"},
-            {"host": "my.own.node.example.com", "provider": "CUSTOM"},
-        ])
-
-        patch_config(2160, {})
-
-        assert self.hosts() == [
-            "upos-sz-mirroraliov.bilivideo.com",
-            "upos-sz-mirrorcosov.bilivideo.com",
-            "upos-sz-mirrorcoso1.bilivideo.com",
+        assert merged_hosts() == [
+            "upos-sz-mirrorcos.bilivideo.com",
+            "upos-sz-mirror08c.bilivideo.com",
             "my.own.node.example.com",
+            "upos-sz-mirrorcosov.bilivideo.com",
         ]
 
-    def test_already_clean_list_is_untouched(self):
-        # 用户早就自己删过 Akamai，迁移不该改动他的列表
-        config.set(config.ov_cdn_server_list, [
-            {"host": "upos-sz-mirroraliov.bilivideo.com", "provider": "ALIYUN"},
-        ])
+    def test_duplicate_hosts_are_kept_once(self):
+        # 同一个节点被用户同时加进了两份列表，合并后只留第一次出现的那条
+        patch_config(2200, legacy_data(cn = [CN_LEGACY[0], OV_LEGACY[0]], ov = OV_LEGACY))
 
-        patch_config(2160, {})
+        assert merged_hosts() == [
+            "upos-sz-mirror08c.bilivideo.com",
+            "upos-sz-mirroraliov.bilivideo.com",
+            "upos-sz-mirrorcosov.bilivideo.com",
+        ]
 
-        assert self.hosts() == ["upos-sz-mirroraliov.bilivideo.com"]
+    def test_akamai_in_legacy_overseas_list_is_dropped(self):
+        # 从 2.20.0 之前升上来：原先那条独立的 Akamai 剔除迁移并进了合并里。
+        # Akamai 不能作为替换目标（改写过去的签名链接一律 403），留着只会白占探测位
+        patch_config(2160, legacy_data(cn = CN_LEGACY, ov = [{"host": AKAMAI_HOST, "provider": "AKAMAI"}] + OV_LEGACY))
 
-    def test_not_applied_when_already_newer(self):
-        config.set(config.ov_cdn_server_list, self.legacy_list())
+        assert AKAMAI_HOST not in merged_hosts()
+        assert config.get(config.cdn_server_list) == DefaultValue.cdn_server_list
+
+    def test_akamai_kept_when_already_past_2200(self):
+        # 2.20.0 之后用户自己又加回 Akamai 的，当作他自己的选择，不再替他删
+        patch_config(2200, legacy_data(cn = [], ov = [{"host": AKAMAI_HOST, "provider": "AKAMAI"}]))
+
+        assert merged_hosts() == [AKAMAI_HOST]
+
+    def test_missing_lists_keep_the_new_default(self):
+        default = [dict(entry) for entry in DefaultValue.cdn_server_list]
+        config.set(config.cdn_server_list, default)
 
         patch_config(2200, {})
 
-        assert self.AKAMAI_HOST in self.hosts()
+        assert config.get(config.cdn_server_list) == DefaultValue.cdn_server_list
+
+    def test_one_missing_list_is_treated_as_default(self):
+        # 配置文件残缺、只剩一份：缺的那份按默认值补齐，而不是让它的节点凭空消失
+        patch_config(2200, legacy_data(cn = CN_LEGACY))
+
+        assert config.get(config.cdn_server_list) == DefaultValue.cdn_server_list
 
     def test_malformed_entries_are_safe(self):
-        # 用户手改配置文件导致条目缺 host 时不能抛异常
-        config.set(config.ov_cdn_server_list, [{}, {"provider": "ALIYUN"}])
+        # 用户手改配置文件导致条目缺 host 或干脆不是 dict 时不能抛异常
+        patch_config(2200, legacy_data(cn = [{}, "garbage", {"provider": "ALIYUN"}], ov = []))
 
-        patch_config(2160, {})
+        assert config.get(config.cdn_server_list) == [{}, {"provider": "ALIYUN"}]
 
-        assert len(config.get(config.ov_cdn_server_list)) == 2
+    def test_malformed_advanced_section_is_safe(self):
+        patch_config(2200, {"Advanced": "garbage"})
 
-    def test_empty_list_is_safe(self):
-        config.set(config.ov_cdn_server_list, [])
+    def test_merged_list_is_a_copy(self):
+        # 合并时必须深拷贝：把 DefaultValue 上的 dict 直接装进配置，
+        # 用户此后在设置里改一次节点就永久污染了进程内的默认值
+        patch_config(2200, legacy_data(cn = CN_LEGACY))
 
-        patch_config(2160, {})
+        merged = config.get(config.cdn_server_list)
 
-        assert config.get(config.ov_cdn_server_list) == []
-
-    def test_default_value_no_longer_lists_akamai(self):
-        # 默认值本身也不该再有 Akamai，否则新用户照样会拿到它
         assert all(
-            entry.get("host") != self.AKAMAI_HOST
-            for entry in DefaultValue.ov_cdn_server_list
+            entry is not default
+            for entry in merged
+            for default in DefaultValue.cdn_server_list
         )
+
+    def test_not_applied_when_already_newer(self):
+        config.set(config.cdn_server_list, [{"host": "only.example.com"}])
+
+        patch_config(config.app_config_version, legacy_data(cn = CN_LEGACY, ov = OV_LEGACY))
+
+        assert merged_hosts() == ["only.example.com"]
+
+    def test_default_value_does_not_list_akamai(self):
+        # 默认值本身也不该有 Akamai，否则新用户照样会拿到它
+        assert all(entry.get("host") != AKAMAI_HOST for entry in DefaultValue.cdn_server_list)
+
+
+class TestPreferProviderMigration:
+    """
+    2.22.0："服务商节点优先"改为默认关闭
+
+    旧版的默认开启建立在"程序替用户选对了地区列表"这个前提上，地区选择取消之后，
+    默认应当先用 B 站按出口签发的原生链接。旧配置里的 True 分不清是默认值还是用户
+    主动打开的，一律改为关闭。
+    """
+
+    def test_legacy_true_becomes_false(self):
+        config.set(config.prefer_cdn_server_provider, True)
+
+        patch_config(2200, legacy_data(prefer = True))
+
+        assert config.get(config.prefer_cdn_server_provider) is False
+
+    def test_not_applied_when_already_newer(self):
+        # 2.22.0 之后用户自己打开的，不能再被关掉
+        config.set(config.prefer_cdn_server_provider, True)
+
+        patch_config(config.app_config_version, {})
+
+        assert config.get(config.prefer_cdn_server_provider) is True
+
+    def test_default_is_off(self):
+        assert config.prefer_cdn_server_provider.defaultValue is False

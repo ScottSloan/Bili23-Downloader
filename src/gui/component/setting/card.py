@@ -542,23 +542,15 @@ class CDNSettingCard(ExpandGroupSettingCard):
         self.parent_window = parent_window
 
         self.prefer_server_provider_switch = SettingSwitchButton(config.prefer_cdn_server_provider, parent = self)
-        self.configure_area_btn = PushButton(self.tr("Configure…"), self)
         self.custom_provider_btn = PushButton(self.tr("Customize…"), self)
 
         self.viewLayout.setContentsMargins(0, 0, 0, 0)
         self.viewLayout.setSpacing(0)
 
-        self.addGroup("", self.tr("Prefer Service Provider CDN"), self.tr("Prefer CDN provided by cloud service providers to improve download stability"), self.prefer_server_provider_switch)
-        self.addGroup("", self.tr("Select Geographic Location"), self.tr("Select your actual location to automatically match a more suitable CDN server and improve download speed"), self.configure_area_btn)
+        # 原先这里还有一项"选择地区"：B 站签发的下载链接本身就按出口地区分配过节点，已取消，
+        # 见 DefaultValue.cdn_server_list
+        self.addGroup("", self.tr("Prefer Service Provider CDN"), self.tr("Try the nodes in the list below before the ones assigned by Bilibili. When off, the list is only used as a fallback"), self.prefer_server_provider_switch)
         self.addGroup("", self.tr("Customize Service Provider CDN"), self.tr("Customize the list and priority of service provider CDNs"), self.custom_provider_btn)
-
-        self.configure_area_btn.clicked.connect(self.show_select_area_dialog)
-
-    def show_select_area_dialog(self):
-        from ...dialog.setting.select_area import SelectAreaDialog
-
-        dialog = SelectAreaDialog(self.parent_window)
-        dialog.exec()
 
 class ProxySettingCard(ExpandGroupSettingCard):
     def __init__(self, parent = None):

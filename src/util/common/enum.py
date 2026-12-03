@@ -176,10 +176,6 @@ class AutoSelectMode(Enum):
     SELECT_ALL = 1
     CONDITIONAL = 2
 
-class Area(Enum):
-    CN = "cn"
-    OV = "ov"
-
 class DuplicateDownloadResolution(Enum):
     CONTINUE = 0
     SKIP = 1
