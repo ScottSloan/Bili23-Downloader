@@ -8,7 +8,7 @@ from qfluentwidgets import (
 from .serializer import LanguageSerializer, ScalingSerializer, SecretSerializer
 from .enum import (
     Language, WhenClose, DanmakuType, SubtitleType, CoverType, MetadataType, ProxyMode, ProxyType, FFmpegSource,
-    NumberingType, Scaling, FileConflictResolution, VideoContainer, AutoSelectMode, Area, DuplicateDownloadResolution,
+    NumberingType, Scaling, FileConflictResolution, VideoContainer, AutoSelectMode, DuplicateDownloadResolution,
     OriginalFileType, DanmakuSuffixMode
 )
 from ._json import loads, dumps_std
@@ -251,8 +251,21 @@ class DefaultValue:
         }
     ]
 
-    # 国内 CDN 服务器列表
-    cn_cdn_server_list: ClassVar = [
+    # CDN 服务器列表：B 站原生链接全部探测失败时（或用户打开"指定节点优先"时），
+    # 把原生链接的 host 依次替换成这里的节点再试，见 CDN.replace。
+    #
+    # 原先按国内 / 海外分成两份，由用户选择地区、或首次启动查 zone 接口决定用哪一份。
+    # 现已合并：playurl 返回的链接本身就是 B 站按请求出口挑过地区的，地区判断不必再做一遍；
+    # 而这份列表只作兜底，节点多几个的代价不过是兜底时多探测几下（同节点只发一次请求，
+    # 冷却中的节点会被挪到末尾，见 HostHealth）。国内节点在前、海外节点在后，与原先两份
+    # 列表各自的顺序一致。迁移见 patch_config 的 2220 门禁
+    #
+    # Akamai（upos-hz-mirrorakam.akamaized.net）刻意不在列表里。它作为**替换目标**
+    # 不可用：把别的 host 的签名链接改写过去，无论直连还是经代理一律返回 403，与出口
+    # 地区无关。别把结论扩大化：Akamai 拒绝的是"被改写"的请求，不是 upos 链接本身 ——
+    # B 站原生签发的 Akamai 链接实测返回 206（香港出口下 16MB 读到 10.84 Mbps），
+    # 那类链接本来就出现在 playurl 返回值里，也不在黑名单中，作为原始候选照常参与探测
+    cdn_server_list: ClassVar = [
         {
             "host": "upos-sz-mirror08c.bilivideo.com",
             "provider": "HUAWEI"
@@ -284,20 +297,7 @@ class DefaultValue:
         {
             "host": "upos-sz-mirroralib.bilivideo.com",
             "provider": "ALIYUN"
-        }
-    ]
-    
-    # 海外 CDN 服务器列表
-    #
-    # 这里原先把 Akamai（upos-hz-mirrorakam.akamaized.net）列在首位。它作为**替换目标**
-    # 不可用：把别的 host 的签名链接改写过去，无论直连还是经代理一律返回 403，与出口
-    # 地区无关。而本列表的用途恰恰是替换 host（见 CDN.replace），留着它只会让每次海外
-    # 解析白占一个并发探测位，因此移除。
-    #
-    # 别把结论扩大化：Akamai 拒绝的是"被改写"的请求，不是 upos 链接本身 —— B 站原生
-    # 签发的 Akamai 链接实测返回 206（香港出口下 16MB 读到 10.84 Mbps）。那类链接本来
-    # 就出现在 playurl 返回值里，也不在黑名单中，作为原始候选照常参与探测
-    ov_cdn_server_list: ClassVar = [
+        },
         {
             "host": "upos-sz-mirroraliov.bilivideo.com",
             "provider": "ALIYUN"
@@ -328,7 +328,7 @@ class APPConfig(QConfig):
     # 配置格式版本。**改动必须在 patch_config 里加对应的门禁并把它 +1**，
     # 否则已有用户配置里那份副本永远不会被更新（DefaultValue 只在配置文件不存在时
     # 作为初值）。与 app_version 不要求逐字对应
-    app_config_version = 2200
+    app_config_version = 2220
     config_version = ConfigItem("Application", "config_version", app_config_version)
 
     # Interface
@@ -437,10 +437,10 @@ class APPConfig(QConfig):
     numbering_type = OptionsConfigItem("File Naming", "numbering_type", NumberingType.CONTINUOUS, OptionsValidator(NumberingType), EnumSerializer(NumberingType))
 
     # Advanced
-    prefer_cdn_server_provider = ConfigItem("Advanced", "prefer_cdn_server_provider_", True, BoolValidator())
-    area = OptionsConfigItem("Advanced", "area", Area.CN, OptionsValidator(Area), EnumSerializer(Area))
-    cn_cdn_server_list = ConfigItem("Advanced", "cn_cdn_server_list", DefaultValue.cn_cdn_server_list)
-    ov_cdn_server_list = ConfigItem("Advanced", "ov_cdn_server_list", DefaultValue.ov_cdn_server_list)
+    # 默认关闭：优先用 B 站按出口地区签发的原生链接，节点列表只作兜底。
+    # 2.22.0 之前默认开启，由 patch_config 的 2220 门禁一并改为关闭
+    prefer_cdn_server_provider = ConfigItem("Advanced", "prefer_cdn_server_provider_", False, BoolValidator())
+    cdn_server_list = ConfigItem("Advanced", "cdn_server_list", DefaultValue.cdn_server_list)
 
     ffmpeg_source = OptionsConfigItem("Advanced", "ffmpeg_source", FFmpegSource.BUNDLED, OptionsValidator(FFmpegSource), EnumSerializer(FFmpegSource), restart = True)
     custom_ffmpeg_path = ConfigItem("Advanced", "custom_ffmpeg_path", "", restart = True)
@@ -501,7 +501,6 @@ class APPConfig(QConfig):
     auto_parse_teaching_tip_shown = ConfigItem("Misc", "auto_parse_teaching_tip_shown_", False, BoolValidator())
 
     tutorial_dialog_shown = ConfigItem("Misc", "tutorial_dialog_shown", False, BoolValidator())
-    select_area_dialog_shown = ConfigItem("Misc", "select_area_dialog_shown", False, BoolValidator())
 
     # 写盘串行化。qfluentwidgets 的 save() 直接 open(..., "w") 覆写整个文件，没有任何保护，
     # 而 config.set() 默认会立即触发写盘 —— 登录相关的请求回调各自跑在自己的工作线程上
@@ -745,6 +744,73 @@ def check_need_patch():
     else:
         return False, 0, {}
 
+AKAMAI_HOST = "upos-hz-mirrorakam.akamaized.net"
+
+def migrate_cdn_settings(config_version: int, data: dict):
+    """
+    2.22.0：取消地区选择，国内 / 海外两份 CDN 节点列表合并为一份，"指定节点优先"改为默认关闭
+
+    旧配置里的两份列表要从原始 data 里读：对应的配置项已经删掉，qconfig.load 不会再加载它们。
+    合并按"国内在前、海外在后"拼接，按 host 去重，保留用户增删、排序、自建的节点。
+    两份都还是旧默认值的话，合并结果恰好就是新的默认值。
+
+    两份都不在配置文件里（用户从没动过、或文件残缺）就什么都不做，留着新默认值。
+    """
+    advanced = data.get("Advanced", {}) if isinstance(data, dict) else {}
+
+    if not isinstance(advanced, dict):
+        advanced = {}
+
+    cn_list = advanced.get("cn_cdn_server_list")
+    ov_list = advanced.get("ov_cdn_server_list")
+
+    if isinstance(cn_list, list) or isinstance(ov_list, list):
+        # 只缺其中一份（配置文件残缺）时，缺的那份按"还是默认值"处理，用合并后的新默认值顶上：
+        # 它本身就是旧的两份默认值拼起来的，与另一份重叠的节点会在下面去重
+        cn_list = cn_list if isinstance(cn_list, list) else DefaultValue.cdn_server_list
+        ov_list = ov_list if isinstance(ov_list, list) else DefaultValue.cdn_server_list
+
+        if config_version < 2200:
+            # 2.20.0 起默认海外列表移除了 Akamai —— 它不能作为替换目标，把别的 host 的签名链接
+            # 改写过去一律返回 403（详见 DefaultValue.cdn_server_list 的说明）。
+            # 这条原本是独立的 2200 门禁，两份列表合并后挪到这里，只剔除海外那份里的 Akamai：
+            # 用户主动加进国内列表的，当作他自己的选择不动
+            ov_list = [
+                entry for entry in ov_list
+                if not isinstance(entry, dict) or entry.get("host") != AKAMAI_HOST
+            ]
+
+        merged = []
+        seen_hosts = set()
+
+        for entry in cn_list + ov_list:
+            if not isinstance(entry, dict):
+                continue
+
+            host = entry.get("host")
+
+            # 缺 host 的条目（用户手改配置文件造成的）原样保留，不参与去重 ——
+            # 替换时它会被跳过（见 CDN.replace），删不删交给用户在设置界面里决定
+            if host:
+                if host in seen_hosts:
+                    continue
+
+                seen_hosts.add(host)
+
+            merged.append(deepcopy(entry))
+
+        config.set(config.cdn_server_list, merged)
+
+        logger.info("已将国内与海外 CDN 节点列表合并为一份，共 %s 个节点", len(merged))
+
+    # 旧版默认开启"服务商节点优先"，那是建立在"程序替用户选对了地区列表"这个前提上的。
+    # 地区选择取消之后，默认应当先用 B 站按出口签发的原生链接。
+    # 旧配置里的 True 分不清是默认值还是用户主动打开的，这里一律改为关闭：
+    # 真需要的用户在设置里重新打开即可，而留着它会让海外用户继续先撞一轮国内节点
+    config.set(config.prefer_cdn_server_provider, False)
+
+    logger.info("CDN 设置已迁移：取消地区选择，默认优先使用 B 站分配的节点")
+
 def patch_config(config_version: int, data: dict):
     # 配置文件修补
     if config_version < 2130:
@@ -790,24 +856,8 @@ def patch_config(config_version: int, data: dict):
 
         logger.info("命名规则已重置为内置默认值")
 
-        # 默认海外 CDN 列表中移除了 Akamai（upos-hz-mirrorakam.akamaized.net）：
-        # 它不能作为替换目标 —— 把别的 host 的签名链接改写过去一律返回 403，与出口
-        # 地区无关（成因详见 DefaultValue.ov_cdn_server_list 上的那段说明）。
-        # 老配置里原样继承下来的那条留着，只会让每次海外解析都白占一个并发探测位
-        #
-        # 只按 host 精确匹配剔除这一条。用户自行增删或改过的其他节点一律不动 ——
-        # 这份列表在设置界面里可编辑，不能假设它还是默认值
-        ov_cdn_server_list = deepcopy(config.get(config.ov_cdn_server_list))
-
-        filtered_list = [
-            entry for entry in ov_cdn_server_list
-            if entry.get("host") != "upos-hz-mirrorakam.akamaized.net"
-        ]
-
-        if len(filtered_list) != len(ov_cdn_server_list):
-            config.set(config.ov_cdn_server_list, filtered_list)
-
-            logger.info("已从海外 CDN 服务器列表中移除 Akamai")
+    if config_version < 2220:
+        migrate_cdn_settings(config_version, data)
 
     # 完成修补，写入新的 config_version
     config.set(config.config_version, config.app_config_version)

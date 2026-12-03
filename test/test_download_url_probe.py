@@ -5,6 +5,9 @@ util/network/download_url.py —— 下载地址的候选扫描。
 同一节点是不是只发一次、命中之后有没有立刻收手、在途并发有没有封顶、没得出结论的候选
 有没有被补测。本文件钉的就是这些。
 
+`TestProbeRequest` 不打桩 `_probe_url`，而是换掉探测 client 的 transport，钉住探测发的是什么请求：
+必须是与下载器一致的 Range GET，不能是 HEAD（Discussion #561，cosov 对 HEAD 回 567、对 GET 回 206）。
+
 故障背景：候选列表原先被墙钟预算截断（首选层 18 秒、整体 30 秒），撞上黑洞节点时每波要耗掉
 连接与读两次超时，于是第 4 波刚开始就整轮放弃 —— 用户看到的是"共 24 个候选，已尝试 12 个"，
 而那 12 个既不是探测失败、也不是被跳过，只是根本没来得及发出去。
@@ -50,8 +53,9 @@ def clean_host_health():
 def candidate_list(monkeypatch):
     # 候选列表整体打桩：真实列表由配置里的节点列表推导，而那份配置在同一次会话里会被
     # 其它用例改动，直接用默认值会让本文件的断言取决于执行顺序
-    def apply(url_list: list[str]):
-        monkeypatch.setattr(CDN, "get_candidate_urls", lambda _: list(url_list))
+    def apply(url_list: list[str], fallback: list[str] = None):
+        # 不传 fallback 时整份列表都算首选层，层间闸门不起作用
+        monkeypatch.setattr(CDN, "get_candidate_layers", lambda _: (list(url_list), list(fallback or [])))
 
         return url_list
 
@@ -282,7 +286,7 @@ class TestScheduling:
         urls = make_urls(4)
         probe(urls, script = {urls[1]: [(2048, "")], urls[3]: [(4096, "")]})
 
-        result = download_url._probe_candidates(ImmediateExecutor(), urls, 1024, set(), empty_stats())
+        result = download_url._probe_candidates(ImmediateExecutor(), urls, 1024, set(), empty_stats(), set(urls))
 
         assert result["url"] == urls[1]
         assert result["file_size"] == 2048
@@ -319,3 +323,253 @@ class TestInconclusive:
         # 整轮都没得出结论，节点健康状态必须原封不动
         assert HostHealth._failures == {}
         assert HostHealth._cooldown_until == {}
+
+
+class TestLayerBarrier:
+    """
+    首选层与兜底层之间不竞速：首选层全部出结论之前，兜底层一个都不发。
+
+    默认配置下首选层是 B 站原生链接。两层一起发的话，改写节点先回包就赢了，
+    "默认信任 B 站调度、节点列表只作兜底"就成了空话
+    """
+
+    PRIMARY = "https://origin.example.com/v.m4s"
+    FALLBACK = "https://node-a.example.com/v.m4s"
+
+    def test_slow_primary_beats_fast_fallback(self, candidate_list, probe):
+        candidate_list([self.PRIMARY], fallback = [self.FALLBACK])
+
+        stub = probe([self.PRIMARY, self.FALLBACK], script = {
+            self.PRIMARY: [(2048, "")],
+            self.FALLBACK: [(4096, "")],
+        })
+
+        # 首选层慢吞吞地成功；没有闸门的话，兜底层会在同一波里发出并抢先赢下
+        release = Event()
+        stub.on_call(lambda url: release.wait(timeout = 0.3) if url == self.PRIMARY else None)
+
+        result = download_url.resolve_download_url([self.PRIMARY])
+
+        assert result["url"] == self.PRIMARY
+        assert self.FALLBACK not in stub.calls
+
+    def test_fallback_is_probed_after_primary_fails(self, candidate_list, probe):
+        candidate_list([self.PRIMARY], fallback = [self.FALLBACK])
+
+        stub = probe([self.PRIMARY, self.FALLBACK], script = {self.FALLBACK: [(4096, "")]})
+
+        result = download_url.resolve_download_url([self.PRIMARY])
+
+        assert result["url"] == self.FALLBACK
+        assert stub.calls == [self.PRIMARY, self.FALLBACK]
+
+    def test_candidates_within_a_layer_still_race(self, candidate_list, probe):
+        # 闸门只拦层与层之间：首选层有多条时第一波就全部在途，而不是一条一条地等
+        primary = make_urls(3)
+        candidate_list(primary, fallback = [self.FALLBACK])
+
+        stub = probe(primary + [self.FALLBACK])
+
+        lock = Lock()
+        started = []
+        all_in_flight = Event()
+
+        def hold(url):
+            if url not in primary:
+                return
+
+            with lock:
+                started.append(url)
+
+                if len(started) == len(primary):
+                    all_in_flight.set()
+
+            all_in_flight.wait(timeout = WAIT_TIMEOUT)
+
+        stub.on_call(hold)
+
+        with pytest.raises(RuntimeError):
+            download_url.resolve_download_url(primary)
+
+        assert all_in_flight.is_set(), "首选层的候选没有同时在途"
+        assert stub.calls[-1] == self.FALLBACK
+
+
+class TestRewrittenLinks:
+    """
+    改写链接（host 被换成节点列表里的节点）与 B 站原生链接的失败要分开记。
+
+    节点拒收改写过的签名，不代表它拒收原生签发的链接（Akamai 即是如此）。
+    以前按节点一票否决：改写链接一失败，排在后面的原生链接连请求都没发就被跳过
+    """
+
+    # 前 3 个填充候选分布在别的节点上，保证第一波（PROBE_CONCURRENCY = 4）里只有一条打到 node-a，
+    # 第二波才轮到同节点的另一条 —— 这样"跳过"与否才是由前一波的结论决定的
+    REWRITTEN = "https://node-a.example.com/v.m4s?os=b"
+    ORIGINAL = "https://node-a.example.com/v.m4s?os=a"
+    FILLERS = ["https://filler-{index}.example.com/v.m4s".format(index = index) for index in range(3)]
+
+    def run(self, probe, rewritten_reason: str, original_is_first: bool = False):
+        first, second = (self.ORIGINAL, self.REWRITTEN) if original_is_first else (self.REWRITTEN, self.ORIGINAL)
+        candidates = [first, *self.FILLERS, second]
+
+        assert download_url.PROBE_CONCURRENCY == 4
+
+        stub = probe(candidates, script = {
+            self.REWRITTEN: [(0, rewritten_reason)],
+            self.ORIGINAL: [(2048, "")] if not original_is_first else [(0, rewritten_reason)],
+        })
+
+        stats = empty_stats()
+        result = download_url._probe_candidates(
+            ImmediateExecutor(), candidates, 1024, set(), stats, {self.ORIGINAL, *self.FILLERS}
+        )
+
+        return stub, stats, result
+
+    def test_rejected_rewrite_does_not_skip_the_original(self, probe):
+        stub, stats, result = self.run(probe, "HTTP 403")
+
+        assert result == {"url": self.ORIGINAL, "file_size": 2048}
+        assert self.ORIGINAL in stub.calls
+        assert stats["skipped"] == 0
+
+    @pytest.mark.parametrize("reason, cooled", [("HTTP 403", False), ("ConnectTimeout", True)])
+    def test_only_unreachable_rewrite_cools_the_node(self, probe, reason, cooled):
+        # 改写链接被拒不说明节点有问题：计入健康状态的话，节点进了冷却，
+        # 同节点上可用的原生链接在后续任务里也会被一起挪到末尾。
+        # 只放改写链接一条候选，免得原生链接探测成功时 report_success 把计数清掉、让断言落空
+        probe([self.REWRITTEN], script = {self.REWRITTEN: [(0, reason)]})
+
+        for _ in range(3):
+            download_url._probe_candidates(ImmediateExecutor(), [self.REWRITTEN], 1024, set(), empty_stats(), set())
+
+        assert HostHealth.is_cooling("node-a.example.com") is cooled
+
+    def test_unreachable_node_skips_both_kinds(self, probe):
+        # 连不上是节点本身的问题，换哪条链接去请求结果都一样，不该再白等一轮超时
+        stub, stats, result = self.run(probe, "ConnectTimeout")
+
+        assert result is None
+        assert self.ORIGINAL not in stub.calls
+        assert stats["skipped"] == 1
+
+    def test_rejected_original_skips_other_originals_only(self, probe):
+        # 原生链接被拒时，同节点上的改写链接仍然要试：它带的是别的 host 签出来的签名
+        stub, stats, result = self.run(probe, "HTTP 403", original_is_first = True)
+
+        assert self.REWRITTEN in stub.calls
+        assert stats["skipped"] == 0
+
+
+class MockProbeServer:
+    """按请求方法分别作答的假节点，记录收到的每个请求"""
+
+    def __init__(self, head_status: int, get_status: int, content_range: str = "bytes 0-0/5799771", content_type: str = "application/octet-stream"):
+        self.head_status = head_status
+        self.get_status = get_status
+        self.content_range = content_range
+        self.content_type = content_type
+
+        self.requests = []
+
+    def __call__(self, request):
+        import httpx
+
+        self.requests.append(request)
+
+        if request.method == "HEAD":
+            return httpx.Response(self.head_status, headers = {"Content-Type": "text/html; charset=UTF-8"})
+
+        headers = {"Content-Type": self.content_type}
+
+        if self.get_status == 206:
+            headers["Content-Range"] = self.content_range
+
+            return httpx.Response(206, headers = headers, content = b"0")
+
+        if self.get_status == 200:
+            # 无视 Range、把整个文件回过来的服务器
+            return httpx.Response(200, headers = headers, content = b"0" * 4096)
+
+        return httpx.Response(self.get_status, headers = {"Content-Type": "text/html"})
+
+
+@pytest.fixture
+def mock_node(monkeypatch):
+    # 换掉探测 client 的 transport：_probe_url 走的是真实的请求构造与响应解析，只有网络是假的
+    import httpx
+
+    clients = []
+
+    def apply(handler):
+        client = httpx.Client(transport = httpx.MockTransport(handler))
+        clients.append(client)
+
+        monkeypatch.setattr(download_url, "_probe_client", client)
+
+        return handler
+
+    yield apply
+
+    for client in clients:
+        client.close()
+
+
+class TestProbeRequest:
+    URL = "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/v.m4s?os=cosovbv"
+
+    def test_node_rejecting_head_but_serving_get_is_usable(self, mock_node):
+        # Discussion #561：cosov 对 HEAD 回 567（不是 405），同一条链接 Range GET 回 206。
+        # 旧实现只在 405 时退回 GET，cosov 因此被判失败，海外候选列表一个都不剩
+        server = mock_node(MockProbeServer(head_status = 567, get_status = 206))
+
+        assert download_url._probe_url(self.URL, 1024) == (5799771, "")
+        assert [request.method for request in server.requests] == ["GET"]
+
+    def test_probe_is_a_single_ranged_get(self, mock_node):
+        # 与下载器发的请求同形：只发一次，带 Range，不先发 HEAD
+        server = mock_node(MockProbeServer(head_status = 200, get_status = 206))
+
+        download_url._probe_url(self.URL, 1024)
+
+        assert len(server.requests) == 1
+        assert server.requests[0].method == "GET"
+        assert server.requests[0].headers["Range"] == "bytes=0-0"
+        assert server.requests[0].headers["Referer"] == "https://www.bilibili.com/"
+
+    def test_range_ignored_falls_back_to_content_length(self, mock_node):
+        mock_node(MockProbeServer(head_status = 200, get_status = 200))
+
+        assert download_url._probe_url(self.URL, 1024) == (4096, "")
+
+    def test_http_error_is_reported_as_rejection(self, mock_node):
+        mock_node(MockProbeServer(head_status = 403, get_status = 403))
+
+        size, reason = download_url._probe_url(self.URL, 1024)
+
+        assert size == 0
+        assert reason == "HTTP 403"
+        assert download_url._is_rejection(reason)
+
+    def test_html_error_page_is_not_a_file(self, mock_node):
+        # 回 206 却是个错误页：大小不可信，按无效处理
+        mock_node(MockProbeServer(head_status = 200, get_status = 206, content_type = "text/html"))
+
+        size, reason = download_url._probe_url(self.URL, 1024)
+
+        assert size == 0
+        assert download_url._is_rejection(reason)
+
+    def test_transport_error_is_not_a_rejection(self, mock_node):
+        import httpx
+
+        def refuse(request):
+            raise httpx.ConnectTimeout("timed out", request = request)
+
+        mock_node(refuse)
+
+        size, reason = download_url._probe_url(self.URL, 1024)
+
+        assert (size, reason) == (0, "ConnectTimeout")
+        assert not download_url._is_rejection(reason)
