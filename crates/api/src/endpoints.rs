@@ -701,9 +701,6 @@ pub const CDN_MIRRORS: [&str; 10] = [
     "upos-sz-mirrorcosov.bilivideo.com",
 ];
 
-/// [`CDN_MIRRORS`] 中属于 2.x 原国内列表的个数（黄金样例 `cdn/` 按冻结点的 2.x 导出，仍分国内、海外两份）。
-pub const CDN_MIRRORS_CN_LEN: usize = 8;
-
 endpoint!(
     ZONE,
     "C04",

@@ -1,8 +1,8 @@
 //! 黄金样例：`cdn/`（候选地址）与 `stream_select/`（选流），P3 清单第 5 项。
 //!
-//! - `cdn/synthetic_*`：合成的地址列表 → 3.x [`candidates`]，与 2.x 逐条一致。样例按冻结点 `492b87eb` 的 2.x 导出，
-//!   每行带地区与 `prefer_mirrors`；3.x 不再区分地区（有意差异 D22，2.x #569 同样取消了地区），比对时把这一行地区
-//!   对应的那段镜像表（[`CDN_MIRRORS`] 的国内前段或海外后段）传给 [`candidates`]；
+//! - `cdn/synthetic_*`：合成的地址列表 → 3.x [`candidates`]，与 2.x 逐条一致。样例按 v2.22.0 导出（2026-12-04 起；
+//!   此前按冻结点 `492b87eb`，每行还带地区），每行一种 `prefer_mirrors` 取值，镜像表都是合并后的 [`CDN_MIRRORS`]
+//!   （有意差异 D22）；
 //! - `cdn/real_*`：回放 streams 样例的取流响应 → 3.x [`extract`] 取出每条流的地址与 2.x 一致，代表流的候选同上；
 //! - `stream_select/*`：同一份取流响应 → 3.x 可选流 → [`select_video`] / [`select_audio`]，与 2.x 下载阶段的选流一致。
 
@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bili23_api::cdn::{CdnOptions, candidates};
-use bili23_api::endpoints::{CDN_MIRRORS, CDN_MIRRORS_CN_LEN};
+use bili23_api::endpoints::CDN_MIRRORS;
 use bili23_api::net::{ApiClient, CookieStore, Hooks, ProxyMode};
 use bili23_api::playurl::urls::extract;
 use bili23_api::playurl::{organize, request};
@@ -87,13 +87,11 @@ fn strings(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// 与冻结点的 2.x 对比的候选：地区只用来挑出当时那份镜像表（D22）。
-fn v2_view(urls: &[String], area: &str, prefer: bool) -> Vec<String> {
-    let (cn, ov) = CDN_MIRRORS.split_at(CDN_MIRRORS_CN_LEN);
-    let mirrors = if area == "CN" { cn } else { ov };
+/// 与 v2.22.0 对比的候选：`prefer_mirrors` 只在比对时打开（应用层恒为关闭，D24）。
+fn v2_view(urls: &[String], prefer: bool) -> Vec<String> {
     let opts = CdnOptions {
         prefer_mirrors: prefer,
-        mirrors: mirrors.iter().map(|s| (*s).to_owned()).collect(),
+        mirrors: CDN_MIRRORS.iter().map(|s| (*s).to_owned()).collect(),
     };
     candidates(urls, &opts, &|_| false)
         .into_iter()
@@ -103,13 +101,12 @@ fn v2_view(urls: &[String], area: &str, prefer: bool) -> Vec<String> {
 
 fn check_table(urls: &[String], table: &Value, label: &str, errs: &mut Vec<String>) {
     for row in table.as_array().into_iter().flatten() {
-        let area = row["area"].as_str().unwrap_or_default();
         let prefer = row["prefer_mirrors"].as_bool().unwrap_or(true);
         let want = strings(&row["urls"]);
-        let got = v2_view(urls, area, prefer);
+        let got = v2_view(urls, prefer);
         if want != got {
             errs.push(format!(
-                "{label} {area}/{prefer}：\n  2.x {want:?}\n  3.x {got:?}"
+                "{label} prefer_mirrors={prefer}：\n  2.x {want:?}\n  3.x {got:?}"
             ));
         }
     }

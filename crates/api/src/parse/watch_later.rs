@@ -40,7 +40,10 @@ pub async fn parse(api: &ApiClient, url: &str, opts: &ParseOptions) -> Result<Ou
         .get("data")
         .filter(|d| d.is_object())
         .ok_or_else(|| schema("P16", "missing data"))?;
-    Ok(Outcome::Source(Box::new(build(data, &keyword, page))))
+    let mut src = build(data, &keyword, page);
+    // 网页版链接带 bvid 时定位到这个视频（v2.22.0，2.x #525），与列表播放页一样由 app 在已加载的页中定位
+    src.target = crate::url::watch_later_bvid(url).map(bili23_domain::TargetKey::Bvid);
+    Ok(Outcome::Source(Box::new(src)))
 }
 
 /// 由 P16 的 `data` 建树（2.x `WatchLaterEpisodeParser`）。
