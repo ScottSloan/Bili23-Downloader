@@ -17,6 +17,20 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+def system_theme_listener_supported() -> bool:
+    """
+    当前系统能否监听系统主题变化
+
+    qfluentwidgets 的 SystemThemeListener 靠 darkdetect 实现。darkdetect 在导入期按系统选后端，
+    认不出的系统退回 _dummy：Windows Server（platform.release() 是 "2025Server" 这类非数字串，
+    过不了它的版本判断）、Windows 10 1607 之前、macOS 10.14 之前。_dummy 的 listener 直接
+    raise NotImplementedError，监听线程一启动就带着未捕获的异常退出（打包自检在 GitHub 的
+    Windows Server runner 上发现）。这些系统本来也跟随不了系统主题，不启动即可
+    """
+    import darkdetect
+
+    return not darkdetect.listener.__module__.endswith("._dummy")
+
 class MainWindow(MSFluentWindow):
     def __init__(self):
         super().__init__()
@@ -193,9 +207,10 @@ class MainWindow(MSFluentWindow):
         # 探测 FFmpeg 涉及磁盘 IO，放在首屏之后执行，check_ffmpeg 依赖其结果
         init_ffmpeg()
 
-        # 监听系统主题变化
-        self.theme_listener = SystemThemeListener(self)
-        self.theme_listener.start()
+        # 监听系统主题变化。不支持的系统上不启动，见 system_theme_listener_supported
+        if system_theme_listener_supported():
+            self.theme_listener = SystemThemeListener(self)
+            self.theme_listener.start()
 
         self.updater = Updater(self)
 
