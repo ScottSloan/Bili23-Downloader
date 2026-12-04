@@ -884,3 +884,41 @@ class TestNamingRuleDialog:
 
         window.rule_data_list[0]["name"] = load_default_rules()[0]["name"]
         assert not window.dirty, "改回去就该自己变干净"
+
+
+class TestSystemThemeListenerSupport:
+    """
+    darkdetect 认不出的系统（Windows Server、Windows 10 1607 之前、macOS 10.14 之前）退回
+    _dummy 后端，其 listener 直接 raise NotImplementedError。主窗口据此决定要不要启动
+    SystemThemeListener —— 启动了，监听线程一开始就带着未捕获的异常退出。
+
+    不能断言「当前平台应当支持」：质量检查的 Windows runner 本身就是 Windows Server，
+    这里分别模拟两种后端
+    """
+
+    @staticmethod
+    def _fake_listener(module: str):
+        def listener(callback):
+            raise NotImplementedError()
+
+        listener.__module__ = module
+
+        return listener
+
+    def test_dummy_backend_is_unsupported(self, monkeypatch):
+        import darkdetect
+
+        from gui.interface.main_window import system_theme_listener_supported
+
+        monkeypatch.setattr(darkdetect, "listener", self._fake_listener("darkdetect._dummy"))
+
+        assert not system_theme_listener_supported()
+
+    def test_real_backend_is_supported(self, monkeypatch):
+        import darkdetect
+
+        from gui.interface.main_window import system_theme_listener_supported
+
+        monkeypatch.setattr(darkdetect, "listener", self._fake_listener("darkdetect._windows_detect"))
+
+        assert system_theme_listener_supported()

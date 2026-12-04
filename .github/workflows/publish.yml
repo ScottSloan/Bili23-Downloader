@@ -154,7 +154,7 @@ jobs:
         run: |
           # 模板只提供 runtime、site-packages、bundle 与随包的 LICENSE，
           # 启动器由下一步现场编译后放入
-          Invoke-WebRequest -Uri "https://github.com/ScottSloan/Python-Static/releases/download/v0.2.1/windows_x64_runtime.zip" -OutFile windows_x64_runtime.zip
+          Invoke-WebRequest -Uri "https://github.com/ScottSloan/Python-Static/releases/download/v0.2.2/windows_x64_runtime.zip" -OutFile windows_x64_runtime.zip
 
           Expand-Archive windows_x64_runtime.zip -DestinationPath runtime-src
 
@@ -211,6 +211,19 @@ jobs:
 
           & $inno "/DSignedUninstallerDir=$env:UNINSTALLER_DIR" "$script"
 
+      # 用即将发布的便携包跑一遍自检：依赖缺不缺、模块能不能导入、主窗口造不造得出来、
+      # 过程中有没有报错（见 src/util/misc/self_check.py）。运行时来自 Python-Static，
+      # 与 requirements.txt 各自维护，少带一个包测试照样全绿，只能在产物上发现。
+      # 在解压出来的副本上跑，不往构建目录里写任何东西
+      - name: Verify Windows package
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "verify-windows"
+          Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+          Expand-Archive "Bili23-Downloader_${{ env.VERSION_NAME }}_windows_x64_portable.zip" -DestinationPath $dir
+
+          # 便携包里带着一层 Bili23-Downloader 目录，用户解压出来也是这样
+          python scripts/verify_package.py (Join-Path $dir "Bili23-Downloader\Bili23.exe")
+
       # 安装程序是用户下载后双击的那个文件，与 loader 是两条独立的信任路径：
       # 上面那次签名覆盖便携版里的 exe，这次覆盖 setup 本身。
       # 必须等 ISCC 跑完 —— 签名要在打包之后，反过来安装包里装的就是未签名的 loader
@@ -244,7 +257,7 @@ jobs:
       - name: Prepare Windows 7 runtime
         run: |
           # 下载 Python 静态运行时环境
-          Invoke-WebRequest -Uri "https://github.com/ScottSloan/Python-Static/releases/download/v0.2.1/windows_x64_runtime_for_win7.zip" -OutFile windows_x64_runtime_for_win7.zip
+          Invoke-WebRequest -Uri "https://github.com/ScottSloan/Python-Static/releases/download/v0.2.2/windows_x64_runtime_for_win7.zip" -OutFile windows_x64_runtime_for_win7.zip
 
           Expand-Archive windows_x64_runtime_for_win7.zip -DestinationPath runtime-src-win7
 
@@ -263,6 +276,16 @@ jobs:
           url: https://github.com/ScottSloan/Bili23-Downloader
           email: ${{ secrets.CERTUM_EMAIL }}
           otp-seed: ${{ secrets.CERTUM_OTP }}
+
+      # Win7 版只出安装包，没有便携包可解压，拷一份发布目录来跑。
+      # runner 不是 Win7，这里验证的是这套运行时带没带齐依赖，不是系统兼容性
+      - name: Verify Windows 7 package
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "verify-windows7"
+          Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+          Copy-Item -Path Bili23-Downloader -Destination $dir -Recurse
+
+          python scripts/verify_package.py (Join-Path $dir "Bili23.exe")
 
       - name: Package Windows 7 version
         run: |
@@ -342,7 +365,7 @@ jobs:
       - name: Prepare Linux runtime
         run: |
           # 下载 Python 静态运行时环境
-          wget https://github.com/ScottSloan/Python-Static/releases/download/v0.2.1/linux_${{ matrix.arch }}_runtime.zip
+          wget https://github.com/ScottSloan/Python-Static/releases/download/v0.2.2/linux_${{ matrix.arch }}_runtime.zip
 
           unzip linux_${{ matrix.arch }}_runtime.zip -d Bili23-Downloader
 
@@ -450,6 +473,23 @@ jobs:
           chmod +x buildroot/DEBIAN/postrm
 
           dpkg-deb --build buildroot Bili23-Downloader_${{ env.VERSION_NAME }}_linux_${{ matrix.arch }}.deb
+
+      # 用便携包跑一遍自检，说明见 Windows 的同名步骤。deb、rpm、AppImage 装的是同一个
+      # Bili23-Downloader 目录，验证这一份即可。
+      # 先装 Qt 需要的系统库：用户桌面上都有，runner 上没有，缺了在 import 阶段就失败，
+      # 那是环境问题而不是产物问题（与 quality.yml 的测试同一份清单）。没有显示环境，
+      # 自检自动改用 offscreen 平台插件
+      - name: Verify Linux package
+        run: |
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-cursor0
+
+          dir="$RUNNER_TEMP/verify-linux"
+          rm -rf "$dir" && mkdir -p "$dir"
+          tar -xzf Bili23-Downloader_${{ env.VERSION_NAME }}_linux_${{ matrix.arch }}_portable.tar.gz -C "$dir"
+
+          python scripts/verify_package.py "$dir/Bili23-Downloader/bili23-downloader"
 
       - name: Package Linux rpm version
         run: |
@@ -682,7 +722,7 @@ jobs:
       - name: Prepare macOS runtime
         run: |
           # 下载 Python 静态运行时环境
-          wget https://github.com/ScottSloan/Python-Static/releases/download/v0.2.1/macos_${{ matrix.arch }}_runtime.zip
+          wget https://github.com/ScottSloan/Python-Static/releases/download/v0.2.2/macos_${{ matrix.arch }}_runtime.zip
 
           unzip macos_${{ matrix.arch }}_runtime.zip -d Bili23-Downloader
 
@@ -827,6 +867,18 @@ jobs:
 
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign --display --verbose=2 "$APP"
+
+      # 用签好名的 .app 跑一遍自检，说明见 Windows 的同名步骤。排在打 DMG 与公证之前，
+      # 有问题尽早失败，不白等公证。
+      # 用 ditto 拷一份再跑：在原包里运行可能留下文件，破坏签名封印。直接调用
+      # Contents/Resources 下的启动器 —— Contents/MacOS/main 不转发命令行参数
+      - name: Verify macOS package
+        run: |
+          dir="$RUNNER_TEMP/verify-macos"
+          rm -rf "$dir" && mkdir -p "$dir"
+          ditto dmg_build/Bili23-Downloader.app "$dir/Bili23-Downloader.app"
+
+          python scripts/verify_package.py "$dir/Bili23-Downloader.app/Contents/Resources/bili23-downloader"
 
       - name: Create DMG
         run: |
