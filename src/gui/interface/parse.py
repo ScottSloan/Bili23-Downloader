@@ -401,7 +401,14 @@ class ParseInterface(QFrame):
             if not dialog.exec():
                 return
 
-        # 获取选中的下载项    
+        # 放在下载选项对话框之后：要不要拦取决于是否下载音视频流，而这两项可能刚在对话框里改过。
+        # 必须赶在 get_checked_items 之前，它会把条目标记成已下载
+        from ..dialog.misc.download_without_login import confirm_download_without_login
+
+        if not confirm_download_without_login(self.main_window):
+            return
+
+        # 获取选中的下载项
         checked_episodes_list = self.parse_list.get_checked_items(to_dict = True, mark_as_downloaded = True)
 
         runtime.naming.current_starting_number = 1
