@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-本文件是 Bili23 Downloader 3.x（代号 Next）的工作约定。这个项目用 Rust + Tauri 2 + React 重写 2.x。规划与 P0～P4 已完成：core 的各个 crate 与 CLI alpha 已有实现，界面还没有正式实现：`prototypes/ui-demo` 是纯前端的 UI demo（模拟数据，定下样式、布局与配色，覆盖 UX 轨道的 U0、U1 与 U2 的视觉部分）。下一步是 U2 技术验证（Tauri spike），之后开始 P5（Tauri GUI，见 STATUS 第 6 节）。在每个会话中处理本项目之前，都要先读完本文件。
+本文件是 Bili23 Downloader 3.x（代号 Next）的工作约定。这个项目用 Rust + Tauri 2 + React 重写 2.x。规划与 P0～P4 已完成：core 的各个 crate 与 CLI alpha 已有实现，界面还没有正式实现：`prototypes/ui-demo` 是纯前端的 UI demo（模拟数据，定下样式、布局与配色，覆盖 UX 轨道的 U0、U1 与 U2 的视觉部分），P5 的界面在它的基础上实现。下一步是 U2 技术验证（Tauri spike），之后开始 P5（Tauri GUI，见 STATUS 第 6 节）。在每个会话中处理本项目之前，都要先读完本文件。
 
 ## 先读这两份
 
@@ -35,7 +35,7 @@
 | `docs/cli.md` | 命令行（`bili23`）的使用说明：命令、选项、输出约定、退出码 |
 | `docs/deferred-items.md` | 推迟事项总表：按去向分组，逐条注明状态与出处；STATUS 第 4 节是它的摘要 |
 | `docs/phases/` | 各阶段的阶段报告（从 P0 开始） |
-| `prototypes/ui-demo/` | 纯前端 UI demo（Vite + React + Fluent UI v9，模拟数据，不接 Tauri，不进 Cargo workspace）；设计 token 的单一来源是其 `src/theme/`。不是 P5 前端工程的起点 |
+| `prototypes/ui-demo/` | 纯前端 UI demo（Vite + React + Fluent UI v9，模拟数据，不接 Tauri，不进 Cargo workspace）；设计 token 的单一来源是其 `src/theme/`。P5 的前端工程以它为起点，把模拟数据与前端假实现换成 core 调用（docs/ux/02-ui-design.md 第 6.1 节） |
 
 ## 硬约束
 
