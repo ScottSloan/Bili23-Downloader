@@ -21,6 +21,13 @@ class WatchLaterEpisodeParser(ListEpisodeParserBase):
         # 并写进 parent_title —— 两个含义各归各的变量，不再互相覆盖
         episode_data["source_title"] = self.get_node_type_name()
 
+    def get_current_episode_data(self):
+        # 链接里带 bvid 时，定位到列表里的这个视频，与合集播放页链接一致。
+        # 由 WatchLaterParser.parse 写进接口数据，见 _current_bvid
+        bvid = self.info_data.get("_current_bvid")
+
+        return ("bvid", bvid) if bvid else None
+
     def build_item_data(self, episode_data: dict):
         return {
             "aid": episode_data["aid"],

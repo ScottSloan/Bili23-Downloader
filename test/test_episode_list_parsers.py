@@ -190,6 +190,79 @@ class TestWatchLaterParser:
         assert data["source_title"] == "Watch Later"
         assert "parent_title" not in data
 
+    def test_current_episode_data_with_bvid(self, parse_result):
+        """
+        链接带 bvid 时，解析列表定位到该条目（与合集播放页链接 list/456?bvid=... 一致）
+
+        WatchLaterParser.parse 从 URL 提取 bvid 写进 info_data["data"]["_current_bvid"]，
+        WatchLaterEpisodeParser.get_current_episode_data 把它转成 ("bvid", bvid) 交给
+        update_episode_list，ParseTreeView 据此勾选并滚动过去
+        """
+        from util.parse.episode.watch_later import WatchLaterEpisodeParser
+
+        data = {
+            "data": {
+                "list": [
+                    {"aid": 1, "bvid": "BV1", "cid": 11, "pic": "c1", "duration": 60,
+                     "pubdate": 1700000000, "add_at": 1700000100, "title": "稍后看A"},
+                ],
+                "_current_bvid": "BV1",
+            }
+        }
+
+        parser = WatchLaterEpisodeParser(data, "WATCH_LATER")
+        parser.parse()
+
+        assert len(parse_result) == 1
+
+        _, _, _, current = parse_result[0]
+
+        assert current == ("bvid", "BV1")
+
+    def test_current_episode_data_without_bvid(self, parse_result):
+        # 链接不带 bvid 时不定位任何条目，current_episode_data 为 None
+        from util.parse.episode.watch_later import WatchLaterEpisodeParser
+
+        parser = WatchLaterEpisodeParser(self.DATA, "WATCH_LATER")
+        parser.parse()
+
+        assert len(parse_result) == 1
+
+        _, _, _, current = parse_result[0]
+
+        assert current is None
+
+    def test_parse_writes_current_bvid_to_signal(self, parse_result, monkeypatch):
+        """
+        端到端：WatchLaterParser.parse 写入 _current_bvid，经 episode parser
+        转成 current_episode_data，最终出现在 update_parse_list 信号第四项。
+
+        test_watch_later_parser.py 测了「写」和「读」两端，这里补一条真正走通
+        的信号链路，防止两端各自正确但接不上。
+        """
+        from util.parse.parser.watch_later import WatchLaterParser
+
+        def fake_get_history_info(self):
+            self.info_data = {"data": {"list": [
+                {"aid": 1, "bvid": "BV1Yb1pzDE5g", "cid": 11, "pic": "c1",
+                 "duration": 60, "pubdate": 1700000000, "add_at": 1700000100,
+                 "title": "稍后看A"},
+            ]}}
+
+        monkeypatch.setattr(WatchLaterParser, "check_login", lambda self: None)
+        monkeypatch.setattr(WatchLaterParser, "get_history_info", fake_get_history_info)
+
+        parser = WatchLaterParser()
+        parser.parse(
+            "https://www.bilibili.com/list/watchlater?oid=123&bvid=BV1Yb1pzDE5g",
+            1,
+        )
+
+        assert len(parse_result) == 1
+        _, _, _, current = parse_result[0]
+
+        assert current == ("bvid", "BV1Yb1pzDE5g")
+
 
 class TestFavlistParser:
     DATA = {
