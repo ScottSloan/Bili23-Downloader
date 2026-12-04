@@ -154,7 +154,7 @@ jobs:
         run: |
           # 模板只提供 runtime、site-packages、bundle 与随包的 LICENSE，
           # 启动器由下一步现场编译后放入
-          Invoke-WebRequest -Uri "https://github.com/ScottSloan/Python-Static/releases/download/v0.2.1/windows_x64_runtime.zip" -OutFile windows_x64_runtime.zip
+          Invoke-WebRequest -Uri "https://github.com/ScottSloan/Python-Static/releases/download/v0.2.2/windows_x64_runtime.zip" -OutFile windows_x64_runtime.zip
 
           Expand-Archive windows_x64_runtime.zip -DestinationPath runtime-src
 
@@ -221,7 +221,8 @@ jobs:
           Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
           Expand-Archive "Bili23-Downloader_${{ env.VERSION_NAME }}_windows_x64_portable.zip" -DestinationPath $dir
 
-          python scripts/verify_package.py (Join-Path $dir "Bili23.exe")
+          # 便携包里带着一层 Bili23-Downloader 目录，用户解压出来也是这样
+          python scripts/verify_package.py (Join-Path $dir "Bili23-Downloader\Bili23.exe")
 
       # 安装程序是用户下载后双击的那个文件，与 loader 是两条独立的信任路径：
       # 上面那次签名覆盖便携版里的 exe，这次覆盖 setup 本身。
@@ -256,7 +257,7 @@ jobs:
       - name: Prepare Windows 7 runtime
         run: |
           # 下载 Python 静态运行时环境
-          Invoke-WebRequest -Uri "https://github.com/ScottSloan/Python-Static/releases/download/v0.2.1/windows_x64_runtime_for_win7.zip" -OutFile windows_x64_runtime_for_win7.zip
+          Invoke-WebRequest -Uri "https://github.com/ScottSloan/Python-Static/releases/download/v0.2.2/windows_x64_runtime_for_win7.zip" -OutFile windows_x64_runtime_for_win7.zip
 
           Expand-Archive windows_x64_runtime_for_win7.zip -DestinationPath runtime-src-win7
 
@@ -364,7 +365,7 @@ jobs:
       - name: Prepare Linux runtime
         run: |
           # 下载 Python 静态运行时环境
-          wget https://github.com/ScottSloan/Python-Static/releases/download/v0.2.1/linux_${{ matrix.arch }}_runtime.zip
+          wget https://github.com/ScottSloan/Python-Static/releases/download/v0.2.2/linux_${{ matrix.arch }}_runtime.zip
 
           unzip linux_${{ matrix.arch }}_runtime.zip -d Bili23-Downloader
 
@@ -721,7 +722,7 @@ jobs:
       - name: Prepare macOS runtime
         run: |
           # 下载 Python 静态运行时环境
-          wget https://github.com/ScottSloan/Python-Static/releases/download/v0.2.1/macos_${{ matrix.arch }}_runtime.zip
+          wget https://github.com/ScottSloan/Python-Static/releases/download/v0.2.2/macos_${{ matrix.arch }}_runtime.zip
 
           unzip macos_${{ matrix.arch }}_runtime.zip -d Bili23-Downloader
 
