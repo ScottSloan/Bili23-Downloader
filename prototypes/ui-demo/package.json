@@ -1,0 +1,33 @@
+{
+  "name": "bili23-ui-demo",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Bili23 Downloader 3.x 的纯前端 UI demo（模拟数据，不接 Rust 后端），给 P5 定样式、布局与配色",
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . --noEmit && vite build",
+    "typecheck": "tsc -p . --noEmit",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@fluentui/react-components": "^9.75.3",
+    "@fluentui/react-icons": "^2.0.347",
+    "@tanstack/react-virtual": "^3.14.31",
+    "motion": "^14.14.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

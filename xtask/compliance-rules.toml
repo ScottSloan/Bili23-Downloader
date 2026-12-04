@@ -4,7 +4,7 @@
 
 [scope]
 # 扫描范围（相对仓库根目录的前缀）
-include = ["crates/", "apps/", "xtask/", "tools/", ".github/"]
+include = ["crates/", "apps/", "xtask/", "tools/", ".github/", "prototypes/"]
 # 单独规则集：录制的接口响应中可能含有服务端返回的 mobile、tv 一类字段
 fixtures = ["fixtures/"]
 fixture_rules = ["A1", "A2", "F"]

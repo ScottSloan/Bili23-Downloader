@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-12-04（对照基准切换到 v2.22.0，2.x 的最后一个版本；本地分支 `docs/v2.22.0-baseline`；下一步仍是 U0）
+> 最后更新：2026-12-04（对照基准切换到 v2.22.0，2.x 的最后一个版本；UI demo 定稿，P5 的界面在它的基础上实现，PR #567 准备合并；下一步是 U2 技术验证）
 
 ---
 
@@ -11,11 +11,11 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P4 CLI alpha**：✅ 已完成（报告见 [P4-report](docs/phases/P4-report.md)）；**UX 轨道 U0**：⏳ 下一步。先做 U0 → U1 → U2，U2 交付后再开始 **P5 Tauri GUI → 3.0 beta**（2026-12-01 决定，见第 6 节） |
-| 最近一个阶段的会话 | [P4：CLI alpha（Bili23 3.x）](claude://claude.ai/epitaxy/local_750ee273-a0b0-485a-9e9a-ca6518635bfc)（P4） |
-| 下一步 | 在新会话中开始 U0：你先给出"PySide6 下绕了远路的 UI 点"清单，U0 会话据此给出执行清单（见第 6 节） |
-| 是否有阻塞 | U0 等你的"PySide6 下绕了远路的 UI 点"清单。3.0 发布前要在本机跑一次 1600+ 任务长测（第 4 节） |
-| 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；2026-11-30 起这四项都是静态检查，CI 与发布流程都不运行测试，测试在本机运行，发布前跑 `cargo xtask pre-release`，见 ADR-009）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。P4 加入了：正式的 CLI（`login / parse / download / task / config / library / doctor / version / completions`，`--json` / `--jsonl` 契约，退出码）；契约 DTO 的 JSON Schema 快照；`config.*`、`system.*`、`selection.prepare`、`task.run` 用例；数据目录的引擎持有者锁；风控作用于下载队列；查重策略的配置键与覆盖 / 替换；`tracing` 日志、脱敏与崩溃报告。P4 合并后的易用性补丁（#564）加入了：`download` 的附加内容参数（`--danmaku / --subtitles / --cover [格式]` 等）与配置键 `extras.cover_format`；开始时显示实际选中的流（`outcome.selected`）；续传复用没有结束的任务（`CreateReport.reused`）；默认输出目录退回系统"下载"目录。还没有界面：`apps/gui` 只有发布用的 Tauri 骨架与静态占位页（P5） |
+| 当前阶段 | **P4 CLI alpha**：✅ 已完成（报告见 [P4-report](docs/phases/P4-report.md)）；**UX 轨道**：✅ UI demo 定稿（覆盖 U0、U1 与 U2 的视觉部分，P5 的界面在它的基础上实现；PR [#567](https://github.com/ScottSloan/Bili23-Downloader/pull/567) 准备合并，报告见 [U-demo-report](docs/phases/U-demo-report.md)），之后是 **U2 技术验证** → **P5 Tauri GUI → 3.0 beta**（2026-12-01 调整，见第 6 节） |
+| 最近一个阶段的会话 | [UI demo：参考 2.x 与三个竞品定样式布局](claude://claude.ai/epitaxy/local_266ee6c2-64ac-4f4f-92b5-d460bb798fcd)（UX 轨道：UI demo） |
+| 下一步 | UI demo 的 PR 合并后，在新会话中开始 U2 技术验证（Tauri spike，见第 6.3 节）；开始前定 W23 |
+| 是否有阻塞 | 无。U2 技术验证开始前要定 W23（没有 macOS / Linux 实机时怎么验证）。3.0 发布前要在本机跑一次 1600+ 任务长测（第 4 节） |
+| 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；2026-11-30 起这四项都是静态检查，CI 与发布流程都不运行测试，测试在本机运行，发布前跑 `cargo xtask pre-release`，见 ADR-009）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。P4 加入了：正式的 CLI（`login / parse / download / task / config / library / doctor / version / completions`，`--json` / `--jsonl` 契约，退出码）；契约 DTO 的 JSON Schema 快照；`config.*`、`system.*`、`selection.prepare`、`task.run` 用例；数据目录的引擎持有者锁；风控作用于下载队列；查重策略的配置键与覆盖 / 替换；`tracing` 日志、脱敏与崩溃报告。P4 合并后的易用性补丁（#564）加入了：`download` 的附加内容参数（`--danmaku / --subtitles / --cover [格式]` 等）与配置键 `extras.cover_format`；开始时显示实际选中的流（`outcome.selected`）；续传复用没有结束的任务（`CreateReport.reused`）；默认输出目录退回系统"下载"目录。还没有界面：`apps/gui` 只有发布用的 Tauri 骨架与静态占位页（P5）；`prototypes/ui-demo` 是纯前端的 UI demo（模拟数据，不接 Tauri，不进 Cargo workspace，见 [docs/ux](docs/ux/README.md)） |
 
 ---
 
@@ -41,14 +41,15 @@
 
 ### 2.2 UX 轨道（先于 P5 进行）
 
-> 【已定·2026-12-01】Plan 8.2 原定 U0～U2 与 P0～P2 同步、两条轨道并行，实际都没有开始。改为先做 U0 → U1 → U2（各开一个会话），U2 交付后再开始 P5；U3 仍在 P5 期间（Plan 附录 B-13）。
+> 【已定·2026-12-01】Plan 8.2 原定 U0～U2 与 P0～P2 同步、两条轨道并行，实际都没有开始。先改为 U0 → U1 → U2 各开一个会话（Plan 附录 B-13）；同日再调整：**GUI 是重中之重，先做一个轻量的纯前端 UI demo**，参考 2.x、对比三家竞品，定下样式、布局与配色。这个 demo 覆盖 U0、U1 与 U2 的视觉部分；U2 只剩 Tauri 技术验证，交付后开始 P5；U3 仍在 P5 期间（见第 6 节）。
 
 | 阶段 | 内容 | 状态 | 前置条件 |
 |---|---|---|---|
-| U0 | 2.x 痛点清单、竞品参考、设计原则；能力对齐清单（也可放在 P5 开头） | ⏳ 下一步 | 需要你先列出"PySide6 下绕了远路的 UI 点" |
-| U1 | 信息架构与关键流程线框图 | 未开始 | U0 |
-| U2 | 高保真原型、设计系统（Fluent UI）、Tauri 技术验证 | 未开始 | U1；macOS / Linux 怎么验证见 W23 |
+| U0 | 2.x 痛点清单、竞品参考、设计原则；能力对齐清单（也可放在 P5 开头） | ✅ 并入 UI demo（[01-research](docs/ux/01-research.md)、[02-ui-design](docs/ux/02-ui-design.md) 第 1 节）；能力对齐清单挪到 P5 开头 | 【已定·2026-12-01】不再等"PySide6 下绕了远路的 UI 点"清单，你对照 demo 补充到 01-research 第 1.3 节 |
+| U1 | 信息架构与关键流程线框图 | ✅ 并入 UI demo：以可交互 demo 代替线框图（02-ui-design 第 2 节）；核心流程步数 N 为提议（W24） | — |
+| U2 | 高保真原型、设计系统（Fluent UI）、Tauri 技术验证 | 🔄 视觉风格、设计 token、动效规范、可交互原型已在 UI demo 完成（02-ui-design 第 3～5 节）；**Tauri 技术验证 ⏳ 下一步** | UI demo 的 PR 合并；macOS / Linux 怎么验证见 W23 |
 | U3 | 可用性验证 | 未开始 | P5 期间；5～8 名用户要提前招募（第 6.2 节） |
+| UI demo | 调研 2.x 与三家竞品，做纯前端 UI demo（`prototypes/ui-demo`），定样式、布局、配色 | ✅ 本地完成（[UI demo：参考 2.x 与三个竞品定样式布局](claude://claude.ai/epitaxy/local_266ee6c2-64ac-4f4f-92b5-d460bb798fcd)，2026-12-01；PR #567 期间按你的意见与 IvanHanloth 的打磨持续调整到 2026-12-04；报告 [U-demo-report](docs/phases/U-demo-report.md)）。2026-12-04 你确认定稿，P5 的界面在它的基础上实现 | — |
 
 状态图例：✅ 已完成 · 🔄 进行中 · ⏳ 下一步 · ⏸ 暂停 · ❌ 已取消
 
@@ -67,6 +68,7 @@
 | W17 | issue 标签 `next`、`v2`，里程碑 `3.0`、`3.1`（ADR-007 第 5 条）；issue 模板的"版本"下拉框（在 `main` 上，属于 2.x 内容） | ADR-007、P0 清单 X6 | 标签和里程碑随时可建；issue 模板留到 3.0 切换默认分支时 | 由你安排 |
 | W19 | CI 三平台作业是否改名（例如 `check (…)`）；改名要同步修改 `next` 分支保护的必需检查 | ADR-009"待定事项" | 不改也可以；要改时由你操作或授权 | 由你安排 |
 | W20 | 3.0 发布后，v2.22.0（2.x 的最后一个版本，2026-12-04 发布）继续提供下载多少个月 | Plan 8.2"回滚策略"、附录 B-14 | 3.0 正式版发布前定 | P6 |
+| W24 | UX 待定事项 UX-1、UX-3～UX-5（UX-2"收藏夹入口"已于 2026-12-02 定为解析页新标签页中的"我的收藏"）：核心流程步数 N（U1 的验收标准）、自定义强调色的对比度兜底、设置页是否加搜索、三平台观感。其中 UX-3、UX-4 在 demo 中已有做法（2026-12-04：文字颜色按对比度自动选，见 D31；全局搜索能搜到并定位设置项，见 D22），P5 确认是否沿用 | [docs/ux/02-ui-design.md](docs/ux/02-ui-design.md) 第 6.3 节 | 按该节建议：N 为"解析 → 下载 ≤ 3 步、其他核心流程 ≤ 5 步"；UX-5 随 U2 技术验证 | U2 技术验证 / P5 执行清单 |
 | W23 | 没有 macOS / Linux 实机时，以下几项怎么验证：U2 的 Tauri 技术验证（WebKit / WebKitGTK 上的虚拟列表与动画、macOS 标题栏与全屏、Wayland / X11）；P5 的并存安装验收（P5-10）；"检测到 2.x 时提示可以卸载" | Plan 8.1 P5 行、8.2 U2 行；ADR-009（CI 不运行测试） | 候选：借用或租用实机、本机虚拟机（macOS 受许可限制）、只在 Windows 验证并在发布清单注明；U2 开始前定 | U2 开始前 |
 
 ---
@@ -99,33 +101,33 @@
 
 ---
 
-## 6. 下一步：UX 轨道 U0 → U1 → U2，之后 P5
+## 6. 下一步：UI demo → U2 技术验证 → P5
 
 ### 6.1 顺序（【已定·2026-12-01】）
 
-- 先做 UX 轨道 **U0 → U1 → U2**，每个 U 阶段各开一个新会话，会话开始时同样先给出执行清单、你确认后再动手；**U2 交付后再开始 P5**。U3（可用性验证）仍在 P5 期间。
-- 这改变了 Plan 8.1、8.2 中"两条轨道并行"的安排（U0～U2 原定与 P0～P2 同步，实际都没有开始），见 Plan 附录 B-13。
-- **U0 的前提**：你先给出"PySide6 下绕了远路的 UI 点"清单；U0 会话再结合 2.x 代码注释与 issue 整理痛点清单、竞品参考与设计原则（Plan 8.2 U0 行）。
-- 范围与验收以 Plan 8.2 各行为准：U1 的"核心流程每条不超过 N 步"中的 N 在 U0 定；U2 的帧率目标与 Tauri 技术验证的通过标准在 U2 定，不通过时启用 Plan 9.3 的备选方案。
+- 先做 UX 轨道，**U2 交付后再开始 P5**；U3（可用性验证）仍在 P5 期间。这改变了 Plan 8.1、8.2 中"两条轨道并行"的安排，见 Plan 附录 B-13。每个 U 阶段各开一个新会话，会话开始时先给出执行清单、你确认后再动手。
+- 【已定·2026-12-01，同日调整】GUI 是重中之重，3.x 不照搬 2.x 界面。先做一个**轻量的纯前端 UI demo**（`prototypes/ui-demo`），参考 2.x、对比三家竞品、博采众长，定下样式、布局与配色，作为 P5 的参照。这个 demo 覆盖 U0（调研、设计原则）、U1（信息架构与关键流程，用可交互 demo 代替线框图）和 U2 的视觉部分（视觉风格、设计 token、动效规范、可交互原型）。**U2 只剩 Tauri 技术验证**，另开一个会话。
+- 【已定·2026-12-04】P5 的界面**在 UI demo 的基础上实现**：以 `prototypes/ui-demo` 的代码为前端工程的起点（样式、布局、配色、交互与组件都沿用），把其中的前端假实现按 [02-ui-design](docs/ux/02-ui-design.md) 第 6.1 节逐项换成 core 用例与事件，文案按 W11 的 i18n 方案抽取；前端工程放在哪个目录、demo 目录届时移走还是保留，在 P5 执行清单中定。
+- "PySide6 下绕了远路的 UI 点"清单不再是前提：UI demo 会话从 2.x 代码注释中整理了线索（[01-research](docs/ux/01-research.md) 第 1.2 节），你对照 demo 补充到第 1.3 节。
+- 你对 demo 的决定：主题风格保留"晴空"与"放映厅"两套、可在设置中切换；强调色可自定义；卡片样式（标题叠在封面上 / 在封面下方）可选，默认叠加；大方向按 demo 定，细节后续打磨（[02-ui-design](docs/ux/02-ui-design.md) 第 0 节）。
+- 范围与验收以 Plan 8.2 各行为准：U1 的 N 见 W24 的提议；U2 的帧率目标与 Tauri 技术验证的通过标准在 U2 技术验证中定，不通过时启用 Plan 9.3 的备选方案。
 
 ### 6.2 U 轨道与 P5 之前要准备的事项
 
 | # | 事项 | 现状【事实】 | 什么时候做 |
 |---|---|---|---|
-| 1 | **能力对齐清单**：P5 验收的第一条（"能力对齐清单逐项打勾，不要求 UI 与 2.x 一致"） | 目前没有单独的文件 | U0 或 P5 开头从 2.22 盘点出来，作为 U1 信息架构与 P5 验收的输入 |
-| 2 | **前端工具链**：ADR-008 定的包管理器是 pnpm | 本机还没有安装 pnpm（Node v24.11.1 已有）；`apps/gui` 只有发布用的 Tauri 骨架（`src-tauri/`，不依赖任何内部 crate，没有 `#[tauri::command]`）与静态占位页 `shell-web/index.html`，没有 `package.json`、Vite、React 工程 | U2 做 Tauri 技术验证之前装好；正式前端工程在 P5 建（目录名届时定，`.gitignore` 补 `dist/` 见 P5-12） |
+| 1 | **能力对齐清单**：P5 验收的第一条（"能力对齐清单逐项打勾，不要求 UI 与 2.x 一致"） | 目前没有单独的文件；UI demo 没有做 | P5 开头从 2.22 盘点出来，作为 P5 验收的输入 |
+| 2 | **前端工具链**：ADR-008 定的包管理器是 pnpm | 2026-12-01 UI demo 会话经你同意用 corepack 启用了 pnpm 10.34.9（Node 装在需要管理员权限的 `E:\Software\Node.js`，shim 改装到用户目录 `AppData\Roaming\npm`；最新的 pnpm 12 与本机 corepack 0.34 不兼容），`prototypes/ui-demo` 的 `packageManager` 锁定这个版本；`apps/gui` 只有发布用的 Tauri 骨架（`src-tauri/`，不依赖任何内部 crate，没有 `#[tauri::command]`）与静态占位页 `shell-web/index.html`，没有 `package.json`、Vite、React 工程 | U2 做 Tauri 技术验证之前装好；正式前端工程在 P5 建（目录名届时定，`.gitignore` 补 `dist/` 见 P5-12） |
 | 3 | **W11**：前端代码规范工具与 i18n 方案 | 待定（第 3 节） | 在 P5 执行清单中定 |
 | 4 | **没有 macOS / Linux 实机时的验证**：U2 的 Tauri 技术验证、P5 的并存安装验收（P5-10）、"检测到 2.x 时提示可以卸载" | 待定（第 3 节 W23）；CI 不运行测试（ADR-009），只能在实机或虚拟机上验证 | U2 开始前定 |
 | 5 | **U3 的用户招募**：5～8 名用户，新手与 2.x 老用户各半（Plan 8.2 U3 行） | 还没有开始 | 提前招募，P5 有可用的构建时进行 |
 
-### 6.3 U0 草案（U0 会话开始时细化为执行清单）
+### 6.3 U2 技术验证草案（在 U2 会话开始时细化为执行清单）
 
-0. **开始前**：读 Plan 8.2 与 9.3、ADR-008（React + Fluent UI、前端不写业务逻辑）、设计草案 01～03（多解析会话、命名模板、媒体库 L1 是界面要承载的三个一等概念）、`docs/cli.md`（CLI 已有的用例与说法）、你给出的"PySide6 下绕了远路的 UI 点"清单。
-1. **痛点清单**：结合 2.x 代码注释、issue 与你的清单整理（2.x 仓库只读）。
-2. **竞品与参考样本集**。
-3. **设计原则**：简洁、渐进披露、默认值开箱即用、动效服务于理解、尊重 `prefers-reduced-motion`（Plan 8.2）；定下 U1 用的"核心流程不超过 N 步"。
-4. **能力对齐清单**（第 6.2 节第 1 项，也可以放到 P5 开头）。
-5. **结束时**：写阶段报告 `docs/phases/U0-report.md`，更新本看板。
+0. **开始前**：读 Plan 8.2 的 U2 行与 9.3、ADR-008（"验证方式"一节）、[docs/ux/02-ui-design.md](docs/ux/02-ui-design.md)（尤其第 6 节"给 P5 的提示"）、`prototypes/ui-demo`；W23 已定。
+1. **Tauri spike**：直接用 `prototypes/ui-demo` 作为 spike 的前端（P5 会在它的基础上实现，第 6.1 节），测三平台 WebView（WebView2 / WKWebView / WebKitGTK）上 1000 条以上虚拟列表 + 吸顶分组 + 卡片 / 列表共享元素过渡的帧率（暂定 ≥ 50 fps，低端机 ≥ 30 fps）；极验（geetest）在 WebView 中完成；窗口效果（Mica / vibrancy，#508）；自绘标题栏、macOS 标题栏与全屏；Linux Wayland / X11；字体回退；包体积预算。
+2. **库选型定稿**：ADR-008 中"提议"的各项（Motion、dnd-kit、TanStack Virtual、Zustand、TanStack Query、tauri-specta 或退路），以 demo 与 spike 的结果为依据，写进 ADR-008 文末的追加节。
+3. **结束时**：写阶段报告 `docs/phases/U2-report.md`，更新本看板。
 
 ### 6.4 P5 草案（U2 交付后，在 P5 会话开始时细化为执行清单）
 
@@ -136,7 +138,7 @@
    - W10（进度事件频率、`config.schema` 驱动设置页的程度）在 P5 实测后定，W11（前端代码规范工具与 i18n 方案）在 P5 执行清单中定；
    - 第 6.2 节的准备事项都已就绪。
 1. **Tauri 宿主**：Rust 侧持有 `App`，每个用例一个 `#[tauri::command]` 薄封装，事件经 `emit` 转发；tauri-specta 生成 TS 类型，以 domain 的 `dto_schemas` 快照为对照（ADR-006 §7、ADR-008）；启动时 `ensure_tasks_mode(Run)` 取引擎持有者锁，CLI 同时运行时按 `engine_holder()` 提示；宿主负责会话的定时休眠清扫与启动恢复（P5-20）；日志 `logging::init`（前缀 `bili23-gui`）与 panic hook。
-2. **界面**（按 U2 的设计）：多标签解析页（封面视图与树视图）、下载列表（1000 条以上虚拟列表）、可视化命名编辑器与规则库（P5-04、P5-22 的 `naming.*`）、设置页（`config.schema`）、登录（扫码、WebView 中完成极验的短信登录，P5-03）、媒体清单界面（L1 的查询、检查、重定位）、查重对话框（`awaiting_decision` 按情形分组）、通知收件箱（P5-22）、i18n。
+2. **界面**（以 UI demo 的代码为起点，按 [02-ui-design](docs/ux/02-ui-design.md) 第 6 节把假实现换成 core 调用）：多标签解析页（封面视图与树视图）、下载列表（1000 条以上虚拟列表）、可视化命名编辑器与规则库（P5-04、P5-22 的 `naming.*`）、设置页（`config.schema`）、登录（扫码、WebView 中完成极验的短信登录，P5-03）、媒体清单界面（L1 的查询、检查、重定位）、查重对话框（`awaiting_decision` 按情形分组）、通知收件箱（P5-22）、i18n。
 3. **推迟到 P5 的其余事项**（完整列表见总表 P5-01～P5-34），例如：解析列表的库内 / 任务状态（P5-18）、`task.queue_drained` 的事件类别（P5-19）、`cache.db`（P5-09）、`doctor --bundle`（P5-17）、`config import`（P5-23）、GUI 名称与 Linux 包名（P5-21）、前端测试在本机运行并纳入 `pre-release`（P5-16）、NSIS 卸载程序签名（P5-01）、Tauri 路径一致性断言（P5-02）、日志 span（P5-24）、`find_first`（P5-25）、`config set` 的数组键（P5-26）。
 4. **验收**（Plan 8.1 P5 行）：能力对齐清单逐项打勾（不要求 UI 与 2.x 一致）；U3 可用性测试关键任务成功率达标；CLI 与 GUI 契约一致（DONE-19 中留给 P5 的 Tauri 一路）；冷启动快于 2.22；1000 集以上的列表滚动与动画流畅；与 2.x 并存安装互不影响（P5-10）；检测到 2.x 时提示可以卸载。首个 `v3.*` tag 前验证 #555 并完整运行 `pre-release`（P5-15）。
 5. **结束时**：写阶段报告 `docs/phases/P5-report.md`，更新本看板与推迟事项总表。
@@ -198,8 +200,18 @@
 | 2026-12-01 | P4 | P4 的 PR [#562](https://github.com/ScottSloan/Bili23-Downloader/pull/562) 已合并到 `next`。W22 已定（你确认按实现）：批量下载有失败的任务为 6，但全部任务都失败、且各自错误的退出码相同时用那个退出码（例如唯一的任务合并失败为 7）。写入 ADR-006"P4 落地的细节"，W22 移出第 3 节；P4 报告第 3 节第 1 条、第 7 节与 `docs/cli.md` 第 5 节同步 |
 | 2026-12-01 | P4 | 以 2.x 老用户的视角复查 CLI 后补上易用性（子代理调查，你确认"现在修复"）：`parse` 列出来源内的序号（修正与 `--select` 不一致）、时长、日期、UP 主、章节分组、中文类别，`--streams` 改为每档画质一行的表格；`download` 每个任务开始时打印实际选中的画质 / 编码 / 分辨率 / 音质与预计大小，降级、音质不存在、只能试看时提示，结束后列出文件大小与带扩展名的路径；进度条显示百分比、剩余时间与当前任务；默认输出目录退回系统"下载"目录，并在联网之前检查；`--danmaku [格式] / --subtitles [格式] / --cover [格式] / --nfo / --metadata / --chapters`（不写格式时按配置；新配置键 `extras.cover_format`；配合 `--streams none` 可以只下载弹幕等附加内容）；`config set` 的数组键接受逗号分隔；中断后提示续传，重新运行同一条命令复用没有结束的任务。core 的契约变化见 ADR-006"P4 合并后的补丁" |
 | 2026-12-01 | U 轨道前的文档整理 | 你决定**先做 UX 轨道 U0 → U1 → U2（各开一个会话），U2 交付后再开 P5**，取代 Plan 8.1、8.2"两条轨道并行"的安排（U0～U2 原定与 P0～P2 同步，实际都没有开始）：Plan 新增附录 B-13，第 1、2.2、6 节改写，下一步是 U0（仍要你先给出"PySide6 下绕了远路的 UI 点"清单）。第 6.2 节记下 U 轨道与 P5 前的准备事项：能力对齐清单在 U0 或 P5 开头从 2.22 盘点；本机还没有 pnpm，`apps/gui` 只有发布用的 Tauri 骨架与静态占位页；W11 在 P5 执行清单中定；U3 提前招募 5～8 名用户。第 3 节新增 W23（没有 macOS / Linux 实机时 U2 技术验证、并存安装验收、2.x 卸载提示怎么验证）。对照 P4（#562）与 #564 之后的源码核对全部文档（四组只读核对，约 75 条发现，逐条复核后经你确认全部按建议）：已接受的 ADR-000、002、003、004、005、006、007、009 文末追加"文档核对注记（P4 之后）"，ADR README 补上追加节的类型；草案 01、03 的差异一节补 P4 与 #564 的变化（复用未结束任务、`find_first`、来源类型与 `flags`）并更正章节号与行号，草案 02 就地更正后缀预留、覆盖 / 替换、封面与字幕文件名，设计 README 的版本号改为 v0.3；Plan 附录 B 补记 P4 的落地情况；`docs/cli.md` 更正 Ctrl-C、进度条、`--streams` 默认值、数组键；ledger 第 17 行、`docs/ffmpeg-components.md`、R1 / R4 / R5 / R7 与调研 README 更正过时说法；CONTRIBUTING、PR 模板、`fixtures/README.md` 的本地检查与测试对齐 CI 与 `pre-release`，功能分支命名按实际的 `<类型>/<描述>`（你确认）；根 README 补链接；`.gitignore`、`tools/ffmpeg.lock.toml` 只改过时注释。推迟事项总表 v1.3：L31-04 结案（DONE-33，#564 之后 3.x 不再把 avif 嵌入 MP4），新增 P5-24（日志 span 与覆盖面）、P5-25（`find_first` 没有实现）、P5-26（`config set` 的可选数组键）；仍需跟踪 60 条，已结案 33 条；第 4 节同步。代码没有改动 |
-| 2026-12-01 | CLI 易用性第 2 轮 | 你让 AI 模拟真实用户、对照 BBDown 实测 CLI，问题清单 B1～B24 的执行清单全部按建议确认（本地分支 `fix/cli-ux-round2`，**未推送、未建 PR**，等其他同类工具的对比结果一起提交）。修：重新运行同一条命令时只有选项相同才复用未结束的任务，选项不同则删除旧任务、按新选项重建（`CreateReport.replaced`，B1）；建任务前预检输出目录与 FFmpeg（B4、B5）；失败的原因、任务 ID 与出路（`task retry / remove <ID>`、改选项重跑）在汇总中写全（B2、B3）；`doctor` 的 FFmpeg 组件核对误报（parser 只认 `--enable-parser=`，常规完整构建全被报缺；P4 报告第 4 节第 8 条更正）与提示文案（B6）；文案（B7）；覆盖时的最终路径（B8）；没有字幕 / 章节时提示（`detail.notes`，B9）；BV 号本地校验（B10）；`--help` 末尾的退出码表（B11）；不带参数退出 2（B12）；跳过时写出已有文件的位置（B13，全局查重保持）；全局选项归到"全局选项"标题、`-h` 不显示（B15）；`--danmaku <链接>` 把链接挪回链接列表（B16）；`--on-exists skip / keep_both / replace`（旧写法仍接受，B17）；`task list`、`library list` 加日期、进度 / 大小、版本数（B18）；`-j/--jobs`（默认仍为 1，B19）；帮助首行改为"预览版"（B21）。另修 #564 遗留：`--streams none` 时附加内容一项都不写。不修：B14（便携模式已有，补文档）、B22（POST-05）、B23（NO-09）、B24（P5-27）；B20 等现场信息（MAN-07）；新登记 P5-28（`--proxy` 与 `config set` 同一次运行会写进配置），你决定一起修，已结案（DONE-34：`config.*` 以去掉临时覆盖的配置为准）。core 契约的改动记入 ADR-006 文末"CLI 易用性补丁第 2 轮"；推迟事项总表 v1.4；`docs/cli.md` 同步。主检出目录 `cargo xtask pre-release --skip-realfs` 全部通过（459 + CLI 16 个测试，没有因缺数据或缺 FFmpeg 跳过） |
-| 2026-12-01 | CLI 易用性第 2 轮（复测） | 你复测后提出 5 个小问题（同一本地分支，仍未推送）：跳过的条目只在汇总中列一次（此前过程中、汇总中各一行）；进程被强行结束后，残留的"下载中"等状态在没有进程持有引擎锁时查询为 `queued`、`outcome.interrupted`（`task list` 显示"queued（中断）"，ADR-006 补丁第 9 条）；建任务后的提示先说删除旧任务、再说新建，汇总的结局与计数都写标准输出、按顺序出现；输出目录不可用时退出码 2（第 10 条）。`-j` 默认值：你决定保持 1（DONE-15 的结论不变；批量时用 `-j` 或 `config set download.max_concurrent_tasks`）。 |
+| 2026-12-01 | CLI 易用性第 2 轮 | 你让 AI 模拟真实用户、对照 BBDown 实测 CLI，问题清单 B1～B24 的执行清单全部按建议确认（本地分支 `fix/cli-ux-round2`，已随 PR #566 合并）。修：重新运行同一条命令时只有选项相同才复用未结束的任务，选项不同则删除旧任务、按新选项重建（`CreateReport.replaced`，B1）；建任务前预检输出目录与 FFmpeg（B4、B5）；失败的原因、任务 ID 与出路（`task retry / remove <ID>`、改选项重跑）在汇总中写全（B2、B3）；`doctor` 的 FFmpeg 组件核对误报（parser 只认 `--enable-parser=`，常规完整构建全被报缺；P4 报告第 4 节第 8 条更正）与提示文案（B6）；文案（B7）；覆盖时的最终路径（B8）；没有字幕 / 章节时提示（`detail.notes`，B9）；BV 号本地校验（B10）；`--help` 末尾的退出码表（B11）；不带参数退出 2（B12）；跳过时写出已有文件的位置（B13，全局查重保持）；全局选项归到"全局选项"标题、`-h` 不显示（B15）；`--danmaku <链接>` 把链接挪回链接列表（B16）；`--on-exists skip / keep_both / replace`（旧写法仍接受，B17）；`task list`、`library list` 加日期、进度 / 大小、版本数（B18）；`-j/--jobs`（默认仍为 1，B19）；帮助首行改为"预览版"（B21）。另修 #564 遗留：`--streams none` 时附加内容一项都不写。不修：B14（便携模式已有，补文档）、B22（POST-05）、B23（NO-09）、B24（P5-27）；B20 等现场信息（MAN-07）；新登记 P5-28（`--proxy` 与 `config set` 同一次运行会写进配置），你决定一起修，已结案（DONE-34：`config.*` 以去掉临时覆盖的配置为准）。core 契约的改动记入 ADR-006 文末"CLI 易用性补丁第 2 轮"；推迟事项总表 v1.4；`docs/cli.md` 同步。主检出目录 `cargo xtask pre-release --skip-realfs` 全部通过（459 + CLI 16 个测试，没有因缺数据或缺 FFmpeg 跳过） |
+| 2026-12-01 | CLI 易用性第 2 轮（复测） | 你复测后提出 5 个小问题（同一分支，已随 PR #566 合并）：跳过的条目只在汇总中列一次（此前过程中、汇总中各一行）；进程被强行结束后，残留的"下载中"等状态在没有进程持有引擎锁时查询为 `queued`、`outcome.interrupted`（`task list` 显示"queued（中断）"，ADR-006 补丁第 9 条）；建任务后的提示先说删除旧任务、再说新建，汇总的结局与计数都写标准输出、按顺序出现；输出目录不可用时退出码 2（第 10 条）。`-j` 默认值：你决定保持 1（DONE-15 的结论不变；批量时用 `-j` 或 `config set download.max_concurrent_tasks`）。 |
 | 2026-12-01 | CLI 易用性第 2 轮 | 你提出 CLI 应与 2.x 一样支持 English、简体中文、繁体中文。技术上可行，但译文与方案要与 GUI 共用，登记为 P5-29，随 W11 的 i18n 方案在 P5 一起做（W11 的说明补上"同时覆盖 CLI"）；现状是 CLI 文案全部写死为简体中文（P4 清单 Q9），`--json` 不受影响。只改文档 |
+| 2026-12-01 | UI demo | 你调整 UX 轨道：GUI 是重中之重，3.x 不照搬 2.x 界面，先做轻量的纯前端 UI demo 定样式、布局、配色。执行清单全部按建议确认。调研 2.x（PySide6）与三家竞品（A `lanyeeee/bilibili-video-downloader`、B BiliFlow、C `j4rviscmd/bilibili-downloader-gui`，均为 MIT，只借鉴思路），写成 [docs/ux/01-research.md](docs/ux/01-research.md)；新建 `prototypes/ui-demo`（Vite + React + TS + Fluent UI v9 + Motion + dnd-kit + TanStack Virtual + Zustand；pnpm 10.34.9 经你同意用 corepack 启用），包括主框架与导航、多标签解析（卡片 / 列表切换与共享元素过渡、分组吸顶、选择表达式、下载选项面板、查重对话框）、下载列表（1200 条虚拟列表）、可视化命名编辑器、媒体库、设置、扫码登录、首次启动告知。初稿给出三套视觉方向，你选定：保留"晴空""放映厅"两套主题风格、可在设置中切换；强调色可自定义；卡片样式可选、默认标题叠在封面上；大方向按 demo 定，细节后续打磨。设计说明写成 [docs/ux/02-ui-design.md](docs/ux/02-ui-design.md)（设计原则、信息架构、设计 token、动效规范、给 P5 的提示）。demo 覆盖 U0、U1 与 U2 的视觉部分，U2 只剩 Tauri 技术验证（第 2.2、6 节；Plan 附录 B-13 追加注记）；"PySide6 下绕了远路的 UI 点"不再是前提。新增 W24（UX 待定事项）。合规扫描范围加入 `prototypes/`（`xtask/compliance-rules.toml`）。修正第 8 节两条"CLI 易用性第 2 轮"的"未推送"（已随 PR #566 合并）。报告见 [U-demo-report](docs/phases/U-demo-report.md) |
+| 2026-12-01 | UI demo（PR #567 期间的细节调整） | 你决定 PR 开一阵子、期间做大量细节调整。已做：樱桃汽水的展开式导航、随强调色染色的表面并入晴空，拉开与放映厅的差异（导航栏、卡片样式都加"跟随主题风格"）；下载页顶部改为紧凑的当前速度（速度折线、剩余时间）；标题栏解析框加深一层底色；封面占位改为 2.x 式的灰色；下载选项从侧边面板**改回 2.x 的弹出式对话框**（媒体 / 附加内容 / 保存，媒体信息可预览）；新增第三套主题风格**简约**（参考 macOS 的简洁窗口：侧栏贯通到顶部、白色内容区、无底框卡片）。见 [docs/ux/02-ui-design.md](docs/ux/02-ui-design.md) 第 0 节 D6～D11 |
+| 2026-12-02 | UI demo（PR #567 期间的细节调整） | 设置加"解析"分组：默认视图（卡片 / 列表即经典树形）、默认勾选、下载前弹出下载选项；解析页工具条的选择表达式与筛选改为默认收起、点开展开，位置分开；下载页补上 2.x 的筛选（内容类型、画质）与排序（加入时间 / 标题 / 文件大小 / 下载进度）；2.x 的"收藏"入口由 AI 决定为导航栏弹出面板（列出稍后再看、历史记录、各收藏夹、订阅合集，点一项在新标签解析，可多选一起解析），W24 的 UX-2 已定。见 [docs/ux/02-ui-design.md](docs/ux/02-ui-design.md) 第 0 节 D12～D15 |
+| 2026-12-02 | UI demo（PR #567 期间的细节调整） | 同步 IvanHanloth 在 PR 分支上的 8 个提交（全局搜索、多选与框选、标签栏、下载状态同步、命名编辑器缩进等）；修正叠加卡片上看不清的画质徽标。解析列表改为直接拖动框选（Ctrl / Shift 拖动追加，此前须按住 Ctrl）；命名规则移出导航栏，改为"设置 → 命名 → 命名规则"的二级页面。见 [docs/ux/02-ui-design.md](docs/ux/02-ui-design.md) D16、D17 |
+| 2026-12-02 | UI demo（PR #567 期间的细节调整） | 你认为导航栏上只有"收藏"是弹出面板、与其他页面入口不协调；按你选定的方案，收藏入口改为解析页的新标签页（起始页：链接框 + 我的收藏 + 最近解析），导航栏移除"收藏"，全局搜索加"打开 我的收藏"。见 [docs/ux/02-ui-design.md](docs/ux/02-ui-design.md) D18（取代 D15） |
+| 2026-12-02 | UI demo（PR #567 期间的细节调整） | 下载页：速度只显示一个速度值（去掉折线与卡片）；任务卡片补齐 2.x 的信息（封面上的类型与时长、UP 主与加入时间、画质 / 编码 / 音质 / 格式与附加内容标签、"已下载 / 总大小 · 速度 · 剩余时间"、完成时间、失败原因）。见 [docs/ux/02-ui-design.md](docs/ux/02-ui-design.md) D19（取代 D7） |
+| 2026-12-02 | UI demo（PR #567 期间的细节调整） | 解析页列表视图补回 2.x 的多列：序号、标题、备注、下载状态、时长、时间（投稿 / 收藏 / 观看 / 添加时间，随来源变化），可选 UP 主；点表头排序，拖动表头调整顺序，"列"按钮与"设置 → 解析 → 列表视图的列"可勾选显示与排序。卡片视图不变。见 [docs/ux/02-ui-design.md](docs/ux/02-ui-design.md) D20 |
+| 2026-12-02 | UI demo（PR #567 期间的细节调整） | 标签栏、命名规则编辑器的拖动读屏说明与播报改为中文（与列表视图的列共用 `components/dndA11y.ts`）；标签栏新增键盘调整顺序 Ctrl+Shift+左右方向键。见 [docs/ux/02-ui-design.md](docs/ux/02-ui-design.md) D21 |
+| 2026-12-04 | UI demo（PR #567 期间的细节调整） | IvanHanloth 的一轮整体打磨：各页统一页面标题、选项行、视图切换、空状态的样式与叫法，工具按钮只留图标，删掉多余的说明与统计数字；强调色太亮时主按钮自动用深色字，品牌色文字按对比度选档；导航顺序改为解析、媒体库、下载；命名规则可以新建和删除，有规则的类型各有一条默认规则，下载时自动取用；补上列表、命名片段、媒体库列表的键盘操作，"减少动态效果"覆盖到对话框与抽屉；修正这期间发现的交互问题。设计说明第 2～6 节按 demo 现状重新核对，并补记 PR #568 以来的决定。见 [docs/ux/02-ui-design.md](docs/ux/02-ui-design.md) D22～D32 |
 | 2026-12-04 | 2.x 对齐（#569 等） | 2.x 开发分支在冻结点 `492b87eb` 之后有 4 个提交（`7637ac8e` #569 CDN 探测重构、`be242c38` #563 退出前刷新剪贴板、`6efedafc` #544 未登录下载确认、`51b4dd46` CHANGELOG），登记为 ledger 第 22～25 行；冻结点不变（等 v2.22.0 tag，E1）。3.x 的探测原先也是先 HEAD、5xx 按节点级失败，有与 #561 相同的问题。执行清单 Q1～Q4 你按建议确认，本地分支 `fix/cdn-probe-align`：探测只发一次 `Range: bytes=0-0` 的 GET；原始层全部失败后才探测镜像层（窗口不跨层）；一次探测内同节点同层只请求一次、节点不通时两层都跳过；镜像地址的错误状态码按对象级，不计入健康度（探测与分片下载都如此）；取消地区：`download.cdn_area`、`cdn_mirrors_cn / _ov` 合并为 `download.cdn_mirrors`（10 个镜像，国内在前），`Tier` / `FallbackStage` 改为原始 / 镜像两层；不提供"镜像优先"开关（D24）；CLI `download` 在未登录时提示一行（#544），GUI 的确认对话框与 #563 登记为 P5-30、P5-31。黄金样例 `cdn/` 不重导，按行把地区映射到合并表的对应一段，`cdn_golden` 逐条一致。ledger 修订 D22，新增 D24、D25；ADR-003、ADR-006、R5、R6 追加注记；`docs/cli.md`、推迟事项总表 v1.5 同步。主检出目录 `cargo xtask pre-release --skip-realfs` 全部通过（464 + CLI 16 个测试，覆盖率门槛通过，跳过的 7 个都是 `#[ignore]` 的长测，没有因缺数据或缺 FFmpeg 跳过） |
 | 2026-12-04 | 对照基准切换到 v2.22.0 | v2.22.0 已于 2026-12-04 发布（`bef5a5ec`），是 2.x 的最后一个版本。执行清单 Q1～Q4 你按建议确认，本地分支 `docs/v2.22.0-baseline`。**对照基准**由 `492b87eb` 切换为 v2.22.0：CLAUDE.md 硬约束、ADR-001（文末追加"v2.22.0 发布后的注记"）、Plan（附录 B-14）、porting-ledger、推迟事项总表、R1 / R2 / R5 / R6 / R7 与调研 README、`fixtures/README.md` 同步；ledger 的登记规则改为"2.x 不再发版，万一再出补丁仍照本表登记、基准顺延"。**补登记**：`492b87eb..v2.22.0` 共 17 个提交，此前登记的第 22～25 行中 3 个哈希因发版前改写历史不在 tag 上（补丁内容相同），已更正；新增第 26 行（#525：网页版稍后再看链接、裸 ID 的边界、剪贴板提取链接）、第 27 行（#571：打包产物自检、静态运行时 v0.2.2）、第 28 行（darkdetect 降级）、第 29 行（CHANGELOG 与运行时版本）。**3.x 对齐**：`crates/api/src/url.rs` 识别 `bilibili.com/list/watchlater`，链接带 `bvid=` 时以它为定位目标（`TargetKey::Bvid`）；裸 ID 的边界与 v2.22.0 一致（原先用 `\b`，`看看BV1…吧` 识别不出），ID 取命中裸 ID 规则的那一段；有意差异 D9 修订为只剩 ID 提取的残差。剪贴板提取、GUI 产物自检、主题降级登记为 P5-32～P5-34（推迟事项总表 v1.6）。**黄金样例**按 tag 在本地重导（导出器默认基准改为 `v2.22.0`，CDN 导出去掉地区，新增 url 样例 8 个）：只有 `url/`、`cdn/` 有变化，其余类别（含入库的 `ffmpeg/`）逐字节不变；`cdn_golden` 改为直接与合并后的镜像表比对，删去 `CDN_MIRRORS_CN_LEN`；`golden-diffs.toml` 删去过期的 `e_word_with_av`、新增 D9 残差 2 条。接口录制不需要重录。**外部待办**：E1 完成；E2、E3 用 `gh` 只读核对，结果写入第 5 节与 R6 文末（没有在 GitHub 上评论或关闭 issue）。主检出目录 `cargo xtask pre-release --skip-realfs` 全部通过（466 + CLI 16 个测试，覆盖率门槛通过，跳过的 7 个都是 `#[ignore]` 的长测，没有因缺数据或缺 FFmpeg 跳过）；`check-deps`、`check-compliance`、`check-endpoints` 通过 |
+| 2026-12-04 | UI demo 定稿 | 你确认 UI demo 改好了，**P5 的界面在 demo 的基础上实现**（以 demo 的代码为前端工程的起点，假实现按 02-ui-design 第 6.1 节换成 core 调用；前端目录与 demo 目录的去留在 P5 执行清单中定），取代此前"demo 不是 P5 前端工程的起点"的说法：CLAUDE.md、02-ui-design（D33、第 6 节）、demo README、U-demo-report、Plan 附录 B-13 注记、第 1、2.2、6 节同步。合并 `next`（对照基准切换到 v2.22.0、CDN 探测对齐），解决本看板与 Plan 附录 B 的冲突。PR #567 准备合并 |

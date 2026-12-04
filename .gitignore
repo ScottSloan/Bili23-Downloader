@@ -73,3 +73,11 @@ cookies*.txt
 
 # Tauri 构建时生成的 schema
 /apps/gui/src-tauri/gen/
+
+# 前端（prototypes/ui-demo 等）：依赖与构建产物
+node_modules/
+/prototypes/*/dist/
+*.tsbuildinfo
+
+# Playwright MCP 截图与日志（本地工具产物）
+/.playwright-mcp/
