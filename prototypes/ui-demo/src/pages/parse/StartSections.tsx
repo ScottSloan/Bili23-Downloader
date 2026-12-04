@@ -125,7 +125,7 @@ export function StartSections() {
           <span className={s.headTitle}>我的收藏</span>
           {loggedIn && (
             <>
-              <span className={s.muted}>{any ? `已选 ${checked.size} 项` : "点一项在这个标签中解析；勾选多项可以一起解析"}</span>
+              {any && <span className={s.muted}>已选 {checked.size} 项</span>}
               <span style={{ flex: 1 }} />
               {any ? (
                 <>

@@ -150,8 +150,8 @@ const PAGE_TITLE: Record<Page, string> = { parse: "解析", downloads: "下载",
 
 const NAV: { id: Page; label: string; icon: React.ReactElement; iconOn: React.ReactElement }[] = [
   { id: "parse", label: "解析", icon: <Search24Regular />, iconOn: <Search24Filled /> },
-  { id: "downloads", label: "下载", icon: <ArrowDownload24Regular />, iconOn: <ArrowDownload24Filled /> },
   { id: "library", label: "媒体库", icon: <Library24Regular />, iconOn: <Library24Filled /> },
+  { id: "downloads", label: "下载", icon: <ArrowDownload24Regular />, iconOn: <ArrowDownload24Filled /> },
 ];
 // 命名规则不在导航栏：它是设置的子页面（设置 → 命名 → 命名规则），打开时导航栏高亮"设置"
 

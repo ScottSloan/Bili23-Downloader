@@ -23,6 +23,7 @@ import {
   Tab,
   TabList,
   Text,
+  Tooltip,
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
@@ -46,6 +47,13 @@ import { PAGE_PAD, PageTitle } from "../../components/PageTitle";
 import { useUi } from "../../store";
 
 const useStyles = makeStyles({
+  // "检查文件"进行中：图标匀速旋转
+  spin: {
+    animationName: { from: { transform: "rotate(0deg)" }, to: { transform: "rotate(360deg)" } },
+    animationDuration: "0.8s",
+    animationTimingFunction: "linear",
+    animationIterationCount: "infinite",
+  },
   root: { display: "flex", flexDirection: "column", height: "100%" },
   head: { padding: `${PAGE_PAD.top}px 20px 8px ${PAGE_PAD.left}px`, display: "flex", alignItems: "baseline", gap: "12px" },
   bar: { display: "flex", alignItems: "center", gap: "8px", padding: "4px 16px 10px", flexWrap: "wrap" },
@@ -85,6 +93,7 @@ export function LibraryPage() {
   const [filter, setFilter] = useState<"all" | FileState>("all");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<LibraryWork | null>(null);
+  const [checking, setChecking] = useState(false);
   const searchFocus = useUi((x) => x.searchFocus);
   const setSearchFocus = useUi((x) => x.setSearchFocus);
   // 全局搜索选中某个作品：直接打开它的详情
@@ -140,9 +149,10 @@ export function LibraryPage() {
           positioning={{ align: "end" }}
         >
           <MenuTrigger disableButtonEnhancement>
-            <Button size="small" appearance={filter === "all" ? "secondary" : "primary"} icon={<Filter20Regular />}>
-              {filter === "all" ? "筛选" : filter === "missing" ? "缺失" : "无法访问"}
-            </Button>
+            {/* 只有图标；正在筛选时按钮变为强调色，悬停提示写明当前条件 */}
+            <Tooltip content={filter === "all" ? "筛选" : `筛选：${filter === "missing" ? "缺失" : "无法访问"}`} relationship="label">
+              <Button size="small" appearance={filter === "all" ? "secondary" : "primary"} icon={<Filter20Regular />} />
+            </Tooltip>
           </MenuTrigger>
           <MenuPopover>
             <MenuList>
@@ -158,9 +168,19 @@ export function LibraryPage() {
             </MenuList>
           </MenuPopover>
         </Menu>
-        <Button size="small" icon={<ArrowSync20Regular />}>
-          检查文件
-        </Button>
+        <Tooltip content={checking ? "正在检查文件…" : "检查文件"} relationship="label">
+          <Button
+            size="small"
+            icon={<ArrowSync20Regular className={checking ? s.spin : undefined} />}
+            aria-busy={checking}
+            onClick={() => {
+              // demo：模拟一次检查，图标旋转约 1.6 秒；P5 中旋转到 core 的文件检查结束
+              if (checking) return;
+              setChecking(true);
+              setTimeout(() => setChecking(false), 1600);
+            }}
+          />
+        </Tooltip>
         <Button size="small" appearance="primary" icon={<Add20Regular />}>
           添加文件夹
         </Button>

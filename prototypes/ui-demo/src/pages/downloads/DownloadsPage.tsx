@@ -111,7 +111,9 @@ const useStyles = makeStyles({
   title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   taskTitle: { fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   sub: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  tags: { display: "flex", gap: "4px", flexWrap: "nowrap", overflow: "hidden", marginTop: "2px" },
+  // 只显示一行：放不下的标签整个换到第二行并被裁掉，不会压扁或只露出半个；完整内容见悬停提示
+  tags: { display: "flex", gap: "4px", flexWrap: "wrap", height: "16px", overflow: "hidden", marginTop: "2px" },
+  tag: { flexShrink: 0, whiteSpace: "nowrap" },
   prog: { display: "grid", gap: "6px" },
   progTop: { display: "grid", gridTemplateColumns: "minmax(0,1fr) 40px", alignItems: "center", gap: "8px" },
   pct: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground2, textAlign: "right", fontVariantNumeric: "tabular-nums" },
@@ -130,7 +132,7 @@ const SECTIONS: { key: string; title: string; match: (t: Task) => boolean }[] = 
 type SortKey = "created" | "title" | "size" | "progress";
 const SORT_LABEL: Record<SortKey, string> = { created: "加入时间", title: "标题", size: "文件大小", progress: "下载进度" };
 
-type Row = { kind: "section"; key: string; title: string; count: number } | { kind: "task"; key: string; t: Task };
+type Row = { kind: "section"; key: string; title: string } | { kind: "task"; key: string; t: Task };
 
 function fmtEta(sec: number): string {
   if (sec < 60) return `${Math.max(1, Math.round(sec))} 秒`;
@@ -150,14 +152,14 @@ function TaskTags({ t }: { t: Task }) {
   const [vq, codec] = t.quality.split(" · ");
   const media = [vq, codec, t.audio, t.container].filter(Boolean) as string[];
   return (
-    <div className={s.tags}>
+    <div className={s.tags} title={[...media, ...(t.extras ?? [])].join(" · ")}>
       {media.map((m) => (
-        <Badge key={m} appearance="outline" color="informative" size="small" shape="rounded">
+        <Badge key={m} className={s.tag} appearance="outline" color="informative" size="small" shape="rounded">
           {m}
         </Badge>
       ))}
       {(t.extras ?? []).map((m) => (
-        <Badge key={m} appearance="tint" color="subtle" size="small" shape="rounded">
+        <Badge key={m} className={s.tag} appearance="tint" color="subtle" size="small" shape="rounded">
           {m}
         </Badge>
       ))}
@@ -291,7 +293,7 @@ export function DownloadsPage() {
           return sortDir === "asc" ? d : -d;
         });
       if (!items.length) continue;
-      out.push({ kind: "section", key: `sec-${sec.key}`, title: sec.title, count: items.length });
+      out.push({ kind: "section", key: `sec-${sec.key}`, title: sec.title });
       items.forEach((t) => out.push({ kind: "task", key: t.id, t }));
     }
     return out;
@@ -467,12 +469,7 @@ export function DownloadsPage() {
             measureKey={filter + q}
             render={(r) =>
               r.kind === "section" ? (
-                <div className={s.section}>
-                  {r.title}
-                  <Badge appearance="tint" color="informative" size="small">
-                    {r.count}
-                  </Badge>
-                </div>
+                <div className={s.section}>{r.title}</div>
               ) : (
                 <div className={mergeClasses(s.row, sel.has(r.t.id) && s.rowSel)} onClick={(e) => (e.ctrlKey || e.metaKey) && toggle(r.t.id)}>
                   <Checkbox checked={sel.has(r.t.id)} onChange={() => toggle(r.t.id)} aria-label="选择任务" />

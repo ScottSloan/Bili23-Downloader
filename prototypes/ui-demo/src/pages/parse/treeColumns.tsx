@@ -22,13 +22,16 @@ export interface ColumnDef {
   /** CSS grid 轨道宽度 */
   width: string;
   align?: "left" | "right";
+  /** 表头文字的左缩进：与单元格里的文字对齐 */
+  headInset?: number;
   /** 排序用的取值；没有就不能按它排序 */
   sortValue?: (it: ParseItem) => number | string;
 }
 
 export const COLUMNS: Record<TreeColumnKey, ColumnDef> = {
   order: { key: "order", label: "序号", width: "56px", align: "right", sortValue: (i) => i.order },
-  title: { key: "title", label: "标题", width: "minmax(260px, 1fr)", sortValue: (i) => i.title },
+  // 标题文字前面有展开箭头（24）、缩略图（48）和两个间距（8 + 8），见 Views.tsx 的标题单元格
+  title: { key: "title", label: "标题", width: "minmax(260px, 1fr)", headInset: 24 + 8 + 48 + 8, sortValue: (i) => i.title },
   flags: { key: "flags", label: "备注", width: "130px" },
   lib: { key: "lib", label: "下载状态", width: "120px" },
   duration: { key: "duration", label: "时长", width: "72px", align: "right", sortValue: (i) => i.duration },
@@ -105,6 +108,7 @@ function HeaderCell({ col, label, sort, onSort }: { col: ColumnDef; label: strin
         background: isDragging ? "var(--b23-card)" : undefined,
         boxShadow: isDragging ? "var(--b23-shadow)" : undefined,
         justifyContent: col.align === "right" ? "flex-end" : "flex-start",
+        paddingLeft: col.headInset ? col.headInset + 6 : undefined,
       }}
       {...attributes}
       {...listeners}
