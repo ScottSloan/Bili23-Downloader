@@ -1,6 +1,15 @@
 import re
 
 
+bare_id_patterns = [
+    ("video", re.compile(r"(?<![a-zA-Z0-9])[Bb][Vv][a-zA-Z0-9]{10}(?![a-zA-Z0-9])")),
+    ("video", re.compile(r"(?<![a-zA-Z0-9\u4e00-\u9fff])[Aa][Vv][0-9]+(?![a-zA-Z0-9\u4e00-\u9fff])")),
+    ("bangumi", re.compile(r"(?<![a-zA-Z0-9\u4e00-\u9fff])(?:ep[0-9]+|ss[0-9]+|md[0-9]+)(?![a-zA-Z0-9\u4e00-\u9fff])")),
+    ("audio", re.compile(r"(?<![a-zA-Z0-9\u4e00-\u9fff])(?:am[0-9]+|au[0-9]+)(?![a-zA-Z0-9\u4e00-\u9fff])")),
+]
+
+# 完整分发表 = URL 规则 + 裸 ID 规则。裸规则排在后面，保证 watch_later
+# 链接不会被 BV 规则抢走；所有遍历 url_patterns 的调用方行为不变。
 url_patterns = [
     ("video", re.compile(r"bilibili\.com/video/([a-zA-Z0-9]+)")),
     ("bangumi", re.compile(r"bilibili\.com/bangumi/(play|media)/(ss\d+|ep\d+|md\d+)")),
@@ -15,10 +24,9 @@ url_patterns = [
     ("list", re.compile(r"bilibili\.com/list/(\d+)")),
     ("popular", re.compile(r"bilibili\.com/v/popular")),
     ("watch_later", re.compile(r"bili23://watch_later")),
+    ("watch_later", re.compile(r"bilibili\.com/list/watchlater")),
     ("history", re.compile(r"bili23://history")),
     ("festival", re.compile(r"bilibili\.com/festival")),
     ("b23", re.compile(r"(b23\.tv|bili2233\.cn)")),
-    ("video", re.compile(r"(?:BV|bv|AV|av)(\w+)")),
-    ("bangumi", re.compile(r"(ep[0-9]+|ss[0-9]+)|md[0-9]+")),
-    ("audio", re.compile(r"(am[0-9]+)|(au[0-9]+)"))
+    *bare_id_patterns
 ]

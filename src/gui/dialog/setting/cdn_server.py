@@ -102,7 +102,7 @@ class CDNServerDialog(DialogBase):
             self.cdn_server_list.scrollToBottom()
 
     def on_reset_to_default(self):
-        # 按当前区域取默认列表，海外区域原先也会被重置成国内节点
+        # 恢复为内置默认列表（深拷贝，见 CDN.get_default_cdn_server_list）
         self.cdn_list = CDN.get_default_cdn_server_list()
 
         self.init_cdn_list()

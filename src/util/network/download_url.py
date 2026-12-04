@@ -21,15 +21,28 @@ PROBE_TIMEOUT = 5                    # 单次请求的连接 / 读写 / 等连�
 #
 # 总耗时改由结构决定，不再需要一个会误伤的兜底常量：
 #   · 同一节点只真正发一次请求，其余同节点候选是零成本的跳过（见 failed_hosts）
-#   · 单个候选至多两次请求（HEAD 取不到大小时补一次 Range GET），各自受 PROBE_TIMEOUT 约束
+#   · 单个候选只发一次 Range GET，受 PROBE_TIMEOUT 约束
 #   · 滑动窗口最多 PROBE_CONCURRENCY 个在途请求，波数 = 不同节点数 / PROBE_CONCURRENCY
 # 按默认的 8 个节点估算，最坏（每个节点都连得上但不回包，撞满读超时）也只要两三波
 
 # 这类失败源于本机连接池排队，与节点本身好坏无关，不能计入节点健康状态，
-# 否则批量下载时的自身并发会把好节点误判成故障节点
+# 否则批量下载时的自身并发会把好节点误判成故障节点。
+# 经代理时它还曾是连接泄漏的症状：隧道 TLS 握手超时的连接永不归还，池子攒满后
+# 一切请求都是 PoolTimeout，补测也救不回来（Issue #509，修复见 request.py 的
+# ensure_tunnel_connection_patched）
 INCONCLUSIVE_REASONS = {
     "PoolTimeout"
 }
+
+# 节点收到请求并作了回应、只是不肯给这条链接数据（HTTP 错误码，或回了个文件大小对不上的响应）。
+# 与超时、断连这类"连不上"相区别：后者说明节点本身不可达，换哪条链接去请求结果都一样；
+# 前者只说明**这条链接**被拒绝 —— 最典型的就是改写过 host 的签名链接被节点拒收，
+# 而同一个节点上 B 站原生签发的链接完全可用（Akamai 即是如此，见 DefaultValue.cdn_server_list）
+INVALID_SIZE_REASON = "文件大小无效"
+
+
+def _is_rejection(reason: str) -> bool:
+    return reason.startswith("HTTP ") or reason == INVALID_SIZE_REASON
 
 _probe_client = None
 _probe_client_lock = Lock()
@@ -87,13 +100,20 @@ def resolve_download_url(url_list: list[str], min_file_size: int = 1024) -> dict
 
     start = time.monotonic()
 
-    candidate_list = CDN.get_candidate_urls(url_list)
+    primary, fallback = CDN.get_candidate_layers(url_list)
+    candidate_list = primary + fallback
 
     if not candidate_list:
         raise RuntimeError("无法获取有效的下载链接（接口未返回任何链接）")
 
-    # 本次解析中已经失败过的节点。同一个节点换一条链接去请求结果也一样，
-    # 直接跳过，把并发位留给还没试过的节点
+    # 本次解析中已经失败过的节点，键为 (节点, 是否 B 站原生链接)。同一个节点换一条同类链接去请求
+    # 结果也一样，直接跳过，把并发位留给还没试过的节点。
+    #
+    # 原生链接与改写链接要分开记：改写链接被拒只说明"这个节点不收改写过的签名"，
+    # 不能连带把同节点上 B 站原生签发的那条也跳过 —— 以前就是这样，一条改写成 cosov 的链接
+    # 探测失败，排在后面的原生 cosov 链接连请求都没发就被判了死刑。
+    # 连不上（超时、断连）则是节点本身的问题，两类一起记上，见 _probe_candidates
+    original_urls = set(url_list)
     failed_hosts = set()
     stats = {
         "attempted": 0,
@@ -110,7 +130,7 @@ def resolve_download_url(url_list: list[str], min_file_size: int = 1024) -> dict
     executor = ThreadPoolExecutor(max_workers = PROBE_CONCURRENCY, thread_name_prefix = "cdn-probe")
 
     try:
-        result = _probe_candidates(executor, candidate_list, min_file_size, failed_hosts, stats)
+        result = _probe_candidates(executor, candidate_list, min_file_size, failed_hosts, stats, original_urls, barrier = len(primary))
 
         if result is None and stats["inconclusive"]:
             # 唯一值得补测的是"没能得出结论"的候选（连接池排队）：它既不能算节点失败
@@ -118,10 +138,15 @@ def resolve_download_url(url_list: list[str], min_file_size: int = 1024) -> dict
             # 共用同一个探测 client，第一轮撞上排队是常态；此时其它任务多半已经结束、
             # 连接池腾空，补一遍往往就能拿到结论。
             # 只在第一轮全军覆没后才会走这一步，命中候选的正常路径上零成本
-            retry_list = stats["inconclusive"]
+            # 按候选原本的顺序补测（inconclusive 是按出结果的先后追加的），层间闸门照旧生效
+            position = {url: index for index, url in enumerate(candidate_list)}
+            retry_list = sorted(stats["inconclusive"], key = position.__getitem__)
             stats["inconclusive"] = []
 
-            result = _probe_candidates(executor, retry_list, min_file_size, failed_hosts, stats)
+            primary_set = set(primary)
+            retry_barrier = sum(1 for url in retry_list if url in primary_set)
+
+            result = _probe_candidates(executor, retry_list, min_file_size, failed_hosts, stats, original_urls, barrier = retry_barrier)
 
         if result:
             return result
@@ -148,7 +173,17 @@ def resolve_download_url(url_list: list[str], min_file_size: int = 1024) -> dict
     ))
 
 
-def _probe_candidates(executor, candidate_list: list[str], min_file_size: int, failed_hosts: set, stats: dict) -> dict:
+def _probe_candidates(executor, candidate_list: list[str], min_file_size: int, failed_hosts: set, stats: dict, original_urls: set, barrier: int = None) -> dict:
+    """
+    barrier：首选层的候选数。下标在它之后的兜底层候选，要等首选层全部出了结论（且都失败）才提交。
+
+    层内照旧是滑动窗口竞速、先成功先赢 —— 同一层的候选彼此等价，谁快用谁。
+    但层与层之间不能竞速：默认配置下首选层是 B 站原生链接，兜底层是改写到节点列表里的链接，
+    两层一起发的话，往往是某个改写节点先回包就赢了，"默认信任 B 站调度、节点列表只作兜底"
+    就成了空话（实测原生 coso1 与改写 08c 同一波发出，胜出的是 08c）。
+    代价是首选层撞上不回包的节点时，要等它超时（PROBE_TIMEOUT）才会转去兜底层。
+    传 None 不设闸门
+    """
     from concurrent.futures import wait, FIRST_COMPLETED
 
     pending = {}
@@ -162,11 +197,15 @@ def _probe_candidates(executor, candidate_list: list[str], min_file_size: int, f
         nonlocal index
 
         while len(pending) < PROBE_CONCURRENCY and index < count:
+            if barrier is not None and index >= barrier and any(order[future] < barrier for future in pending):
+                # 首选层还有在途的候选：先等它们的结论，兜底层暂不提交
+                break
+
             url = candidate_list[index]
             position = index
             index += 1
 
-            if CDN.get_netloc(url) in failed_hosts:
+            if (CDN.get_netloc(url), url in original_urls) in failed_hosts:
                 stats["skipped"] += 1
                 continue
 
@@ -209,7 +248,22 @@ def _probe_candidates(executor, candidate_list: list[str], min_file_size: int, f
                 stats["inconclusive"].append(url)
                 continue
 
-            failed_hosts.add(host)
+            is_original = url in original_urls
+
+            if _is_rejection(reason):
+                # 节点回了话、只是拒了这条链接：只跳过同节点上的同类链接
+                failed_hosts.add((host, is_original))
+
+                if not is_original:
+                    # 改写链接被拒不说明节点有问题，不能计入健康状态 —— 否则节点进了冷却，
+                    # 同节点上可用的原生链接也会被一起挪到末尾
+                    continue
+
+            else:
+                # 连不上：节点本身不可达，两类链接都不必再试
+                failed_hosts.add((host, True))
+                failed_hosts.add((host, False))
+
             HostHealth.report_failure(host)
 
         if winners:
@@ -232,12 +286,12 @@ def _probe_url(url: str, min_file_size: int) -> tuple[int, str]:
     import httpx
 
     try:
-        file_size = _probe_with_head(url, min_file_size)
+        file_size = _probe_with_range_get(url)
 
         if file_size > min_file_size:
             return file_size, ""
 
-        return 0, "文件大小无效"
+        return 0, INVALID_SIZE_REASON
 
     except httpx.HTTPStatusError as e:
         return 0, "HTTP {code}".format(code = e.response.status_code)
@@ -250,22 +304,18 @@ def _probe_url(url: str, min_file_size: int) -> tuple[int, str]:
         return 0, type(e).__name__
 
 
-def _probe_with_head(url: str, min_file_size: int) -> int:
-    response = get_probe_client().head(url, headers = _get_probe_headers())
-
-    if response.status_code == 405:
-        return _probe_with_range_get(url)
-
-    response.raise_for_status()
-    file_size = _extract_file_size(response.headers)
-
-    if file_size > min_file_size:
-        return file_size
-
-    return _probe_with_range_get(url)
-
-
 def _probe_with_range_get(url: str) -> int:
+    # 探测只发一次 Range GET，刻意不用 HEAD。
+    #
+    # 探测要回答的问题是"下载器拿这条链接去拉数据能不能成"，而下载器发的就是 Range GET
+    # （见 Downloader）。HEAD 是另一种请求，CDN 对它的处理与 GET 并不一致：实测
+    # upos-sz-mirrorcosov 对 HEAD 回 567（text/html），同一条链接 Range GET 回 206。
+    # 以前只在 405 时才退回 GET，其余错误码一律判节点失败 —— 海外默认列表只有 aliov、cosov
+    # 两个节点，cosov 一拒 HEAD，整份候选列表就一个都不剩（Discussion #561）。
+    # 拿 HEAD 的结论去推断 GET 的结果，正是自 2.0 起"全部候选探测失败"屡修不绝的根源
+    #
+    # 代价只有 1 字节响应体，且每个候选固定一次请求，比"HEAD 失败再补 GET"的最坏情况还少一次。
+    # 服务器无视 Range 回 200 时，退出 with 块会直接关掉连接，不会把整个文件读下来
     headers = _get_probe_headers()
     headers["Range"] = "bytes=0-0"
 

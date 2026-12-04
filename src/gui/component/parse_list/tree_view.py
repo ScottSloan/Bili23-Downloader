@@ -686,6 +686,11 @@ class ParseTreeView(TreeView):
         dialog.exec()
 
     def on_download_as_single_video(self, item: TreeItem):
+        from ...dialog.misc.download_without_login import confirm_download_without_login
+
+        if not confirm_download_without_login(self.main_window):
+            return
+
         if config.get(config.show_download_as_single_video_dialog):
             from ...dialog.misc.download_as_single_video import DownloadAsSingleVideoDialog
 

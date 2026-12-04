@@ -636,6 +636,44 @@ class Application(QApplication):
 
         return mutex
 
+def flush_clipboard():
+    """
+    把本程序放到系统剪贴板上的数据实体化，使其在进程结束后仍可粘贴（#563）
+
+    Qt 在 Windows 上经 OleSetClipboard 放置剪贴板数据，用的是延迟渲染：系统剪贴板里
+    只登记了"有哪些格式"，真正的数据留在本进程的 QMimeData 里，等别的程序粘贴时
+    才现取。正常情况下 Qt 在 QGuiApplication 析构（连带 QWindowsClipboard 与
+    OleUninitialize）时会调 OleFlushClipboard 把数据交给系统；而 shutdown_process()
+    为了避开 QThread 的析构崩溃直接 TerminateProcess，这一步被整个跳过 ——
+    "复制后从没在别处粘贴过就关掉程序"，剪贴板就成了空的。
+
+    必须在 app.exec() 返回之后、shutdown_process() 之前调用：此时仍在初始化 OLE 的
+    主线程上，QApplication 尚未析构，QMimeData 还取得到数据，日志系统也还没关闭。
+    事件循环已经结束，flush 引起的剪贴板变更不会再触发 clipboard.changed，
+    不会误启动剪贴板监控的自动解析。
+
+    Linux X11（交给剪贴板管理器的 SAVE_TARGETS）与 macOS（兑现延迟提供的数据）上
+    同样的收尾也在析构里，理论上同样会被跳过，但 Qt 没有公开接口可以单独触发，
+    且无验证环境，这里只处理 Windows。
+    """
+    if sys.platform != "win32":
+        return
+
+    try:
+        ole32 = ctypes.WinDLL("ole32")
+        ole32.OleFlushClipboard.restype = ctypes.c_long
+
+        # 剪贴板被别的进程占用时立即返回 CLIPBRD_E_CANT_OPEN 而不是等待，不会拖住退出；
+        # 剪贴板上的数据不是本进程放的时调用同样无害
+        hr = ole32.OleFlushClipboard()
+
+    except (OSError, AttributeError):
+        logger.warning("刷新剪贴板失败：无法调用 OleFlushClipboard", exc_info = True)
+        return
+
+    if hr != 0:
+        logger.warning("刷新剪贴板失败，HRESULT = 0x%08X", hr & 0xFFFFFFFF)
+
 def _main():
     scaling_value = config.get(config.display_scaling).value
 
@@ -682,6 +720,8 @@ def _main():
     QTimer.singleShot(0, app.bootstrap_startup_tasks)
 
     exit_code = app.exec()
+
+    flush_clipboard()
 
     # 事件循环退出时 aboutToQuit 已经触发，实例锁与数据库写入均已收尾，
     # 此处不再让解释器去清理那些可能仍在运行的线程对象

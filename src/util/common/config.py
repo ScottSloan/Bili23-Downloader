@@ -5,11 +5,11 @@ from qfluentwidgets import (
     ConfigItem, EnumSerializer, Theme, qconfig
 )
 
-from .serializer import LanguageSerializer, ScalingSerializer
+from .serializer import LanguageSerializer, ScalingSerializer, SecretSerializer
 from .enum import (
     Language, WhenClose, DanmakuType, SubtitleType, CoverType, MetadataType, ProxyMode, ProxyType, FFmpegSource,
-    NumberingType, Scaling, FileConflictResolution, VideoContainer, AutoSelectMode, Area, DuplicateDownloadResolution,
-    OriginalFileType
+    NumberingType, Scaling, FileConflictResolution, VideoContainer, AutoSelectMode, DuplicateDownloadResolution,
+    OriginalFileType, DanmakuSuffixMode
 )
 from ._json import loads, dumps_std
 from .runtime import runtime
@@ -19,6 +19,7 @@ from typing import ClassVar
 from pathlib import Path
 from copy import deepcopy
 import logging
+import stat
 import sys
 import os
 
@@ -250,8 +251,21 @@ class DefaultValue:
         }
     ]
 
-    # 国内 CDN 服务器列表
-    cn_cdn_server_list: ClassVar = [
+    # CDN 服务器列表：B 站原生链接全部探测失败时（或用户打开"指定节点优先"时），
+    # 把原生链接的 host 依次替换成这里的节点再试，见 CDN.replace。
+    #
+    # 原先按国内 / 海外分成两份，由用户选择地区、或首次启动查 zone 接口决定用哪一份。
+    # 现已合并：playurl 返回的链接本身就是 B 站按请求出口挑过地区的，地区判断不必再做一遍；
+    # 而这份列表只作兜底，节点多几个的代价不过是兜底时多探测几下（同节点只发一次请求，
+    # 冷却中的节点会被挪到末尾，见 HostHealth）。国内节点在前、海外节点在后，与原先两份
+    # 列表各自的顺序一致。迁移见 patch_config 的 2220 门禁
+    #
+    # Akamai（upos-hz-mirrorakam.akamaized.net）刻意不在列表里。它作为**替换目标**
+    # 不可用：把别的 host 的签名链接改写过去，无论直连还是经代理一律返回 403，与出口
+    # 地区无关。别把结论扩大化：Akamai 拒绝的是"被改写"的请求，不是 upos 链接本身 ——
+    # B 站原生签发的 Akamai 链接实测返回 206（香港出口下 16MB 读到 10.84 Mbps），
+    # 那类链接本来就出现在 playurl 返回值里，也不在黑名单中，作为原始候选照常参与探测
+    cdn_server_list: ClassVar = [
         {
             "host": "upos-sz-mirror08c.bilivideo.com",
             "provider": "HUAWEI"
@@ -283,20 +297,7 @@ class DefaultValue:
         {
             "host": "upos-sz-mirroralib.bilivideo.com",
             "provider": "ALIYUN"
-        }
-    ]
-    
-    # 海外 CDN 服务器列表
-    #
-    # 这里原先把 Akamai（upos-hz-mirrorakam.akamaized.net）列在首位。它作为**替换目标**
-    # 不可用：把别的 host 的签名链接改写过去，无论直连还是经代理一律返回 403，与出口
-    # 地区无关。而本列表的用途恰恰是替换 host（见 CDN.replace），留着它只会让每次海外
-    # 解析白占一个并发探测位，因此移除。
-    #
-    # 别把结论扩大化：Akamai 拒绝的是"被改写"的请求，不是 upos 链接本身 —— B 站原生
-    # 签发的 Akamai 链接实测返回 206（香港出口下 16MB 读到 10.84 Mbps）。那类链接本来
-    # 就出现在 playurl 返回值里，也不在黑名单中，作为原始候选照常参与探测
-    ov_cdn_server_list: ClassVar = [
+        },
         {
             "host": "upos-sz-mirroraliov.bilivideo.com",
             "provider": "ALIYUN"
@@ -307,15 +308,27 @@ class DefaultValue:
         }
     ]
 
+class SecretConfigItem(ConfigItem):
+    """
+    落盘受保护的配置项（Windows DPAPI 加密 / Linux、macOS 存进系统密钥库，见 util/common/secret）
+
+    每项各自构造一个 SecretSerializer：实例上记着字段名（密钥库按它存取）并缓存着
+    该字段的明文与落盘值，共用一个实例会让字段之间互相串值。字段名由分组与名称拼出，
+    与 ConfigItem.key 一致，免得手写一份再与声明对不上
+    """
+
+    def __init__(self, group: str, name: str, default = ""):
+        super().__init__(group, name, default, serializer = SecretSerializer(f"{group}.{name}"))
+
 class APPConfig(QConfig):
     # APP
     app_name = "Bili23 Downloader"
-    app_version = "2.21.0"
-    app_comparable_version = "2.21.0"
+    app_version = "2.22.0"
+    app_comparable_version = "2.22.0"
     # 配置格式版本。**改动必须在 patch_config 里加对应的门禁并把它 +1**，
     # 否则已有用户配置里那份副本永远不会被更新（DefaultValue 只在配置文件不存在时
     # 作为初值）。与 app_version 不要求逐字对应
-    app_config_version = 2200
+    app_config_version = 2220
     config_version = ConfigItem("Application", "config_version", app_config_version)
 
     # Interface
@@ -348,6 +361,9 @@ class APPConfig(QConfig):
 
     show_download_options_dialog = ConfigItem("Behavior", "show_download_options_dialog", True, BoolValidator())
     show_download_as_single_video_dialog = ConfigItem("Behavior", "show_download_as_single_video_dialog", True, BoolValidator())
+    # 未登录时下载前先确认（#544）。默认开启：画质被悄悄降到 480P 这件事，
+    # 用户往往是下完才发现，默认关闭的开关只有吃过亏的人才会去找
+    show_download_without_login_dialog = ConfigItem("Behavior", "show_download_without_login_dialog", True, BoolValidator())
     show_notification = ConfigItem("Behavior", "show_notification", False, BoolValidator())
     preallocate_file_space = ConfigItem("Behavior", "preallocate_file_space", True, BoolValidator())
     duplicate_download_resolution = OptionsConfigItem("Behavior", "duplicate_download_resolution", DuplicateDownloadResolution.ALWAYS_ASK, OptionsValidator(DuplicateDownloadResolution), EnumSerializer(DuplicateDownloadResolution))
@@ -357,6 +373,10 @@ class APPConfig(QConfig):
     download_path = ConfigItem("Download", "download_path", QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation))
     download_thread = RangeConfigItem("Download", "download_thread", 4, RangeValidator(1, 10))
     download_parallel = RangeConfigItem("Download", "download_parallel", 1, RangeValidator(1, 10))
+    # 同时运行的 FFmpeg 合并/转换任务数（Issue #490）。默认且推荐保持 1：并行合并曾把机器
+    # 拖到卡死 —— 流拷贝几乎全是磁盘读写，多个 FFmpeg 同时读写同一块盘时会互相抢占，
+    # 转 MP3 这类重编码还会吃满 CPU。上限刻意定得很低，只给磁盘性能足够的用户留出余地
+    merge_parallel = RangeConfigItem("Download", "merge_parallel", 1, RangeValidator(1, 4))
     speed_limit_enabled = ConfigItem("Download", "speed_limit_enabled", False, BoolValidator())
     speed_limit_rate = ConfigItem("Download", "speed_limit_rate", 10.0)
 
@@ -393,6 +413,8 @@ class APPConfig(QConfig):
     download_danmaku = ConfigItem("Additional", "download_danmaku", False, BoolValidator())
     danmaku_type = OptionsConfigItem("Additional", "danmaku_type", DanmakuType.ASS, OptionsValidator(DanmakuType), EnumSerializer(DanmakuType))
     danmaku_style = ConfigItem("Additional", "danmaku_style", DefaultValue.danmaku_style)
+    danmaku_suffix_mode = OptionsConfigItem("Additional", "danmaku_suffix_mode", DanmakuSuffixMode.DEFAULT, OptionsValidator(DanmakuSuffixMode), EnumSerializer(DanmakuSuffixMode))
+    custom_danmaku_suffix = ConfigItem("Additional", "custom_danmaku_suffix", "")
     embed_danmaku = ConfigItem("Additional", "embed_danmaku", False, BoolValidator())
     delete_danmaku_after_embed = ConfigItem("Additional", "delete_danmaku_after_embed", False, BoolValidator())
 
@@ -418,10 +440,10 @@ class APPConfig(QConfig):
     numbering_type = OptionsConfigItem("File Naming", "numbering_type", NumberingType.CONTINUOUS, OptionsValidator(NumberingType), EnumSerializer(NumberingType))
 
     # Advanced
-    prefer_cdn_server_provider = ConfigItem("Advanced", "prefer_cdn_server_provider_", True, BoolValidator())
-    area = OptionsConfigItem("Advanced", "area", Area.CN, OptionsValidator(Area), EnumSerializer(Area))
-    cn_cdn_server_list = ConfigItem("Advanced", "cn_cdn_server_list", DefaultValue.cn_cdn_server_list)
-    ov_cdn_server_list = ConfigItem("Advanced", "ov_cdn_server_list", DefaultValue.ov_cdn_server_list)
+    # 默认关闭：优先用 B 站按出口地区签发的原生链接，节点列表只作兜底。
+    # 2.22.0 之前默认开启，由 patch_config 的 2220 门禁一并改为关闭
+    prefer_cdn_server_provider = ConfigItem("Advanced", "prefer_cdn_server_provider_", False, BoolValidator())
+    cdn_server_list = ConfigItem("Advanced", "cdn_server_list", DefaultValue.cdn_server_list)
 
     ffmpeg_source = OptionsConfigItem("Advanced", "ffmpeg_source", FFmpegSource.BUNDLED, OptionsValidator(FFmpegSource), EnumSerializer(FFmpegSource), restart = True)
     custom_ffmpeg_path = ConfigItem("Advanced", "custom_ffmpeg_path", "", restart = True)
@@ -440,7 +462,8 @@ class APPConfig(QConfig):
     # 必须由用户显式启用，且访问需要携带 mcp_token
     mcp_enabled = ConfigItem("MCP", "mcp_enabled", False, BoolValidator())
     mcp_port = RangeConfigItem("MCP", "mcp_port", 23330, RangeValidator(1024, 65535))
-    mcp_token = ConfigItem("MCP", "mcp_token", "")
+    # 令牌落盘受保护，理由与下方登录 Cookie 相同；stdio 桥接读它时同样经 util.common.secret 取出
+    mcp_token = SecretConfigItem("MCP", "mcp_token")
 
     # Update
     include_prerelease = ConfigItem("Update", "include_prerelease", False, BoolValidator())
@@ -449,10 +472,13 @@ class APPConfig(QConfig):
     img_key = ConfigItem("Cookie", "img_key", "")
     sub_key = ConfigItem("Cookie", "sub_key", "")
 
-    bili_jct = ConfigItem("Cookie", "bili_jct", "")
-    DedeUserID = ConfigItem("Cookie", "DedeUserID", "")
-    DedeUserID__ckMd5 = ConfigItem("Cookie", "DedeUserID__ckMd5", "")
-    SESSDATA = ConfigItem("Cookie", "SESSDATA", "")
+    # 登录凭据落盘受保护（见 SecretConfigItem）。SESSDATA 足以完整登录账号，bili_jct
+    # 可以代替用户发起操作，明文躺在配置文件里，用户把 config.json 附进 issue 或同步进
+    # 网盘就等于交出了账号。buvid、b_lsid 这类设备指纹不涉及账号，不做保护
+    bili_jct = SecretConfigItem("Cookie", "bili_jct")
+    DedeUserID = SecretConfigItem("Cookie", "DedeUserID")
+    DedeUserID__ckMd5 = SecretConfigItem("Cookie", "DedeUserID__ckMd5")
+    SESSDATA = SecretConfigItem("Cookie", "SESSDATA")
 
     uuid = ConfigItem("Cookie", "uuid", "")
     b_lsid = ConfigItem("Cookie", "b_lsid", "")
@@ -478,7 +504,6 @@ class APPConfig(QConfig):
     auto_parse_teaching_tip_shown = ConfigItem("Misc", "auto_parse_teaching_tip_shown_", False, BoolValidator())
 
     tutorial_dialog_shown = ConfigItem("Misc", "tutorial_dialog_shown", False, BoolValidator())
-    select_area_dialog_shown = ConfigItem("Misc", "select_area_dialog_shown", False, BoolValidator())
 
     # 写盘串行化。qfluentwidgets 的 save() 直接 open(..., "w") 覆写整个文件，没有任何保护，
     # 而 config.set() 默认会立即触发写盘 —— 登录相关的请求回调各自跑在自己的工作线程上
@@ -495,7 +520,7 @@ class APPConfig(QConfig):
             temp_path = self._cfg.file.parent / f"{self._cfg.file.name}.tmp"
 
             try:
-                with open(temp_path, "w", encoding = "utf-8") as f:
+                with _open_private(temp_path) as f:
                     f.write(dumps_std(self._cfg.toDict(), indent = 4))
 
                 os.replace(temp_path, self._cfg.file)
@@ -509,6 +534,197 @@ class APPConfig(QConfig):
                 except OSError:
                     # 临时文件清理失败不影响主流程，下次保存会覆盖它
                     pass
+
+    def export_to(self, path) -> bool:
+        """
+        导出配置到指定文件，返回是否成功
+
+        登录态（login_state_items）一律以默认值写出：导出的文件是拿去备份、换电脑、
+        附进 issue 排查问题的，带着凭据只有风险；Windows 上的 DPAPI 密文换台电脑
+        也解不开，留着同样没有用处。
+
+        直接从 toDict() 生成而不是另建一个 APPConfig 去 load —— 配置项是类属性，
+        两个实例共用同一批 ConfigItem，「临时实例」的 load 其实是把磁盘内容读回了
+        全局配置，save = False 写入的值（如 wbi 密钥）会被磁盘上的旧值覆盖。
+        """
+        # 与 save 互斥：toDict 会经 SecretSerializer 读写各字段的缓存，必要时还会写密钥库
+        with self._save_lock:
+            data = self._cfg.toDict()
+
+        for item in login_state_items():
+            data[item.group][item.name] = item.serializer.serialize(item.defaultValue)
+
+        try:
+            with open(path, "w", encoding = "utf-8") as f:
+                f.write(dumps_std(data, indent = 4))
+
+        except OSError:
+            logger.exception("导出配置失败，路径：%s", path)
+
+            return False
+
+        return True
+
+    def import_from(self, path) -> bool:
+        """
+        从指定文件导入配置并保存，返回是否成功
+
+        登录态（login_state_items）保留本机当前值，不被导入文件覆盖：别的电脑导出的
+        DPAPI 密文在这里解不开，照搬只会把本机有效的登录清空；旧版导出文件里的明文
+        Cookie 也不再接收 —— 换电脑重新登录一次，好过让凭据随配置文件流转。
+
+        不用 qfluentwidgets 的 load()：它会把文件里的每一项都反序列化进来（解不开的
+        密文还会记一条误导性的告警），并改写 self.file，要事后再改回去。这里按与
+        load() 相同的「分组.名称」规则逐项写入，跳过登录态即可。
+        """
+        try:
+            with open(path, "r", encoding = "utf-8") as f:
+                data = loads(f.read())
+
+        except (OSError, ValueError):
+            logger.exception("读取导入的配置文件失败，路径：%s", path)
+
+            return False
+
+        if not isinstance(data, dict):
+            logger.error("导入的配置文件格式不正确，路径：%s", path)
+
+            return False
+
+        items = {
+            item.key: item
+            for item in (getattr(self._cfg.__class__, name) for name in dir(self._cfg.__class__))
+            if isinstance(item, ConfigItem)
+        }
+
+        skipped = {item.key for item in login_state_items()}
+
+        def apply(key: str, value):
+            item = items.get(key)
+
+            if item is not None and key not in skipped:
+                item.deserializeFrom(value)
+
+        for group, value in data.items():
+            if isinstance(value, dict):
+                for name, item_value in value.items():
+                    apply(f"{group}.{name}", item_value)
+
+            else:
+                apply(group, value)
+
+        self.save()
+
+        return True
+
+def login_state_items() -> list:
+    """
+    不随配置导入导出迁移的配置项：所有挂着 SecretSerializer 的敏感字段，加上 is_login
+
+    按 serializer 类型自动收集而不是写死名单，新增敏感字段时导入导出自动跟上。
+    is_login 必须与凭据同进退：凭据被剔除而它还是 True，界面会显示已登录，
+    请求却不带有效的 SESSDATA。
+    """
+    items = [
+        item for item in (getattr(APPConfig, name) for name in dir(APPConfig))
+        if isinstance(item, ConfigItem) and isinstance(item.serializer, SecretSerializer)
+    ]
+
+    items.append(APPConfig.is_login)
+
+    return items
+
+def restrict_permission(path: Path):
+    """
+    非 Windows 平台上把已有配置文件的权限收紧到仅当前用户可读写
+
+    save() 写出的文件本身就是 0600，但旧版留下的配置是按默认 umask 创建的（通常 0644），
+    要等到下次写盘才会被替换掉 —— 而启动时不一定有设置项改动，这期间凭据对同机其他用户可读。
+    只去掉组与其他用户的权限位，不重写文件
+    """
+    if sys.platform == "win32":
+        return
+
+    try:
+        mode = stat.S_IMODE(path.stat().st_mode)
+
+        if mode & 0o077:
+            os.chmod(path, mode & ~0o077)
+
+            logger.info("已收紧配置文件权限：%o → %o", mode, mode & ~0o077)
+
+    except FileNotFoundError:
+        pass
+
+    except OSError:
+        logger.warning("收紧配置文件权限失败：%s", path, exc_info = True)
+
+def _open_private(path: Path):
+    """
+    以仅当前用户可读写的权限打开文件用于写入
+
+    Linux / macOS 拿不到系统密钥库时敏感字段以明文保存（见 util/common/secret），文件权限
+    是唯一的保护；拿得到时这也无害。必须在创建时就给 0600：先按默认权限写完再 chmod，
+    中间有一段其他用户可读的窗口。
+    fchmod 是为了收紧上次异常退出残留的临时文件 —— O_CREAT 遇到已有文件不会改它的权限。
+    写入后经 os.replace 换上去，配置文件本身随之继承这个权限。
+
+    Windows 上 %APPDATA% 本就只对当前用户开放，且敏感字段已由 DPAPI 加密，照常打开即可
+    """
+    if sys.platform == "win32":
+        return open(path, "w", encoding = "utf-8")
+
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+
+    try:
+        os.fchmod(fd, 0o600)
+
+    except OSError:
+        os.close(fd)
+
+        raise
+
+    return os.fdopen(fd, "w", encoding = "utf-8")
+
+def settle_secrets():
+    """
+    配置加载完成后，收拾敏感字段的遗留状态
+
+    * 登录凭据取不出来，而 is_login 仍为 True：不纠正的话界面显示已登录，请求却带着
+      空的 SESSDATA 发出去，用户只会看到一串莫名其妙的「未登录」错误。按原因分两种处理：
+      - 凭据永远取不回了（配置来自别的电脑或用户账户、密钥库里的条目被删）：
+        重置为未登录并落盘；
+      - 密钥库只是这次读不到（被锁且用户没有解锁、在没有桌面会话的环境下启动）：
+        凭据多半还在，不改 is_login，只在本次运行中按「登录已失效」处理。
+        若是落盘成未登录，下次密钥库能读了用户也已经被登出，一次读不到就成了永久登出；
+    * 读到了旧版遗留的明文：立即保存一次转成受保护的形式，不等下一次碰巧有设置被改动。
+    """
+    need_save = False
+
+    if config.get(config.is_login) and not config.get(config.SESSDATA):
+        if SecretSerializer.unavailable_found:
+            runtime.auth.is_expired = True
+
+            logger.warning("系统密钥库暂时无法读取，本次运行按登录已失效处理")
+
+        else:
+            config.set(config.is_login, False, save = False)
+
+            need_save = True
+
+            logger.warning("登录凭据缺失或无法读取，已重置为未登录状态")
+
+    SecretSerializer.unavailable_found = False
+
+    if SecretSerializer.legacy_plaintext_found:
+        SecretSerializer.legacy_plaintext_found = False
+
+        need_save = True
+
+        logger.info("已将明文保存的登录凭据与访问令牌转为受保护的存储")
+
+    if need_save:
+        config.save()
 
 def check_need_patch():
     # 检查是否需要修补配置文件
@@ -530,6 +746,73 @@ def check_need_patch():
                 return True, 0, data
     else:
         return False, 0, {}
+
+AKAMAI_HOST = "upos-hz-mirrorakam.akamaized.net"
+
+def migrate_cdn_settings(config_version: int, data: dict):
+    """
+    2.22.0：取消地区选择，国内 / 海外两份 CDN 节点列表合并为一份，"指定节点优先"改为默认关闭
+
+    旧配置里的两份列表要从原始 data 里读：对应的配置项已经删掉，qconfig.load 不会再加载它们。
+    合并按"国内在前、海外在后"拼接，按 host 去重，保留用户增删、排序、自建的节点。
+    两份都还是旧默认值的话，合并结果恰好就是新的默认值。
+
+    两份都不在配置文件里（用户从没动过、或文件残缺）就什么都不做，留着新默认值。
+    """
+    advanced = data.get("Advanced", {}) if isinstance(data, dict) else {}
+
+    if not isinstance(advanced, dict):
+        advanced = {}
+
+    cn_list = advanced.get("cn_cdn_server_list")
+    ov_list = advanced.get("ov_cdn_server_list")
+
+    if isinstance(cn_list, list) or isinstance(ov_list, list):
+        # 只缺其中一份（配置文件残缺）时，缺的那份按"还是默认值"处理，用合并后的新默认值顶上：
+        # 它本身就是旧的两份默认值拼起来的，与另一份重叠的节点会在下面去重
+        cn_list = cn_list if isinstance(cn_list, list) else DefaultValue.cdn_server_list
+        ov_list = ov_list if isinstance(ov_list, list) else DefaultValue.cdn_server_list
+
+        if config_version < 2200:
+            # 2.20.0 起默认海外列表移除了 Akamai —— 它不能作为替换目标，把别的 host 的签名链接
+            # 改写过去一律返回 403（详见 DefaultValue.cdn_server_list 的说明）。
+            # 这条原本是独立的 2200 门禁，两份列表合并后挪到这里，只剔除海外那份里的 Akamai：
+            # 用户主动加进国内列表的，当作他自己的选择不动
+            ov_list = [
+                entry for entry in ov_list
+                if not isinstance(entry, dict) or entry.get("host") != AKAMAI_HOST
+            ]
+
+        merged = []
+        seen_hosts = set()
+
+        for entry in cn_list + ov_list:
+            if not isinstance(entry, dict):
+                continue
+
+            host = entry.get("host")
+
+            # 缺 host 的条目（用户手改配置文件造成的）原样保留，不参与去重 ——
+            # 替换时它会被跳过（见 CDN.replace），删不删交给用户在设置界面里决定
+            if host:
+                if host in seen_hosts:
+                    continue
+
+                seen_hosts.add(host)
+
+            merged.append(deepcopy(entry))
+
+        config.set(config.cdn_server_list, merged)
+
+        logger.info("已将国内与海外 CDN 节点列表合并为一份，共 %s 个节点", len(merged))
+
+    # 旧版默认开启"服务商节点优先"，那是建立在"程序替用户选对了地区列表"这个前提上的。
+    # 地区选择取消之后，默认应当先用 B 站按出口签发的原生链接。
+    # 旧配置里的 True 分不清是默认值还是用户主动打开的，这里一律改为关闭：
+    # 真需要的用户在设置里重新打开即可，而留着它会让海外用户继续先撞一轮国内节点
+    config.set(config.prefer_cdn_server_provider, False)
+
+    logger.info("CDN 设置已迁移：取消地区选择，默认优先使用 B 站分配的节点")
 
 def patch_config(config_version: int, data: dict):
     # 配置文件修补
@@ -576,24 +859,8 @@ def patch_config(config_version: int, data: dict):
 
         logger.info("命名规则已重置为内置默认值")
 
-        # 默认海外 CDN 列表中移除了 Akamai（upos-hz-mirrorakam.akamaized.net）：
-        # 它不能作为替换目标 —— 把别的 host 的签名链接改写过去一律返回 403，与出口
-        # 地区无关（成因详见 DefaultValue.ov_cdn_server_list 上的那段说明）。
-        # 老配置里原样继承下来的那条留着，只会让每次海外解析都白占一个并发探测位
-        #
-        # 只按 host 精确匹配剔除这一条。用户自行增删或改过的其他节点一律不动 ——
-        # 这份列表在设置界面里可编辑，不能假设它还是默认值
-        ov_cdn_server_list = deepcopy(config.get(config.ov_cdn_server_list))
-
-        filtered_list = [
-            entry for entry in ov_cdn_server_list
-            if entry.get("host") != "upos-hz-mirrorakam.akamaized.net"
-        ]
-
-        if len(filtered_list) != len(ov_cdn_server_list):
-            config.set(config.ov_cdn_server_list, filtered_list)
-
-            logger.info("已从海外 CDN 服务器列表中移除 Akamai")
+    if config_version < 2220:
+        migrate_cdn_settings(config_version, data)
 
     # 完成修补，写入新的 config_version
     config.set(config.config_version, config.app_config_version)
@@ -609,6 +876,9 @@ if not config_path.exists():
     logger.warning("配置文件不存在，将创建新配置文件")
 
 qconfig.load(config_path, config)
+
+restrict_permission(config_path)
+settle_secrets()
 
 # 判断是否需要修补配置文件
 need_patch, config_version, data = check_need_patch()
