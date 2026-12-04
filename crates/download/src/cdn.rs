@@ -1,9 +1,11 @@
 //! CDN 候选、失败分类与节点健康度（#486；R6 §2.5 第 1、3 条；P3 清单 Q5）。
 //!
-//! - **候选**由 `bili23-api` 的 CDN 表生成（过滤黑名单、按地区改写），顺序为：原始地址 → 首选地区镜像 →
-//!   另一地区镜像（末尾）。地区只决定顺序，不再划分候选集合；
-//! - **失败分三类**：节点级（DNS / 连接 / TLS / 超时 / 代理）、对象级（403 / 404 / 410 / 416、大小无效、
-//!   区间或内容不符、HTML 劫持页）、无结论。**只有节点级失败计入健康度**；对象级失败只在当前文件内跳过该候选；
+//! - **候选**由 `bili23-api` 的 CDN 表生成（过滤黑名单、用镜像表改写），分两层：B 站下发的原始地址在前，
+//!   镜像改写的地址兜底（2.x #569 起同样默认信任 B 站按出口地区分配的节点，不再区分地区，有意差异 D22）；
+//! - **失败分三类**：节点级（DNS / 连接 / TLS / 超时 / 代理，原始地址的 408 / 429 / 5xx）、对象级（403 / 404 / 410 /
+//!   416、大小无效、区间或内容不符、HTML 劫持页，以及镜像地址收到的任何错误状态码）、无结论。**只有节点级失败计入
+//!   健康度**；对象级失败只在当前文件内跳过该候选。镜像地址是改写过主机的签名地址，节点回了错误码只说明它不收这条
+//!   改写的地址，不说明节点有问题（2.x #569，见 [`answered_failure`]）；
 //! - **健康度**：连续 2 次节点级失败后冷却 180 秒。冷却只降低优先级（排到所在层的末尾），不剔除。
 //!   健康度只放在内存中，进程内各任务共享。
 
@@ -20,10 +22,8 @@ use serde::{Deserialize, Serialize};
 pub enum Tier {
     /// 接口下发的原始地址（过滤后）
     Original,
-    /// 首选地区的镜像
-    Preferred,
-    /// 另一地区的镜像
-    Other,
+    /// 用镜像表改写主机后的地址（兜底层）
+    Mirror,
 }
 
 /// 一个候选地址。
@@ -127,6 +127,16 @@ pub fn status_action(status: u16) -> StatusAction {
         200..=299 => StatusAction::Ok,
         408 | 429 | 500..=599 => StatusAction::RetrySame,
         _ => StatusAction::Object,
+    }
+}
+
+/// 节点回了 HTTP 错误码（408 / 429 / 5xx）时的类别：原始地址按节点级（计入健康度）；镜像地址按对象级，
+/// 只排除这一个候选。2.x #569：upos-sz-mirrorcosov 对 HEAD 回 567、对 GET 回 206，改写到它的地址被拒，
+/// 也不能连带让节点进入冷却，否则同节点上可用的原始地址会被挪到末尾。
+pub fn answered_failure(tier: Tier) -> FailureClass {
+    match tier {
+        Tier::Original => FailureClass::Node,
+        Tier::Mirror => FailureClass::Object,
     }
 }
 
@@ -252,6 +262,8 @@ mod tests {
         let e = TransportError::new(TransportErrorKind::Timeout, true, "x");
         assert_eq!(classify_transport(&e), FailureClass::Node);
         assert_eq!(transport_reason(&e), "timeout");
+        assert_eq!(answered_failure(Tier::Original), FailureClass::Node);
+        assert_eq!(answered_failure(Tier::Mirror), FailureClass::Object);
     }
 
     #[test]
@@ -262,21 +274,22 @@ mod tests {
         let c = |u: &str, t| Candidate::new(format!("https://{u}/f"), t);
         let list = vec![
             c("a", Tier::Original),
-            c("b", Tier::Preferred),
-            c("c", Tier::Preferred),
-            c("d", Tier::Other),
+            c("b", Tier::Mirror),
+            c("c", Tier::Mirror),
+            c("e", Tier::Original),
         ];
         h.record_node_failure("b");
         assert!(!h.is_cooling("b"));
         h.record_node_failure("b");
         assert!(h.is_cooling("b"));
         let hosts: Vec<String> = h.order(&list).iter().map(Candidate::host).collect();
-        assert_eq!(hosts, ["a", "c", "b", "d"]);
+        // 层的顺序不变（原始地址 e 仍在镜像之前），冷却中的 b 只挪到本层末尾
+        assert_eq!(hosts, ["a", "e", "c", "b"]);
         // 冷却到期后恢复原有顺序
         *now.lock().unwrap() += Duration::from_secs(181);
         assert!(!h.is_cooling("b"));
         let hosts: Vec<String> = h.order(&list).iter().map(Candidate::host).collect();
-        assert_eq!(hosts, ["a", "b", "c", "d"]);
+        assert_eq!(hosts, ["a", "e", "b", "c"]);
         h.record_success("b");
         h.record_node_failure("b");
         assert!(!h.is_cooling("b"));

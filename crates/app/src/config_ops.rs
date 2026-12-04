@@ -14,7 +14,6 @@ use crate::App;
 fn needs_restart(old: &Config, new: &Config) -> bool {
     old.network != new.network
         || old.download.connections_per_task != new.download.connections_per_task
-        || old.download.cdn_area != new.download.cdn_area
         || old.download.fallback_other_codec != new.download.fallback_other_codec
         || old.download.auto_retry_max_attempts != new.download.auto_retry_max_attempts
 }

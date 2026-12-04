@@ -1,13 +1,16 @@
 //! 黄金样例：`cdn/`（候选地址）与 `stream_select/`（选流），P3 清单第 5 项。
 //!
-//! - `cdn/synthetic_*`：合成的地址列表 → 3.x [`candidates`]，去掉另一地区的兜底层（有意差异 D22）后与 2.x 逐条一致；
+//! - `cdn/synthetic_*`：合成的地址列表 → 3.x [`candidates`]，与 2.x 逐条一致。样例按冻结点 `492b87eb` 的 2.x 导出，
+//!   每行带地区与 `prefer_mirrors`；3.x 不再区分地区（有意差异 D22，2.x #569 同样取消了地区），比对时把这一行地区
+//!   对应的那段镜像表（[`CDN_MIRRORS`] 的国内前段或海外后段）传给 [`candidates`]；
 //! - `cdn/real_*`：回放 streams 样例的取流响应 → 3.x [`extract`] 取出每条流的地址与 2.x 一致，代表流的候选同上；
 //! - `stream_select/*`：同一份取流响应 → 3.x 可选流 → [`select_video`] / [`select_audio`]，与 2.x 下载阶段的选流一致。
 
 use std::path::Path;
 use std::sync::Arc;
 
-use bili23_api::cdn::{Area, CandidateKind, CdnOptions, candidates};
+use bili23_api::cdn::{CdnOptions, candidates};
+use bili23_api::endpoints::{CDN_MIRRORS, CDN_MIRRORS_CN_LEN};
 use bili23_api::net::{ApiClient, CookieStore, Hooks, ProxyMode};
 use bili23_api::playurl::urls::extract;
 use bili23_api::playurl::{organize, request};
@@ -84,16 +87,16 @@ fn strings(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// 与 2.x 对比的候选：去掉 3.x 新增的另一地区兜底层（D22）。
+/// 与冻结点的 2.x 对比的候选：地区只用来挑出当时那份镜像表（D22）。
 fn v2_view(urls: &[String], area: &str, prefer: bool) -> Vec<String> {
+    let (cn, ov) = CDN_MIRRORS.split_at(CDN_MIRRORS_CN_LEN);
+    let mirrors = if area == "CN" { cn } else { ov };
     let opts = CdnOptions {
-        area: if area == "CN" { Area::Cn } else { Area::Ov },
         prefer_mirrors: prefer,
-        ..CdnOptions::default()
+        mirrors: mirrors.iter().map(|s| (*s).to_owned()).collect(),
     };
     candidates(urls, &opts, &|_| false)
         .into_iter()
-        .filter(|c| c.kind != CandidateKind::OtherAreaMirror)
         .map(|c| c.url)
         .collect()
 }

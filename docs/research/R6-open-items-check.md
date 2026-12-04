@@ -372,3 +372,10 @@ Test-Path "$env:APPDATA\com.scottsloan.bili23.next", "$env:LOCALAPPDATA\com.scot
 - 没有调用 B 站接口：tag_type 的取值、分区名称字段、#486 的复现都留到 P1/P3 用录制样本或由维护者完成。
 - 没有在 GitHub 上留言：§2.5 第 7 条、§3.4 中需要在 issue 下补充说明的事项，都由维护者执行。
 - 没有读取 `config.json`、日志和数据库的内容；`cmdkey` 只筛选了目标名。
+
+## 后续注记（2026-12-04，2.x #569）
+
+> 本报告是 P0 前的只读调研，正文保留原样。2.x 在冻结点之后的 `7637ac8e`（PR #569，Discussion #561）找到了一类"全部候选探测失败"的根因，3.x 随之对齐（porting-ledger 第 22 行，有意差异 D22 修订、D24、D25）。以本节为准：
+
+1. §2.2 中"探测：HEAD，遇到 405 或拿不到大小时改用 `Range: bytes=0-0` GET"：#569 起 2.x 只发一次 Range GET。根因【事实，来自 2.x 提交说明】是 upos-sz-mirrorcosov 对 HEAD 回 567、对 Range GET 回 206，而海外默认列表只有 aliov、cosov 两个节点。#486（国内）是否同一根因仍未确认（等 E4）【推断：可能部分相关，H2 中"对 HEAD/Range 的响应状态异常"一条与之吻合】。
+2. §2.5 第 1 条"地区只表示优先顺序"：#569 起 2.x 与 3.x 都不再区分地区，候选 = 原始地址（在前）+ 合并后的镜像表（兜底）；第 2 条回退链的前两级相应改为"原始地址 → 镜像"；第 6 条用例 A 改为"原始地址与前两个镜像返回 403、最后一个镜像返回 206"，回退级别为 `mirror`（`crates/download/tests/fetch.rs` 的 `r6_case_a_mirror_wins_and_object_failures_do_not_cool_nodes`）。

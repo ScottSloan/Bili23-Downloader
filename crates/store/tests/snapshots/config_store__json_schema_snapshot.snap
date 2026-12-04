@@ -4,21 +4,6 @@ expression: config_schema()
 ---
 {
   "$defs": {
-    "CdnArea": {
-      "description": "CDN 的首选地区（2.x `Area`）。",
-      "oneOf": [
-        {
-          "const": "cn",
-          "description": "中国大陆与港澳台",
-          "type": "string"
-        },
-        {
-          "const": "ov",
-          "description": "其他地区",
-          "type": "string"
-        }
-      ]
-    },
     "Container": {
       "description": "合并容器。",
       "oneOf": [
@@ -116,23 +101,8 @@ expression: config_schema()
           "minimum": 0,
           "type": "integer"
         },
-        "cdn_area": {
-          "$ref": "#/$defs/CdnArea",
-          "default": "cn",
-          "description": "CDN 的首选地区：只决定候选地址的顺序，另一地区的镜像排在最后（#486，有意差异 D22）"
-        },
-        "cdn_mirrors_cn": {
-          "description": "国内镜像主机名；不设置时用内置列表（2.x `config.py:255-288`）。设为空列表表示不改写",
-          "items": {
-            "type": "string"
-          },
-          "type": [
-            "array",
-            "null"
-          ]
-        },
-        "cdn_mirrors_ov": {
-          "description": "海外镜像主机名；不设置时用内置列表（2.x `config.py:300-309`）",
+        "cdn_mirrors": {
+          "description": "CDN 镜像主机名：B 站下发的原始地址全部不可用时，把主机依次换成这些镜像再试。不设置时用内置列表\n（国内 8 个在前、海外 2 个在后，2.x #569 的 `cdn_server_list`）；设为空列表表示不改写。\n不区分地区：取流接口签发的地址已经按出口地区分配了节点（有意差异 D22）",
           "items": {
             "type": "string"
           },
@@ -630,7 +600,6 @@ expression: config_schema()
       "$ref": "#/$defs/Download",
       "default": {
         "auto_retry_max_attempts": 5,
-        "cdn_area": "cn",
         "connections_per_task": 4,
         "fallback_other_codec": true,
         "max_concurrent_tasks": 1,

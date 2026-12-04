@@ -80,6 +80,7 @@ bili23 parse https://space.bilibili.com/<mid> --load-all 5 --json
 
 终端中能看到：
 
+- 没有登录（或登录已失效）、又要下载音视频流时，开始前在标准错误提示一行：只能下载未登录可看的画质（通常最高 480P），用 `bili23 login qr` 登录后再下载。只是提示，不会停下来询问；`--json` / `--jsonl` / `-q` 时不提示；
 - 建任务后：`新建 N 个任务，保存到 <目录>`；有复用、替换的任务时另起一行说明（见下面"中断与续传"）；
 - 每个任务开始下载时：`开始  标题  1080P AVC 1920x1080@30 / 192K → mp4，约 312.4 MiB`——**实际选中**的画质、编码、分辨率、音质、容器与预计大小。指定的画质不可选（例如不是大会员时的 4K）、指定的编码这一档没有、指定的音质不存在、只能试看时，下面各有一行"注意：……"；
 - 进度条：当前任务的百分比、已下 / 总量、速度、剩余时间，后面是"已结束数 / 总数"、阶段（下载中、合并中、入库中）与标题；
@@ -165,7 +166,7 @@ bili23 download <合集链接> --select all -j 3
 | 命令 | 说明 |
 |---|---|
 | `config get [KEY]` | 整份配置或一个点分键 |
-| `config set KEY VALUE` | 值按 JSON 解析（`3`、`true`、`null`、`"x"`），解析不了时当作字符串；数组类的键可以写成逗号分隔（`ass,xml`，空字符串清空），但还没有设置过的可选数组键（`download.cdn_mirrors_cn`、`download.cdn_mirrors_ov`）第一次要写成 JSON 数组（`["a.example.com"]`）；`null` 清除可选键。非法值报错，文件不变 |
+| `config set KEY VALUE` | 值按 JSON 解析（`3`、`true`、`null`、`"x"`），解析不了时当作字符串；数组类的键可以写成逗号分隔（`ass,xml`，空字符串清空），但还没有设置过的可选数组键（`download.cdn_mirrors`）第一次要写成 JSON 数组（`["a.example.com"]`）；`null` 清除可选键。非法值报错，文件不变 |
 | `config reset [KEY]` | 恢复默认值；省略 KEY 时重置整份配置（附加文件限定词保留） |
 | `config schema` | 配置的 JSON Schema（全部键与说明） |
 | `config path` | 配置文件与各目录的位置 |

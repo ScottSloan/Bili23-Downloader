@@ -5,7 +5,7 @@
 //! |---|---|
 //! | 建任务 | 每个节点：命名输入（[`crate::naming_ops`]）、取流对象、偏好、后处理选项、命名规则快照，固化成 [`TaskSpec`]；渲染预览路径 |
 //! | 取流（`resolve`） | 按偏好请求下载用的取流接口，选流（缺档时按画质补取一次），补上 `on_stream_selected` 的变量，渲染**最终路径**（此后不变）；生成回退链用的解析器 |
-//! | 下载 | 由 `bili23-download` 完成（候选：原始 → 首选地区镜像 → 另一地区镜像） |
+//! | 下载 | 由 `bili23-download` 完成（候选：原始地址 → 镜像改写；不区分地区，有意差异 D22） |
 //! | 后处理 | 合并 / 重封装到临时文件，完成后改名到最终路径；产物组冲突时整组改名 `stem (1)`（D4） |
 //! | 查重与预留（`resolve` 中） | 查重第 2 检查点按**实际变体**判定（草案 03 §6.1）：跳过、询问（`awaiting_decision`）或继续；继续时以 `task_id` 预留产物组的最终基名，与磁盘上已有的文件或其他任务的预留冲突时整组改名 `stem (1)`（D4） |
 //! | 入库（`register`） | 以 `task_id` 为幂等键登记变体与文件（草案 03 §7），发出媒体库变化事件 |
@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
-use bili23_api::cdn::{Area, CandidateKind, CdnOptions};
+use bili23_api::cdn::{CandidateKind, CdnOptions};
 use bili23_api::net::BoxFuture;
 use bili23_api::playurl::urls::StreamUrls;
 use bili23_domain::select::{
@@ -37,7 +37,7 @@ use bili23_library::{GroupRef, RegFile, Registration};
 use bili23_naming::{
     Catalog, DispatchReason, LimitOptions, NamingRule, RenderContext, Value as NValue,
 };
-use bili23_store::config::{CdnArea, Container, KeepOriginal, Postprocess, StreamSelection};
+use bili23_store::config::{Container, KeepOriginal, Postprocess, StreamSelection};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 use std::time::{Duration, Instant};
@@ -372,24 +372,15 @@ fn audio_ext(info: &StreamInfo, id: u32, to_mp3: bool) -> &'static str {
 fn tier(kind: CandidateKind) -> Tier {
     match kind {
         CandidateKind::Original => Tier::Original,
-        CandidateKind::Mirror => Tier::Preferred,
-        CandidateKind::OtherAreaMirror => Tier::Other,
+        CandidateKind::Mirror => Tier::Mirror,
     }
 }
 
+/// 候选地址的选项：原始地址在前、镜像兜底（`prefer_mirrors` 不开放，有意差异 D24）。
 fn cdn_options(d: &bili23_store::config::Download) -> CdnOptions {
-    let mut o = CdnOptions {
-        area: match d.cdn_area {
-            CdnArea::Cn => Area::Cn,
-            CdnArea::Ov => Area::Ov,
-        },
-        ..CdnOptions::default()
-    };
-    if let Some(cn) = &d.cdn_mirrors_cn {
-        o.cn_mirrors.clone_from(cn);
-    }
-    if let Some(ov) = &d.cdn_mirrors_ov {
-        o.ov_mirrors.clone_from(ov);
+    let mut o = CdnOptions::default();
+    if let Some(m) = &d.cdn_mirrors {
+        o.mirrors.clone_from(m);
     }
     o
 }

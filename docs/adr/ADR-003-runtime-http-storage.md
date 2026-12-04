@@ -142,3 +142,11 @@
 1. 上一节第 3、4 条已在 P4 解决：风控暂停作用于下载队列（412 时停止派发新的取流，`crates/app/src/tasks.rs` 的 `set_held`），`-509` 触发 60 秒降速窗口（`crates/app/src/lib.rs` 收到 `RiskSignal::Throttled` 后调用 `ApiClient::slow_down`）；`tracing` 日志已引入（`crates/app/src/logging.rs`）。见 ADR-006"P4 落地的细节"中"风控对下载队列的作用"与"日志"两节。
 2. 第 4 节 `-509` 一行"降低该会话的请求速率"：实际降速是全局的，作用在 App 唯一共享的 `ApiClient` 上（窗口内所有解析与取流请求串行、间隔不少于 1 秒），不按会话区分。
 3. 第 1 节"不允许依赖 `process::exit` 来'跳过清理'"：CLI 第二次按 Ctrl-C 时直接 `process::exit(130)`（`apps/cli/src/main.rs`），是有意的例外：用户强制退出时跳过退出协议，未落盘的进度最多丢最近 2 秒，续传时按已写字节核对兜底（P4 清单 Q14）。第一次 Ctrl-C 仍走退出协议。
+
+## 2.x 对齐注记（2026-12-04，2.x #569）
+
+> 2.x 开发分支在冻结点之后重构了 CDN 探测（`7637ac8e`，porting-ledger 第 22 行），3.x 随之对齐。本节不改动上文已接受的结论，只记录探测客户端的用法变化；以本节与对应源码为准。
+
+1. 探测客户端（上文"探测客户端：负责 CDN 探测，超时更短"）对每个候选**只发一次 `Range: bytes=0-0` 的 GET**，不再先发 HEAD（`crates/download/src/probe.rs`）。CDN 对 HEAD 与 GET 的处理并不一致：upos-sz-mirrorcosov 对 HEAD 回 567、对 Range GET 回 206。节点无视 Range 回 200 时只读响应头，丢弃响应即断开连接。
+2. 探测分层：原始地址这一层全部失败后才探测镜像层，窗口不跨层；一次探测内同节点同层的候选只请求一次，节点不通时两层都跳过。
+3. 镜像地址（改写过主机的签名地址）收到的错误状态码按对象级失败，不计入节点健康度；原始地址的 408 / 429 / 5xx 照常按节点级处理（`crates/download/src/cdn.rs` 的 `answered_failure`）。与 2.x 的其余差异见有意差异 D25。

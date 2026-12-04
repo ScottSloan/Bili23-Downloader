@@ -40,6 +40,8 @@ pub enum Behavior {
     Html,
     /// 正常，但限速到每秒这么多字节
     Slow(usize),
+    /// HEAD 返回给定的状态码（`text/html`），GET 正常（2.x #569：upos-sz-mirrorcosov 对 HEAD 回 567、对 Range GET 回 206）
+    HeadStatus(u16),
 }
 
 /// 对象。
@@ -66,6 +68,8 @@ struct State {
     /// (节点, 对象) → 规则
     behaviors: HashMap<(String, String), Rule>,
     hits: HashMap<String, usize>,
+    /// 节点 → 收到的 HEAD 请求数
+    heads: HashMap<String, usize>,
 }
 
 /// 一个节点。
@@ -210,6 +214,21 @@ impl FakeCdn {
             .unwrap_or(0)
     }
 
+    /// 节点收到的 HEAD 请求数。
+    ///
+    /// # Panics
+    ///
+    /// 内部锁中毒时。
+    pub fn heads(&self, node: &str) -> usize {
+        self.state
+            .lock()
+            .unwrap()
+            .heads
+            .get(node)
+            .copied()
+            .unwrap_or(0)
+    }
+
     /// 当前仍然打开的连接数（用于检查连接是否被释放）。
     pub fn open_connections(&self) -> usize {
         self.open.load(Ordering::SeqCst)
@@ -296,6 +315,14 @@ async fn serve(sock: TcpStream, node: &str, state: &Mutex<State>) -> std::io::Re
             (st.objects.get(&req.object).cloned(), behavior)
         };
         let head = req.method.eq_ignore_ascii_case("HEAD");
+        if head {
+            *state
+                .lock()
+                .unwrap()
+                .heads
+                .entry(node.to_owned())
+                .or_default() += 1;
+        }
         let keep = respond(reader.get_mut(), object, &behavior, req.range, head).await?;
         if !keep {
             return Ok(());
@@ -338,6 +365,10 @@ async fn respond(
     match behavior {
         Behavior::Status(code) => {
             write_simple(sock, *code, "text/plain", b"denied", head).await?;
+            return Ok(true);
+        }
+        Behavior::HeadStatus(code) if head => {
+            write_simple(sock, *code, "text/html", b"", head).await?;
             return Ok(true);
         }
         Behavior::Hang => {

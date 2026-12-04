@@ -1,11 +1,11 @@
-//! 任务级的回退链（#486；R6 §2.5 第 2 条；P3 清单 Q5）。
+//! 任务级的回退链（#486；R6 §2.5 第 2 条；P3 清单 Q5；2.x #569 之后取消地区，见有意差异 D22）。
 //!
-//! 首选地区 → 另一地区 → 重新请求一次取流接口（拿新的地址集合）→ 同画质的其他编码（可配置，默认开）→ 失败。
+//! 原始地址 → 镜像 → 重新请求一次取流接口（拿新的地址集合）→ 同画质的其他编码（可配置，默认开）→ 失败。
 //! **不自动降画质**。
 //!
-//! 前两级在同一份候选列表内完成：候选顺序是"原始 → 首选地区镜像 → 另一地区镜像"，探测与分片下载会自然地
-//! 走到另一地区；胜出节点所在的层决定记为哪一级。后两级需要重新取流，由 [`StreamResolver`] 提供（第 B6 批用
-//! `bili23-api` 实现）。每一级失败时的全部节点诊断都保留在最终错误的 `context.stages` 中。
+//! 前两级在同一份候选列表内完成：候选顺序是"原始地址 → 镜像改写"（镜像表不分地区，国内在前、海外在后），
+//! 探测与分片下载会自然地走到镜像；胜出节点所在的层决定记为哪一级。后两级需要重新取流，由 [`StreamResolver`]
+//! 提供（第 B6 批用 `bili23-api` 实现）。每一级失败时的全部节点诊断都保留在最终错误的 `context.stages` 中。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -35,10 +35,10 @@ pub enum ResolveStep {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FallbackStage {
-    /// 原始地址或首选地区
-    PreferredArea,
-    /// 另一地区
-    OtherArea,
+    /// B 站下发的原始地址
+    Original,
+    /// 镜像改写的地址
+    Mirror,
     /// 重新取流后
     Refetch,
     /// 换了编码
@@ -92,10 +92,10 @@ impl ProgressSink for Recorder {
 
 fn stage_of(step: ResolveStep, files: &[(FileSpec, FileOutcome)]) -> FallbackStage {
     match step {
-        ResolveStep::Initial if files.iter().any(|(_, o)| o.winner_tier == Tier::Other) => {
-            FallbackStage::OtherArea
+        ResolveStep::Initial if files.iter().any(|(_, o)| o.winner_tier == Tier::Mirror) => {
+            FallbackStage::Mirror
         }
-        ResolveStep::Initial => FallbackStage::PreferredArea,
+        ResolveStep::Initial => FallbackStage::Original,
         ResolveStep::Refetch => FallbackStage::Refetch,
         ResolveStep::OtherCodec(_) => FallbackStage::OtherCodec,
     }

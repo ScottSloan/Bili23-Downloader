@@ -214,9 +214,10 @@ async fn cancel_returns_cancelled_and_persists() {
     assert!(st.done() > 0 && st.done() < body.len() as u64, "{st:?}");
 }
 
-/// R6 用例 A：首选地区的镜像对这个对象返回 403，另一地区返回 206 → 成功；403 不计入节点健康度。
+/// R6 用例 A：原始地址与前两个镜像对这个对象返回 403，最后一个镜像（原海外列表）返回 206 → 成功；
+/// 403 不计入节点健康度。地区已取消（D22），跨地区的兜底由合并后的镜像表承担。
 #[tokio::test(flavor = "multi_thread")]
-async fn r6_case_a_other_area_wins_and_object_failures_do_not_cool_nodes() {
+async fn r6_case_a_mirror_wins_and_object_failures_do_not_cool_nodes() {
     let cdn = FakeCdn::start(&["orig", "cn1", "cn2", "ov1"]).await;
     let body = data(2 * CHUNK as usize + 7, 5);
     cdn.put("x.m4s", body.clone(), Some(md5_hex(&body)));
@@ -230,9 +231,9 @@ async fn r6_case_a_other_area_wins_and_object_failures_do_not_cool_nodes() {
         "x.m4s",
         &[
             ("orig", Tier::Original),
-            ("cn1", Tier::Preferred),
-            ("cn2", Tier::Preferred),
-            ("ov1", Tier::Other),
+            ("cn1", Tier::Mirror),
+            ("cn2", Tier::Mirror),
+            ("ov1", Tier::Mirror),
         ],
     );
     let f = fetcher();
@@ -247,7 +248,7 @@ async fn r6_case_a_other_area_wins_and_object_failures_do_not_cool_nodes() {
         .await
         .unwrap();
     assert_eq!(std::fs::read(&s.part_path).unwrap(), body);
-    assert_eq!(out.winner_tier, Tier::Other);
+    assert_eq!(out.winner_tier, Tier::Mirror);
     assert_eq!(out.winner_host, cdn.host("ov1"));
     assert_eq!(out.failures.len(), 3);
     assert!(
@@ -258,6 +259,119 @@ async fn r6_case_a_other_area_wins_and_object_failures_do_not_cool_nodes() {
     for n in ["orig", "cn1", "cn2"] {
         assert!(!f.health().is_cooling(&cdn.host(n)));
     }
+}
+
+/// 2.x #569（Discussion #561）：节点对 HEAD 回 567、对 Range GET 回 206。探测只发 Range GET，这个节点可用、
+/// 不计入健康度；原始地址成功时不探测镜像层。
+#[tokio::test(flavor = "multi_thread")]
+async fn issue_569_probe_uses_range_get_only() {
+    let cdn = FakeCdn::start(&["cosov", "mirror"]).await;
+    let body = data(2 * CHUNK as usize + 3, 21);
+    cdn.put("x.m4s", body.clone(), Some(md5_hex(&body)));
+    cdn.set("cosov", "x.m4s", Behavior::HeadStatus(567));
+    let dir = tempfile::tempdir().unwrap();
+    let s = spec(
+        dir.path(),
+        &cdn,
+        "x.m4s",
+        &[("cosov", Tier::Original), ("mirror", Tier::Mirror)],
+    );
+    let f = fetcher();
+    let out = f
+        .fetch_file(
+            &s,
+            None,
+            Arc::new(Sink::default()),
+            &cfg(),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(&s.part_path).unwrap(), body);
+    assert_eq!(out.winner_host, cdn.host("cosov"));
+    assert_eq!(out.winner_tier, Tier::Original);
+    assert!(out.failures.is_empty(), "{:?}", out.failures);
+    assert_eq!(cdn.heads("cosov"), 0);
+    assert_eq!(cdn.hits("mirror"), 0);
+    assert!(!f.health().is_cooling(&cdn.host("cosov")));
+}
+
+/// 2.x #569：一次探测内，节点回了错误码只跳过同节点同层的候选；节点不通时两层都跳过；
+/// 镜像地址收到的错误状态码按对象级处理，不计入健康度，原始地址的 5xx 照常计入。
+#[tokio::test(flavor = "multi_thread")]
+async fn probe_skips_same_host_and_mirror_rejections_do_not_cool() {
+    use bili23_download::probe::{ProbeOutcome, probe};
+    let cdn = FakeCdn::start(&["a", "m", "h", "ok"]).await;
+    for o in ["x", "y"] {
+        cdn.put(o, data(5000, 22), None);
+    }
+    cdn.set("a", "x", Behavior::Status(503));
+    cdn.set("m", "x", Behavior::Status(567));
+    cdn.set("h", "x", Behavior::Hang);
+    let c = |n: &str, o: &str, t| Candidate::new(cdn.url(n, o), t);
+    let cands = vec![
+        c("a", "x", Tier::Original),
+        c("a", "y", Tier::Original), // 跳过：a 的原始地址已被拒
+        c("h", "x", Tier::Original),
+        c("m", "x", Tier::Mirror),
+        c("m", "y", Tier::Mirror), // 跳过：m 的镜像地址已被拒
+        c("h", "y", Tier::Mirror), // 跳过：h 不通
+        c("a", "z", Tier::Mirror), // 不跳过：a 拒的是原始地址；对象不存在 → 404
+        c("ok", "x", Tier::Mirror),
+    ];
+    let health = HostHealth::new(1, Duration::from_secs(180));
+    let outcome = probe(
+        &client(Purpose::Probe),
+        &cands,
+        &[],
+        &health,
+        1,
+        &CancellationToken::new(),
+    )
+    .await;
+    let ProbeOutcome::Found(ok, failures) = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(ok.index, 7);
+    let got: Vec<(String, Tier, FailureClass, String)> = failures
+        .into_iter()
+        .map(|f| (f.host, f.tier, f.class, f.reason))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (
+                cdn.host("a"),
+                Tier::Original,
+                FailureClass::Node,
+                "http 503".to_owned()
+            ),
+            (
+                cdn.host("h"),
+                Tier::Original,
+                FailureClass::Node,
+                "timeout".to_owned()
+            ),
+            (
+                cdn.host("m"),
+                Tier::Mirror,
+                FailureClass::Object,
+                "http 567".to_owned()
+            ),
+            (
+                cdn.host("a"),
+                Tier::Mirror,
+                FailureClass::Object,
+                "http 404".to_owned()
+            ),
+        ]
+    );
+    assert_eq!(cdn.hits("a"), 2);
+    assert_eq!(cdn.hits("m"), 1);
+    assert_eq!(cdn.hits("h"), 1);
+    assert!(health.is_cooling(&cdn.host("a")));
+    assert!(health.is_cooling(&cdn.host("h")));
+    assert!(!health.is_cooling(&cdn.host("m")));
 }
 
 /// R6 用例 B：全部返回 403 → `DL_ALL_CDN_FAILED`，列出全部节点（不截断），耗时有上限。
@@ -271,7 +385,7 @@ async fn r6_case_b_all_fail_lists_every_node() {
         cdn.set(n, "x.m4s", Behavior::Status(403));
     }
     let dir = tempfile::tempdir().unwrap();
-    let nodes: Vec<(&str, Tier)> = refs.iter().map(|n| (*n, Tier::Preferred)).collect();
+    let nodes: Vec<(&str, Tier)> = refs.iter().map(|n| (*n, Tier::Mirror)).collect();
     let s = spec(dir.path(), &cdn, "x.m4s", &nodes);
     let t = Instant::now();
     let err = fetcher()
@@ -363,8 +477,8 @@ async fn r6_case_d_probe_matches_download_rules() {
     );
     let cands = vec![
         Candidate::new(cdn.url("denied", "x"), Tier::Original),
-        Candidate::new(cdn.url("html", "x"), Tier::Preferred),
-        Candidate::new(cdn.url("ok", "x"), Tier::Other),
+        Candidate::new(cdn.url("html", "x"), Tier::Mirror),
+        Candidate::new(cdn.url("ok", "x"), Tier::Mirror),
     ];
     let health = HostHealth::default();
     match probe(
@@ -392,6 +506,7 @@ async fn r6_case_d_probe_matches_download_rules() {
 }
 
 /// 节点给的区间与请求不符（#449）、或忽略 Range：不写入，换节点；内容最终正确。
+/// 区间不符的节点在探测（`Range: bytes=0-0`）时就会被发现（`size invalid`），忽略 Range 的节点到分片时才发现。
 #[tokio::test(flavor = "multi_thread")]
 async fn wrong_range_and_ignored_range_switch_nodes() {
     for bad in [Behavior::WrongRange, Behavior::IgnoreRange] {
@@ -404,7 +519,7 @@ async fn wrong_range_and_ignored_range_switch_nodes() {
             dir.path(),
             &cdn,
             "x",
-            &[("bad", Tier::Original), ("good", Tier::Preferred)],
+            &[("bad", Tier::Original), ("good", Tier::Mirror)],
         );
         let out = fetcher()
             .fetch_file(
@@ -419,9 +534,8 @@ async fn wrong_range_and_ignored_range_switch_nodes() {
         assert_eq!(std::fs::read(&s.part_path).unwrap(), body, "{bad:?}");
         assert!(out.md5_verified);
         assert!(
-            out.failures
-                .iter()
-                .any(|f| f.class == FailureClass::Object && f.reason.starts_with("range")),
+            out.failures.iter().any(|f| f.class == FailureClass::Object
+                && (f.reason.starts_with("range") || f.reason == "size invalid")),
             "{bad:?}: {:?}",
             out.failures
         );
@@ -512,7 +626,7 @@ async fn stalled_node_times_out_and_is_counted() {
         dir.path(),
         &cdn,
         "x",
-        &[("slow", Tier::Original), ("good", Tier::Preferred)],
+        &[("slow", Tier::Original), ("good", Tier::Mirror)],
     );
     let f = fetcher();
     let mut c = cfg();
@@ -552,7 +666,7 @@ async fn transient_5xx_is_retried_on_same_node() {
         dir.path(),
         &cdn,
         "x",
-        &[("flaky", Tier::Original), ("backup", Tier::Other)],
+        &[("flaky", Tier::Original), ("backup", Tier::Mirror)],
     );
     let f = fetcher();
     let out = f
@@ -568,7 +682,8 @@ async fn transient_5xx_is_retried_on_same_node() {
     assert_eq!(std::fs::read(&s.part_path).unwrap(), body);
     assert_eq!(out.winner_host, cdn.host("flaky"));
     assert!(out.failures.is_empty(), "{:?}", out.failures);
-    assert_eq!(cdn.hits("backup"), 1); // 只有探测
+    // 原始地址探测成功，镜像层不发请求（层间闸门，2.x #569）
+    assert_eq!(cdn.hits("backup"), 0);
 
     // 一直 503：重试 2 次后换到 backup，flaky 记一次节点级失败
     cdn.set_window("flaky", "x", Behavior::Status(503), 1, None);
@@ -588,6 +703,49 @@ async fn transient_5xx_is_retried_on_same_node() {
             .iter()
             .any(|f| f.class == FailureClass::Node && f.reason == "http 503")
     );
+}
+
+/// 镜像地址在分片下载时一直收到 5xx：同一节点重试用完后只排除这个候选（对象级），不计入健康度（2.x #569）。
+#[tokio::test(flavor = "multi_thread")]
+async fn mirror_5xx_during_download_is_object_level() {
+    let cdn = FakeCdn::start(&["m1", "m2"]).await;
+    let body = data(CHUNK as usize, 23);
+    cdn.put("x", body.clone(), None);
+    // 探测放过，之后的分片请求一直 503
+    cdn.set_window("m1", "x", Behavior::Status(503), 1, None);
+    let dir = tempfile::tempdir().unwrap();
+    let s = spec(
+        dir.path(),
+        &cdn,
+        "x",
+        &[("m1", Tier::Mirror), ("m2", Tier::Mirror)],
+    );
+    let f = Fetcher::new(
+        client(Purpose::Download),
+        client(Purpose::Probe),
+        Arc::new(HostHealth::new(1, Duration::from_secs(180))),
+        Arc::new(RateLimiter::new(None)),
+    );
+    let out = f
+        .fetch_file(
+            &s,
+            None,
+            Arc::new(Sink::default()),
+            &cfg(),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(&s.part_path).unwrap(), body);
+    assert_eq!(out.winner_host, cdn.host("m2"));
+    assert!(
+        out.failures.iter().any(|x| x.host == cdn.host("m1")
+            && x.class == FailureClass::Object
+            && x.reason == "http 503"),
+        "{:?}",
+        out.failures
+    );
+    assert!(!f.health().is_cooling(&cdn.host("m1")));
 }
 
 /// 限速生效（每秒 256 KiB，下 512 KiB 至少约 1 秒）。
@@ -659,7 +817,7 @@ impl StreamResolver for Script {
                         part_path: self.dir.join(format!("{object}.part")),
                         candidates: vec![Candidate::new(
                             self.cdn.url(&node, &object),
-                            Tier::Preferred,
+                            Tier::Mirror,
                         )],
                         headers: vec![],
                     })
@@ -815,7 +973,7 @@ async fn connections_are_released() {
             dir.path(),
             &cdn,
             "x",
-            &[("hang", Tier::Original), ("a", Tier::Preferred)],
+            &[("hang", Tier::Original), ("a", Tier::Mirror)],
         );
         s.part_path = dir.path().join("hang.part");
         f.fetch_file(

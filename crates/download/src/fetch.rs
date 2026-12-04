@@ -24,8 +24,8 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::cdn::{
-    Candidate, FailureClass, HostHealth, NodeFailure, StatusAction, Tier, classify_transport,
-    content_type_rejected, status_action, transport_reason,
+    Candidate, FailureClass, HostHealth, NodeFailure, StatusAction, Tier, answered_failure,
+    classify_transport, content_type_rejected, status_action, transport_reason,
 };
 use crate::integrity::{file_md5, is_md5, normalize_etag, parse_content_range};
 use crate::limiter::RateLimiter;
@@ -534,8 +534,14 @@ impl Fetcher {
                     }
                 }
                 StatusAction::RetrySame => {
-                    self.health.record_node_failure(&c.host());
-                    job.fail(c, FailureClass::Node, format!("http {}", resp.status));
+                    // 原始地址按节点级计入健康度；镜像地址只排除这一个候选（#569，见 `answered_failure`）
+                    let class = answered_failure(c.tier);
+                    if class == FailureClass::Node {
+                        self.health.record_node_failure(&c.host());
+                    } else {
+                        job.lock().excluded.insert(ci);
+                    }
+                    job.fail(c, class, format!("http {}", resp.status));
                     return Ok(Attempt::Next);
                 }
                 StatusAction::Object => {

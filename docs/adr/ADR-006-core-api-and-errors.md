@@ -376,3 +376,11 @@ CoreError {
 8. **临时覆盖不进配置文件**（P5-28 → DONE-34）："P4 落地的细节"中 `config.*` 读写的是内存中的配置，而 `AppOptions::proxy_override`（CLI `--proxy`）也覆盖在内存中的配置上，同一次运行里 `config set` 会把临时代理整份写回文件。现在 `App::start` 留下覆盖之前的代理配置，`config.get / set / reset / export` 都以去掉临时覆盖的配置（`App::saved_config`）为准，写回后再在内存中套上临时代理；`config get` 因此显示配置文件中的值，不显示 `--proxy`。
 9. **残留的运行中状态**（复测反馈）：进程被强行结束后，任务库中的 `resolving / downloading / post_processing / registering` 要等下一次启动任务服务时才由启动恢复改回排队，在那之前只读查询一直显示"下载中"。现在 `task.list / get / counts` 在本进程没有任务服务、也没有任何进程持有引擎锁时（`App::stale_running`），按启动恢复的结果把这些状态显示为 `queued`，并在 `outcome` 中加 `interrupted: true`；按状态筛选时也按校正后的状态（问 `queued` 时包括它们，问运行中的状态时不返回）。只是查询时的校正，不写库（只读查询不取锁）。有进程持有锁时按库中原样返回。
 10. **输出目录检查失败的退出码**：第 2 条的预检失败（`context.field = "output_dir"`）在 CLI 中按用法错误 2（`apps/cli/src/exit.rs` 的 `for_error`），不按 `IO_*` 的 1。
+
+## 2.x 对齐注记（2026-12-04，2.x #569 / #544）
+
+> 2.x 开发分支在冻结点之后的提交（porting-ledger 第 22～25 行）带来的契约变化。本节不改动上文已接受的结论；以本节与对应源码为准。
+
+1. **配置键**：`download.cdn_area`、`download.cdn_mirrors_cn`、`download.cdn_mirrors_ov` 合并为 `download.cdn_mirrors`（不设置时用内置的 10 个镜像，国内在前、海外在后），与 2.x #569 取消地区选择一致（有意差异 D22 修订、D24）。3.x 尚未正式发布，旧键不迁移：配置文件中残留的旧键按未知键提示，不影响使用。配置的 JSON Schema 快照随之更新。上文第 11 条（P5-26）提到的可选数组键相应变为 `download.cdn_mirrors`。
+2. **回退级别与候选层**：`bili23_download::fallback::FallbackStage` 的 `preferred_area / other_area` 改为 `original / mirror`（胜出节点是原始地址还是镜像，只在 core 内部使用）；候选层 `Tier` 的 `preferred / other` 合并为 `mirror`。`Tier` 会出现在 `DL_ALL_CDN_FAILED` 错误的 `context.nodes[].tier` 与 `context.stages[].nodes[].tier` 中，取值相应变为 `original` / `mirror`。
+3. **CLI `download` 的未登录提示**（2.x #544）：要下载音视频流、且 nav 查得未登录时，开始前在标准错误提示一行；`--json` / `--jsonl` / `-q` 时不提示，不改变退出码与输出契约。GUI 的确认对话框见推迟事项 P5-30。
