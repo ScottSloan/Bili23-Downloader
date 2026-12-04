@@ -192,6 +192,19 @@ def test_http_url_trailing_punct_and_comma_stripped(parse_interface):
     assert parse_interface._captured == ["https://www.bilibili.com/video/BV1Yb1pzDE5g"]
 
 
+# ' 与 * 属于 RFC 3986 的合法字符，白名单会把它们一起匹配进来，只能靠末尾清理去掉
+@pytest.mark.parametrize("text", [
+    "'https://b23.tv/AbCdEf'",
+    "**https://b23.tv/AbCdEf**",
+])
+def test_http_url_trailing_quote_and_asterisk_stripped(parse_interface, text):
+    _set_clipboard(parse_interface, text)
+
+    parse_interface._parse_clipboard_url()
+
+    assert parse_interface._captured == ["https://b23.tv/AbCdEf"]
+
+
 # ---- 有 http 但不是 B 站：整段放弃 ----
 
 def test_non_bilibili_url_with_bv_not_matched(parse_interface):

@@ -561,8 +561,10 @@ class ParseInterface(QFrame):
             return None
 
         # 去掉 URL 末尾的英文标点：「see https://b23.tv/xxx.」的句号、
-        # 「[x](https://b23.tv/xxx)」的右括号、「...mD), nice」的 ), 都不属于链接
-        url = url.rstrip(".,;:!?)]}>")
+        # 「[x](https://b23.tv/xxx)」的右括号、「...mD), nice」的 ), 都不属于链接。
+        # ' 与 * 在 _URL_CHARS 白名单里（RFC 3986 的 sub-delims），会被一并匹配进来：
+        # 「'https://b23.tv/xxx'」的引号、Markdown 加粗「**https://b23.tv/xxx**」的星号
+        url = url.rstrip(".,;:!?)]}>'*")
 
         if not url:
             return None
