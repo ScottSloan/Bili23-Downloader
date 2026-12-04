@@ -32,6 +32,11 @@ def annotate(line: str):
         print(f"::warning title=打包产物自检::{text}")
 
 def main() -> int:
+    # Windows runner 的控制台编码是 cp1252，打印中文直接 UnicodeEncodeError。
+    # Actions 的日志按 UTF-8 解读，这里统一按 UTF-8 输出
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding = "utf-8", errors = "replace")
+
     parser = argparse.ArgumentParser(description = "用打包产物里的启动器跑自检")
     parser.add_argument("launcher", type = Path, help = "启动器路径（Bili23.exe 或 bili23-downloader）")
     parser.add_argument("--timeout", type = int, default = 300, help = "超时秒数（默认 300）")
