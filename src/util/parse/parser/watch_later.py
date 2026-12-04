@@ -23,11 +23,21 @@ class WatchLaterParser(ParserBase):
 
         self.set_search_keyword(self.keyword)
 
+        # 链接里带 bvid 时，记下来交给解析列表定位并勾选，与合集播放页链接一致。
+        # 稍后再看接口返回的列表项本来就有 bvid，不需要像合集那样反查视频
+        if bvid := self.get_bvid():
+            self.info_data["data"]["_current_bvid"] = bvid
+
         if get_info_data:
             return self.info_data
 
         episode_parser = WatchLaterEpisodeParser(self.info_data.copy(), self.get_category_name())
         episode_parser.parse()
+
+    def get_bvid(self):
+        # 只在查询串的 bvid 参数上匹配：播放页链接里 "bvid=" 本身就含 "bv"，
+        # 用 (?:BV|bv)\w+ 在整条链接里搜会先命中它、取回 "bvid"
+        return self.find_str(r"bvid=([Bb][Vv][0-9A-Za-z]+)", self.url, check = False)
 
     def get_history_info(self):
         params = {
