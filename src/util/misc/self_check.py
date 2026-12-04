@@ -77,6 +77,11 @@ PLATFORM_PLUGINS = {
     "darwin": ["qcocoa"],
 }
 
+# 直接跑源码时，这些日志记录器报的错取决于开发环境而不是代码，降为警告：
+# util.ffmpeg —— PATH 里没有 FFmpeg 时主窗口初始化会报错（CI 的 runner 上就没有）。
+# 打包产物里不降级，那里由「随包 FFmpeg」一项严格检查
+SOURCE_ENV_DEPENDENT_LOGGERS = {"util.ffmpeg"}
+
 # 封面缓存以 webp 存进数据库再解码显示，图标是 svg，封面原图多为 jpg / png
 REQUIRED_IMAGE_READ = {"jpg", "jpeg", "png", "webp", "svg"}
 REQUIRED_IMAGE_WRITE = {"jpg", "png", "webp"}
@@ -94,6 +99,13 @@ def prepare():
 
     # 开发机上直接跑源码时，不往 src 里写 __pycache__；产物里就更不该写
     sys.dont_write_bytecode = True
+
+    # 报告与日志都是中文。打包后的启动器强制 UTF-8 模式，但直接跑源码且输出接到管道时
+    # （测试、CI），Windows 上按 cp1252 编码，一打印就 UnicodeEncodeError，连报告都出不来。
+    # 必须早于日志配置：StreamHandler 持有的就是这个 sys.stdout 对象
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding = "utf-8", errors = "replace")
 
     QStandardPaths.setTestModeEnabled(True)
 
@@ -314,8 +326,16 @@ def _print_report(report: _Report, collector: _Collector) -> int:
     for status, name, detail in report.results:
         lines.append(f"[{status}] {name}" + (f"：{detail}" if detail else ""))
 
-    errors = [r for r in collector.records if r.levelno >= logging.ERROR]
-    warnings = [r for r in collector.records if r.levelno < logging.ERROR]
+    frozen = getattr(sys, "frozen", False)
+
+    def is_error(record: logging.LogRecord) -> bool:
+        if record.levelno < logging.ERROR:
+            return False
+
+        return frozen or record.name not in SOURCE_ENV_DEPENDENT_LOGGERS
+
+    errors = [r for r in collector.records if is_error(r)]
+    warnings = [r for r in collector.records if not is_error(r)]
 
     for record in errors:
         lines.append(f"[FAIL] 运行期错误日志 {record.name}：{record.getMessage()}")
