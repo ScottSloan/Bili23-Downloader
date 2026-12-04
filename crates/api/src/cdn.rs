@@ -1,6 +1,6 @@
 //! CDN 候选地址（P3 清单 Q5 第 ①、④ 条中属于数据与纯函数的部分）：黑名单过滤、镜像改写、排出有序候选。
 //!
-//! 移植自 2.x `util/network/cdn.py`（冻结点 `492b87eb` 的 66-212 行；#569 即 `7637ac8e` 之后的 `get_candidate_layers`）。
+//! 移植自 2.x `util/network/cdn.py`（v2.22.0 的 `CDN`，含 #569 即 `7637ac8e` 加入的 `get_candidate_layers`；冻结点 `492b87eb` 时为 66-212 行）。
 //! 主机表（黑名单、镜像）是接口目录的一部分，定义在 [`crate::endpoints`]（ADR-000、R5 §5）。探测、回退、节点健康度
 //! （`HostHealth`）属于下载引擎（`bili23-download`），这里只接受一个"是否冷却中"的判断函数。
 //!
@@ -18,7 +18,7 @@ pub struct CdnOptions {
     /// 改写后的镜像排在原始地址之前（2.x `prefer_cdn_server_provider`，#569 起默认关闭）。
     ///
     /// 3.x 不开放这个设置（有意差异 D24）：下载引擎按层排序（`HostHealth::order`），原始地址恒在前；
-    /// 这里只影响本函数输出的顺序，留给黄金样例与 2.x 冻结点的两种取值逐条比对。
+    /// 这里只影响本函数输出的顺序，留给黄金样例与 v2.22.0 的两种取值逐条比对。
     pub prefer_mirrors: bool,
     /// 镜像主机名（改写目标）；为空表示不改写
     pub mirrors: Vec<String>,

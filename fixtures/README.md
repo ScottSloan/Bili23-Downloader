@@ -14,6 +14,8 @@
 
 只留在本地的部分已写进 `.gitignore`，`tools/golden-export/` 与 `tools/perf-baseline/` 同样只留在本地。
 
+**2.x 对照基准**：黄金样例自 2026-12-04 起按 v2.22.0 tag（`bef5a5ec`，2.x 的最后一个版本）导出，`MANIFEST.json` 的 `oracle_ref` 记录导出时的基准；此前按开发分支的冻结点 `492b87eb` 导出。两次导出之间只有 `golden/url/`、`golden/cdn/` 有变化，入库的 `golden/ffmpeg/` 逐字节不变（ADR-001 文末"v2.22.0 发布后的注记"）。接口录制 `api/` 不受影响，没有重录。
+
 依赖本地数据的测试在开头写 `bili23_testkit::require_fixtures!(…)`：
 
 - CI 和新克隆中没有这些数据，相应测试**跳过**（输出"跳过：缺少只留在本地的测试数据"）；

@@ -58,11 +58,21 @@ kind = "intended"
 reason = "可选段跨两个目录层（<{a}/../>），3.x 无法表达，import_v2 报不支持"
 ledger = "docs/porting-ledger.md#有意差异 D8"
 
+# 原先登记的 e_word_with_av（javascript 被当成投稿）：v2.22.0 的裸 ID 规则加了边界（2.x #525），按 tag 重导后一致，已删除。
+# 以下两条是 D9 的残差：分类一致，只是 2.x 投稿 parser 在整段文本中搜 (?:BV|bv)\w+，取到的 BV 号不对（仅参考的 ids_reference）。
+
 [[diff]]
 category = "url"
-case = "e_word_with_av"
+case = "e_bv_adjacent_han"
 kind = "intended"
-reason = "裸 ID 规则要求词边界；2.x 把普通单词 javascript 误判为投稿链接（av + ascript）"
+reason = "看看BV1xx411c7mD吧：2.x 的 \\w 把汉字也算进 BV 号（BV1xx411c7mD吧），3.x 只取命中裸 ID 规则的那一段"
+ledger = "docs/porting-ledger.md#有意差异 D9"
+
+[[diff]]
+category = "url"
+case = "e_bv_after_word"
+kind = "intended"
+reason = "obvious BV1xx411c7mD：2.x 取到普通单词中的 bvious，3.x 取命中裸 ID 规则的那一段"
 ledger = "docs/porting-ledger.md#有意差异 D9"
 
 # ---- P3：parser 中的 2.x 缺陷改为正确行为（P3 清单 3.2 节）----

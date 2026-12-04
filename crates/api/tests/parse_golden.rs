@@ -222,3 +222,31 @@ fn parse_batch_golden() {
         }
     });
 }
+
+/// 网页版稍后再看链接（v2.22.0，2.x #525）：请求与 `bili23://watch_later` 相同（同一份录制），
+/// 链接带 `bvid=` 时以它为定位目标（`TargetKey::Bvid`，由 app 在已加载的页中定位），不带时没有目标。
+#[test]
+fn watch_later_web_link_targets_bvid() {
+    bili23_testkit::require_fixtures!("api");
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let api = client("normal");
+    let opts = ParseOptions::default();
+    let source = |url: &str| match rt.block_on(parse(&api, url, &opts)) {
+        Ok(Outcome::Source(src)) => src,
+        other => panic!("{url}: {other:?}"),
+    };
+    let base = source("bili23://watch_later");
+    assert_eq!(base.target, None);
+    let bvid = base.root.items()[0].bvid.clone();
+    let plain = source("https://www.bilibili.com/list/watchlater");
+    assert_eq!(plain.target, None);
+    assert_eq!(plain.root.items().len(), base.root.items().len());
+    let web = source(&format!(
+        "https://www.bilibili.com/list/watchlater?oid=1&bvid={bvid}&spm_id_from=333.1007"
+    ));
+    assert_eq!(web.target, Some(bili23_domain::TargetKey::Bvid(bvid)));
+    assert_eq!(web.root.items().len(), base.root.items().len());
+}

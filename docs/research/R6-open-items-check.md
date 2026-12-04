@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-11-28 |
 | 范围 | Plan 6.4 中的 #494、#486、#509/#507；Plan 9.4 标识占用表与 ADR-002 的本机（Windows）核实 |
-| 依据 | 2.x 仓库 `D:\Projects\Python\Bili23_Downloader_V2.2`，开发分支 `refactor/quality-baseline`（`492b87eb`）；对比基线用 `origin/main`（`50594cd1`）和 tag `v2.21.0`；GitHub 只读查询（`gh issue view` / `gh pr view` / `gh api repos/...`） |
+| 依据 | 2.x 仓库 `D:\Projects\Python\Bili23_Downloader_V2.2`，开发分支 `refactor/quality-baseline`（`492b87eb`；2026-12-04 起 3.x 的对照基准是 v2.22.0，§3.4 的核对结果见文末）；对比基线用 `origin/main`（`50594cd1`）和 tag `v2.21.0`；GitHub 只读查询（`gh issue view` / `gh pr view` / `gh api repos/...`） |
 | 约束 | 全程只读：没有修改 2.x 仓库，没有做 git 写操作，没有在 GitHub 上发表评论或改状态，没有调用 B 站接口，没有启动 2.x，也没有读取 `config.json` 等文件的内容 |
 
 > 文中的行号对应 `refactor/quality-baseline` 的工作区，另有标注的除外。"【证据】"指代码、命令输出或 issue 原文，"【推断】"指没能在本机复现的判断。
@@ -379,3 +379,13 @@ Test-Path "$env:APPDATA\com.scottsloan.bili23.next", "$env:LOCALAPPDATA\com.scot
 
 1. §2.2 中"探测：HEAD，遇到 405 或拿不到大小时改用 `Range: bytes=0-0` GET"：#569 起 2.x 只发一次 Range GET。根因【事实，来自 2.x 提交说明】是 upos-sz-mirrorcosov 对 HEAD 回 567、对 Range GET 回 206，而海外默认列表只有 aliov、cosov 两个节点。#486（国内）是否同一根因仍未确认（等 E4）【推断：可能部分相关，H2 中"对 HEAD/Range 的响应状态异常"一条与之吻合】。
 2. §2.5 第 1 条"地区只表示优先顺序"：#569 起 2.x 与 3.x 都不再区分地区，候选 = 原始地址（在前）+ 合并后的镜像表（兜底）；第 2 条回退链的前两级相应改为"原始地址 → 镜像"；第 6 条用例 A 改为"原始地址与前两个镜像返回 403、最后一个镜像返回 206"，回退级别为 `mirror`（`crates/download/tests/fetch.rs` 的 `r6_case_a_mirror_wins_and_object_failures_do_not_cool_nodes`）。
+
+## v2.22.0 发布后的核对（2026-12-04）
+
+> 按 §3.4 用 `gh` 只读核对，没有在 GitHub 上评论或关闭任何 issue。
+
+1. §3.4 第 1 条：#488、#490、#493、#494、#497、#498、#499、#507、#509 都是 CLOSED / COMPLETED，关闭时间为 2026-12-04 11:43（UTC），即 PR #503 合入 main 的时刻。
+2. §3.4 第 2 条：#507、#509 的时间线是随提交自动关闭（分别为 `fe86147e`、`27bd63cd`），不是手动关闭；§3.3 的结论成立。
+3. §3.4 第 3 条：PR #503 正文、Release v2.22.0 的说明与 CHANGELOG 2.22.0 一节的条目逐条一致，日期统一为 2026-12-04。另有两处小出入，2.x 不再发版，只记录不处理：`pyproject.toml` 的 `version` 在 tag 上仍是 `2.20.0`（程序显示的版本号取自 `src/util/common/config.py:326` 的 `app_version = "2.22.0"`）；CHANGELOG 没有写 `51bd0389`（darkdetect 不支持的系统上主题监听崩溃）。
+4. §3.4 第 4 条：#486 仍为打开。v2.22.0 是 2.x 的最后一个版本，不在 2.x 修复；3.x 的 CDN 回退见 §2.5 与文末"后续注记"（#569）。
+5. §3.4 第 6 条：远端已没有 `ci/mac-sign` 分支；开发分支 `refactor/quality-baseline` 也已在合并后删除。

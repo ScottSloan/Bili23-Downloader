@@ -1,11 +1,13 @@
 //! URL 识别：13 类链接（P1 执行清单第 5 项）。
 //!
-//! 分类与 2.x 一致：19 条规则按顺序，取第一个命中的（2.x `util/common/data/url_pattern.py:4-24`，
+//! 分类与 v2.22.0 一致：16 条链接规则加 4 条裸 ID 规则按顺序，取第一个命中的（2.x `util/common/data/url_pattern.py`，
 //! `parse/worker.py:81-86`）。规则顺序是有意义的：`space.bilibili.com/{mid}/lists`、`/favlist` 都能被兜底的
 //! `space` 规则匹配，必须排在它之前。
 //!
-//! 【有意差异 D9】裸 ID 规则（`BV…`、`av…`、`ep…`、`ss…`、`md…`、`au…`、`am…`）要求前后是词边界。
-//! 2.x 的 `(?:BV|bv|AV|av)(\w+)` 会把 `javascript` 之类的普通单词误判为投稿链接。
+//! 裸 ID 规则（`BV…`、`av…`、`ep…`、`ss…`、`md…`、`au…`、`am…`）的边界与 v2.22.0 一致（2.x #525，`2a887959`）：
+//! BV 号恰为 `BV` 加 10 位字母数字，前后不是 ASCII 字母数字（紧贴汉字也识别）；其余前后不是 ASCII 字母数字、
+//! 也不是汉字（U+4E00～U+9FFF）。2.x 用前后断言，`regex` 不支持断言，这里按边界字符类切出最长连续段、整段匹配，
+//! 两者等价。冻结点 `492b87eb` 的 2.x 没有边界，`javascript` 会被当成投稿（有意差异 D9，v2.22.0 起收敛，残差见 D9）。
 //!
 //! 从链接本身能得到的 ID（不发请求）一并提取，提取规则对照各 parser（`video.py:204-212`、`bangumi.py:14-26`、
 //! `list.py:15-48`、`favlist.py:15-22`、`space.py:20-24`、`lesson.py:74-88`、`popular.py:10-12`、`audio.py:13-20`）。
@@ -51,15 +53,44 @@ static RULES: LazyLock<Vec<(LinkKind, Regex)>> = LazyLock::new(|| {
         (K::List, re(r"bilibili\.com/list/(\d+)")),
         (K::Popular, re(r"bilibili\.com/v/popular")),
         (K::WatchLater, re(r"bili23://watch_later")),
+        // 网页版稍后再看（v2.22.0，2.x #525）
+        (K::WatchLater, re(r"bilibili\.com/list/watchlater")),
         (K::History, re(r"bili23://history")),
         (K::Festival, re(r"bilibili\.com/festival")),
         (K::B23, re(r"(b23\.tv|bili2233\.cn)")),
-        // 以下三条是裸 ID，要求词边界（D9）
-        (K::Video, re(r"\b(?:(?:BV|bv)[0-9A-Za-z]+|(?:AV|av)\d+)\b")),
-        (K::Bangumi, re(r"\b(?:ep|ss|md)\d+\b")),
-        (K::Audio, re(r"\b(?:am|au)\d+\b")),
     ]
 });
+
+/// BV 号的边界：前后不是 ASCII 字母数字（2.x `(?<![a-zA-Z0-9])…(?![a-zA-Z0-9])`）。
+const fn ascii_alnum(c: char) -> bool {
+    c.is_ascii_alphanumeric()
+}
+
+/// 其余裸 ID 的边界：前后不是 ASCII 字母数字，也不是汉字 U+4E00～U+9FFF（2.x `(?<![a-zA-Z0-9一-鿿])…`）。
+fn alnum_or_han(c: char) -> bool {
+    c.is_ascii_alphanumeric() || ('\u{4e00}'..='\u{9fff}').contains(&c)
+}
+
+/// 一条裸 ID 规则：类型、整段匹配的正则、边界字符类。
+type BareRule = (LinkKind, Regex, fn(char) -> bool);
+
+/// 裸 ID 规则，顺序同 2.x `bare_id_patterns`，排在全部链接规则之后。
+static BARE: LazyLock<Vec<BareRule>> = LazyLock::new(|| {
+    use LinkKind as K;
+    vec![
+        (K::Video, re(r"^[Bb][Vv][a-zA-Z0-9]{10}$"), ascii_alnum),
+        (K::Video, re(r"^[Aa][Vv][0-9]+$"), alnum_or_han),
+        (K::Bangumi, re(r"^(?:ep|ss|md)[0-9]+$"), alnum_or_han),
+        (K::Audio, re(r"^(?:am|au)[0-9]+$"), alnum_or_han),
+    ]
+});
+
+/// 规则中的字符都属于边界字符类，所以满足前后断言的匹配恰好是一段由该字符类组成的最长连续段。
+fn bare_match(input: &str, r: &Regex, class: fn(char) -> bool) -> bool {
+    input
+        .split(|c: char| !class(c))
+        .any(|run| !run.is_empty() && r.is_match(run))
+}
 
 /// 按 2.x 的规则顺序判断链接类型。
 pub fn classify(input: &str) -> Option<LinkKind> {
@@ -67,6 +98,11 @@ pub fn classify(input: &str) -> Option<LinkKind> {
         .iter()
         .find(|(_, r)| r.is_match(input))
         .map(|(k, _)| *k)
+        .or_else(|| {
+            BARE.iter()
+                .find(|(_, r, class)| bare_match(input, r, *class))
+                .map(|(k, _, _)| *k)
+        })
 }
 
 /// 链接的路径部分（去掉协议、主机、查询串与片段）。没有协议头时，第一个 `/` 之前视为主机。
@@ -99,7 +135,9 @@ macro_rules! cached {
     };
 }
 
+cached!(VIDEO_URL, r"bilibili\.com/video/");
 cached!(BVID, r"((?:BV|bv)[0-9A-Za-z]+)");
+cached!(WATCH_LATER_BVID, r"bvid=([Bb][Vv][0-9A-Za-z]+)");
 cached!(AID, r"(?:av|AV)([0-9]+)");
 cached!(BANGUMI_ID, r"(ep|ss|md)([0-9]+)");
 cached!(EP, r"ep([0-9]+)");
@@ -118,12 +156,37 @@ fn first_capture(r: &Regex, s: &str) -> Option<String> {
 
 fn video(input: &str) -> Option<LinkTarget> {
     let page = digits(query_param(input, "p"));
-    let video = if let Some(bv) = first_capture(&BVID, input) {
-        VideoRef::Bvid(bv)
+    let video = if VIDEO_URL.is_match(input) {
+        if let Some(bv) = first_capture(&BVID, input) {
+            VideoRef::Bvid(bv)
+        } else {
+            VideoRef::Aid(first_capture(&AID, input)?.parse().ok()?)
+        }
     } else {
-        VideoRef::Aid(first_capture(&AID, input)?.parse().ok()?)
+        bare_video(input)?
     };
     Some(LinkTarget::Video { video, page })
+}
+
+/// 裸 ID 识别出的投稿：取命中裸 ID 规则的那一段（D9 残差：2.x 的 `parser/video.py:209-210` 在整段文本中搜
+/// `(?:BV|bv)\w+`，`obvious BV1…` 会取到 `bvious`，`看看BV1…吧` 会把汉字也算进 BV 号）。
+fn bare_video(input: &str) -> Option<VideoRef> {
+    let run = |i: usize| {
+        let (_, r, class) = &BARE[i];
+        input
+            .split(|c: char| !class(c))
+            .find(|run| !run.is_empty() && r.is_match(run))
+    };
+    if let Some(bv) = run(0) {
+        return Some(VideoRef::Bvid(bv.to_owned()));
+    }
+    Some(VideoRef::Aid(run(1)?[2..].parse().ok()?))
+}
+
+/// 网页版稍后再看链接中的 `bvid=`（2.x #525 `parser/watch_later.py` 的 `get_bvid`）：只认查询串中的参数，
+/// 不在整条链接里搜，否则会先命中 `bvid` 这个参数名。
+pub(crate) fn watch_later_bvid(input: &str) -> Option<String> {
+    first_capture(&WATCH_LATER_BVID, input)
 }
 
 fn id_after(r: &Regex, input: &str) -> Option<u64> {
@@ -386,5 +449,101 @@ mod tests {
         let links = find_links("看看 https://b23.tv/x\nBV1xx411c7mD  javascript ep1");
         let kinds: Vec<LinkKind> = links.iter().map(RecognizedLink::kind).collect();
         assert_eq!(kinds, [LinkKind::B23, LinkKind::Video, LinkKind::Bangumi]);
+    }
+
+    /// 与 v2.22.0 `test/test_url_pattern.py` 的裸 ID 与稍后再看用例一致（2.x #525）。
+    #[test]
+    fn v2_22_bare_ids_and_watch_later() {
+        let k = |s: &str| classify(s).map(LinkKind::as_str);
+        for (input, want) in [
+            (
+                "https://www.bilibili.com/list/watchlater?bvid=BV1xx411c7mD",
+                "watch_later",
+            ),
+            ("https://www.bilibili.com/list/watchlater/", "watch_later"),
+            (
+                "https://www.bilibili.com/list/watchlater?oid=xxx",
+                "watch_later",
+            ),
+            (
+                "bilibili.com/list/watchlater?bvid=BV1xx411c7mD",
+                "watch_later",
+            ),
+            (
+                "https://www.bilibili.com/list/456?oid=789&bvid=BV1xx411c7mD",
+                "list",
+            ),
+            ("BV1xx411c7mD", "video"),
+            ("av1230", "video"),
+            ("ep456", "bangumi"),
+            ("md123", "bangumi"),
+            ("au789", "audio"),
+            ("am789", "audio"),
+            ("ss123 是第几集", "bangumi"),
+            ("au789 号用户", "audio"),
+            ("file.md5.txt", "bangumi"),
+            ("看看BV1xx411c7mD吧", "video"),
+            ("BV1xx411c7mD这是标题", "video"),
+        ] {
+            assert_eq!(k(input), Some(want), "{input}");
+        }
+        for input in [
+            "BV1xx411c7mDextra",
+            "BV1xx411c7m",
+            "用md5",
+            "md5校验",
+            "看am789",
+            "评分ep123很高",
+            "看看av1230吧",
+            "ss456看",
+            "看这个au789",
+            "have a nice day",
+            "javascript",
+            "obvious",
+            "step1 finish",
+            "cmd5",
+            "team123",
+            "plateau1",
+            "今天天气不错",
+            "",
+        ] {
+            assert_eq!(k(input), None, "{input}");
+        }
+        let t = |s: &str| recognize(s).unwrap().target;
+        assert_eq!(
+            t("https://www.bilibili.com/list/watchlater?bvid=BV1xx411c7mD"),
+            LinkTarget::WatchLater
+        );
+        assert_eq!(
+            t("看看BV1xx411c7mD吧"),
+            LinkTarget::Video {
+                video: VideoRef::Bvid("BV1xx411c7mD".into()),
+                page: None
+            }
+        );
+        assert_eq!(
+            t("obvious BV1xx411c7mD"),
+            LinkTarget::Video {
+                video: VideoRef::Bvid("BV1xx411c7mD".into()),
+                page: None
+            }
+        );
+        assert_eq!(
+            t("have av1230"),
+            LinkTarget::Video {
+                video: VideoRef::Aid(1230),
+                page: None
+            }
+        );
+        assert_eq!(
+            watch_later_bvid(
+                "https://www.bilibili.com/list/watchlater?oid=1&bvid=BV1xx411c7mD&spm_id_from=x"
+            ),
+            Some("BV1xx411c7mD".into())
+        );
+        assert_eq!(
+            watch_later_bvid("https://www.bilibili.com/list/watchlater"),
+            None
+        );
     }
 }
