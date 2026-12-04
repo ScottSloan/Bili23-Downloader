@@ -361,6 +361,9 @@ class APPConfig(QConfig):
 
     show_download_options_dialog = ConfigItem("Behavior", "show_download_options_dialog", True, BoolValidator())
     show_download_as_single_video_dialog = ConfigItem("Behavior", "show_download_as_single_video_dialog", True, BoolValidator())
+    # 未登录时下载前先确认（#544）。默认开启：画质被悄悄降到 480P 这件事，
+    # 用户往往是下完才发现，默认关闭的开关只有吃过亏的人才会去找
+    show_download_without_login_dialog = ConfigItem("Behavior", "show_download_without_login_dialog", True, BoolValidator())
     show_notification = ConfigItem("Behavior", "show_notification", False, BoolValidator())
     preallocate_file_space = ConfigItem("Behavior", "preallocate_file_space", True, BoolValidator())
     duplicate_download_resolution = OptionsConfigItem("Behavior", "duplicate_download_resolution", DuplicateDownloadResolution.ALWAYS_ASK, OptionsValidator(DuplicateDownloadResolution), EnumSerializer(DuplicateDownloadResolution))

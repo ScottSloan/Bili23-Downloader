@@ -138,6 +138,12 @@ class MultiPartListsDialog(DialogBase):
         if not checked_episodes_list:
             return
 
+        # 取消时停留在分P列表里，勾选不丢，登录后还能直接再点下载
+        from .download_without_login import confirm_download_without_login
+
+        if not confirm_download_without_login(self):
+            return
+
         runtime.naming.current_starting_number = 1
 
         # 添加到下载队列

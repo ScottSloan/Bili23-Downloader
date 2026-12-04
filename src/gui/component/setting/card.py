@@ -764,6 +764,7 @@ class DownloadHandlingSettingCard(ExpandGroupSettingCard):
         self.parent_window = parent_window
 
         self.show_download_options_dialog_switch = SettingSwitchButton(config.show_download_options_dialog, parent = self)
+        self.show_download_without_login_dialog_switch = SettingSwitchButton(config.show_download_without_login_dialog, parent = self)
         self.show_notification_switch = SettingSwitchButton(config.show_notification, parent = self)
         self.auto_retry_switch = SettingSwitchButton(config.auto_retry_enabled, parent = self)
         self.auto_retry_count_slider = SettingSlider(config.auto_retry_max_count, self)
@@ -772,6 +773,8 @@ class DownloadHandlingSettingCard(ExpandGroupSettingCard):
         self.prelocation_switch = SettingSwitchButton(config.preallocate_file_space, parent = self)
 
         self.addGroup("", self.tr("Show Download Options Dialog"), self.tr("Show a dialog before starting the download to customize settings for this task"), self.show_download_options_dialog_switch)
+        # 对话框里勾了"不再提示"之后，要靠这里重新打开
+        self.addGroup("", self.tr("Confirm Downloads When Not Logged In"), self.tr("Ask before downloading when not logged in, since video quality is limited to 480P"), self.show_download_without_login_dialog_switch)
         self.addGroup("", self.tr("Show Notifications"), self.tr("Show notifications when downloads complete"), self.show_notification_switch)
         self.addGroup("", self.tr("Retry Failed Downloads Automatically"), self.tr("Re-queue a task after a network error, with an increasing delay between attempts"), self.auto_retry_switch)
         self.addGroup("", self.tr("Maximum Retry Attempts"), self.tr("Give up and wait for manual action after this many consecutive failed retries (default: 5)"), self.auto_retry_count_slider)

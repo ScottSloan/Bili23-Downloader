@@ -676,27 +676,27 @@ You can also press shift + click to select a range of items.</source>
 <context>
     <name>CheckUpdateSettingCard</name>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="814"/>
+        <location filename="../../gui/component/setting/card.py" line="817"/>
         <source>Check for Updates</source>
         <translation>检查更新</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="814"/>
+        <location filename="../../gui/component/setting/card.py" line="817"/>
         <source>Check if a new version is available</source>
         <translation>检查是否有新版本可用</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="816"/>
+        <location filename="../../gui/component/setting/card.py" line="819"/>
         <source>Check Now</source>
         <translation>立即检查</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="821"/>
+        <location filename="../../gui/component/setting/card.py" line="824"/>
         <source>Include Prerelease Versions</source>
         <translation>包含预发布版本</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="821"/>
+        <location filename="../../gui/component/setting/card.py" line="824"/>
         <source>Include prerelease versions in update checks (may be unstable)</source>
         <translation>在更新检查中包含预发布版本（可能不稳定）</translation>
     </message>
@@ -1061,67 +1061,67 @@ Please note that download history is the sole basis for recognizing downloaded v
 <context>
     <name>DownloadConcurrencySettingCard</name>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="791"/>
+        <location filename="../../gui/component/setting/card.py" line="794"/>
         <source>Download Concurrency</source>
         <translation>下载并发</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="791"/>
+        <location filename="../../gui/component/setting/card.py" line="794"/>
         <source>Adjust per-task threads, concurrent downloads, and speed limits</source>
         <translation>调整每任务线程数、并发下载数和速度限制</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="801"/>
+        <location filename="../../gui/component/setting/card.py" line="804"/>
         <source>Configure…</source>
         <translation>设置…</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="803"/>
+        <location filename="../../gui/component/setting/card.py" line="806"/>
         <source>Number of Threads</source>
         <translation>多线程数</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="804"/>
+        <location filename="../../gui/component/setting/card.py" line="807"/>
         <source>Number of Parallel Downloads</source>
         <translation>并行下载数</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="806"/>
+        <location filename="../../gui/component/setting/card.py" line="809"/>
         <source>Number of Parallel Merges</source>
         <translation>并行合并数</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="806"/>
+        <location filename="../../gui/component/setting/card.py" line="809"/>
         <source>Number of FFmpeg merges run at the same time. Recommended: 1 — higher values may make the system unresponsive</source>
         <translation>同时运行的 FFmpeg 合并任务数，推荐设为 1，调高可能导致系统卡顿甚至无响应</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="807"/>
+        <location filename="../../gui/component/setting/card.py" line="810"/>
         <source>Speed Limit Settings</source>
         <translation>速度限制设置</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="809"/>
+        <location filename="../../gui/component/setting/card.py" line="812"/>
         <source>About Parallel Merges</source>
         <translation>有关并行合并的说明</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="810"/>
+        <location filename="../../gui/component/setting/card.py" line="813"/>
         <source>Instructions</source>
         <translation>说明</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="803"/>
+        <location filename="../../gui/component/setting/card.py" line="806"/>
         <source>Adjust the number of threads used per task (default: 4)</source>
         <translation>调整单个任务使用的线程数，默认为 4</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="804"/>
+        <location filename="../../gui/component/setting/card.py" line="807"/>
         <source>Adjust the number of tasks downloaded simultaneously (default: 1)</source>
         <translation>调整同时下载的任务数，默认为 1</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="807"/>
+        <location filename="../../gui/component/setting/card.py" line="810"/>
         <source>Configure speed limit settings for downloads</source>
         <translation>配置下载的速度限制设置</translation>
     </message>
@@ -1171,93 +1171,103 @@ Please note that download history is the sole basis for recognizing downloaded v
         <translation type="vanished">配置下载提示、通知以及文件冲突处理方式</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="770"/>
+        <location filename="../../gui/component/setting/card.py" line="771"/>
         <source>Continue</source>
         <translation>继续下载</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="770"/>
+        <location filename="../../gui/component/setting/card.py" line="771"/>
         <source>Skip</source>
         <translation>跳过下载</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="770"/>
+        <location filename="../../gui/component/setting/card.py" line="771"/>
         <source>Always ask</source>
         <translation>总是询问</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="771"/>
+        <location filename="../../gui/component/setting/card.py" line="772"/>
         <source>Auto-rename</source>
         <translation>自动重命名</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="771"/>
+        <location filename="../../gui/component/setting/card.py" line="772"/>
         <source>Overwrite</source>
         <translation>覆盖文件</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="774"/>
+        <location filename="../../gui/component/setting/card.py" line="775"/>
         <source>Show Download Options Dialog</source>
         <translation>下载时显示选项对话框</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="775"/>
+        <location filename="../../gui/component/setting/card.py" line="777"/>
+        <source>Confirm Downloads When Not Logged In</source>
+        <translation>未登录时下载前确认</translation>
+    </message>
+    <message>
+        <location filename="../../gui/component/setting/card.py" line="777"/>
+        <source>Ask before downloading when not logged in, since video quality is limited to 480P</source>
+        <translation>未登录时画质最高仅 480P，下载前先询问</translation>
+    </message>
+    <message>
+        <location filename="../../gui/component/setting/card.py" line="778"/>
         <source>Show Notifications</source>
         <translation>显示通知</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="776"/>
+        <location filename="../../gui/component/setting/card.py" line="779"/>
         <source>Retry Failed Downloads Automatically</source>
         <translation>下载失败后自动重试</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="776"/>
+        <location filename="../../gui/component/setting/card.py" line="779"/>
         <source>Re-queue a task after a network error, with an increasing delay between attempts</source>
         <translation>网络错误导致失败后，间隔逐次延长地重新排队下载</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="777"/>
+        <location filename="../../gui/component/setting/card.py" line="780"/>
         <source>Maximum Retry Attempts</source>
         <translation>最大重试次数</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="777"/>
+        <location filename="../../gui/component/setting/card.py" line="780"/>
         <source>Give up and wait for manual action after this many consecutive failed retries (default: 5)</source>
         <translation>连续重试这么多次仍未成功后，放弃并等待手动处理（默认：5）</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="778"/>
+        <location filename="../../gui/component/setting/card.py" line="781"/>
         <source>Preallocate File Space</source>
         <translation>预分配文件空间</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="779"/>
+        <location filename="../../gui/component/setting/card.py" line="782"/>
         <source>Duplicate Download Resolution</source>
         <translation>重复下载处理</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="779"/>
+        <location filename="../../gui/component/setting/card.py" line="782"/>
         <source>Choose the action when a duplicate download is detected</source>
         <translation>选择检测到重复下载时的操作</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="786"/>
+        <location filename="../../gui/component/setting/card.py" line="789"/>
         <source>About Duplicate Download Resolution</source>
         <translation>有关重复下载处理的说明</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="783"/>
+        <location filename="../../gui/component/setting/card.py" line="786"/>
         <source>About Preallocating File Space</source>
         <translation>有关预分配文件空间的说明</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="784"/>
         <location filename="../../gui/component/setting/card.py" line="787"/>
+        <location filename="../../gui/component/setting/card.py" line="790"/>
         <source>Instructions</source>
         <translation>说明</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="781"/>
+        <location filename="../../gui/component/setting/card.py" line="784"/>
         <source>File Conflict Resolution</source>
         <translation>同名文件处理</translation>
     </message>
@@ -1267,22 +1277,22 @@ Please note that download history is the sole basis for recognizing downloaded v
         <translation>配置下载提示、通知、自动重试及同名文件处理</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="774"/>
+        <location filename="../../gui/component/setting/card.py" line="775"/>
         <source>Show a dialog before starting the download to customize settings for this task</source>
         <translation>在开始下载前弹出对话框，以便自定义本次下载设置</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="775"/>
+        <location filename="../../gui/component/setting/card.py" line="778"/>
         <source>Show notifications when downloads complete</source>
         <translation>当下载完成时显示通知</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="778"/>
+        <location filename="../../gui/component/setting/card.py" line="781"/>
         <source>Preallocate file space before downloading to improve performance</source>
         <translation>下载前预分配文件空间以提升性能</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="781"/>
+        <location filename="../../gui/component/setting/card.py" line="784"/>
         <source>Choose the action when a file with the same name already exists</source>
         <translation>选择当目标位置已存在同名文件时的操作</translation>
     </message>
@@ -1497,6 +1507,44 @@ If you continue, please disable the &quot;Preallocate file space&quot; option. (
         <location filename="../../gui/dialog/download_options/download.py" line="26"/>
         <source>Automatically show this dialog</source>
         <translation>自动显示此对话框</translation>
+    </message>
+</context>
+<context>
+    <name>DownloadWithoutLoginDialog</name>
+    <message>
+        <location filename="../../gui/dialog/misc/download_without_login.py" line="32"/>
+        <source>Not Logged In</source>
+        <translation>未登录</translation>
+    </message>
+    <message>
+        <location filename="../../gui/dialog/misc/download_without_login.py" line="35"/>
+        <source>Your login has expired. Without logging in, videos can only be downloaded in up to 480P, and audio quality is also limited.</source>
+        <translation>登录已失效。不登录时视频最高只能下载 480P，音质同样受限。</translation>
+    </message>
+    <message>
+        <location filename="../../gui/dialog/misc/download_without_login.py" line="37"/>
+        <source>You are not logged in. Without logging in, videos can only be downloaded in up to 480P, and audio quality is also limited.</source>
+        <translation>当前未登录。不登录时视频最高只能下载 480P，音质同样受限。</translation>
+    </message>
+    <message>
+        <location filename="../../gui/dialog/misc/download_without_login.py" line="42"/>
+        <source>Don&apos;t show this again</source>
+        <translation>不再提示</translation>
+    </message>
+    <message>
+        <location filename="../../gui/dialog/misc/download_without_login.py" line="53"/>
+        <source>Log In</source>
+        <translation>登录</translation>
+    </message>
+    <message>
+        <location filename="../../gui/dialog/misc/download_without_login.py" line="54"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../../gui/dialog/misc/download_without_login.py" line="56"/>
+        <source>Download Anyway</source>
+        <translation>仍然下载</translation>
     </message>
 </context>
 <context>
@@ -2590,58 +2638,58 @@ Message:
 <context>
     <name>MCPSettingCard</name>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="913"/>
+        <location filename="../../gui/component/setting/card.py" line="916"/>
         <source>MCP Server</source>
         <translation>MCP 服务器</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="913"/>
+        <location filename="../../gui/component/setting/card.py" line="916"/>
         <source>Let AI clients parse links and manage downloads through the Model Context Protocol</source>
         <translation>让 AI 客户端通过 Model Context Protocol 解析链接并管理下载任务</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="926"/>
-        <location filename="../../gui/component/setting/card.py" line="932"/>
+        <location filename="../../gui/component/setting/card.py" line="929"/>
+        <location filename="../../gui/component/setting/card.py" line="935"/>
         <source>Copy</source>
         <translation>复制</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="927"/>
+        <location filename="../../gui/component/setting/card.py" line="930"/>
         <source>Regenerate</source>
         <translation>重新生成</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="936"/>
+        <location filename="../../gui/component/setting/card.py" line="939"/>
         <source>HTTP (Claude Code, etc.)</source>
         <translation>HTTP 直连（Claude Code 等）</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="939"/>
+        <location filename="../../gui/component/setting/card.py" line="942"/>
         <source>stdio (Claude Desktop, etc.)</source>
         <translation>stdio 桥接（Claude Desktop 等）</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="952"/>
+        <location filename="../../gui/component/setting/card.py" line="955"/>
         <source>Enable MCP Server</source>
         <translation>启用 MCP 服务器</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="952"/>
+        <location filename="../../gui/component/setting/card.py" line="955"/>
         <source>Listen on the local loopback address only. Disabled by default.</source>
         <translation>仅监听本地回环地址，默认关闭</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="953"/>
+        <location filename="../../gui/component/setting/card.py" line="956"/>
         <source>Status</source>
         <translation>状态</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="954"/>
+        <location filename="../../gui/component/setting/card.py" line="957"/>
         <source>Port</source>
         <translation>端口</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="954"/>
+        <location filename="../../gui/component/setting/card.py" line="957"/>
         <source>Takes effect after the server restarts</source>
         <translation>重启服务器后生效</translation>
     </message>
@@ -2654,72 +2702,72 @@ Message:
         <translation type="vanished">允许 AI 客户端创建、暂停和取消下载任务，关闭后仅提供只读功能</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="955"/>
+        <location filename="../../gui/component/setting/card.py" line="958"/>
         <source>Access Token</source>
         <translation>访问令牌</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="955"/>
+        <location filename="../../gui/component/setting/card.py" line="958"/>
         <source>Required by every request. Treat it like a password.</source>
         <translation>每次请求都需要提供，请像密码一样妥善保管</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="956"/>
+        <location filename="../../gui/component/setting/card.py" line="959"/>
         <source>Client Configuration</source>
         <translation>客户端配置</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="956"/>
+        <location filename="../../gui/component/setting/card.py" line="959"/>
         <source>Copy a ready-to-use MCP client configuration</source>
         <translation>复制可直接使用的 MCP 客户端配置</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="960"/>
+        <location filename="../../gui/component/setting/card.py" line="963"/>
         <source>View Documentation</source>
         <translation>查看帮助文档</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="979"/>
+        <location filename="../../gui/component/setting/card.py" line="982"/>
         <source>Disabled</source>
         <translation>已关闭</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="982"/>
+        <location filename="../../gui/component/setting/card.py" line="985"/>
         <source>Listening on 127.0.0.1:{port}</source>
         <translation>正在监听 127.0.0.1:{port}</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="985"/>
+        <location filename="../../gui/component/setting/card.py" line="988"/>
         <source>Failed to start: {error}</source>
         <translation>启动失败：{error}</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="988"/>
+        <location filename="../../gui/component/setting/card.py" line="991"/>
         <source>Not running</source>
         <translation>未运行</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="1015"/>
+        <location filename="../../gui/component/setting/card.py" line="1018"/>
         <source>Access token copied</source>
         <translation>已复制访问令牌</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="1019"/>
+        <location filename="../../gui/component/setting/card.py" line="1022"/>
         <source>Regenerate Access Token</source>
         <translation>重新生成访问令牌</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="1020"/>
+        <location filename="../../gui/component/setting/card.py" line="1023"/>
         <source>Existing AI clients will stop working until they are reconfigured with the new token. Continue?</source>
         <translation>现有 AI 客户端将无法继续使用，需要使用新令牌重新配置。是否继续？</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="1033"/>
+        <location filename="../../gui/component/setting/card.py" line="1036"/>
         <source>Access token regenerated</source>
         <translation>已重新生成访问令牌</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="1042"/>
+        <location filename="../../gui/component/setting/card.py" line="1045"/>
         <source>Client configuration copied</source>
         <translation>已复制客户端配置</translation>
     </message>
@@ -3616,84 +3664,84 @@ The meaning of each &quot;Numbering Mode&quot; option is as follows:
 <context>
     <name>OtherAdvancedSettingCard</name>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="825"/>
+        <location filename="../../gui/component/setting/card.py" line="828"/>
         <source>Other Advanced Settings</source>
         <translation>其他高级设置</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="825"/>
+        <location filename="../../gui/component/setting/card.py" line="828"/>
         <source>Configure other advanced settings</source>
         <translation>配置其他高级设置</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="829"/>
+        <location filename="../../gui/component/setting/card.py" line="832"/>
         <source>Customize…</source>
         <translation>自定义…</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="830"/>
+        <location filename="../../gui/component/setting/card.py" line="833"/>
         <source>Configure</source>
         <translation>配置</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="833"/>
+        <location filename="../../gui/component/setting/card.py" line="836"/>
         <source>Import Config</source>
         <translation>导入配置</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="834"/>
+        <location filename="../../gui/component/setting/card.py" line="837"/>
         <source>Export Config</source>
         <translation>导出配置</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="835"/>
-        <location filename="../../gui/component/setting/card.py" line="892"/>
+        <location filename="../../gui/component/setting/card.py" line="838"/>
+        <location filename="../../gui/component/setting/card.py" line="895"/>
         <source>Reset Config</source>
         <translation>重置配置</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="836"/>
+        <location filename="../../gui/component/setting/card.py" line="839"/>
         <source>Open Config Directory</source>
         <translation>打开配置目录</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="840"/>
+        <location filename="../../gui/component/setting/card.py" line="843"/>
         <source>Custom User-Agent</source>
         <translation>自定义 User-Agent</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="840"/>
+        <location filename="../../gui/component/setting/card.py" line="843"/>
         <source>Set a custom User-Agent string for network requests</source>
         <translation>为网络请求设置自定义 User-Agent 字符串</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="841"/>
+        <location filename="../../gui/component/setting/card.py" line="844"/>
         <source>Config File Settings</source>
         <translation>配置文件设置</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="841"/>
+        <location filename="../../gui/component/setting/card.py" line="844"/>
         <source>Import/export configuration files or reset to defaults</source>
         <translation>导入/导出配置文件或重置为默认值</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="857"/>
+        <location filename="../../gui/component/setting/card.py" line="860"/>
         <source>Import Config File</source>
         <translation>导入配置文件</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="859"/>
-        <location filename="../../gui/component/setting/card.py" line="878"/>
+        <location filename="../../gui/component/setting/card.py" line="862"/>
+        <location filename="../../gui/component/setting/card.py" line="881"/>
         <source>Config Files (*.json)</source>
         <translation>配置文件 (*.json)</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="876"/>
+        <location filename="../../gui/component/setting/card.py" line="879"/>
         <source>Export Config File</source>
         <translation>导出配置文件</translation>
     </message>
     <message>
-        <location filename="../../gui/component/setting/card.py" line="893"/>
+        <location filename="../../gui/component/setting/card.py" line="896"/>
         <source>Are you sure you want to reset all settings to their default values? This action cannot be undone.</source>
         <translation>确定要将所有设置恢复为默认值吗？此操作无法撤销。</translation>
     </message>
@@ -3894,28 +3942,28 @@ This software contains no advertisements, trackers, or analytics SDKs of any kin
         <translation>搜索</translation>
     </message>
     <message>
-        <location filename="../../gui/interface/parse.py" line="460"/>
+        <location filename="../../gui/interface/parse.py" line="467"/>
         <source>{category_name} ({selected_count} selected, {total_count} total)</source>
         <translation>{category_name}（已选择 {selected_count} 项，共 {total_count} 项）</translation>
     </message>
     <message>
-        <location filename="../../gui/interface/parse.py" line="466"/>
-        <location filename="../../gui/interface/parse.py" line="738"/>
+        <location filename="../../gui/interface/parse.py" line="473"/>
+        <location filename="../../gui/interface/parse.py" line="745"/>
         <source>{category_name} ({total_count} total)</source>
         <translation>{category_name}（共 {total_count} 项）</translation>
     </message>
     <message>
-        <location filename="../../gui/interface/parse.py" line="763"/>
+        <location filename="../../gui/interface/parse.py" line="770"/>
         <source>Auto-parse Pagination</source>
         <translation>自动解析分页</translation>
     </message>
     <message>
-        <location filename="../../gui/interface/parse.py" line="764"/>
+        <location filename="../../gui/interface/parse.py" line="771"/>
         <source>Click here to automatically parse all pages.</source>
         <translation>点击此处可进行自动解析分页操作</translation>
     </message>
     <message>
-        <location filename="../../gui/interface/parse.py" line="857"/>
+        <location filename="../../gui/interface/parse.py" line="864"/>
         <source>Skipped duplicate download: {task_title}</source>
         <translation>已跳过重复下载的任务：{task_title}</translation>
     </message>
