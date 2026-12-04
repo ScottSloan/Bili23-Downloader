@@ -23,8 +23,10 @@ export interface Task {
   status: TaskStatus;
   coverSeed: number;
   error?: string;
-  /** 当前阶段，例如"视频流""音频流""合并" */
+  /** 当前阶段，例如"视频流""音频流"；还没开始时是最先要下载的那一部分 */
   stage?: string;
+  /** 下载完后要把视频流和音频流合并成一个文件 */
+  merge: boolean;
   createdAt: number;
   // ---- 与 2.x 任务卡片对齐的信息（gui/component/download_list/item_delegate.py）----
   /** UP 主 / 出品方 */
@@ -33,7 +35,7 @@ export interface Task {
   duration?: number;
   /** 音质，例如 192K */
   audio?: string;
-  /** 产物格式，例如 MP4 */
+  /** 产物格式，例如 MP4；不合并时是 MP4 + M4A */
   container?: string;
   /** 附加内容：弹幕、字幕、封面、元数据 */
   extras?: string[];
@@ -41,24 +43,17 @@ export interface Task {
   completedAt?: number;
 }
 
-export const STATUS_LABEL: Record<TaskStatus, string> = {
-  downloading: "下载中",
-  queued: "排队中",
-  paused: "已暂停",
-  merging: "合并中",
-  failed: "失败",
-  skipped: "已存在，已跳过",
-  completed: "已完成",
-};
+/** 先下视频流，再下音频流：下到总大小的这个比例时轮到音频流（它只占几个百分点） */
+export const AUDIO_FROM = 0.94;
 
 export const TASK_KINDS = ["番剧", "合集", "多P视频", "收藏夹", "单个视频"] as const;
 
 const QUALITIES = ["1080P 高码率 · AVC", "1080P · HEVC", "4K · HEVC", "720P · AVC", "1080P60 · AV1"];
 const ERRORS = [
-  "网络连接中断，已重试 3 次（可重试）",
-  "磁盘空间不足（目标磁盘剩余 120 MB）",
-  "该内容需要登录后才能下载",
-  "无法写入目标文件夹（没有写入权限）",
+  "网络连接中断，自动重试 3 次仍未成功",
+  "磁盘空间不足，保存位置只剩 120 MB",
+  "需要登录后才能下载",
+  "没有权限写入保存位置，请换一个文件夹",
 ];
 
 export function makeTasks(n = 1200): Task[] {
@@ -100,9 +95,12 @@ export function makeTasks(n = 1200): Task[] {
       status,
       coverSeed: int(r, 1, 99999),
       error: status === "failed" ? ERRORS[i % ERRORS.length] : undefined,
-      stage: status === "downloading" ? pick(r, ["视频流", "音频流"]) : status === "merging" ? "合并音视频" : undefined,
+      stage: status === "downloading" ? pick(r, ["视频流", "音频流"]) : undefined,
+      merge: true,
       createdAt: now - i * 97_000,
     });
   }
+  // 已经在下音频流的任务，视频流早就下完了
+  for (const t of tasks) if (t.stage === "音频流") t.progress = AUDIO_FROM + t.progress * (1 - AUDIO_FROM);
   return tasks;
 }

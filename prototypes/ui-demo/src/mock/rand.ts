@@ -28,7 +28,7 @@ export function fmtDuration(sec: number): string {
 }
 
 export function fmtBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
+  if (n < 1024) return `${Math.round(n)} B`;
   const u = ["KB", "MB", "GB", "TB"];
   let v = n / 1024;
   let i = 0;
@@ -37,6 +37,22 @@ export function fmtBytes(n: number): string {
     i++;
   }
   return `${v.toFixed(v >= 100 ? 0 : 1)} ${u[i]}`;
+}
+
+/** 日期与时间：2026-11-30 20:00 */
+export function fmtTime(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** 近期事件的时间：今天 20:00、昨天 20:00、11-30 20:00，往年的才带年份 */
+export function fmtWhen(ms: number): string {
+  const [day, clock] = fmtTime(ms).split(" ");
+  const now = Date.now();
+  if (day === fmtTime(now).slice(0, 10)) return `今天 ${clock}`;
+  if (day === fmtTime(now - 86_400_000).slice(0, 10)) return `昨天 ${clock}`;
+  return `${day.startsWith(`${new Date(now).getFullYear()}-`) ? day.slice(5) : day} ${clock}`;
 }
 
 /** 虚构的标题词库：不对应任何真实作品或 UP 主 */

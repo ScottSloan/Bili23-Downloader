@@ -6,17 +6,24 @@
  *   - stacked：控件放到标题下方整行（例如主题风格选择器、路径预览）；
  *   - children：子选项（也是 OptionRow），向内缩进一格，一个子选项一行，同样用横线分隔；
  *     subOpen=false 时收起（例如总开关关闭时）。
+ *
+ * 右侧的 Fluent 控件（开关、下拉框、输入框、滑块……）自动以本行的标题为名称、以描述为说明，点标题等于点控件。
  */
-import { Children } from "react";
-import { Text, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { Children, useMemo } from "react";
+import { FieldContextProvider, Text, makeStyles, mergeClasses, tokens, useId } from "@fluentui/react-components";
 import { AnimatePresence, motion } from "motion/react";
 import { enter, exit } from "../theme/motion";
 
 const INDENT = 28;
 
+/** 右侧下拉框、滑块的统一宽度 */
+export const CONTROL_WIDTH = 220;
+/** 路径、规则名这类较长内容的输入框与下拉框宽度 */
+export const CONTROL_WIDTH_WIDE = 260;
+
 const useStyles = makeStyles({
   group: { display: "grid", gap: "8px" },
-  groupTitle: { fontSize: tokens.fontSizeBase400, fontWeight: tokens.fontWeightSemibold },
+  groupTitle: { margin: 0, fontSize: tokens.fontSizeBase400, fontWeight: tokens.fontWeightSemibold },
   card: { borderRadius: "var(--b23-r-l)", background: "var(--b23-card)", border: "1px solid var(--b23-stroke)", overflow: "hidden" },
   // 卡片内相邻的配置项之间画横线
   item: { borderTop: "1px solid var(--b23-stroke)", ":first-child": { borderTop: "none" } },
@@ -29,9 +36,19 @@ const useStyles = makeStyles({
   },
   rowStacked: { gridTemplateColumns: "minmax(0,1fr)" },
   label: { display: "grid", gap: "2px", minWidth: 0 },
+  labelText: { fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase300 },
   desc: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
-  control: { display: "flex", alignItems: "center", gap: "8px", justifyContent: "flex-end", minWidth: 0 },
-  controlStacked: { justifyContent: "flex-start" },
+  control: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    justifyContent: "flex-end",
+    minWidth: 0,
+    // Fluent 的开关与单选项右侧自带 8px 空白，去掉后所有控件的右边缘在一条线上
+    "& .fui-Switch__indicator": { marginRight: 0 },
+    "& .fui-Radio:last-child .fui-Radio__label": { paddingRight: 0 },
+  },
+  controlStacked: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 },
   below: { padding: "0 16px 14px", display: "grid", gap: "6px" },
   // 子选项：整体缩进一格，彼此之间、与父项之间都用横线分隔
   subs: { marginLeft: `${INDENT}px`, borderTop: "1px solid var(--b23-stroke)" },
@@ -42,7 +59,11 @@ export function OptionGroup({ title, id, className, children }: { title?: string
   const s = useStyles();
   return (
     <section id={id} className={mergeClasses(s.group, className)}>
-      {title && <Text className={s.groupTitle}>{title}</Text>}
+      {title && (
+        <Text as="h2" block className={s.groupTitle}>
+          {title}
+        </Text>
+      )}
       <div className={s.card}>
         {Children.toArray(children)
           .filter(Boolean)
@@ -76,14 +97,54 @@ interface RowProps {
 export function OptionRow({ label, desc, control, stacked, below, children, subOpen = true, anchor, className }: RowProps) {
   const s = useStyles();
   const subs = Children.toArray(children).filter(Boolean);
+  const id = useId("opt-");
+  const hasDesc = !!desc;
+  // Fluent 的表单控件都会读取这个上下文，从中取得 id、名称和说明（与 Field 组件的做法相同）
+  const field = useMemo(
+    () =>
+      ({
+        generatedControlId: id,
+        labelFor: id,
+        labelId: `${id}-label`,
+        hintId: hasDesc ? `${id}-desc` : undefined,
+        orientation: "horizontal",
+        size: "medium",
+        required: false,
+        validationState: "none",
+        validationMessageId: undefined,
+      }) as const,
+    [id, hasDesc],
+  );
   return (
     <div data-setting={anchor} className={className}>
       <div className={mergeClasses(s.row, stacked && s.rowStacked)}>
         <div className={s.label}>
-          <Text>{label}</Text>
-          {desc && <span className={s.desc}>{desc}</span>}
+          {/* stacked 的控件往往是一组（色板、列清单），没有单一的目标可以关联，改为给整组命名 */}
+          {stacked || !control ? (
+            <span id={`${id}-label`} className={s.labelText}>
+              {label}
+            </span>
+          ) : (
+            <label id={`${id}-label`} htmlFor={id} className={s.labelText}>
+              {label}
+            </label>
+          )}
+          {desc && (
+            <span id={`${id}-desc`} className={s.desc}>
+              {desc}
+            </span>
+          )}
         </div>
-        {control && <div className={mergeClasses(s.control, stacked && s.controlStacked)}>{control}</div>}
+        {control &&
+          (stacked ? (
+            <div className={s.controlStacked} role="group" aria-labelledby={`${id}-label`} aria-describedby={desc ? `${id}-desc` : undefined}>
+              {control}
+            </div>
+          ) : (
+            <div className={s.control}>
+              <FieldContextProvider value={field}>{control}</FieldContextProvider>
+            </div>
+          ))}
       </div>
       {below && <div className={s.below}>{below}</div>}
       <AnimatePresence initial={false}>

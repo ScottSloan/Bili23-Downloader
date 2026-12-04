@@ -1,10 +1,10 @@
 /**
  * 全局搜索的结果面板（按需加载：第一次聚焦搜索框时才下载这段代码）。
  *
- * - 本地就有的结果（功能、设置、已打开的标签）立即显示；需要查询的分组（解析条目、下载任务、收藏、媒体库）
+ * - 本地就有的结果（功能、设置、已打开的标签页）立即显示；需要查询的分组（解析结果、下载任务、收藏、媒体库）
  *   按返回先后追加在下方，未返回的分组显示一行"正在搜索…"占位，返回后原地替换，已显示的结果位置不变；
  * - 每个分组先显示前几项，"显示更多"再按批追加（列表本身也是按需渲染）；
- * - ↑↓ 移动、Enter 打开、Esc 关闭；粘贴链接时第一项是"在新标签解析"。
+ * - ↑↓ 移动、Enter 打开、Esc 关闭；粘贴链接时第一项是"解析 <链接>"。
  */
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { Spinner, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
@@ -12,7 +12,6 @@ import {
   ArrowDownload20Regular,
   ArrowRight20Regular,
   ChevronDown16Regular,
-  Color20Regular,
   DarkTheme20Regular,
   Library20Regular,
   Link20Regular,
@@ -27,6 +26,7 @@ import {
 } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { Cover } from "../components/Cover";
+import { DUR, enter } from "../theme/motion";
 import { PROVIDERS, linkResult, type GroupId, type SearchCtx, type SearchResult } from "./providers";
 
 const useStyles = makeStyles({
@@ -49,7 +49,7 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase300,
   },
   list: { overflowY: "auto", padding: "4px 6px 6px", flex: 1, minHeight: 0 },
-  group: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, fontWeight: tokens.fontWeightSemibold, padding: "10px 8px 4px", display: "flex", gap: "6px" },
+  group: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, fontWeight: tokens.fontWeightSemibold, padding: "10px 8px 4px" },
   row: {
     display: "grid",
     gridTemplateColumns: "40px minmax(0,1fr) auto",
@@ -60,14 +60,14 @@ const useStyles = makeStyles({
     cursor: "pointer",
     minHeight: "40px",
   },
-  rowOn: { background: tokens.colorSubtleBackgroundHover },
+  rowOn: { background: "var(--b23-inset-hover)" },
   icon: { width: "40px", height: "26px", display: "grid", placeItems: "center", color: tokens.colorNeutralForeground2 },
-  thumb: { width: "40px", height: "23px", borderRadius: "4px", overflow: "hidden" },
+  thumb: { width: "40px", height: "23px", borderRadius: "var(--b23-r-s)", overflow: "hidden" },
   title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   sub: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   hint: { fontSize: "11px", color: tokens.colorNeutralForeground3, whiteSpace: "nowrap" },
-  mark: { background: "transparent", color: "var(--b23-brand)", fontWeight: tokens.fontWeightSemibold },
-  more: { color: "var(--b23-brand)", fontSize: tokens.fontSizeBase200, gridTemplateColumns: "40px 1fr", minHeight: "30px" },
+  mark: { background: "transparent", color: "var(--b23-brand-fg)", fontWeight: tokens.fontWeightSemibold },
+  more: { color: "var(--b23-brand-fg)", fontSize: tokens.fontSizeBase200, gridTemplateColumns: "40px 1fr", minHeight: "30px" },
   pending: { display: "flex", alignItems: "center", gap: "8px", padding: "8px 10px", color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
   foot: {
     display: "flex",
@@ -79,7 +79,8 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
   },
   kbd: { border: "1px solid var(--b23-stroke)", borderRadius: "4px", padding: "0 4px", marginRight: "4px", fontFamily: "inherit" },
-  empty: { padding: "18px 12px", color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, textAlign: "center" },
+  empty: { padding: "18px 16px", color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, textAlign: "center", overflowWrap: "anywhere" },
+  emptyTitle: { marginBottom: "4px", color: tokens.colorNeutralForeground1, fontSize: tokens.fontSizeBase300 },
 });
 
 const ICONS: Record<string, React.ReactElement> = {
@@ -90,7 +91,6 @@ const ICONS: Record<string, React.ReactElement> = {
   settings: <Settings20Regular />,
   tab: <TabDesktop20Regular />,
   mode: <DarkTheme20Regular />,
-  color: <Color20Regular />,
   pause: <Pause20Regular />,
   play: <Play20Regular />,
   person: <Person20Regular />,
@@ -101,6 +101,8 @@ const ICONS: Record<string, React.ReactElement> = {
 /** 每个分组先显示几项；"显示更多"每次追加多少 */
 const FIRST: Partial<Record<GroupId, number>> = { command: 5, setting: 4, tab: 3 };
 const STEP = 10;
+/** 只多出一两项时直接显示："显示更多"本身就占一行 */
+const SLACK = 2;
 
 export interface PanelHandle {
   move: (d: number) => void;
@@ -123,7 +125,18 @@ function Hl({ text, q }: { text: string; q: string }) {
   );
 }
 
-export default function SearchPanel({ q, ctx, onDone, ref }: { q: string; ctx: SearchCtx; onDone: () => void; ref?: Ref<PanelHandle> }) {
+interface Props {
+  q: string;
+  ctx: SearchCtx;
+  /** 结果列表的 id，选项的 id 是"listId-序号"；搜索框用它们指向当前高亮项 */
+  listId: string;
+  /** 高亮项变化时告诉搜索框它的 id，没有结果时为 undefined */
+  onActive: (id: string | undefined) => void;
+  onDone: () => void;
+  ref?: Ref<PanelHandle>;
+}
+
+export default function SearchPanel({ q, ctx, listId, onActive, onDone, ref }: Props) {
   const s = useStyles();
   const [results, setResults] = useState<Partial<Record<GroupId, SearchResult[]>>>({});
   const [pending, setPending] = useState<Set<GroupId>>(new Set());
@@ -161,26 +174,28 @@ export default function SearchPanel({ q, ctx, onDone, ref }: { q: string; ctx: S
 
   // 展平成可用键盘移动的条目序列（分组顺序固定，后到的分组只会追加在后面）
   const sections = useMemo(() => {
-    const out: { group: GroupId; label: string; total: number; entries: Entry[]; pending: boolean }[] = [];
-    if (link) out.push({ group: "link", label: "链接", total: 1, entries: [{ type: "item", r: link }], pending: false });
+    const out: { group: GroupId; label: string; entries: Entry[]; pending: boolean }[] = [];
+    if (link) out.push({ group: "link", label: "链接", entries: [{ type: "item", r: link }], pending: false });
     for (const p of PROVIDERS) {
       const list = results[p.group];
       const isPending = pending.has(p.group);
       if (isPending) {
-        out.push({ group: p.group, label: p.label, total: 0, entries: [], pending: true });
+        out.push({ group: p.group, label: p.label, entries: [], pending: true });
         continue;
       }
       if (!list?.length) continue;
       const n = limit[p.group] ?? FIRST[p.group] ?? 5;
-      const entries: Entry[] = list.slice(0, n).map((r) => ({ type: "item", r }));
-      if (list.length > n) entries.push({ type: "more", group: p.group, left: list.length - n });
-      out.push({ group: p.group, label: p.label, total: list.length, entries, pending: false });
+      const shown = list.length - n <= SLACK ? list.length : n;
+      const entries: Entry[] = list.slice(0, shown).map((r) => ({ type: "item", r }));
+      if (list.length > shown) entries.push({ type: "more", group: p.group, left: list.length - shown });
+      out.push({ group: p.group, label: p.label, entries, pending: false });
     }
     return out;
   }, [results, pending, limit, link]);
 
   const flat = useMemo(() => sections.flatMap((x) => x.entries), [sections]);
-  const anyPending = pending.size > 0;
+  // results 在首次搜索之前是空对象，这时还不能说"没有找到"
+  const none = !!query && !!results.command && !pending.size && !flat.length;
 
   const activate = (e: Entry | undefined) => {
     if (!e) return false;
@@ -202,29 +217,37 @@ export default function SearchPanel({ q, ctx, onDone, ref }: { q: string; ctx: S
   useEffect(() => {
     listRef.current?.querySelector(`[data-idx="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active]);
+  useEffect(() => onActive(flat.length ? `${listId}-${active}` : undefined), [active, flat, listId, onActive]);
+
+  /** 选项共用的属性。只有鼠标真的移动时才接管高亮：列表在静止的鼠标下滚动、展开时，高亮留在键盘选中的那一项 */
+  const option = (i: number) => ({
+    id: `${listId}-${i}`,
+    "data-idx": i,
+    role: "option",
+    "aria-selected": i === active,
+    onMouseMove: (e: React.MouseEvent) => {
+      if ((e.movementX || e.movementY) && i !== active) setActive(i);
+    },
+  });
 
   let idx = -1;
-  const pendingLabels = PROVIDERS.filter((p) => pending.has(p.group)).map((p) => p.label);
 
   return (
     <motion.div
       className={s.panel}
       initial={{ opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0, transition: { duration: 0.12 } }}
+      animate={{ opacity: 1, y: 0, transition: { ...enter, duration: DUR.fast } }}
       onMouseDown={(e) => e.preventDefault() /* 点击结果时不让搜索框失焦 */}
-      role="listbox"
-      aria-label="搜索结果"
     >
-      <div ref={listRef} className={s.list}>
+      <div ref={listRef} id={listId} className={s.list} role="listbox" aria-label="搜索结果" aria-busy={pending.size > 0} hidden={none}>
         {sections.map((sec) => (
-          <div key={sec.group}>
-            {(query || sec.group !== "command") && (
-              <div className={s.group}>
-                {sec.label}
-                {sec.total > 1 && <span style={{ fontWeight: 400 }}>{sec.total}</span>}
+          <div key={sec.group} role="group" aria-label={sec.label} aria-hidden={sec.pending || undefined}>
+            {/* 链接只有一项，标题已经说明是什么，不写组名 */}
+            {sec.group !== "link" && (
+              <div className={s.group} aria-hidden>
+                {query ? sec.label : "常用功能"}
               </div>
             )}
-            {!query && sec.group === "command" && <div className={s.group}>常用功能</div>}
             {sec.pending ? (
               <div className={s.pending}>
                 <Spinner size="extra-tiny" /> 正在搜索{sec.label}…
@@ -236,15 +259,7 @@ export default function SearchPanel({ q, ctx, onDone, ref }: { q: string; ctx: S
                 const on = i === active;
                 if (e.type === "more")
                   return (
-                    <div
-                      key={`more-${e.group}`}
-                      data-idx={i}
-                      className={mergeClasses(s.row, s.more, on && s.rowOn)}
-                      onMouseEnter={() => setActive(i)}
-                      onClick={() => activate(e)}
-                      role="option"
-                      aria-selected={on}
-                    >
+                    <div key={`more-${e.group}`} {...option(i)} className={mergeClasses(s.row, s.more, on && s.rowOn)} onClick={() => activate(e)}>
                       <span className={s.icon}>
                         <ChevronDown16Regular />
                       </span>
@@ -252,17 +267,16 @@ export default function SearchPanel({ q, ctx, onDone, ref }: { q: string; ctx: S
                     </div>
                   );
                 const r = e.r;
+                // 链接整条都匹配，不需要高亮
+                const hl = sec.group === "link" ? "" : query;
                 return (
                   <motion.div
                     key={r.id}
-                    data-idx={i}
+                    {...option(i)}
                     className={mergeClasses(s.row, on && s.rowOn)}
-                    onMouseEnter={() => setActive(i)}
                     onClick={() => activate(e)}
-                    role="option"
-                    aria-selected={on}
                     initial={sec.group === "command" || sec.group === "setting" || sec.group === "link" ? false : { opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0, transition: { duration: 0.15 } }}
+                    animate={{ opacity: 1, y: 0, transition: { ...enter, duration: DUR.fast } }}
                   >
                     {r.coverSeed != null && !r.icon ? (
                       <span className={s.thumb}>
@@ -273,36 +287,45 @@ export default function SearchPanel({ q, ctx, onDone, ref }: { q: string; ctx: S
                     )}
                     <span style={{ minWidth: 0 }}>
                       <div className={s.title}>
-                        <Hl text={r.title} q={query} />
+                        <Hl text={r.title} q={hl} />
                       </div>
-                      {r.sub && <div className={s.sub}>{r.sub}</div>}
+                      {r.sub && (
+                        <div className={s.sub}>
+                          <Hl text={r.sub} q={hl} />
+                        </div>
+                      )}
                     </span>
-                    <span className={s.hint}>{r.hint ?? (on ? "Enter" : "")}</span>
+                    {r.hint && <span className={s.hint}>{r.hint}</span>}
                   </motion.div>
                 );
               })
             )}
           </div>
         ))}
-        {query && !anyPending && !flat.length && <div className={s.empty}>没有找到"{query}"相关的内容</div>}
+      </div>
+      <div role="status">
+        {none && (
+          <div className={s.empty}>
+            <div className={s.emptyTitle}>没有找到“{query}”</div>
+            可以搜索功能、设置、解析结果、下载任务、收藏和媒体库
+          </div>
+        )}
       </div>
       <div className={s.foot}>
-        <span>
-          <kbd className={s.kbd}>↑</kbd>
-          <kbd className={s.kbd}>↓</kbd>选择
-        </span>
-        <span>
-          <kbd className={s.kbd}>Enter</kbd>打开
-        </span>
+        {!none && (
+          <>
+            <span>
+              <kbd className={s.kbd}>↑</kbd>
+              <kbd className={s.kbd}>↓</kbd>选择
+            </span>
+            <span>
+              <kbd className={s.kbd}>Enter</kbd>打开
+            </span>
+          </>
+        )}
         <span>
           <kbd className={s.kbd}>Esc</kbd>关闭
         </span>
-        <span style={{ flex: 1 }} />
-        {anyPending && query && (
-          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Spinner size="extra-tiny" /> 还在搜索：{pendingLabels.join("、")}
-          </span>
-        )}
       </div>
     </motion.div>
   );

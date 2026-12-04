@@ -1,9 +1,9 @@
 /**
  * dnd-kit 的读屏说明与播报（默认是英文），统一改为中文。
- * 用法：<DndContext accessibility={zhDndA11y("这个标签", (id) => `"${title(id)}"标签`)} …>
+ * 用法：<DndContext accessibility={zhDndA11y("这个标签页", (id) => `“${title(id)}”标签页`)} …>
  *
- * - thing：操作说明里怎么称呼被拖动的东西，带量词（这个标签、这个片段、这一层目录、这一列）；
- * - nameOf：把条目 id 变成读出来的名字（建议带上名词，例如 "星海旅人"标签、第 2 层目录）；
+ * - thing：操作说明里怎么称呼被拖动的东西，带量词（这个标签页、这个片段、这一层目录、这一列）；
+ * - nameOf：把条目 id 变成读出来的名字（建议带上名词，例如“星海旅人”标签页、第 2 层目录）；
  * - instructions：不支持键盘拖动时（例如标签栏）改用自己的说明。
  */
 import type { Announcements, ScreenReaderInstructions, UniqueIdentifier } from "@dnd-kit/core";

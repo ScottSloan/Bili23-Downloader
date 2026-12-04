@@ -4,7 +4,7 @@
  * - macOS：左上角红绿灯（P5 中用系统自带的红绿灯，`titleBarStyle: "Overlay"`，这里只是同样大小、位置的示意）。
  *
  * 选择规则：设置为 auto 时按系统判断（P5 由 Tauri 的 `platform()` 提供；demo 用浏览器的 UA 推断），
- * demo 控制台可以强制切换，便于对照两种布局。
+ * 外观抽屉的"仅用于演示"一组可以强制切换，便于对照两种布局。
  */
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Dismiss16Regular, Square16Regular, Subtract16Regular } from "@fluentui/react-icons";
@@ -63,14 +63,14 @@ const useStyles = makeStyles({
 export function WindowsButtons() {
   const s = useStyles();
   return (
-    <div className={s.win}>
-      <span className={s.winBtn} title="最小化（示意）">
+    <div className={s.win} aria-hidden>
+      <span className={s.winBtn} title="最小化">
         <Subtract16Regular />
       </span>
-      <span className={s.winBtn} title="最大化（示意）">
+      <span className={s.winBtn} title="最大化">
         <Square16Regular />
       </span>
-      <span className={mergeClasses(s.winBtn, s.winClose)} title="关闭（示意）">
+      <span className={mergeClasses(s.winBtn, s.winClose)} title="关闭">
         <Dismiss16Regular />
       </span>
     </div>
@@ -81,9 +81,9 @@ export function WindowsButtons() {
 export function TrafficLights({ className }: { className?: string }) {
   const s = useStyles();
   const lights = [
-    { c: "#FF5F57", g: "×", t: "关闭（示意）" },
-    { c: "#FEBC2E", g: "−", t: "最小化（示意）" },
-    { c: "#28C840", g: "+", t: "全屏（示意）" },
+    { c: "#FF5F57", g: "×", t: "关闭" },
+    { c: "#FEBC2E", g: "−", t: "最小化" },
+    { c: "#28C840", g: "+", t: "全屏" },
   ];
   return (
     <div className={mergeClasses(s.lights, className)} aria-hidden>

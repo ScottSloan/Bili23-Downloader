@@ -4,21 +4,21 @@
  * 真实封面由 core 封面缓存返回的本地路径提供（草案 01 §7）。
  */
 import { memo } from "react";
+import { makeStyles } from "@fluentui/react-components";
 
 interface Props {
   /** 保留参数：P5 中用于取真实封面；占位图不再按 seed 着色 */
   seed?: number;
   /** 16:9（视频）或 3:4（海报） */
-  ratio?: "video" | "poster" | "square";
-  label?: string;
+  ratio?: "video" | "poster";
   className?: string;
   style?: React.CSSProperties;
   dim?: boolean;
 }
 
 export const Cover = memo(function Cover({ ratio = "video", className, style, dim }: Props) {
-  const w = ratio === "video" ? 320 : ratio === "poster" ? 240 : 200;
-  const h = ratio === "video" ? 180 : ratio === "poster" ? 320 : 200;
+  const w = ratio === "video" ? 320 : 240;
+  const h = ratio === "video" ? 180 : 320;
   // 图标按短边的 28% 绘制，居中
   const s = Math.min(w, h) * 0.28;
   const x = (w - s * 1.25) / 2;
@@ -39,3 +39,27 @@ export const Cover = memo(function Cover({ ratio = "video", className, style, di
     </svg>
   );
 });
+
+const usePillStyles = makeStyles({
+  pill: {
+    position: "absolute",
+    padding: "0 6px",
+    borderRadius: "999px",
+    background: "rgba(0,0,0,.6)",
+    color: "#fff",
+    fontSize: "11px",
+    lineHeight: "18px",
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
+  },
+});
+
+/** 压在封面角上的小胶囊（时长、序号、类型），高 18px；位置由 style 决定（top / right / bottom / left） */
+export function CoverPill({ style, children }: { style: React.CSSProperties; children: React.ReactNode }) {
+  const s = usePillStyles();
+  return (
+    <span className={s.pill} style={style}>
+      {children}
+    </span>
+  );
+}

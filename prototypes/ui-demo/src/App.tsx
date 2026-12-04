@@ -30,19 +30,20 @@ export function App() {
   const theme = useMemo(() => buildTheme(dir, mode, accent), [dir, mode, accent]);
   const vars = useMemo(() => extraVars(dir, mode, accent), [dir, mode, accent]);
   // 对话框、抽屉、弹出层渲染在 Fluent 的 portal 里，不在下面这个 FluentProvider 的 DOM 子树中，
-  // 所以扩展变量（--b23-*）同时写到 <html> 上，portal 里也能取到
+  // 所以扩展变量（--b23-*）、明暗与"减少动态效果"的标记都写到 <html> 上，portal 里也生效
   useEffect(() => {
     const root = document.documentElement;
     Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
   }, [vars]);
+  useEffect(() => {
+    document.documentElement.dataset.mode = mode;
+    document.documentElement.classList.toggle("b23-reduce-motion", reduce);
+  }, [mode, reduce]);
 
   return (
     <FluentProvider
       theme={theme}
-      className={reduce ? "b23-reduce-motion" : undefined}
       style={{ height: "100%", background: "var(--b23-app)", ...(vars as React.CSSProperties) }}
-      data-direction={dir.id}
-      data-mode={mode}
     >
       <EffectiveCtx.Provider value={{ mode, reduceMotion: reduce }}>
         <MotionConfig reducedMotion={reduce ? "always" : "never"}>

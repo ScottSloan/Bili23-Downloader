@@ -17,7 +17,8 @@ export function flyToDownloads(from: HTMLElement, seeds: number[]) {
       width: "48px",
       height: "27px",
       borderRadius: "6px",
-      background: "var(--b23-ph-bg)",
+      // 占位色是半透明的，飞行途中要垫一层实底
+      background: "linear-gradient(var(--b23-ph-bg), var(--b23-ph-bg)), var(--b23-card)",
       border: "1.5px solid var(--b23-ph-fg)",
       boxShadow: "0 4px 12px rgba(0,0,0,.25)",
       zIndex: "9999",

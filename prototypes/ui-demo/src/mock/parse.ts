@@ -20,16 +20,16 @@ export interface ParseItem {
   flags: string[];
   lib: LibStatus;
   libNote?: string;
-  /** 媒体库中已有文件的清晰度（单独显示为一个徽标） */
+  /** 媒体库中已有文件的画质（单独显示为一个徽标） */
   quality?: string;
   /** 正在下载时的进度（0～1） */
   progress?: number;
   isTarget?: boolean;
   /** 多P视频的分P（树视图里可展开；卡片视图里成为二级分组） */
   parts?: ParseItem[];
-  /** 时间（毫秒）：按来源不同是投稿时间、收藏时间、观看时间或添加时间（列表视图的"时间"列，见 timeLabelOf） */
+  /** 时间（毫秒）：按来源不同是发布时间、收藏时间、观看时间或添加时间（列表视图的"时间"列，见 timeLabelOf） */
   time?: number;
-  /** UP 主（列表视图的可选列） */
+  /** UP 主或出品方 */
   up?: string;
 }
 
@@ -38,7 +38,7 @@ export function timeLabelOf(src: { kindLabel: string }): string {
   if (src.kindLabel === "收藏夹") return "收藏时间";
   if (src.kindLabel === "历史记录") return "观看时间";
   if (src.kindLabel === "稍后再看") return "添加时间";
-  return "投稿时间";
+  return "发布时间";
 }
 
 export interface ParseGroup {
@@ -63,18 +63,20 @@ export interface ParseSource {
   pagesLoaded?: number;
   pagesTotal?: number;
   groups: ParseGroup[];
-  target?: string;
 }
 
 export interface ParseSession {
   id: string;
   title: string;
   sources: ParseSource[];
-  dormant?: boolean;
 }
 
 let uid = 0;
 const nid = (p: string) => `${p}${++uid}`;
+
+const DAY = 86_400_000;
+/** 模拟数据里最新的一条内容的时间 */
+const LATEST = Date.UTC(2026, 10, 30, 12);
 
 function item(
   r: () => number,
@@ -93,16 +95,31 @@ function item(
     access: "ok",
     flags: [],
     lib: "none",
-    // 由已有的值推出来，不额外消耗随机数（其余模拟数据保持不变）
-    time: Date.UTC(2026, 10, 30, 20) - ((coverSeed * 7919) % 1400) * 86_400_000 - (coverSeed % 86_400) * 1000,
-    up: WORDS.ups[coverSeed % WORDS.ups.length],
+    // 越靠后越早（收藏夹、投稿都是新的在前），大约隔一天一条；时分由封面种子推出来，不额外消耗随机数
+    time: LATEST - order * 1.3 * DAY - (coverSeed % 600) * 60_000,
     ...extra,
   };
+}
+
+/** 收藏夹、稍后再看里的一条：来自不同 UP 主的单个视频；订阅合集（给出 owner）里的都来自同一位 UP 主 */
+function singleVideo(r: () => number, order: number, owner = ""): ParseItem {
+  const up = owner || pick(r, WORDS.ups);
+  return item(r, order, `${owner ? "" : `【${up}】`}${pick(r, WORDS.places)}的${pick(r, WORDS.acts)}`, { up });
+}
+
+/** 来源有明确的 UP 主或出品方时，里面的条目都用这个名字；收藏夹这类来源（upName 为"我"）的条目各有各的 UP 主 */
+function owned(src: ParseSource): ParseSource {
+  if (!src.upName || src.upName === "我") return src;
+  const up = src.upName.replace(/^出品方：/, "");
+  for (const g of src.groups) for (const it of g.items) for (const x of [it, ...(it.parts ?? [])]) x.up = up;
+  return src;
 }
 
 function bangumi(): ParseSession {
   const r = rng(7);
   let order = 0;
+  // 每周更新一话（第 7 话是 2026-04-05，与命名规则页的样本一致）
+  const premiere = Date.UTC(2026, 1, 22, 12);
   const main: ParseItem[] = WORDS.epTitles.map((t, i) => {
     const ep = i + 1;
     let lib: LibStatus = "none";
@@ -132,13 +149,14 @@ function bangumi(): ParseSession {
       quality,
       progress: ep === 8 ? 0.42 : undefined,
       isTarget: ep === 7,
+      time: premiere + i * 7 * DAY,
     });
   });
-  const pv = ["正式预告", "角色 PV · 领航员", "主题曲 MV"].map((t) =>
-    item(r, ++order, t, { duration: int(r, 60, 200), flags: ["预告"] }),
+  const pv = ["正式预告", "角色 PV · 领航员", "主题曲 MV"].map((t, i) =>
+    item(r, ++order, t, { duration: int(r, 60, 200), flags: ["预告"], time: premiere - (30 - i * 9) * DAY }),
   );
-  const extras = ["幕后制作访谈", "配音花絮", "设定集速览", "第一季回顾", "片尾曲无字幕版"].map((t) =>
-    item(r, ++order, t, { duration: int(r, 180, 900) }),
+  const extras = ["幕后制作访谈", "配音花絮", "设定集速览", "第一季回顾", "片尾曲无字幕版"].map((t, i) =>
+    item(r, ++order, t, { duration: int(r, 180, 900), time: premiere + (170 + i * 5) * DAY }),
   );
   return {
     id: "s-bangumi",
@@ -152,7 +170,6 @@ function bangumi(): ParseSession {
         upName: "出品方：示例动画工作室",
         coverSeed: 4242,
         state: "loaded",
-        target: "第 7 话（来自链接中的 ep）",
         groups: [
           { id: nid("g"), title: "正片", kind: "section", items: main },
           { id: nid("g"), title: "PV", kind: "section", items: pv },
@@ -183,11 +200,13 @@ function collection(): ParseSession {
         libNote: ci === 0 && i < 3 ? "已下载" : undefined,
         progress: ci === 0 && i === 3 ? 0.67 : undefined,
         quality: ci === 0 && i < 3 ? "1080P" : undefined,
+        // 课程按章节的顺序发布
+        time: Date.UTC(2026, 1, 14, 10, 30) + (order - 1) * 2.6 * DAY,
       });
       if (ci === 1 && i === 2) {
         it.title = "Rust 入门 2-3：借用检查（上中下）";
         it.parts = ["上：共享借用", "中：可变借用", "下：常见报错"].map((p, pi) =>
-          item(r, pi + 1, `P${pi + 1} ${p}`),
+          item(r, pi + 1, `P${pi + 1} ${p}`, { time: it.time, ...(pi === 0 && { lib: "complete", libNote: "已下载", quality: "1080P" }) }),
         );
         it.lib = "partial";
         it.libNote = "已下载 1/3 个分P";
@@ -197,12 +216,12 @@ function collection(): ParseSession {
   }));
   return {
     id: "s-collection",
-    title: "代码与咖啡 · Rust 入门",
+    title: "Rust 入门",
     sources: [
       {
         id: "src-c1",
         url: "https://space.bilibili.com/0/channel/collectiondetail?sid=0",
-        title: "Rust 入门（合集）",
+        title: "Rust 入门",
         kindLabel: "合集",
         upName: "代码与咖啡",
         coverSeed: 1717,
@@ -219,14 +238,14 @@ function batch(): ParseSession {
   const walk = Array.from({ length: 12 }, (_, i) =>
     item(r, ++order, `P${i + 1} ${pick(r, WORDS.places)}${pick(r, WORDS.acts)}`, {
       duration: int(r, 300, 1200),
+      time: Date.UTC(2026, 2, 21, 10),
     }),
   );
   order = 0;
-  const fav = Array.from({ length: 40 }, () =>
-    item(r, ++order, `【${pick(r, WORDS.ups)}】${pick(r, WORDS.places)}的${pick(r, WORDS.acts)}`, {
-      access: r() < 0.05 ? "invalid" : "ok",
-    }),
-  );
+  const fav = Array.from({ length: 40 }, () => {
+    const up = pick(r, WORDS.ups);
+    return item(r, ++order, `【${up}】${pick(r, WORDS.places)}的${pick(r, WORDS.acts)}`, { up, access: r() < 0.05 ? "invalid" : "ok" });
+  });
   fav.forEach((f) => {
     if (f.access === "invalid") {
       f.title = "已失效的视频";
@@ -283,23 +302,25 @@ function bigSpace(): ParseSession {
     id: nid("g"),
     title: `${y} 年`,
     kind: "page",
-    items: Array.from({ length: 250 }, () =>
+    items: Array.from({ length: 250 }, (_, i) =>
       item(r, ++order, `${pick(r, WORDS.places)}${pick(r, WORDS.acts)} · ${pick(r, WORDS.topics)} vlog #${order}`, {
         lib: r() < 0.08 ? "complete" : "none",
         libNote: "已下载",
         quality: "1080P",
+        // 落在这一年里，新的在前
+        time: Math.min(LATEST, Date.UTC(y, 11, 30, 12)) - i * 1.3 * DAY,
       }),
     ),
   }));
   groups.forEach((g) => g.items.forEach((i) => i.lib === "none" && ((i.libNote = undefined), (i.quality = undefined))));
   return {
     id: "s-space",
-    title: "像素旅馆 的全部投稿",
+    title: "像素旅馆的投稿",
     sources: [
       {
         id: "src-s",
         url: "https://space.bilibili.com/0/video",
-        title: "像素旅馆 的投稿",
+        title: "像素旅馆的投稿",
         kindLabel: "UP 主投稿",
         upName: "像素旅馆",
         coverSeed: 5555,
@@ -319,42 +340,65 @@ export function morePages(src: ParseSource, n: number): ParseGroup[] {
     id: nid("g"),
     title: `第 ${from + k} 页`,
     kind: "page" as const,
-    items: Array.from({ length: 40 }, () => item(r, ++order, `【${pick(r, WORDS.ups)}】${pick(r, WORDS.places)}的${pick(r, WORDS.acts)}`)),
+    items: Array.from({ length: 40 }, () => singleVideo(r, ++order, src.upName === "我" ? "" : src.upName)),
   }));
 }
 
 export function initialSessions(): ParseSession[] {
   uid = 0;
-  return [bangumi(), collection(), batch(), bigSpace()];
+  return [bangumi(), collection(), batch(), bigSpace()].map((s) => ({ ...s, sources: s.sources.map(owned) }));
 }
 
-/** 新标签页解析出来的会话（演示"新解析不覆盖旧结果"） */
-export function sessionFromUrl(url: string, n: number): ParseSession {
-  const r = rng(1000 + n);
-  let order = 0;
-  const items = Array.from({ length: int(r, 3, 8) }, (_, i) =>
-    item(r, ++order, `P${i + 1} ${pick(r, WORDS.places)}${pick(r, WORDS.acts)}`),
-  );
-  const up = pick(r, WORDS.ups);
-  return {
-    id: nid("s"),
-    title: `${up} · ${pick(r, WORDS.places)}`,
-    sources: [
-      {
-        id: nid("src"),
-        url,
-        title: `${pick(r, WORDS.places)}${pick(r, WORDS.acts)}合集`,
-        kindLabel: "多P视频",
-        upName: up,
-        coverSeed: int(r, 1, 9999),
-        state: "loaded",
-        groups: [{ id: nid("g"), title: "分P", kind: "parts", items }],
-      },
-    ],
-  };
+/** 本机的解析历史（新标签页的"最近解析"，全部虚构） */
+export interface RecentParse {
+  title: string;
+  kind: string;
+  url: string;
+  time: number;
 }
 
-/** 账号自己的收藏内容（导航栏"收藏"面板的数据，全部虚构） */
+const hoursAgo = (h: number) => Date.now() - h * 3_600_000;
+
+export const RECENT_PARSES: RecentParse[] = [
+  { title: "星空营地手作", kind: "多P视频", url: "https://www.bilibili.com/video/BV1xx0000101", time: hoursAgo(1.3) },
+  { title: "旧书店的修复 · 全集", kind: "合集", url: "https://space.bilibili.com/0/channel/collectiondetail?sid=1", time: hoursAgo(26.1) },
+  { title: "雨夜车站物语 第一季", kind: "番剧", url: "https://www.bilibili.com/bangumi/play/ss000101", time: hoursAgo(141.6) },
+  { title: "北纬三十度的投稿", kind: "UP 主投稿", url: "https://space.bilibili.com/0/video", time: hoursAgo(190.4) },
+];
+
+/**
+ * 新标签页解析出来的会话（演示"新解析不覆盖旧结果"）：一行链接一个来源，多行放在同一个批量标签页里。
+ * known：从"最近解析"再次打开时，标题与类型是已知的。
+ */
+export function sessionFromUrl(url: string, n: number, known?: { title: string; kind: string }): ParseSession {
+  const kind = known?.kind ?? "多P视频";
+  const urls = url.split("\n").map((x) => x.trim()).filter(Boolean);
+  const sources = urls.map((u, i): ParseSource => {
+    const r = rng(1000 + n * 31 + i);
+    const up = pick(r, WORDS.ups);
+    let order = 0;
+    const items = Array.from({ length: int(r, 3, 8) }, (_, k) => {
+      const name = `${pick(r, WORDS.places)}${pick(r, WORDS.acts)}`;
+      const title = kind === "多P视频" ? `P${k + 1} ${name}` : kind === "番剧" ? `第 ${k + 1} 话 ${name}` : name;
+      // 分P 是一起发布的；番剧、合集每周更新一期
+      const time = kind === "多P视频" ? LATEST - 3 * DAY : kind === "番剧" || kind === "合集" ? LATEST - (60 - k * 7) * DAY : undefined;
+      return item(r, ++order, title, time ? { time } : {});
+    });
+    return owned({
+      id: nid("src"),
+      url: u,
+      title: known?.title ?? `${pick(r, WORDS.places)}${pick(r, WORDS.acts)}`,
+      kindLabel: kind,
+      upName: kind === "番剧" ? "出品方：示例动画工作室" : kind === "UP 主投稿" ? (known?.title.replace(/的投稿$/, "") ?? up) : up,
+      coverSeed: int(r, 1, 9999),
+      state: "loaded",
+      groups: [{ id: nid("g"), title: kind === "多P视频" ? "分P" : kind === "番剧" ? "正片" : "全部", kind: kind === "多P视频" ? "parts" : "section", items }],
+    });
+  });
+  return { id: nid("s"), title: sources.length === 1 ? sources[0].title : "批量解析", sources };
+}
+
+/** 账号自己的收藏内容（解析页新标签页"我的收藏"的数据，全部虚构） */
 export interface MyCollection {
   id: string;
   title: string;
@@ -376,22 +420,22 @@ export const MY_COLLECTIONS: MyCollection[] = [
   { id: "sub-2", title: "慢镜头日记 · 城市漫步", kind: "订阅合集", count: 12, coverSeed: 32 },
 ];
 
-/** 从"收藏"面板打开：一项一个标签；多选时放进同一个批量标签，每项一个来源 */
+/** 从"我的收藏"打开：一项一个标签页；多选时放进同一个批量标签页，每项一个来源 */
 export function sessionFromCollections(list: MyCollection[]): ParseSession {
   const sources: ParseSource[] = list.map((c, ci) => {
     const r = rng(500 + ci + c.coverSeed);
     let order = 0;
     const n = Math.min(c.count, 40);
-    const items = Array.from({ length: n }, () =>
-      item(r, ++order, `【${pick(r, WORDS.ups)}】${pick(r, WORDS.places)}的${pick(r, WORDS.acts)}`),
-    );
+    // 订阅合集的标题是"UP 主 · 合集名"；其余来源是自己收藏、看过的
+    const owner = c.kind === "订阅合集" ? c.title.split(" · ")[0] : "";
+    const items = Array.from({ length: n }, () => singleVideo(r, ++order, owner));
     const pages = Math.ceil(c.count / 40);
     return {
       id: nid("src"),
       url: `bili23://my/${c.id}`,
       title: c.title,
       kindLabel: c.kind,
-      upName: "我",
+      upName: owner || "我",
       coverSeed: c.coverSeed,
       state: pages > 1 ? "partial" : "loaded",
       pagesLoaded: 1,
@@ -406,7 +450,7 @@ export function sessionFromCollections(list: MyCollection[]): ParseSession {
   };
 }
 
-/** 遍历一个会话中可选的叶子条目（有分P时取分P） */
+/** 遍历一个会话中的叶子条目（有分P时取分P），包括不能下载的 */
 export function* leaves(s: ParseSession): Generator<ParseItem> {
   for (const src of s.sources)
     for (const g of src.groups)
