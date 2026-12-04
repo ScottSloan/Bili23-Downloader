@@ -179,6 +179,7 @@ ParseSession（一个标签页）
    | 番剧 / 课堂 | ep_id |
    | 会员购课程 | section_id |
    | 列表播放页 | bvid |
+   | 网页版稍后再看，带 `bvid=`（v2.22.0 新增，2.x #525；2026-12-04 实现） | bvid |
 
 2. 来源加载完成后，在节点树中查找匹配的条目：
    - **找到**：发出 `TargetLocated{ node_ids }` 事件。分P稿件的情况下，`node_ids` 包含它的全部分P。

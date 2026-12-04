@@ -1,72 +1,34 @@
-//! CDN 候选地址（P3 清单 Q5 第 ①、④ 条中属于数据与纯函数的部分）：黑名单过滤、镜像改写、按地区排出有序候选。
+//! CDN 候选地址（P3 清单 Q5 第 ①、④ 条中属于数据与纯函数的部分）：黑名单过滤、镜像改写、排出有序候选。
 //!
-//! 移植自 2.x `util/network/cdn.py:66-212`。主机表（黑名单、镜像）是接口目录的一部分，定义在
-//! [`crate::endpoints`]（ADR-000、R5 §5），来自 2.x `cdn.py:127-143` 与 `util/common/config.py:254-309`。探测、回退、节点健康度
+//! 移植自 2.x `util/network/cdn.py`（v2.22.0 的 `CDN`，含 #569 即 `7637ac8e` 加入的 `get_candidate_layers`；冻结点 `492b87eb` 时为 66-212 行）。
+//! 主机表（黑名单、镜像）是接口目录的一部分，定义在 [`crate::endpoints`]（ADR-000、R5 §5）。探测、回退、节点健康度
 //! （`HostHealth`）属于下载引擎（`bili23-download`），这里只接受一个"是否冷却中"的判断函数。
 //!
-//! 与 2.x 的差异（有意差异 D22，R6 §2.5 第 1 条）：2.x 中"地区"决定的是候选**集合**（只用该地区的镜像改写），
-//! 首选地区全部失败后不会改用另一地区；3.x 中地区只决定**顺序**：在 2.x 的候选之后，再追加另一地区的镜像改写，
-//! 作为最后一层兜底。[`candidates`] 去掉 [`CandidateKind::OtherAreaMirror`] 之后，与 2.x 的
-//! `CDN.get_candidate_urls` 逐条一致（黄金样例 `cdn/`）。
+//! 候选分两层：B 站下发的原始地址（[`CandidateKind::Original`]）与用镜像表改写主机的地址（[`CandidateKind::Mirror`]）。
+//! 不区分地区（有意差异 D22 的修订版，2026-12-04）：取流接口签发地址时已经按请求的出口地区分配了节点，镜像表只作兜底，
+//! 国内与海外镜像合并为一份（国内在前、海外在后），与 2.x #569 一致。
 
 use serde::{Deserialize, Serialize};
 
-pub use crate::endpoints::{
-    CDN_HOST_BLACKLIST as HOST_BLACKLIST, CDN_MIRRORS_CN as CN_MIRRORS,
-    CDN_MIRRORS_OV as OV_MIRRORS,
-};
-
-/// CDN 地区（2.x `Area`）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Area {
-    /// 中国大陆与港澳台（2.x 按 zone 接口的国家码 86/852/853/886 判定，`network/area.py:50-83`）
-    Cn,
-    /// 其他地区
-    Ov,
-}
-
-impl Area {
-    /// 另一个地区。
-    #[must_use]
-    pub const fn other(self) -> Self {
-        match self {
-            Self::Cn => Self::Ov,
-            Self::Ov => Self::Cn,
-        }
-    }
-}
+pub use crate::endpoints::{CDN_HOST_BLACKLIST as HOST_BLACKLIST, CDN_MIRRORS as MIRRORS};
 
 /// 候选地址的选项。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdnOptions {
-    /// 首选地区
-    pub area: Area,
-    /// 改写后的镜像排在原始地址之前（2.x `prefer_cdn_server_provider`，默认开启，`config.py:440`）
+    /// 改写后的镜像排在原始地址之前（2.x `prefer_cdn_server_provider`，#569 起默认关闭）。
+    ///
+    /// 3.x 不开放这个设置（有意差异 D24）：下载引擎按层排序（`HostHealth::order`），原始地址恒在前；
+    /// 这里只影响本函数输出的顺序，留给黄金样例与 v2.22.0 的两种取值逐条比对。
     pub prefer_mirrors: bool,
-    /// 国内镜像主机名
-    pub cn_mirrors: Vec<String>,
-    /// 海外镜像主机名
-    pub ov_mirrors: Vec<String>,
+    /// 镜像主机名（改写目标）；为空表示不改写
+    pub mirrors: Vec<String>,
 }
 
 impl Default for CdnOptions {
     fn default() -> Self {
         Self {
-            area: Area::Cn,
-            prefer_mirrors: true,
-            cn_mirrors: CN_MIRRORS.iter().map(|s| (*s).to_owned()).collect(),
-            ov_mirrors: OV_MIRRORS.iter().map(|s| (*s).to_owned()).collect(),
-        }
-    }
-}
-
-impl CdnOptions {
-    /// 某个地区的镜像表。
-    pub fn mirrors(&self, area: Area) -> &[String] {
-        match area {
-            Area::Cn => &self.cn_mirrors,
-            Area::Ov => &self.ov_mirrors,
+            prefer_mirrors: false,
+            mirrors: MIRRORS.iter().map(|s| (*s).to_owned()).collect(),
         }
     }
 }
@@ -77,10 +39,8 @@ impl CdnOptions {
 pub enum CandidateKind {
     /// 接口下发的原始地址（过滤后）
     Original,
-    /// 用首选地区的镜像改写
+    /// 用镜像表改写主机后的地址
     Mirror,
-    /// 用另一地区的镜像改写（3.x 新增的兜底层，D22）
-    OtherAreaMirror,
 }
 
 /// 一个候选地址。
@@ -188,12 +148,11 @@ fn arrange(
     (healthy, cooling)
 }
 
-/// 有序的候选地址（2.x `CDN.get_candidate_urls`，外加另一地区的兜底层）。
+/// 有序的候选地址（2.x `CDN.get_candidate_layers` 两层拼接）。
 ///
-/// 1. 过滤黑名单；全部被过滤时退回未过滤的原始地址（劣质地址也好过没有地址，2.x `cdn.py:81-87`）；
-/// 2. 用首选地区的镜像改写；`prefer_mirrors` 时镜像在前、原始地址在后，否则反之；
-/// 3. 两层各自去重并把冷却中的节点挪到本层末尾，后一层去掉前一层已有的地址（2.x `cdn.py:89-103`）；
-/// 4. **3.x 新增**：再用另一地区的镜像改写，作为最后一层（D22）。
+/// 1. 过滤黑名单；全部被过滤时退回未过滤的原始地址（劣质地址也好过没有地址，2.x `cdn.py:85-92`）；
+/// 2. 用镜像表改写；`prefer_mirrors` 时镜像在前、原始地址在后，否则反之（默认）；
+/// 3. 两层各自去重并把冷却中的节点挪到本层末尾，后一层去掉前一层已有的地址（2.x `cdn.py:106-112`）。
 ///
 /// `is_cooling(host)`：节点是否在冷却中（由下载引擎的节点健康度提供；不关心时传 `|_| false`）。
 pub fn candidates(
@@ -205,24 +164,15 @@ pub fn candidates(
     if filtered.is_empty() {
         filtered = urls.iter().filter(|u| !u.is_empty()).cloned().collect();
     }
-    let mirrored = replace(&filtered, opts.mirrors(opts.area));
-    let (first, second) = if opts.prefer_mirrors {
-        (
-            (mirrored, CandidateKind::Mirror),
-            (filtered.clone(), CandidateKind::Original),
-        )
+    let mirrored = (replace(&filtered, &opts.mirrors), CandidateKind::Mirror);
+    let original = (filtered, CandidateKind::Original);
+    let layers = if opts.prefer_mirrors {
+        [mirrored, original]
     } else {
-        (
-            (filtered.clone(), CandidateKind::Original),
-            (mirrored, CandidateKind::Mirror),
-        )
+        [original, mirrored]
     };
     let mut out: Vec<Candidate> = Vec::new();
-    let other = (
-        replace(&filtered, opts.mirrors(opts.area.other())),
-        CandidateKind::OtherAreaMirror,
-    );
-    for (list, kind) in [first, second, other] {
+    for (list, kind) in layers {
         let (healthy, cooling) = arrange(list, &out, is_cooling);
         out.extend(
             healthy
@@ -281,53 +231,47 @@ mod tests {
     }
 
     #[test]
-    fn candidates_order_and_other_area() {
+    fn candidates_order_and_layers() {
         let urls = v(&[
             "https://orig.bilivideo.com/a",
             "https://x.mcdn.bilivideo.cn/a",
+            "https://m2/a",
         ]);
         let opts = CdnOptions {
-            cn_mirrors: v(&["c1", "c2"]),
-            ov_mirrors: v(&["o1", "c1"]),
+            mirrors: v(&["m1", "m2"]),
             ..CdnOptions::default()
         };
+        // 默认：原始地址在前，镜像兜底；镜像层去掉与原始层重复的 m2
         let got = candidates(&urls, &opts, &|_| false);
-        let urls_of = |k: CandidateKind| -> Vec<&str> {
-            got.iter()
-                .filter(|c| c.kind == k)
-                .map(|c| c.url.as_str())
-                .collect()
-        };
+        let order: Vec<(&str, CandidateKind)> =
+            got.iter().map(|c| (c.url.as_str(), c.kind)).collect();
         assert_eq!(
-            urls_of(CandidateKind::Mirror),
-            ["https://c1/a", "https://c2/a"]
+            order,
+            [
+                ("https://orig.bilivideo.com/a", CandidateKind::Original),
+                ("https://m2/a", CandidateKind::Original),
+                ("https://m1/a", CandidateKind::Mirror),
+            ]
         );
-        assert_eq!(
-            urls_of(CandidateKind::Original),
-            ["https://orig.bilivideo.com/a"]
-        );
-        // 另一地区与前面重复的 c1 去掉
-        assert_eq!(urls_of(CandidateKind::OtherAreaMirror), ["https://o1/a"]);
-        assert_eq!(got[0].kind, CandidateKind::Mirror);
+        assert!(!CdnOptions::default().prefer_mirrors);
+        assert_eq!(CdnOptions::default().mirrors.len(), MIRRORS.len());
 
-        let not_preferred = CdnOptions {
-            prefer_mirrors: false,
-            area: Area::Ov,
+        // 镜像优先；冷却中的 m1 只挪到本层末尾，不跨层
+        let preferred = CdnOptions {
+            prefer_mirrors: true,
             ..opts
         };
-        // 首选地区为海外：海外镜像 [o1, c1]、另一地区 [c1, c2]；冷却中的 o1 只挪到本层末尾，不跨层
-        let got = candidates(&urls, &not_preferred, &|h| h == "o1");
+        let got = candidates(&urls, &preferred, &|h| h == "m1");
         let order: Vec<&str> = got.iter().map(|c| c.url.as_str()).collect();
         assert_eq!(
             order,
             [
-                "https://orig.bilivideo.com/a",
-                "https://c1/a",
-                "https://o1/a",
-                "https://c2/a"
+                "https://m2/a",
+                "https://m1/a",
+                "https://orig.bilivideo.com/a"
             ]
         );
-        assert_eq!(Area::Ov.other(), Area::Cn);
+        assert_eq!(got[2].kind, CandidateKind::Original);
     }
 
     #[test]
@@ -336,8 +280,7 @@ mod tests {
         let got = candidates(
             &urls,
             &CdnOptions {
-                cn_mirrors: vec![],
-                ov_mirrors: vec![],
+                mirrors: vec![],
                 ..CdnOptions::default()
             },
             &|_| false,

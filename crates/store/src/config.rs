@@ -75,26 +75,13 @@ pub struct Download {
     pub auto_retry_max_attempts: u8,
     /// 下载哪几路流
     pub streams: StreamSelection,
-    /// CDN 的首选地区：只决定候选地址的顺序，另一地区的镜像排在最后（#486，有意差异 D22）
-    pub cdn_area: CdnArea,
     /// 回退链在同画质的其他编码上重试（#486，R6 §2.5 第 2 条；P3 清单 Q5）
     pub fallback_other_codec: bool,
-    /// 国内镜像主机名；不设置时用内置列表（2.x `config.py:255-288`）。设为空列表表示不改写
+    /// CDN 镜像主机名：B 站下发的原始地址全部不可用时，把主机依次换成这些镜像再试。不设置时用内置列表
+    /// （国内 8 个在前、海外 2 个在后，2.x #569 的 `cdn_server_list`）；设为空列表表示不改写。
+    /// 不区分地区：取流接口签发的地址已经按出口地区分配了节点（有意差异 D22）
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cdn_mirrors_cn: Option<Vec<String>>,
-    /// 海外镜像主机名；不设置时用内置列表（2.x `config.py:300-309`）
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cdn_mirrors_ov: Option<Vec<String>>,
-}
-
-/// CDN 的首选地区（2.x `Area`）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum CdnArea {
-    /// 中国大陆与港澳台
-    Cn,
-    /// 其他地区
-    Ov,
+    pub cdn_mirrors: Option<Vec<String>>,
 }
 
 impl Default for Download {
@@ -106,10 +93,8 @@ impl Default for Download {
             speed_limit_mib_s: None,
             auto_retry_max_attempts: 5,
             streams: StreamSelection::Av,
-            cdn_area: CdnArea::Cn,
             fallback_other_codec: true,
-            cdn_mirrors_cn: None,
-            cdn_mirrors_ov: None,
+            cdn_mirrors: None,
         }
     }
 }

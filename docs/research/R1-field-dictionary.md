@@ -4,7 +4,7 @@
 |---|---|
 | 状态 | 调研稿 v0.1（供 P1 DTO / config schema v1 评审使用） |
 | 日期 | 2026-11-28 |
-| 参照 | 2.x 仓库 `D:\Projects\Python\Bili23_Downloader_V2.2`，分支 `refactor/quality-baseline` @ `492b87eb`（只读） |
+| 参照 | 2.x 仓库 `D:\Projects\Python\Bili23_Downloader_V2.2`，分支 `refactor/quality-baseline` @ `492b87eb`（只读）。2026-12-04 起 3.x 的对照基准是 v2.22.0（`bef5a5ec`，2.x 的最后一个版本），`492b87eb..v2.22.0` 的改动见 porting-ledger 第 22～29 行；本文涉及的配置项中，v2.22.0 去掉了地区（`area`）并把国内 / 海外两份 CDN 节点表合并为 `cdn_server_list`（ledger 第 22 行），新增"未登录下载确认"的开关（第 24 行），正文没有改动 |
 | 关联 | Plan 7.1–7.7；ADR-002（不继承 2.x 数据）、ADR-003（存储 / 代理 / Cookie）、ADR-004（crate 划分）、ADR-006（DTO / 配置接口）；设计草案 01（ParseSession）、02（命名模板）、03（媒体库 L1） |
 
 ## 0. 说明与图例

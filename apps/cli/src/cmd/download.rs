@@ -230,6 +230,31 @@ async fn select(
     Ok(app.prepare_selection(s, expr, max_pages).await?.node_ids)
 }
 
+/// 2.x #544：未登录（或登录已失效）时只能取到未登录可看的画质，用户往往下完才发现。CLI 不阻塞，只在要下载音视频流、
+/// 人类可读模式下提示一行（多一次 nav 请求；查不到登录状态时不提示）。GUI 的确认对话框见推迟事项 P5-30。
+async fn hint_if_anonymous(ctx: &Ctx, app: &App, streams: Option<StreamSelection>) {
+    if ctx.g.machine() || ctx.g.quiet {
+        return;
+    }
+    let streams = match streams {
+        Some(s) => s,
+        None => app
+            .config_get(Some("download.streams"))
+            .await
+            .ok()
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or(StreamSelection::Av),
+    };
+    if streams == StreamSelection::None {
+        return;
+    }
+    if app.login_status().await.is_ok_and(|s| !s.logged_in) {
+        ctx.note(
+            "提示：未登录（或登录已失效），只能下载未登录可看的画质（通常最高 480P）；用 `bili23 login qr` 登录后再下载可以拿到更高画质",
+        );
+    }
+}
+
 /// 建任务之后的提示：新建、替换、续传各几个（B7：新建 0 个时不说"保存到"）。
 fn announce(ctx: &Ctx, created: &bili23_domain::CreateReport, output_dir: &std::path::Path) {
     if !created.duplicates.is_empty() {
@@ -332,6 +357,7 @@ pub async fn run(ctx: &mut Ctx, mut a: DownloadArgs) -> Result<u8, CoreError> {
         non_interactive: !ctx.interactive(),
         ..CreateOptions::default()
     };
+    hint_if_anonymous(ctx, &app, streams).await;
     // 先订阅再建任务，事件不会漏
     let mut sub = app.subscribe(Filter::default(), None);
     let created = app.task_create(s, nodes, opts).await?;
