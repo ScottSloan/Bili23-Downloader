@@ -134,7 +134,7 @@ async fn parse_create_download_merge() {
     std::fs::write(
         dir.join("config").join("config.toml"),
         "schema_version = 1\n[parse]\npage_interval_ms = 0\nbatch_interval_ms = 0\n\
-         [download]\ncdn_mirrors_cn = []\ncdn_mirrors_ov = []\n",
+         [download]\ncdn_mirrors = []\n",
     )
     .unwrap();
     let app = App::start(AppOptions {
@@ -384,8 +384,7 @@ async fn extras_tags_and_registration() {
 page_interval_ms = 0
 batch_interval_ms = 0
          [download]
-cdn_mirrors_cn = []
-cdn_mirrors_ov = []
+cdn_mirrors = []
          [extras]
 danmaku_formats = [\"xml\", \"ass\"]
 nfo = true

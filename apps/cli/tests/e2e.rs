@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 const URL: &str = "https://www.bilibili.com/video/BV1GJ411x7h7";
 const MULTI_P: &str = "https://www.bilibili.com/video/BV1HW1MzZERS";
 const CONFIG: &str = "[parse]\npage_interval_ms = 0\nbatch_interval_ms = 0\n\
-    [download]\ncdn_mirrors_cn = []\ncdn_mirrors_ov = []\nauto_retry_max_attempts = 0\n";
+    [download]\ncdn_mirrors = []\nauto_retry_max_attempts = 0\n";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -490,6 +490,8 @@ async fn partial_and_total_failures() {
     let o = h.run(&["download", URL, "-o", &same_dir]).await;
     assert_eq!(o.code, 7, "{}\n{}", o.stdout, o.stderr);
     assert!(o.stderr.contains("接着运行 1 个"), "{}", o.stderr);
+    // 2.x #544：未登录时提示画质受限（只在人类可读模式下）
+    assert!(o.stderr.contains("未登录（或登录已失效）"), "{}", o.stderr);
     // 失败的原因在汇总（标准输出）中，出路在标准错误
     assert!(o.stdout.contains("FFmpeg 执行失败"), "{}", o.stdout);
     assert!(o.stderr.contains("bili23 task remove tsk_"), "{}", o.stderr);
@@ -498,6 +500,7 @@ async fn partial_and_total_failures() {
     // 换了输出目录：旧任务被替换（删除），按新选项新建（B1）
     let moved_dir = tmp2.path().join("out3").to_string_lossy().into_owned();
     let o = h.run(&["--json", "download", URL, "-o", &moved_dir]).await;
+    assert!(!o.stderr.contains("未登录"), "{}", o.stderr);
     assert_eq!(o.code, 7, "{}\n{}", o.stdout, o.stderr);
     let r = o.result();
     assert_eq!(r["replaced"].as_array().map(Vec::len), Some(1), "{r}");

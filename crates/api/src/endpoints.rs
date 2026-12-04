@@ -684,8 +684,11 @@ pub const CDN_HOST_BLACKLIST: [&str; 7] = [
     "ahdohpiechei.com",
 ];
 
-/// 国内 CDN 镜像（改写目标，2.x `util/common/config.py:255-288`）：华为 3 个、腾讯 3 个、阿里 2 个。都属于 C01。
-pub const CDN_MIRRORS_CN: [&str; 8] = [
+/// CDN 镜像（改写目标）：前 8 个是 2.x 原先的国内列表（华为 3 个、腾讯 3 个、阿里 2 个，`util/common/config.py:255-288`），
+/// 后 2 个是原先的海外列表（`config.py:300-309`），都属于 C01。2.x #569（`7637ac8e`）取消地区选择，两份合并为一份
+/// `cdn_server_list`，顺序为"国内在前、海外在后"，与这里一致。Akamai 作为改写目标一律 403，不在列表中
+/// （它下发的原始地址照常可用，`config.py:254-275`）。
+pub const CDN_MIRRORS: [&str; 10] = [
     "upos-sz-mirror08c.bilivideo.com",
     "upos-sz-mirrorhw.bilivideo.com",
     "upos-sz-mirrorhwb.bilivideo.com",
@@ -694,13 +697,12 @@ pub const CDN_MIRRORS_CN: [&str; 8] = [
     "upos-sz-mirrorcoso1.bilivideo.com",
     "upos-sz-mirrorali.bilivideo.com",
     "upos-sz-mirroralib.bilivideo.com",
-];
-
-/// 海外 CDN 镜像（2.x `config.py:300-309`）。Akamai 作为改写目标一律 403，2.x 已移除（`config.py:290-298`）。
-pub const CDN_MIRRORS_OV: [&str; 2] = [
     "upos-sz-mirroraliov.bilivideo.com",
     "upos-sz-mirrorcosov.bilivideo.com",
 ];
+
+/// [`CDN_MIRRORS`] 中属于 2.x 原国内列表的个数（黄金样例 `cdn/` 按冻结点的 2.x 导出，仍分国内、海外两份）。
+pub const CDN_MIRRORS_CN_LEN: usize = 8;
 
 endpoint!(
     ZONE,
@@ -709,13 +711,13 @@ endpoint!(
     P("/x/web-interface/zone"),
     Get,
     Json,
-    "出口地区；代理测试",
+    "出口地区；代理测试（3.x 不做地区检测：2.x #569 已取消）",
     auth = None,
     signing = None,
     web = "路径含 web-interface",
     others = false,
     src = "util/network/area.py:13,75",
-    fixture = Pending("P3 随 CDN 选择一起录制")
+    fixture = Pending("未使用：2.x #569 取消了地区检测，留作代理测试的候选")
 );
 
 // ---- 第 4 组：附加内容 ----

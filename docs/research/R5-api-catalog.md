@@ -421,3 +421,11 @@ P2 的录制（`fixtures/api/`）与本机真实冒烟（P2 报告第 2.2 节）
 | 易变点 4：ExClimbWuzhi 是否真正激活 buvid3 | 【事实】按第 8 节的判断方法：激活后 P21（UP 主空间）第 1 页在冒烟中 2.22 与 3.x 下都成功；第 2 页在 P2 补录时（2.22）成功 | 冒烟；`parse/space_p2.anon` |
 
 第 9 节其余各项的去向：第 2 项的用例命名已定为 `parse.add_sources`（ADR-006"P2 落地的细节"）；第 3 项的重试策略见 porting-ledger 有意差异 D1（P2 已实现）；第 4 项的合规规则与 A2 摘要已在 P1、P2 落地（`xtask/compliance-rules.toml`、PR #520）；第 5 项的录制见 `fixtures/api/`（P0 录制，P2 补录 5 个文件）。
+
+## 后续注记（2026-12-04，2.x #569）
+
+> 正文按冻结点 `492b87eb` 的 2.x 写成，保留原样。2.x 在冻结点之后的 `7637ac8e`（porting-ledger 第 22 行）改动了 C01、C02 与 C04 的用法；以本节为准：
+
+1. C01 / C02：探测只发一次 `Range: bytes=0-0` 的 GET（原先的 C02），不再发 HEAD（C01 的"HEAD"一栏作废）。3.x 同样如此（`crates/download/src/probe.rs`）。
+2. C04（zone，出口地区）：2.x 取消了地区检测，不再调用；3.x 从未调用，接口目录中保留为代理测试的候选。
+3. 第 8 节易变点第 14 条"冒烟中对每个镜像改写后发 HEAD"：改为发 `Range: bytes=0-0` 的 GET。镜像表已合并为 10 个（`crates/api/src/endpoints.rs` 的 `CDN_MIRRORS`）。
