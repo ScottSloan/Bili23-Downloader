@@ -75,6 +75,18 @@ if sys.platform == "win32":
 
         sys.exit(1)
 
+# --------- 打包产物自检 ---------
+
+# 发布流水线用随包的启动器带 --self-check 跑一遍，验证产物本身能用（见 util/misc/self_check.py）。
+# 必须排在日志配置之前：要先切到 Qt 测试模式，日志与配置才不会写进用户的真实目录。
+# 不带该参数时连模块都不导入，不进启动路径
+SELF_CHECK_MODE = "--self-check" in sys.argv
+
+if SELF_CHECK_MODE:
+    from util.misc import self_check
+
+    self_check.prepare()
+
 from PySide6.QtCore import QStandardPaths
 
 from logging.handlers import TimedRotatingFileHandler
@@ -376,7 +388,10 @@ class Application(QApplication):
         self.aboutToQuit.connect(self.cleanup_instance_state)
         self.network_ready.connect(self.init_auth_info)
 
-        self.init_single_instance()
+        # 自检不参与单实例：本机已开着一个实例时，它会被当成第二个实例，
+        # 唤醒那个实例后就直接退出了，什么也没检查
+        if not SELF_CHECK_MODE:
+            self.init_single_instance()
 
         if sys.platform == "win32":
             self.app_mutex_handle = self._msw_create_mutex(APP_MUTEX_NAME)
@@ -702,16 +717,21 @@ def _main():
     # Qt 需要在 QApplication 构造时读取平台参数。仅对特殊的 Windows 7
     # 兼容版自动添加参数，同时尊重用户显式传入的 -platform 选项。
     #
-    # --ensure-running 是本程序自己的开关（见 Application.ensure_running_mode），
+    # --ensure-running（见 Application.ensure_running_mode）与 --self-check 是本程序自己的开关，
     # 不传给 Qt，避免它对未知参数发出警告
-    app_args = [arg for arg in sys.argv if arg != ENSURE_RUNNING_FLAG]
+    app_args = [arg for arg in sys.argv if arg not in (ENSURE_RUNNING_FLAG, "--self-check")]
 
     if qt_win7_compatible and not any(arg == "-platform" or arg.startswith("-platform=") for arg in app_args):
         app_args.extend(["-platform", "windows:nodirectwrite"])
 
     app = Application(app_args)
     app.setup_app()
-    
+
+    # 三个平台的启动器都是 import main 后调用 _main()，不以 __main__ 运行本文件，
+    # 自检的入口只能放在这里。run() 不会返回，结果出来后经 shutdown_process 结束进程
+    if SELF_CHECK_MODE:
+        self_check.run(app, terminate = shutdown_process)
+
     from gui.interface.main_window import MainWindow
 
     app.window = MainWindow()
