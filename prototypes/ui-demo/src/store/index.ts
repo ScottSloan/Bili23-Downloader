@@ -5,8 +5,19 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { CardStyle, ColorMode, DirectionId } from "../theme/directions";
-import { initialSessions, morePages, sessionFromCollections, sessionFromUrl, suggestedSelection, type MyCollection, type ParseSession } from "../mock/parse";
-import { makeTasks, type Task } from "../mock/downloads";
+import {
+  RECENT_PARSES,
+  initialSessions,
+  morePages,
+  sessionFromCollections,
+  sessionFromUrl,
+  suggestedSelection,
+  type MyCollection,
+  type ParseSession,
+  type ParseSource,
+  type RecentParse,
+} from "../mock/parse";
+import { AUDIO_FROM, makeTasks, type Task } from "../mock/downloads";
 import { initialRules, type NamingRule } from "../mock/naming";
 
 export type Page = "parse" | "downloads" | "library" | "naming" | "settings";
@@ -35,7 +46,9 @@ export const DEFAULT_TREE_COLUMNS: TreeColumnPref[] = [
   { key: "time", show: true },
   { key: "up", show: false },
 ];
-/** 标题栏窗口按钮：auto = 按系统（macOS 红绿灯，其他系统用 Windows 式按钮）；demo 可在控制台强制切换 */
+/** 列表视图按哪一列排序；null 是原来的顺序 */
+export type SortState = { key: TreeColumnKey; dir: "asc" | "desc" } | null;
+/** 标题栏窗口按钮：auto = 按系统（macOS 红绿灯，其他系统用 Windows 式按钮）；外观抽屉里可以强制切换 */
 export type WindowControls = "auto" | "windows" | "mac";
 
 interface UiState {
@@ -149,9 +162,20 @@ export const useUi = create<UiState>()(
 
 interface ParseState {
   sessions: ParseSession[];
+  /** 当前标签页；空串表示正在看新标签页 */
   activeId: string;
+  /** 打开新标签页之前看的标签页：关掉新标签页时回到它 */
+  lastActiveId: string;
+  /** 最近解析（新标签页里显示，可以清除） */
+  recent: RecentParse[];
   view: Record<string, ViewMode>;
   selection: Record<string, Set<string>>;
+  /** 各标签页的筛选词 */
+  query: Record<string, string>;
+  /** 各标签页的列表视图按哪一列排序 */
+  sort: Record<string, SortState>;
+  /** 收起的来源、分组、多P稿件（id 在所有标签页里不重复） */
+  collapsed: Set<string>;
   /** 正在"解析中"的新标签（演示骨架屏） */
   loadingIds: Set<string>;
   setActive: (id: string) => void;
@@ -162,11 +186,20 @@ interface ParseState {
   moveTab: (id: string, toId: string) => void;
   setView: (id: string, v: ViewMode) => void;
   setSelection: (id: string, sel: Set<string>) => void;
+  setQuery: (id: string, q: string) => void;
+  setSort: (id: string, sort: SortState) => void;
+  setCollapsed: (ids: string[], on: boolean) => void;
   toggle: (id: string, itemIds: string[], on: boolean) => void;
-  openUrl: (url: string) => void;
+  /** 关掉新标签页，回到之前看的标签页 */
+  closeNewTab: () => void;
+  /** url 可以是多行，一行一个链接；known 是从"最近解析"再次打开时已知的标题与类型 */
+  openUrl: (url: string, known?: { title: string; kind: string }) => void;
   openCollections: (list: MyCollection[]) => void;
+  clearRecent: () => void;
   /** 分页来源再加载 n 页（demo：约 0.8 秒后追加模拟数据） */
   loadPages: (sessionId: string, sourceId: string, n: number) => void;
+  /** 重新解析失败的来源（demo：示例链接确实不存在，约 0.8 秒后仍然失败） */
+  retrySource: (sessionId: string, sourceId: string) => void;
   /** 把条目标记为"排队中"（点下载、加入下载队列后） */
   queueItems: (sessionId: string, itemIds: string[]) => void;
   /** 模拟下载推进：正在下载的条目进度增加，完成后变为已下载；每个标签同时最多 PER_TAB 个在下载，排队的依次补上 */
@@ -177,6 +210,14 @@ interface ParseState {
 const PER_TAB = 1;
 
 type Item = ParseSession["sources"][number]["groups"][number]["items"][number];
+
+/** 分P有变化时，多P稿件自己的状态跟着重算：全部下载完是"已下载"，只有一部分时写明几个 */
+function withParts(it: Item, parts: Item[]): Item {
+  const done = parts.filter((p) => p.lib === "complete").length;
+  if (!done) return { ...it, parts };
+  if (done < parts.length) return { ...it, parts, lib: "partial", libNote: `已下载 ${done}/${parts.length} 个分P` };
+  return { ...it, parts, lib: "complete", libNote: "已下载", quality: parts[0].quality };
+}
 
 /** 只替换有变化的条目（其余对象保持不变，卡片的 memo 不会无谓重绘） */
 function mapItems(sess: ParseSession, fn: (it: Item) => Item): ParseSession {
@@ -194,7 +235,7 @@ function mapItems(sess: ParseSession, fn: (it: Item) => Item): ParseSession {
             if (q !== p) pc = true;
             return q;
           });
-          if (pc) next = { ...next, parts };
+          if (pc) next = withParts(next, parts);
         }
         if (next !== it) gc = true;
         return next;
@@ -210,15 +251,30 @@ function mapItems(sess: ParseSession, fn: (it: Item) => Item): ParseSession {
   return changed ? { ...sess, sources } : sess;
 }
 
+/** 只改某个会话里的某个来源 */
+function patchSource(sessions: ParseSession[], sessionId: string, sourceId: string, fn: (src: ParseSource) => ParseSource): ParseSession[] {
+  return sessions.map((x) => (x.id !== sessionId ? x : { ...x, sources: x.sources.map((src) => (src.id === sourceId ? fn(src) : src)) }));
+}
+
 const firstSessions = initialSessions();
 
 export const useParse = create<ParseState>((set, get) => ({
   sessions: firstSessions,
   activeId: params.get("tab") ?? firstSessions[0].id,
+  lastActiveId: "",
+  recent: RECENT_PARSES,
   view: Object.fromEntries(firstSessions.map((s) => [s.id, (params.get("view") as ViewMode) ?? useUi.getState().defaultView])),
   selection: Object.fromEntries(firstSessions.map((s) => [s.id, suggestedSelection(s)])),
+  query: {},
+  sort: {},
+  collapsed: new Set(),
   loadingIds: new Set(),
-  setActive: (activeId) => set({ activeId }),
+  setActive: (activeId) => set((s) => ({ activeId, lastActiveId: s.activeId || s.lastActiveId })),
+  closeNewTab: () =>
+    set((s) => {
+      const back = s.sessions.find((x) => x.id === s.lastActiveId) ?? s.sessions.at(-1);
+      return back ? { activeId: back.id } : {};
+    }),
   close: (id) =>
     set((s) => {
       const i = s.sessions.findIndex((x) => x.id === id);
@@ -251,6 +307,15 @@ export const useParse = create<ParseState>((set, get) => ({
     }),
   setView: (id, v) => set((s) => ({ view: { ...s.view, [id]: v } })),
   setSelection: (id, sel) => set((s) => ({ selection: { ...s.selection, [id]: sel } })),
+  setQuery: (id, q) => set((s) => ({ query: { ...s.query, [id]: q } })),
+  setSort: (id, sort) => set((s) => ({ sort: { ...s.sort, [id]: sort } })),
+  setCollapsed: (ids, on) =>
+    set((s) => {
+      if (ids.every((id) => s.collapsed.has(id) === on)) return {};
+      const collapsed = new Set(s.collapsed);
+      ids.forEach((id) => (on ? collapsed.add(id) : collapsed.delete(id)));
+      return { collapsed };
+    }),
   toggle: (id, itemIds, on) =>
     set((s) => {
       const next = new Set(s.selection[id]);
@@ -258,10 +323,7 @@ export const useParse = create<ParseState>((set, get) => ({
       return { selection: { ...s.selection, [id]: next } };
     }),
   loadPages: (sessionId, sourceId, n) => {
-    const patch = (fn: (src: ParseSession["sources"][number]) => ParseSession["sources"][number]) =>
-      set((s) => ({
-        sessions: s.sessions.map((x) => (x.id !== sessionId ? x : { ...x, sources: x.sources.map((src) => (src.id === sourceId ? fn(src) : src)) })),
-      }));
+    const patch = (fn: (src: ParseSource) => ParseSource) => set((s) => ({ sessions: patchSource(s.sessions, sessionId, sourceId, fn) }));
     patch((src) => ({ ...src, state: "loading" }));
     setTimeout(
       () =>
@@ -274,6 +336,12 @@ export const useParse = create<ParseState>((set, get) => ({
       800,
     );
   },
+  retrySource: (sessionId, sourceId) => {
+    const patch = (state: ParseSource["state"]) => set((s) => ({ sessions: patchSource(s.sessions, sessionId, sourceId, (src) => ({ ...src, state })) }));
+    patch("loading");
+    setTimeout(() => patch("failed"), 800);
+  },
+  clearRecent: () => set({ recent: [] }),
   queueItems: (sessionId, itemIds) => {
     const ids = new Set(itemIds);
     set((s) => ({
@@ -314,10 +382,12 @@ export const useParse = create<ParseState>((set, get) => ({
       selection: { ...s.selection, [sess.id]: suggestedSelection(sess) },
     }));
   },
-  openUrl: (url) => {
+  openUrl: (url, known) => {
     const n = get().sessions.length;
-    const sess = sessionFromUrl(url, n);
+    const sess = sessionFromUrl(url, n, known);
+    const opened = sess.sources.map((src): RecentParse => ({ title: src.title, kind: src.kindLabel, url: src.url, time: Date.now() }));
     set((s) => ({
+      recent: [...opened, ...s.recent.filter((r) => !opened.some((o) => o.url === r.url))].slice(0, 8),
       sessions: [...s.sessions, sess],
       activeId: sess.id,
       view: { ...s.view, [sess.id]: useUi.getState().defaultView },
@@ -335,10 +405,17 @@ export const useParse = create<ParseState>((set, get) => ({
   },
 }));
 
+/** 新建任务时由解析页给出的信息；状态、进度等由下载模块填写 */
+type NewTask = Omit<Task, "id" | "progress" | "speed" | "status" | "error" | "createdAt" | "completedAt">;
+
 interface DownloadState {
   tasks: Task[];
-  add: (titles: { title: string; sub: string; kind: string; coverSeed: number }[]) => void;
+  add: (items: NewTask[]) => void;
   setStatus: (ids: string[], status: Task["status"]) => void;
+  /** 全部暂停：正在下载和排队中的任务 */
+  pauseAll: () => void;
+  /** 全部开始：已暂停的任务回到队列 */
+  startAll: () => void;
   remove: (ids: string[]) => void;
   tick: () => void;
 }
@@ -348,24 +425,7 @@ export const useDownloads = create<DownloadState>((set) => ({
   add: (items) =>
     set((s) => ({
       tasks: [
-        ...items.map((it, i) => ({
-          id: `new${Date.now()}-${i}`,
-          title: it.title,
-          sub: it.sub,
-          kind: it.kind,
-          quality: "1080P 高码率 · AVC",
-          up: it.sub,
-          duration: 600 + i * 41,
-          audio: "192K",
-          container: "MP4",
-          extras: ["弹幕", "字幕", "元数据"],
-          size: (200 + i * 37) * 1024 * 1024,
-          progress: 0,
-          speed: 0,
-          status: "queued" as const,
-          coverSeed: it.coverSeed,
-          createdAt: Date.now(),
-        })),
+        ...items.map((it, i) => ({ ...it, id: `new${Date.now()}-${i}`, progress: 0, speed: 0, status: "queued" as const, createdAt: Date.now() })),
         ...s.tasks,
       ],
     })),
@@ -374,6 +434,8 @@ export const useDownloads = create<DownloadState>((set) => ({
       const idSet = new Set(ids);
       return { tasks: s.tasks.map((t) => (idSet.has(t.id) ? { ...t, status, speed: 0 } : t)) };
     }),
+  pauseAll: () => set((s) => ({ tasks: s.tasks.map((t) => (t.status === "downloading" || t.status === "queued" ? { ...t, status: "paused" as const, speed: 0 } : t)) })),
+  startAll: () => set((s) => ({ tasks: s.tasks.map((t) => (t.status === "paused" ? { ...t, status: "queued" as const } : t)) })),
   remove: (ids) =>
     set((s) => {
       const idSet = new Set(ids);
@@ -388,15 +450,19 @@ export const useDownloads = create<DownloadState>((set) => ({
           // 每个任务约 2～4 分钟下完，demo 能长时间保持有任务在下载
           const p = Math.min(1, t.progress + (0.002 + Math.random() * 0.006));
           active++;
-          if (p >= 1) return { ...t, progress: 1, status: "merging" as const, speed: 0, stage: "合并音视频" };
-          return { ...t, progress: p, speed: (4 + Math.random() * 12) * 1024 * 1024 };
+          if (p >= 1) {
+            const done = { ...t, progress: 1, speed: 0, stage: undefined };
+            return t.merge ? { ...done, status: "merging" as const } : { ...done, status: "completed" as const, completedAt: Date.now() };
+          }
+          const stage = t.stage === "视频流" && t.audio && p >= AUDIO_FROM ? "音频流" : t.stage;
+          return { ...t, stage, progress: p, speed: (4 + Math.random() * 12) * 1024 * 1024 };
         }
-        if (t.status === "merging" && Math.random() < 0.08) return { ...t, status: "completed" as const, stage: undefined, completedAt: Date.now() };
+        if (t.status === "merging" && Math.random() < 0.08) return { ...t, status: "completed" as const, completedAt: Date.now() };
         return t;
       });
       if (active < 4) {
         const q = tasks.findIndex((t) => t.status === "queued");
-        if (q >= 0) tasks[q] = { ...tasks[q], status: "downloading", stage: "视频流" };
+        if (q >= 0) tasks[q] = { ...tasks[q], status: "downloading", stage: tasks[q].stage ?? "视频流" };
       }
       return { tasks };
     }),
@@ -407,6 +473,17 @@ interface NamingState {
   activeId: string;
   setActive: (id: string) => void;
   update: (rule: NamingRule) => void;
+  /** 加到末尾并设为当前规则 */
+  add: (rule: NamingRule) => void;
+  /** 删的是当前规则时，切到它前面的一条 */
+  remove: (id: string) => void;
+}
+
+/** 有规则的类型总有一条默认规则（"全部类型"不算）：原来的默认改作他用或删掉后，由同类型的第一条接替 */
+function fillDefaults(rules: NamingRule[]): NamingRule[] {
+  const typed = rules.filter((r) => r.appliesTo !== "全部类型");
+  const heirs = typed.filter((r) => !typed.some((x) => x.isDefault && x.appliesTo === r.appliesTo) && typed.find((x) => x.appliesTo === r.appliesTo) === r);
+  return heirs.length ? rules.map((r) => (heirs.includes(r) ? { ...r, isDefault: true } : r)) : rules;
 }
 
 export const useNaming = create<NamingState>((set) => {
@@ -415,6 +492,13 @@ export const useNaming = create<NamingState>((set) => {
     rules,
     activeId: rules[0].id,
     setActive: (activeId) => set({ activeId }),
-    update: (rule) => set((s) => ({ rules: s.rules.map((r) => (r.id === rule.id ? rule : r)) })),
+    update: (rule) => set((s) => ({ rules: fillDefaults(s.rules.map((r) => (r.id === rule.id ? rule : r))) })),
+    add: (rule) => set((s) => ({ rules: [...s.rules, rule], activeId: rule.id })),
+    remove: (id) =>
+      set((s) => {
+        const i = s.rules.findIndex((r) => r.id === id);
+        const rules = fillDefaults(s.rules.filter((r) => r.id !== id));
+        return { rules, activeId: s.activeId === id ? (rules[Math.max(0, i - 1)]?.id ?? "") : s.activeId };
+      }),
   };
 });

@@ -17,6 +17,7 @@ import {
 } from "@fluentui/react-components";
 import { Code20Regular } from "@fluentui/react-icons";
 import type { ParseSession } from "../../mock/parse";
+import { useSurfaceMotion } from "../../theme/context";
 import { EXPR_HINTS, resolveExpr } from "./selectExpr";
 
 const useStyles = makeStyles({
@@ -37,7 +38,7 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     ":hover": { background: tokens.colorSubtleBackgroundHover, color: tokens.colorNeutralForeground1 },
   },
-  code: { fontFamily: tokens.fontFamilyMonospace, color: "var(--b23-brand)" },
+  code: { fontFamily: tokens.fontFamilyMonospace, color: "var(--b23-brand-fg)" },
   label: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
 });
 
@@ -53,10 +54,12 @@ export function ExprDialog({
   onApply: (ids: Set<string>) => void;
 }) {
   const s = useStyles();
+  const surfaceMotion = useSurfaceMotion();
   const [expr, setExpr] = useState("");
   const ref = useRef<HTMLInputElement>(null);
   const r = useMemo(() => resolveExpr(session, expr), [session, expr]);
-  const ok = !!expr.trim() && !r.error;
+  const ok = !r.error && r.ids.size > 0;
+  const status = !expr.trim() ? "多个条件用空格分隔，! 表示排除" : (r.error ?? (r.ids.size ? `将选中 ${r.ids.size} 项，替换当前选择` : "没有符合条件的条目"));
 
   useEffect(() => {
     if (open) setTimeout(() => ref.current?.focus(), 0);
@@ -65,7 +68,7 @@ export function ExprDialog({
   const apply = () => ok && onApply(r.ids);
 
   return (
-    <Dialog open={open} onOpenChange={(_, d) => !d.open && onCancel()}>
+    <Dialog open={open} onOpenChange={(_, d) => !d.open && onCancel()} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 520 }}>
         <DialogBody>
           <DialogTitle>用表达式选择</DialogTitle>
@@ -76,14 +79,14 @@ export function ExprDialog({
               onChange={(_, d) => setExpr(d.value)}
               onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), apply())}
               contentBefore={<Code20Regular />}
-              placeholder="例如 1-12 !5、main、not-in-library"
+              placeholder="例如 1-12 !5"
               aria-label="选择表达式"
               style={{ fontFamily: tokens.fontFamilyMonospace }}
             />
-            <div className={s.status} style={{ color: r.error ? tokens.colorStatusDangerForeground1 : tokens.colorNeutralForeground3 }}>
-              {r.error ?? (expr.trim() ? `将选中 ${r.ids.size} 项（替换当前选择）` : "多个条件用空格分隔，! 表示排除")}
+            <div className={s.status} role="status" style={{ color: r.error ? tokens.colorStatusDangerForeground1 : tokens.colorNeutralForeground3 }}>
+              {status}
             </div>
-            <div className={s.label}>常用写法（点一下追加）</div>
+            <div className={s.label}>常用写法</div>
             <div className={s.hints}>
               {EXPR_HINTS.map((h) => (
                 <button

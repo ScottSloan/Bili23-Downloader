@@ -6,7 +6,7 @@ import { forwardRef } from "react";
 import { Button } from "@fluentui/react-components";
 import { ArrowLeft16Regular } from "@fluentui/react-icons";
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
-import { PAGE_PAD, PageTitle } from "./PageTitle";
+import { PAGE_PAD, PageTitle, SCROLL_PAD_RIGHT } from "./PageTitle";
 
 /** 侧栏宽度（两页共用） */
 export const PANE_SIDE_WIDTH = 220;
@@ -15,11 +15,10 @@ const useStyles = makeStyles({
   root: { display: "grid", gridTemplateColumns: `${PANE_SIDE_WIDTH}px minmax(0,1fr)`, height: "100%" },
   side: { padding: `${PAGE_PAD.top}px 10px`, borderRight: "1px solid var(--b23-stroke)", display: "flex", flexDirection: "column", gap: "2px", overflowY: "auto" },
   // 侧栏左内边距 10px + 10px = 页面统一的 20px
-  title: { padding: `0 ${PAGE_PAD.left - 10}px 12px` },
-  main: { overflow: "auto", padding: "18px 28px 60px" },
+  title: { padding: `0 ${PAGE_PAD.x - 10}px 12px` },
+  // 内容区拉通到右边（与下载页一致），不限制最大宽度
+  main: { overflow: "auto", scrollbarGutter: "stable", padding: `${PAGE_PAD.top}px ${SCROLL_PAD_RIGHT}px 60px ${PAGE_PAD.x}px` },
   smooth: { scrollBehavior: "smooth" },
-  // 内容区拉通到右边（与下载页一致），不再限制最大宽度
-  content: {},
   item: {
     display: "flex",
     alignItems: "center",
@@ -73,7 +72,7 @@ export const TwoPane = forwardRef<HTMLDivElement, Props>(function TwoPane({ titl
         {side}
       </nav>
       <div ref={mainRef} className={mergeClasses(s.main, smooth && s.smooth)}>
-        <div className={mergeClasses(s.content, contentClassName)}>{children}</div>
+        <div className={contentClassName}>{children}</div>
       </div>
     </div>
   );

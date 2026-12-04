@@ -1,10 +1,9 @@
 /**
- * 可收起的输入框：默认是一个带图标（可选带文字）的按钮，点开后展开成输入框并自动聚焦；
- * 失去焦点且没有内容时自动收回，Esc 清空并收回。用于解析页的"筛选"和"选择表达式"，
- * 避免两个常驻输入框并排、被误认为同一种搜索框。
+ * 可收起的输入框：默认是一个只有图标的按钮，点开后展开成输入框并自动聚焦；
+ * 失去焦点且没有内容时自动收回，Esc 清空并收回。用于解析页的筛选。
  */
 import { useEffect, useRef } from "react";
-import { Button, Input, Tooltip } from "@fluentui/react-components";
+import { Button, Input, Tooltip, useMergedRefs } from "@fluentui/react-components";
 import { Dismiss12Regular } from "@fluentui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
 import { enter, exit } from "../theme/motion";
@@ -14,22 +13,30 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   value: string;
   onChange: (v: string) => void;
-  onEnter?: () => void;
   icon: React.ReactElement;
+  /** 按钮的悬停提示，也是输入框的占位文字与可访问名称 */
   label: string;
-  placeholder: string;
   width?: number;
-  tooltip?: string;
-  ariaLabel: string;
-  /** 收起时只显示图标（文字放进悬停提示） */
-  iconOnly?: boolean;
+  /** 收起时的按钮：在别处清除内容后，焦点可以放到它上面 */
+  buttonRef?: React.Ref<HTMLButtonElement>;
 }
 
-export function ExpandBox({ open, onOpenChange, value, onChange, onEnter, icon, label, placeholder, width = 240, tooltip, ariaLabel, iconOnly }: Props) {
+export function ExpandBox({ open, onOpenChange, value, onChange, icon, label, width = 240, buttonRef }: Props) {
   const ref = useRef<HTMLInputElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const btnRefs = useMergedRefs(btnRef, buttonRef);
+  // 点按钮打开时把焦点移进来，清空并收起时把焦点还给按钮；
+  // 切回一个本来就有筛选词的标签页、失去焦点自动收起时不动焦点
+  const moveFocus = useRef(false);
   useEffect(() => {
-    if (open) ref.current?.focus();
+    if (moveFocus.current) (open ? ref.current : btnRef.current)?.focus();
+    moveFocus.current = false;
   }, [open]);
+  const clear = () => {
+    moveFocus.current = true;
+    onChange("");
+    onOpenChange(false);
+  };
   return (
     <AnimatePresence mode="popLayout" initial={false}>
       {open ? (
@@ -45,38 +52,30 @@ export function ExpandBox({ open, onOpenChange, value, onChange, onEnter, icon, 
             size="small"
             style={{ width }}
             value={value}
-            aria-label={ariaLabel}
-            placeholder={placeholder}
+            aria-label={label}
+            placeholder={label}
             contentBefore={icon}
-            contentAfter={
-              <Button
-                size="small"
-                appearance="transparent"
-                icon={<Dismiss12Regular />}
-                aria-label="清空并收起"
-                onClick={() => {
-                  onChange("");
-                  onOpenChange(false);
-                }}
-              />
-            }
+            contentAfter={<Button size="small" appearance="transparent" icon={<Dismiss12Regular />} aria-label="清空并收起" onClick={clear} />}
             onChange={(_, d) => onChange(d.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") onEnter?.();
-              if (e.key === "Escape") {
-                onChange("");
-                onOpenChange(false);
-              }
+              if (e.key === "Escape" && !e.nativeEvent.isComposing) clear();
             }}
             onBlur={() => !value && onOpenChange(false)}
           />
         </motion.span>
       ) : (
         <motion.span key="btn" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: enter }} exit={{ opacity: 0, transition: exit }}>
-          <Tooltip content={tooltip ?? label} relationship={iconOnly ? "label" : "description"}>
-            <Button size="small" appearance="subtle" icon={icon} onClick={() => onOpenChange(true)}>
-              {iconOnly ? undefined : label}
-            </Button>
+          <Tooltip content={label} relationship="label">
+            <Button
+              ref={btnRefs}
+              size="small"
+              appearance="subtle"
+              icon={icon}
+              onClick={() => {
+                moveFocus.current = true;
+                onOpenChange(true);
+              }}
+            />
           </Tooltip>
         </motion.span>
       )}

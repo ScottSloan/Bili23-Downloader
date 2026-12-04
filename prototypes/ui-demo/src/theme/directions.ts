@@ -2,7 +2,8 @@
  * 主题风格（【已定·2026-12-01】"晴空""放映厅""简约"三套，用户可在设置中切换；初稿的"樱桃汽水"已并入晴空）。
  *
  * 每套风格 = 默认强调色 + 表面色（明 / 暗）+ 圆角 + 阴影；强调色可以由用户自定义（预设色板或取色）。
- * 自定义颜色只取色相与饱和度，亮度由 16 级色阶统一决定，保证任何颜色在明暗主题下的对比度都可控。
+ * 自定义颜色只取色相与饱和度，亮度由 16 级色阶统一决定；同一档里不同色相的实际明暗差别很大（青绿、琥珀远比蓝色亮），
+ * 所以压在品牌色上的文字、用作文字的品牌色，都按实测对比度再选一次（onColor、brandFgSteps、brandFgDark）。
  * 主题 = Fluent 品牌色色阶（BrandVariants）+ 对 Fluent token 的少量覆盖 + Fluent 没有的扩展变量（`--b23-*`）。
  */
 import {
@@ -52,8 +53,6 @@ interface SurfaceSet {
   card: string;
   /** 卡片悬停 */
   cardHover: string;
-  /** 导航栏 */
-  nav: string;
   /** 分隔线 */
   stroke: string;
 }
@@ -62,7 +61,7 @@ export const DIRECTIONS: Direction[] = [
   {
     id: "fluent",
     name: "晴空",
-    tagline: "明亮通透：带文字的展开式导航，表面随强调色轻轻染色，柔和的彩色阴影与较大圆角",
+    tagline: "明亮通透，导航带文字",
     brand: { hue: 205, sat: 88 },
     accent2: "#7A5AF8",
     radius: { s: 6, m: 10, l: 14, xl: 20 },
@@ -78,7 +77,6 @@ export const DIRECTIONS: Direction[] = [
         canvas: "#F7F9FB",
         card: "#FFFFFF",
         cardHover: "#F5F8FB",
-        nav: "rgba(238,241,245,0.85)",
         stroke: "#E1E5EA",
       },
       dark: {
@@ -86,7 +84,6 @@ export const DIRECTIONS: Direction[] = [
         canvas: "#202328",
         card: "#2A2D33",
         cardHover: "#31353C",
-        nav: "rgba(27,29,33,0.85)",
         stroke: "#363A41",
       },
     },
@@ -98,7 +95,7 @@ export const DIRECTIONS: Direction[] = [
   {
     id: "cinema",
     name: "放映厅",
-    tagline: "沉浸媒体中心：深色优先、窄栏导航把空间让给海报，中性深色表面，对比更强",
+    tagline: "深色沉浸，窄导航给封面留出空间",
     brand: { hue: 172, sat: 70 },
     accent2: "#F5A524",
     radius: { s: 4, m: 8, l: 10, xl: 14 },
@@ -114,7 +111,6 @@ export const DIRECTIONS: Direction[] = [
         canvas: "#F4F5F7",
         card: "#FFFFFF",
         cardHover: "#F0F3F4",
-        nav: "rgba(233,236,239,0.9)",
         stroke: "#DADFE3",
       },
       dark: {
@@ -122,7 +118,6 @@ export const DIRECTIONS: Direction[] = [
         canvas: "#10141A",
         card: "#171C23",
         cardHover: "#1E242D",
-        nav: "rgba(11,14,18,0.92)",
         stroke: "#232A33",
       },
     },
@@ -134,7 +129,7 @@ export const DIRECTIONS: Direction[] = [
   {
     id: "minimal",
     name: "简约",
-    tagline: "macOS 式的简洁窗口：侧栏贯通到顶部，白色内容区，封面卡片没有底框，强调色只作点缀",
+    tagline: "类似 macOS 的简洁窗口",
     brand: { hue: 211, sat: 100 },
     accent2: "#FF9F0A",
     radius: { s: 6, m: 8, l: 10, xl: 12 },
@@ -150,7 +145,6 @@ export const DIRECTIONS: Direction[] = [
         canvas: "#FFFFFF",
         card: "#FFFFFF",
         cardHover: "#F5F5F7",
-        nav: "#ECECEF",
         stroke: "#E2E2E6",
       },
       dark: {
@@ -158,7 +152,6 @@ export const DIRECTIONS: Direction[] = [
         canvas: "#1E1E20",
         card: "#262628",
         cardHover: "#2E2E31",
-        nav: "#2A2A2D",
         stroke: "#38383C",
       },
     },
@@ -192,7 +185,7 @@ export function brandRamp(hue: number, sat: number): BrandVariants {
   const steps = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160] as const;
   const ramp = {} as Record<(typeof steps)[number], string>;
   steps.forEach((step, i) => {
-    // 亮度从 8% 到 95%，中段（80 档）落在 ~46%，作为浅色主题的主品牌色
+    // 亮度从 8% 到 95%，中段（80 档）落在 ~49%，作为浅色主题的主品牌色
     const l = 8 + (i / (steps.length - 1)) * 87;
     // 两端降低饱和度，避免过艳或发灰
     const s = sat * (i < 3 ? 0.75 : i > 12 ? 0.8 : 1);
@@ -203,6 +196,47 @@ export function brandRamp(hue: number, sat: number): BrandVariants {
 
 const FONT_BASE =
   '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif';
+/** 等宽字体没有中文字形，必须自己写上中文字体，否则 Windows 上路径里的中文会回退成宋体 */
+const FONT_MONO = 'Consolas, "SF Mono", Menlo, "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", monospace';
+
+/** 相对亮度（WCAG 2） */
+function luminance(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (x: number) => {
+    const c = (x & 255) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * ch(n >> 16) + 0.7152 * ch(n >> 8) + 0.0722 * ch(n);
+}
+
+/** 两个 #RRGGBB 颜色的对比度（1～21） */
+function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/** 压在某个颜色上的文字、图标用什么颜色：白色看得清就用白色，否则用 dark */
+export function onColor(bg: string, dark = "#10141A"): string {
+  return contrast("#FFFFFF", bg) >= 3 ? "#FFFFFF" : dark;
+}
+
+/**
+ * 浅色主题里把品牌色用作文字、图标时的三档颜色（平时、悬停、按下）：
+ * 从 80 档往深取第一个与内容区底色对比度不低于 4.5 的档，悬停与按下再各深一档。
+ */
+function brandFgSteps(ramp: BrandVariants, canvas: string): [string, string, string] {
+  const steps = [80, 70, 60, 50, 40, 30, 20, 10] as const;
+  const i = Math.min(
+    steps.findIndex((k) => contrast(ramp[k], canvas) >= 4.5),
+    steps.length - 3,
+  );
+  return [ramp[steps[i]], ramp[steps[i + 1]], ramp[steps[i + 2]]];
+}
+
+/** 深色主题里把品牌色用作文字、图标时的颜色：平时是 110 档，蓝、紫一类偏暗的色相在卡片上看不清时再浅一两档 */
+function brandFgDark(ramp: BrandVariants, card: string): string {
+  return ramp[([110, 120, 130] as const).find((k) => contrast(ramp[k], card) >= 4.5) ?? 130];
+}
 
 /** 强调色预设（色相、饱和度）；色板上显示的是 80 档的颜色 */
 export const ACCENT_PRESETS: { name: string; hue: number; sat: number }[] = [
@@ -248,7 +282,6 @@ export function surfacesFor(dir: Direction, mode: ColorMode, hue: number): Surfa
         canvas: hsl(hue, 90, 98.6),
         card: "#FFFFFF",
         cardHover: hsl(hue, 90, 97.4),
-        nav: hsl(hue, 60, 96),
         stroke: hsl(hue, 50, 91),
       }
     : {
@@ -256,7 +289,6 @@ export function surfacesFor(dir: Direction, mode: ColorMode, hue: number): Surfa
         canvas: hsl(hue, 9, 13),
         card: hsl(hue, 8, 17),
         cardHover: hsl(hue, 8, 21),
-        nav: hsl(hue, 9, 11),
         stroke: hsl(hue, 9, 24),
       };
 }
@@ -268,6 +300,15 @@ export function shadowFor(dir: Direction, mode: ColorMode, hue: number): string 
     : "0 2px 8px rgba(0,0,0,.45)";
 }
 
+/**
+ * 叠在表面上的一层半透明黑 / 白：输入框底色、淡色按钮与列表行的悬停都用它，在导航栏、内容区、卡片上深浅一致。
+ * Fluent 默认是固定的中性灰：放映厅深色下比选中的行还显眼，浅色下又和内容区底色分不开。
+ */
+const VEIL: Record<ColorMode, { rest: string; strong: string; pressed: string }> = {
+  light: { rest: "rgba(0,0,0,.055)", strong: "rgba(0,0,0,.08)", pressed: "rgba(0,0,0,.1)" },
+  dark: { rest: "rgba(255,255,255,.07)", strong: "rgba(255,255,255,.1)", pressed: "rgba(255,255,255,.04)" },
+};
+
 export function buildTheme(dir: Direction, mode: ColorMode, accent: string | null = null): Theme {
   const a = accentHueSat(dir, accent);
   const ramp = brandRamp(a.hue, a.sat);
@@ -276,6 +317,7 @@ export function buildTheme(dir: Direction, mode: ColorMode, accent: string | nul
   const theme: Theme = {
     ...base,
     fontFamilyBase: FONT_BASE,
+    fontFamilyMonospace: FONT_MONO,
     borderRadiusSmall: `${dir.radius.s}px`,
     borderRadiusMedium: `${dir.radius.m}px`,
     borderRadiusLarge: `${dir.radius.l}px`,
@@ -285,11 +327,40 @@ export function buildTheme(dir: Direction, mode: ColorMode, accent: string | nul
     colorNeutralBackground2: s.canvas,
     colorNeutralBackground3: s.app,
     colorNeutralStroke2: s.stroke,
+    colorSubtleBackgroundHover: VEIL[mode].rest,
+    colorSubtleBackgroundSelected: VEIL[mode].strong,
+    colorSubtleBackgroundPressed: VEIL[mode].pressed,
   };
   if (mode === "dark") {
     // 深色下让品牌色更亮一些，保证文字对比度
     theme.colorBrandForeground1 = ramp[120];
     theme.colorBrandForegroundLink = ramp[120];
+  } else {
+    // 浅色下品牌色做文字、图标时换成够深的档；底色、描边、进度条仍用原来的档
+    const [fg, hover, pressed] = brandFgSteps(ramp, s.canvas);
+    Object.assign(theme, {
+      colorBrandForeground1: fg,
+      colorBrandForeground2: fg,
+      colorBrandForegroundLink: fg,
+      colorBrandForegroundLinkHover: hover,
+      colorBrandForegroundLinkPressed: pressed,
+      colorCompoundBrandForeground1: fg,
+      colorCompoundBrandForeground1Hover: hover,
+      colorCompoundBrandForeground1Pressed: pressed,
+      colorNeutralForeground2BrandHover: fg,
+      colorNeutralForeground2BrandPressed: hover,
+      colorNeutralForeground2BrandSelected: fg,
+      colorNeutralForeground3BrandHover: fg,
+      colorNeutralForeground3BrandPressed: hover,
+      colorNeutralForeground3BrandSelected: fg,
+    } satisfies Partial<Theme>);
+  }
+  // 主按钮、计数徽标：品牌色太亮（青绿、琥珀、竹青）时白字看不清，改用同色相的深色字。
+  // 明暗都按 80 档判断：浅色下平时是它，深色下悬停时是它，都是最亮的一档；
+  // 按下态默认是 40 档，配深色字同样看不清，一并改浅
+  if (onColor(ramp[80]) !== "#FFFFFF") {
+    theme.colorNeutralForegroundOnBrand = ramp[10];
+    theme.colorBrandBackgroundPressed = ramp[60];
   }
   return theme;
 }
@@ -304,18 +375,20 @@ export function extraVars(dir: Direction, mode: ColorMode, accent: string | null
     "--b23-canvas": s.canvas,
     "--b23-card": s.card,
     "--b23-card-hover": s.cardHover,
-    "--b23-nav": s.nav,
     "--b23-stroke": s.stroke,
     "--b23-shadow": shadowFor(dir, mode, a.hue),
     "--b23-accent2": dir.accent2,
     "--b23-brand": mode === "light" ? ramp[80] : ramp[110],
+    // 品牌色用作文字、图标时用这个（按对比度选过档，保证看得清）；底色、描边、进度条用 --b23-brand
+    "--b23-brand-fg": mode === "light" ? brandFgSteps(ramp, s.canvas)[0] : brandFgDark(ramp, s.card),
     "--b23-brand-soft": mode === "light" ? ramp[150] : ramp[30],
-    "--b23-brand-softer": mode === "light" ? ramp[160] : ramp[20],
-    // 封面占位（灰）与内嵌输入框底色（比所在表面深一层）
-    "--b23-ph-bg": mode === "light" ? "#F1F2F4" : "#2A2D32",
-    "--b23-ph-fg": mode === "light" ? "#D3D6DB" : "#454A52",
-    "--b23-inset": mode === "light" ? "rgba(0,0,0,.055)" : "rgba(255,255,255,.07)",
-    "--b23-inset-hover": mode === "light" ? "rgba(0,0,0,.08)" : "rgba(255,255,255,.1)",
+    // 选中项的底色：浅色下按内容区底色混出来，放映厅的内容区偏灰，固定用最浅的一档会和它融在一起
+    "--b23-brand-softer": mode === "light" ? `color-mix(in srgb, ${ramp[80]} 10%, ${s.canvas})` : ramp[20],
+    // 封面占位（灰）与内嵌输入框底色：都是半透明的，比所在表面深一层；占位图压在内容区、悬停的行上也分得出边界
+    "--b23-ph-bg": mode === "light" ? "rgba(15,23,42,.07)" : "rgba(255,255,255,.1)",
+    "--b23-ph-fg": mode === "light" ? "rgba(15,23,42,.14)" : "rgba(255,255,255,.12)",
+    "--b23-inset": VEIL[mode].rest,
+    "--b23-inset-hover": VEIL[mode].strong,
     "--b23-r-s": `${dir.radius.s}px`,
     "--b23-r-m": `${dir.radius.m}px`,
     "--b23-r-l": `${dir.radius.l}px`,

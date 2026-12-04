@@ -25,20 +25,18 @@ export interface LibraryWork {
   year: number;
   entries: LibraryEntry[];
   root: string;
-  addedAt: number;
 }
 
+/** 文件状态的叫法，与解析页的库内状态一致（文件缺失、未接入） */
 export const FILE_STATE_LABEL: Record<FileState, string> = {
   present: "存在",
-  missing: "缺失",
-  unreachable: "无法访问",
+  missing: "文件缺失",
+  unreachable: "未接入",
   unknown: "未检查",
 };
 
-export const ROOTS = [
-  { path: "D:\\Videos\\Bili23", online: true, label: "本机 · D 盘" },
-  { path: "E:\\Archive", online: false, label: "移动硬盘 · E 盘（未接入）" },
-];
+/** 媒体库文件夹；第二个在没有接入的移动硬盘上 */
+export const ROOTS = [{ path: "D:\\Videos\\Bili23" }, { path: "E:\\Archive" }];
 
 export function makeLibrary(): LibraryWork[] {
   const r = rng(303);
@@ -79,7 +77,6 @@ export function makeLibrary(): LibraryWork[] {
       year: int(r, 2019, 2026),
       entries,
       root,
-      addedAt: Date.UTC(2026, 10, 30) - i * 86_400_000 * 2,
     });
   }
   return works;

@@ -42,13 +42,13 @@ function clause(c: string, l: Leaf): boolean {
   return false;
 }
 
+/** 对话框里列出的常用写法；不可用的条目本来就不会选中，所以不列 available */
 export const EXPR_HINTS = [
   { expr: "1,3-5,8-", desc: "按序号" },
-  { expr: "main", desc: "番剧正片" },
-  { expr: "section:PV", desc: "按章节" },
-  { expr: "available", desc: "去掉不可用" },
-  { expr: "not-in-library", desc: "去掉已下载" },
-  { expr: "!3", desc: "排除" },
+  { expr: "!3", desc: "排除第 3 项" },
+  { expr: "main", desc: "只要正片" },
+  { expr: "section:PV", desc: "只要 PV 分组" },
+  { expr: "not-in-library", desc: "只要未下载的" },
 ];
 
 export function resolveExpr(s: ParseSession, expr: string): { ids: Set<string>; error?: string } {
@@ -56,7 +56,7 @@ export function resolveExpr(s: ParseSession, expr: string): { ids: Set<string>; 
   if (!clauses.length) return { ids: new Set() };
   const known = /^(!)?(all|loaded|available|not-in-library|target|main|section:.+|[\d,\-]+)$/;
   const bad = clauses.find((c) => !known.test(c));
-  if (bad) return { ids: new Set(), error: `无法识别"${bad}"` };
+  if (bad) return { ids: new Set(), error: `无法识别“${bad}”，可以参考下面的写法` };
   const ids = new Set<string>();
   for (const l of allLeaves(s)) {
     const ok = clauses.every((c) => (c.startsWith("!") ? !clause(c.slice(1), l) : clause(c, l)));

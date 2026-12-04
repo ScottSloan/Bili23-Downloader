@@ -1,8 +1,8 @@
 /**
  * 主框架：自绘标题栏（全局搜索框）+ 左侧导航 + 内容区。
- * - 搜索框放在标题栏中央：搜索媒体库、下载、收藏、设置和功能；粘贴链接回车即解析（新开标签，不覆盖旧结果）；
- * - 导航：默认跟随主题风格——晴空用带文字的展开式（取自"樱桃汽水"初稿），放映厅用"图标在上、文字在下"的窄栏
- *   （延续 2.x 的 MSFluentWindow 习惯）；可在设置中固定为其中一种；
+ * - 搜索框放在标题栏中央：搜索媒体库、下载、收藏、设置和功能；粘贴链接回车即解析（新开标签页，不覆盖旧结果）；
+ * - 导航：默认跟随主题风格——晴空、简约默认展开（带文字），放映厅默认窄栏（图标在上、文字在下，
+ *   延续 2.x 的 MSFluentWindow 习惯）；可在设置中固定为其中一种；
  *   窗口窄于 1100px 时一律收成窄栏（借鉴竞品 B）。
  */
 import { useEffect, useState } from "react";
@@ -15,6 +15,7 @@ import {
   makeStyles,
   mergeClasses,
   tokens,
+  useRestoreFocusTarget,
 } from "@fluentui/react-components";
 import {
   ArrowDownload24Filled,
@@ -34,7 +35,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useDownloads, useParse, useUi, type Page } from "../store";
 import { GlobalSearch } from "../search/GlobalSearch";
 import { TrafficLights, WindowsButtons, usePlatform } from "./WindowControls";
-import { pageVariants } from "../theme/motion";
+import { layoutSpring, pageVariants, popSpring } from "../theme/motion";
 import { ParsePage } from "../pages/parse/ParsePage";
 import { DownloadsPage } from "../pages/downloads/DownloadsPage";
 import { LibraryPage } from "../pages/library/LibraryPage";
@@ -44,6 +45,7 @@ import { DemoPanel } from "./DemoPanel";
 import { LoginDialog } from "../dialogs/LoginDialog";
 import { FirstRunDialog } from "../dialogs/FirstRunDialog";
 import { AppMark } from "../components/AppMark";
+import { PAGE_PAD } from "../components/PageTitle";
 import { TOASTER_ID } from "../components/toaster";
 import { getDirection } from "../theme/directions";
 import { useEffective } from "../theme/context";
@@ -87,7 +89,7 @@ const useStyles = makeStyles({
     cursor: "pointer",
     borderRadius: "var(--b23-r-m)",
     fontFamily: "inherit",
-    ":hover": { background: tokens.colorSubtleBackgroundHover, color: tokens.colorNeutralForeground1 },
+    ":hover": { background: "var(--b23-inset)", color: tokens.colorNeutralForeground1 },
   },
   navItemRail: {
     display: "flex",
@@ -114,10 +116,9 @@ const useStyles = makeStyles({
     position: "absolute",
     inset: 0,
     borderRadius: "var(--b23-r-m)",
-    background: tokens.colorSubtleBackgroundSelected,
+    background: "var(--b23-inset-hover)",
     zIndex: 0,
   },
-  navInner: { position: "relative", zIndex: 1, display: "contents" },
   spacer: { flex: 1 },
   main: {
     gridArea: "main",
@@ -134,24 +135,25 @@ const useStyles = makeStyles({
   navSidebar: { background: "var(--b23-app)", borderRight: "1px solid var(--b23-stroke)", padding: "0 10px 10px", gap: "2px" },
   sideBrand: { height: "52px", display: "flex", alignItems: "center", gap: "10px", padding: "0 6px", fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold, flexShrink: 0 },
   sideLink: { marginBottom: "10px" },
-  sideLabel: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, padding: "4px 10px 4px", fontWeight: tokens.fontWeightSemibold },
   titleSidebar: {
     gridTemplateColumns: "minmax(0,1fr) auto",
     background: "var(--b23-canvas)",
     borderBottom: "1px solid var(--b23-stroke)",
-    paddingLeft: "20px",
+    paddingLeft: `${PAGE_PAD.x}px`,
   },
   pageTitle: { fontSize: tokens.fontSizeBase400, fontWeight: tokens.fontWeightSemibold, display: "flex", alignItems: "center", gap: "16px", minWidth: 0 },
+  pageTitleText: { margin: 0, fontSize: "inherit", fontWeight: "inherit", whiteSpace: "nowrap", flexShrink: 0 },
+  // 窗口变窄时由搜索框让出宽度，标题不折行
+  pageTitleSearch: { flex: "1 1 0", minWidth: 0, maxWidth: "520px", fontWeight: tokens.fontWeightRegular },
   mainSidebar: { borderTopLeftRadius: 0, borderTop: "none", borderLeft: "none" },
-  navItemNeutral: { ":hover": { background: "rgba(127,127,127,.12)" } },
 });
 
 const PAGE_TITLE: Record<Page, string> = { parse: "解析", downloads: "下载", library: "媒体库", naming: "设置 › 命名规则", settings: "设置" };
 
 const NAV: { id: Page; label: string; icon: React.ReactElement; iconOn: React.ReactElement }[] = [
   { id: "parse", label: "解析", icon: <Search24Regular />, iconOn: <Search24Filled /> },
-  { id: "downloads", label: "下载", icon: <ArrowDownload24Regular />, iconOn: <ArrowDownload24Filled /> },
   { id: "library", label: "媒体库", icon: <Library24Regular />, iconOn: <Library24Filled /> },
+  { id: "downloads", label: "下载", icon: <ArrowDownload24Regular />, iconOn: <ArrowDownload24Filled /> },
 ];
 // 命名规则不在导航栏：它是设置的子页面（设置 → 命名 → 命名规则），打开时导航栏高亮"设置"
 
@@ -175,6 +177,7 @@ export function AppShell() {
   const setMode = useUi((x) => x.setMode);
   const loggedIn = useUi((x) => x.loggedIn);
   const setLoginOpen = useUi((x) => x.setLoginOpen);
+  const setSearchFocus = useUi((x) => x.setSearchFocus);
   const setDemoPanelOpen = useUi((x) => x.setDemoPanelOpen);
   const pulse = useUi((x) => x.downloadPulse);
   // 徽标只数"正在下载 / 合并中"的任务，排队的不算，避免长期显示 99+
@@ -197,25 +200,29 @@ export function AppShell() {
   }, [tick]);
 
   const isDark = useEffective().mode === "dark";
+  // 抽屉、对话框关闭后，焦点回到打开它的按钮
+  const returnFocus = useRestoreFocusTarget();
 
-  const navButton = (n: (typeof NAV)[number] | { id: Page; label: string; icon: React.ReactElement; iconOn: React.ReactElement }) => {
+  // 已登录：打开设置里的账号一节（退出登录在那里）；未登录：扫码登录
+  const openAccount = () => {
+    if (!loggedIn) return setLoginOpen(true);
+    setSearchFocus({ kind: "setting", section: "account", label: "登录账号" });
+    setPage("settings");
+  };
+
+  const navButton = (n: (typeof NAV)[number]) => {
     const on = page === n.id || (n.id === "settings" && page === "naming");
     return (
       <button
         key={n.id}
-        className={mergeClasses(s.navItem, pill ? s.navItemPill : s.navItemRail, on && s.navItemActive, !dir.navIndicator && s.navItemNeutral)}
+        className={mergeClasses(s.navItem, pill ? s.navItemPill : s.navItemRail, on && s.navItemActive)}
         onClick={() => setPage(n.id)}
         data-nav={n.id}
         aria-current={on ? "page" : undefined}
       >
         {on && (
-          <motion.span layoutId="nav-active" className={s.navActiveBg} transition={{ type: "spring", stiffness: 500, damping: 40 }}>
-            {dir.navIndicator && (
-              <span
-                className={s.navIndicator}
-                style={pill ? { left: 0, top: "25%", bottom: "25%", width: 3 } : { left: 0, top: "30%", bottom: "30%", width: 3 }}
-              />
-            )}
+          <motion.span layoutId="nav-active" className={s.navActiveBg} transition={layoutSpring}>
+            {dir.navIndicator && <span className={s.navIndicator} style={{ left: 0, top: pill ? "25%" : "30%", bottom: pill ? "25%" : "30%", width: 3 }} />}
           </motion.span>
         )}
         <span style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: pill ? "row" : "column", alignItems: "center", gap: pill ? 12 : 2 }}>
@@ -223,7 +230,7 @@ export function AppShell() {
             key={n.id === "downloads" ? pulse : 0}
             initial={n.id === "downloads" && pulse ? { scale: 1.35, y: -3 } : false}
             animate={{ scale: 1, y: 0 }}
-            transition={{ type: "spring", stiffness: 420, damping: 14 }}
+            transition={popSpring}
             style={{ display: "grid", position: "relative" }}
           >
             {on ? n.iconOn : n.icon}
@@ -243,13 +250,12 @@ export function AppShell() {
     );
   };
 
-
-  const linkInput = <GlobalSearch className={mergeClasses(sidebar && pill && s.sideLink)} compact={sidebar && pill} />;
+  const search = <GlobalSearch className={mergeClasses(sidebar && pill && s.sideLink)} compact={sidebar && pill} />;
 
   const controls = (
     <div className={s.titleRight}>
-      <Tooltip content="外观：主题风格、强调色、卡片样式（Demo 控制台）" relationship="label">
-        <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setDemoPanelOpen(true)} />
+      <Tooltip content="外观" relationship="label">
+        <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setDemoPanelOpen(true)} {...returnFocus} />
       </Tooltip>
       {/* 明暗：点一下在 跟随系统（默认，电脑图标）→ 浅色 → 深色 之间轮换；图标显示当前选择 */}
       <Tooltip
@@ -277,8 +283,8 @@ export function AppShell() {
       {sidebar ? (
         <header className={mergeClasses(s.title, s.titleSidebar)}>
           <div className={s.pageTitle}>
-            {PAGE_TITLE[page]}
-            {!pill && <div style={{ width: "min(520px, 100%)", fontWeight: 400 }}>{linkInput}</div>}
+            <h1 className={s.pageTitleText}>{PAGE_TITLE[page]}</h1>
+            {!pill && <div className={s.pageTitleSearch}>{search}</div>}
           </div>
           {controls}
         </header>
@@ -287,9 +293,10 @@ export function AppShell() {
           <div className={s.brand}>
             {mac && <TrafficLights className={s.lightsGap} />}
             <AppMark size={22} />
-            Bili23 Downloader
+            {/* 窄窗口里搜索框两侧放不下名字，只留标志 */}
+            {wide && "Bili23 Downloader"}
           </div>
-          {linkInput}
+          {search}
           {controls}
         </header>
       )}
@@ -297,28 +304,21 @@ export function AppShell() {
       <nav className={mergeClasses(s.nav, pill ? s.navPill : s.navRail, sidebar && s.navSidebar)} aria-label="主导航">
         {sidebar && (
           <div className={s.sideBrand} style={pill ? undefined : { justifyContent: "center", padding: 0 }}>
-            {/* macOS：红绿灯占据侧栏左上角；窄栏放不下标志，只留红绿灯 */}
-            {mac && <TrafficLights className={pill ? s.lightsGap : undefined} />}
-            {(pill || !mac) && <AppMark size={22} />}
-            {pill && "Bili23 Downloader"}
+            {/* macOS：侧栏顶部只放红绿灯，应用名由系统菜单栏显示 */}
+            {mac ? <TrafficLights /> : <AppMark size={22} />}
+            {!mac && pill && "Bili23 Downloader"}
           </div>
         )}
-        {sidebar && pill && linkInput}
-        {sidebar && pill && <div className={s.sideLabel}>下载器</div>}
-        {navButton(NAV[0])}
-        {NAV.slice(1).map(navButton)}
+        {sidebar && pill && search}
+        {NAV.map(navButton)}
         <div className={s.spacer} />
         <button
           className={mergeClasses(s.navItem, pill ? s.navItemPill : s.navItemRail)}
-          onClick={() => setLoginOpen(true)}
-          title={loggedIn ? "账号：示例用户（已登录）" : "未登录，点击扫码登录"}
+          onClick={openAccount}
+          {...returnFocus}
+          title={loggedIn && !pill ? "示例用户" : undefined}
         >
-          <Avatar
-            size={pill ? 28 : 32}
-            name={loggedIn ? "示例用户" : undefined}
-            color={loggedIn ? "colorful" : "neutral"}
-            badge={loggedIn ? { status: "available" } : undefined}
-          />
+          <Avatar size={pill ? 24 : 32} name={loggedIn ? "示例用户" : undefined} color={loggedIn ? "colorful" : "neutral"} aria-hidden />
           {pill ? <span>{loggedIn ? "示例用户" : "登录"}</span> : <span>{loggedIn ? "账号" : "登录"}</span>}
         </button>
         {navButton({ id: "settings", label: "设置", icon: <Settings24Regular />, iconOn: <Settings24Filled /> })}
