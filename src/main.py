@@ -731,6 +731,9 @@ def _main():
         app_args.extend(["-platform", "windows:nodirectwrite"])
 
     app = Application(app_args)
+    if sys.platform == "darwin":
+        from util.misc.macos import install_accessibility_ownership_fix
+        install_accessibility_ownership_fix()
     app.setup_app()
 
     # 三个平台的启动器都是 import main 后调用 _main()，不以 __main__ 运行本文件，
