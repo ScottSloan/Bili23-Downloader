@@ -122,6 +122,15 @@ def ensure_tunnel_connection_patched():
     依赖 _connected / _connection 两个私有属性，httpcore 改了内部实现时只记日志、不打补丁，
     test_proxy_tunnel_leak.py 会在那时失败，提醒重新确认上游是否已经修复。
     """
+    # 必须先导入包本身，再导入子模块，不能省。httpx 0.28 把 import httpcore 推迟到了
+    # HTTPTransport.__init__ 里，启动时检查更新（经 get_env_mounts 走到这里）与全局 client
+    # （先建直连 transport）会在两个线程上同时首次导入 httpcore。直接导入子模块时，
+    # 导入系统先锁 httpcore._sync.http_proxy 再回头锁父包；另一边 import httpcore 则是
+    # 先锁父包、执行 __init__ 时再锁子模块 —— 加锁顺序相反，被死锁检测撞上后一边拿到
+    # 「partially initialized module」，另一边因父包导入失败被移出 sys.modules 而抛
+    # KeyError('httpcore._sync')。先 import httpcore 会等对方把整个包初始化完，顺序就一致了
+    import httpcore  # noqa: F401
+
     from httpcore._sync.http_proxy import TunnelHTTPConnection
 
     with _tunnel_patch_lock:

@@ -610,14 +610,20 @@ class Application(QApplication):
             logger.exception("启动 MCP 服务器失败")
 
     def warmup_network_stack(self):
-        # 导入 httpx 需要连带加载 httpcore 等一系列模块（约 0.3 秒），首次构建 SSL 上下文
+        # 导入 httpx、httpcore 等一系列模块（约 0.3 秒），首次构建 SSL 上下文
         # 需要加载完整的 CA 证书列表（约 0.5 秒）。两者都放到后台线程完成，避免在 GUI 线程
         # 上付出这笔开销。
+        #
+        # httpcore 要单独导入：httpx 0.28 起只在 HTTPTransport.__init__ 里才 import httpcore，
+        # 光导入 httpx 并不会把它带进来。在这里先加载好，后面全局 client 与检查更新就不会
+        # 在各自线程上同时首次导入它（并发首次导入曾撞上导入锁的死锁检测，
+        # 见 request.ensure_tunnel_connection_patched）
         from threading import Thread
 
         def warmup():
             try:
                 import httpx  # noqa: F401
+                import httpcore  # noqa: F401
 
                 from util.network.request import get_ssl_context
 
