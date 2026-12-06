@@ -1,6 +1,6 @@
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QWidget, QSizePolicy
 from PySide6.QtGui import QIcon, QPixmap
-from PySide6.QtCore import Qt, QTimer, QRect
+from PySide6.QtCore import Qt, QTimer, QRect, QSize
 
 from qfluentwidgets import (
     MSFluentWindow, SystemThemeListener, NavigationItemPosition, FluentIcon, InfoBadge, qrouter, setTheme
@@ -11,11 +11,19 @@ from util.common.signal_bus import signal_bus
 from util.common.icon import ExtendedFluentIcon
 from util.common.config import config
 from util.common.runtime import runtime
-from util.misc.macos import activate_app
+from util.misc.macos import activate_app, traffic_light_metrics
 
 import logging
+import sys
 
 logger = logging.getLogger(__name__)
+
+# 红绿灯与标题栏图标之间的间距
+MAC_TRAFFIC_LIGHT_GAP = 14
+
+# 标题栏高度：与 macOS 系统标题栏一致，红绿灯、图标、标题才可能落在同一条中轴线上。
+# qfluentwidgets 默认按 Windows 的 48px 排版，红绿灯只占据顶部 28pt 的区域，与图标错开
+MAC_TITLE_BAR_HEIGHT = 28
 
 def system_theme_listener_supported() -> bool:
     """
@@ -40,6 +48,14 @@ class MainWindow(MSFluentWindow):
         self.setWindowTitle("Bili23 Downloader")
         self.setWindowIcon(QIcon(":/bili23/icon/app.svg"))
         self.setObjectName("MainWindow")
+
+        # 红绿灯被摆回左上角后，标题栏里的图标与标题要给它们让位
+        if sys.platform == "darwin":
+            try:
+                self._init_mac_title_bar()
+            except Exception:
+                # 排布不合适只是观感问题，不能拦住启动
+                logger.exception("调整 macOS 标题栏失败")
 
         self.current_route_key = "ParseInterface"
         self.flyout_initialized = False
@@ -303,6 +319,64 @@ class MainWindow(MSFluentWindow):
 
         return super().moveEvent(e)
 
+    def _init_mac_title_bar(self):
+        """
+        标题栏改成 macOS 的样子：高度收到系统标题栏的 28pt，标题内容给红绿灯让位
+
+        qfluentwidgets 的标题栏按 Windows 排：48px 高、内容贴左边缘（MSFluentTitleBar 在布局
+        最前面插了一段 20px 间距）。红绿灯被摆回左上角后，两者的中轴线差了 9pt 左右 —— 按钮
+        只占窗口顶部 28pt 的高度，图标却在 48pt 里居中。所以这里把标题栏高度、以及主布局的上边距
+        一起改成 28pt，再把首位间距改写成"三颗按钮总宽 + 间隙"，三者就落回同一条线。
+
+        只改标题栏与内容边距，导航栏、内容区的布局代码不用动。
+        """
+        metrics = traffic_light_metrics()
+
+        if metrics is None:
+            return
+
+        self.titleBar.setFixedHeight(MAC_TITLE_BAR_HEIGHT)
+        self.hBoxLayout.setContentsMargins(0, MAC_TITLE_BAR_HEIGHT, 0, 0)
+
+        left, spacing, width = metrics
+
+        # 第一颗按钮从 left 起，每颗间隔 spacing，最右一颗的右边缘之后就是图标的位置
+        inset = int(round(left + spacing * 2 + width + MAC_TRAFFIC_LIGHT_GAP))
+
+        layout = self.titleBar.hBoxLayout
+        first_item = layout.itemAt(0)
+
+        if first_item is not None and first_item.spacerItem() is not None:
+            first_item.spacerItem().changeSize(
+                inset, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum
+            )
+        else:
+            # 上游哪天不再插那段间距，就自己补一个
+            layout.insertSpacing(0, inset)
+
+    def systemTitleBarRect(self, size: QSize) -> QRect:
+        """
+        红绿灯的落点：左上角的原生位置
+
+        父类实现（qfluentwidgets 的 FluentWindowBase）返回 QRect(width - 75, ...)，三颗按钮
+        因此落在窗口右上角。父类的摆放逻辑是把按钮组的中心对齐这个矩形的中心，所以由目标位置
+        反推矩形宽度即可：中心取"原生左边距 + 一个间距 + 半个按钮宽"，宽度取 2 × 中心 + 1，
+        按钮组就正好从原生左边距起始。
+
+        竖直方向按 28pt 高的系统标题栏居中：父类会把按钮组摆在矩形的正中，而 QRect 的中心
+        取整时会少 1px，所以矩形整体下移 1px 补回来，按钮中心才落在 14pt 这条线上。
+        """
+        metrics = traffic_light_metrics()
+
+        if metrics is None:
+            return super().systemTitleBarRect(size)
+
+        left, spacing, width = metrics
+
+        center = int(left + spacing + width // 2)
+
+        return QRect(0, 0 if self.isFullScreen() else 1, center * 2 + 1, size.height())
+
     def _updateSystemButtonRect(self):
         """
         qframelesswindow 在 macOS 上把红绿灯挪到窗口右上角（见 MSFluentWindow.systemTitleBarRect），
@@ -313,7 +387,7 @@ class MainWindow(MSFluentWindow):
         窗口一重绘又被搬到右边，用户看到的就是红绿灯在悬浮标题栏两端来回跳。
 
         那条悬浮标题栏完全归系统管，全屏期间不再插手。退出全屏时 WindowStateChange 会再走一遍
-        父类逻辑，把按钮放回右上角。
+        父类逻辑，把按钮放回左上角（具体落点由上面的 systemTitleBarRect 决定）。
 
         这里覆盖的是 qframelesswindow 的私有方法，只在 mac 分支存在，其他平台永远不会被调用。
         上游哪天改了方法名，这个覆盖会静默失效、退回来回跳的老问题，但不会崩溃。

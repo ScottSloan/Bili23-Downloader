@@ -43,3 +43,61 @@ def activate_app():
     except Exception:
         # 抢不到焦点只是体验问题，不能影响程序启动
         logger.exception("激活应用窗口失败")
+
+_traffic_light_metrics = None
+
+def traffic_light_metrics() -> tuple[float, float, float] | None:
+    """
+    量出系统给标准窗口摆红绿灯的几何：左边距、按钮间距、按钮宽度
+
+    做法是新建一个不显示的原生窗口，让 AppKit 自己按当前系统规范摆好三颗按钮，
+    再读它们的 frame。比写死 "左边距 20、间距 20、宽 14" 更耐系统改版 —— Big Sur
+    之后按钮尺寸和间距都调整过。
+
+    取不到时返回 None，调用方退回 qframelesswindow 的默认值。
+    """
+    global _traffic_light_metrics
+
+    if sys.platform != "darwin":
+        return None
+
+    if _traffic_light_metrics is not None:
+        return _traffic_light_metrics
+
+    try:
+        import Cocoa
+        from AppKit import (
+            NSWindow, NSBackingStoreBuffered, NSWindowStyleMaskTitled,
+            NSWindowStyleMaskClosable, NSWindowStyleMaskMiniaturizable, NSWindowStyleMaskResizable
+        )
+
+        style = (NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                 NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable)
+
+        # 不 orderFront，窗口对象从头到尾不上屏。交给 PyObjC 随垃圾回收释放即可，
+        # 手工 release 容易多减一次引用计数
+        probe = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
+            Cocoa.NSMakeRect(0, 0, 400, 300), style, NSBackingStoreBuffered, False
+        )
+
+        close_button = probe.standardWindowButton_(Cocoa.NSWindowCloseButton)
+        mini_button = probe.standardWindowButton_(Cocoa.NSWindowMiniaturizeButton)
+
+        left = float(close_button.frame().origin.x)
+        spacing = float(mini_button.frame().origin.x) - left
+        width = float(close_button.frame().size.width)
+
+        probe.orderOut_(None)
+
+        if left < 0 or spacing <= 0 or width <= 0:
+            return None
+
+        _traffic_light_metrics = (left, spacing, width)
+
+        return _traffic_light_metrics
+
+    except Exception:
+        # 量不到就退回默认值，只是位置不完美，不能影响界面
+        logger.exception("读取红绿灯原生几何失败")
+
+        return None
