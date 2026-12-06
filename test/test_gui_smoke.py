@@ -14,6 +14,8 @@ from PySide6.QtCore import Qt
 
 import pytest
 
+import sys
+
 
 @pytest.fixture(scope = "module")
 def app():
@@ -75,15 +77,20 @@ class TestFluentDialogWindowType:
     带 parent 构造出来的对话框必须是顶层窗口
 
     窗口类型是 Qt::Widget 的控件只是"主窗口里的一块"，只有 Qt::Window / Qt::Dialog
-    才是独立窗口 —— 而带 parent 构造的 QWidget 拿到的默认是前者。qfluentwidgets 只在
-    Win11（build >= 22000）上换成自己那套 FramelessWindow，其 updateFrameless() 会
-    显式写入 Qt::Window；Win10 与 Linux、macOS 走的都是 qframelesswindow 的
-    FramelessWindow，那些 updateFrameless() 只把 Qt::FramelessWindowHint OR 进现有
-    标志，而该标志落在 WindowType_Mask（0xFF）之外，改不动窗口类型。
+    才是独立窗口 —— 而带 parent 构造的 QWidget 拿到的默认是前者。
 
-    于是下载选项对话框在 Win11 上一切正常，在另外三个平台上却成了嵌在主窗口里的
-    子控件：没有标题栏、拖不动、超出主窗口的部分被裁掉。CI 的 Linux 任务走的正是
-    这条分支，这条用例在那边是真起作用，在 Win11 开发机上则天然通过。
+    两类平台各有各的坑：
+
+    - Win10 与 Linux、macOS 走 qframelesswindow 的 FramelessWindow，那些 updateFrameless()
+      只把 Qt::FramelessWindowHint OR 进现有标志，而该标志落在 WindowType_Mask（0xFF）
+      之外，改不动窗口类型 —— Qt::Window 补不上。CI 的 Linux 任务走的正是这条分支。
+    - Win11（build >= 22000）走 AcrylicWindow，它的 updateFrameless() 整个覆盖窗口标志，
+      Qt < 6.10 时写进去的只有 Qt::FramelessWindowHint —— 补上的 Qt::Window 会被抹掉。
+      Win7 兼容版运行时是 PySide6 6.8.3，装在 Win11 上就是这样（#578），而开发机与
+      CI 都是 6.10+，这条分支不刻意模拟永远走不到。
+
+    退化成子控件之后没有标题栏、拖不动、超出主窗口的部分被裁掉；构造期设下的
+    ApplicationModal 照样生效，整个程序被锁死，只能结束进程。
     """
 
     def test_dialog_constructed_with_parent_is_a_toplevel_window(self, app, parent, monkeypatch):
@@ -104,6 +111,72 @@ class TestFluentDialogWindowType:
         assert dialog.isWindow()
         # parent 要留着：Qt 据此把它记成 transient parent，主窗口不可见时关掉对话框
         # 不会触发 lastWindowClosed，托盘程序的退出路径依赖这一点
+        assert dialog.parentWidget() is parent
+
+        dialog.close()
+
+    def test_stays_toplevel_when_update_frameless_overwrites_flags(self, app, parent, monkeypatch):
+        """
+        updateFrameless() 整个覆盖窗口标志时，对话框仍然是顶层窗口
+
+        照着 AcrylicWindow 在 Qt < 6.10 下的写法造一个 updateFrameless()：不读现有标志，
+        直接写入只含 Qt::FramelessWindowHint 的新标志。挂在 FluentWidget 上，构造期
+        _initFrameless() 与之后 _make_toplevel()、_setup_stay_on_top() 里的每一次
+        刷新都会走到它，任何平台上都能跑。
+        """
+        from PySide6.QtCore import QSize
+
+        from qfluentwidgets import FluentWidget
+
+        from gui.component.dialog import FluentDialogBase
+
+        def update_frameless(self):
+            self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+
+            # 原实现写完标志就拿 winId() 上 DWM 效果，原生窗口是在这一步建出来的；
+            # Windows 的 _initFrameless() 紧接着要用 windowHandle()，少了这句它拿到 None
+            self.winId()
+
+        monkeypatch.setattr(FluentWidget, "updateFrameless", update_frameless, raising = False)
+        monkeypatch.setattr(app, "window", parent, raising = False)
+
+        parent.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        parent.show()
+
+        dialog = FluentDialogBase(QSize(300, 200), parent)
+
+        assert dialog.isWindow()
+        assert dialog.parentWidget() is parent
+
+        dialog.close()
+
+    @pytest.mark.skipif(
+        sys.platform != "win32" or sys.getwindowsversion().build < 22000,
+        reason = "AcrylicWindow 只在 Win11 上被 qfluentwidgets 选用",
+    )
+    def test_stays_toplevel_on_win11_with_qt_before_6_10(self, app, parent, monkeypatch):
+        """
+        真实的 AcrylicWindow 在 Qt < 6.10 分支下，对话框仍然是顶层窗口（#578）
+
+        上一条用例模拟的是这里的行为，这一条直接跑 qframelesswindow 的原始代码，
+        防止它以后改了写法而模拟没跟上。版本号是 updateFrameless() 运行时从模块
+        全局读的，换掉它就能在 6.10+ 的环境里走进旧分支。
+        """
+        from PySide6.QtCore import QSize
+
+        import qframelesswindow.windows
+
+        from gui.component.dialog import FluentDialogBase
+
+        monkeypatch.setattr(qframelesswindow.windows, "QT_VERSION", (6, 8, 3))
+        monkeypatch.setattr(app, "window", parent, raising = False)
+
+        parent.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        parent.show()
+
+        dialog = FluentDialogBase(QSize(300, 200), parent)
+
+        assert dialog.isWindow()
         assert dialog.parentWidget() is parent
 
         dialog.close()

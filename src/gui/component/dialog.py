@@ -137,15 +137,17 @@ class FluentDialogBase(Base, _FluentWidget):
         的一块控件，只有 Qt::Window / Qt::Dialog 才是顶层窗口。而带 parent 构造的 QWidget
         默认拿到的是前者。
 
-        qfluentwidgets 只在 Win11（build >= 22000）上换成自己那套 FramelessWindow，它的
-        updateFrameless() 会显式写入 Qt::Window；Win10 与 Linux、macOS 走的都是
-        qframelesswindow 的 FramelessWindow，那些 updateFrameless() 只把
-        Qt::FramelessWindowHint OR 进现有标志 —— 该标志落在 WindowType_Mask（0xFF）之外，
-        改不动窗口类型。于是同一份代码在 Win11 上是独立对话框，在另外三个平台却成了嵌在
-        主窗口里的子控件：没有标题栏、拖不动、超出主窗口的部分被裁掉。
+        qfluentwidgets 只在 Win11（build >= 22000）上换成自己那套 FramelessWindow（底下是
+        qframelesswindow 的 AcrylicWindow）；Win10 与 Linux、macOS 走的都是 qframelesswindow
+        的 FramelessWindow，那些 updateFrameless() 只把 Qt::FramelessWindowHint OR 进现有
+        标志 —— 该标志落在 WindowType_Mask（0xFF）之外，改不动窗口类型。于是对话框在这
+        三个平台上成了嵌在主窗口里的子控件：没有标题栏、拖不动、超出主窗口的部分被裁掉。
 
         这里补上 Qt::Window。parent 保留不动，Qt 会把它记作 transient parent，
         lastWindowClosed() 的判定依旧不认这个对话框（见 TopNavigationDialogBase）。
+
+        Win11 那条路反过来，问题不在"补不上"而在"会被抹掉"，由 setWindowFlags() 兜住，
+        详见那里的说明。
         """
         self.setWindowFlag(Qt.WindowType.Window, True)
 
@@ -155,6 +157,31 @@ class FluentDialogBase(Base, _FluentWidget):
         # 窗口标志本来就没变时（Win11，以及不传 parent 的 UpdateDialog）没有窗口要重建，
         # 这一步只是把同样的效果原样刷新一遍。
         self._refresh_frameless()
+
+    def setWindowFlags(self, flags):
+        """
+        写窗口标志时始终保留 Qt::Window，对话框无论如何都不能退化成子控件。
+
+        Win11 上的 AcrylicWindow.updateFrameless() 不是在现有标志上增减，而是整个覆盖：
+        Qt >= 6.10 写的是 Qt::Window | NoTitleBarBackgroundHint，Qt < 6.10 写的却只有
+        Qt::FramelessWindowHint —— 窗口类型被清回 Qt::Widget。构造期 _initFrameless()、
+        _make_toplevel()、_setup_stay_on_top() 都会走到它，前面补上的 Qt::Window 每次都被
+        随手抹掉。Win10 / 11 版运行时是 PySide6 6.10 不受影响，但 Win7 兼容版用的是
+        6.8.3，装在 Win11 上就走进这条分支（#578）：
+
+        - 对话框成了主窗口里的子控件，_center_on_parent() 算出来的屏幕坐标被当成
+          局部坐标，主窗口离屏幕左上角越远，对话框就越往右下偏，大半截被主窗口裁掉
+        - 构造期设下的 ApplicationModal 仍然生效，整个程序被一个看不全、点不到的模态
+          窗口锁死，连主窗口都关不掉，只能结束进程
+
+        覆盖 updateFrameless() 补救不了：它在补完标志之后紧接着拿 winId() 上 DWM 效果，
+        事后再改窗口类型会重建原生窗口，那些效果全落在旧窗口上。截在 setWindowFlags()
+        这一层，标志一写进去就是对的，后面的效果自然落在正确的顶层窗口上。
+
+        只拦得住 Python 侧的调用：Qt 内部 setWindowFlag() 等 C++ 路径不经过这里，
+        不过它们都是在现有标志上增减，不会丢掉已有的 Qt::Window。
+        """
+        super().setWindowFlags(flags | Qt.WindowType.Window)
 
     def _refresh_frameless(self):
         """
