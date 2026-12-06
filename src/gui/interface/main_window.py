@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QApplication, QWidget, QSizePolicy
 from PySide6.QtGui import QIcon, QPixmap
-from PySide6.QtCore import Qt, QTimer, QRect, QSize
+from PySide6.QtCore import Qt, QTimer, QRect, QSize, QEvent
 
 from qfluentwidgets import (
     MSFluentWindow, SystemThemeListener, NavigationItemPosition, FluentIcon, InfoBadge, qrouter, setTheme
@@ -319,6 +319,18 @@ class MainWindow(MSFluentWindow):
 
         return super().moveEvent(e)
 
+    def changeEvent(self, e):
+        super().changeEvent(e)
+
+        if e.type() != QEvent.Type.WindowStateChange:
+            return
+
+        # 进 / 出全屏要重画标题栏：全屏时由它补画红绿灯，窗口模式交给系统原生按钮
+        title_bar = getattr(self, "titleBar", None)
+
+        if title_bar is not None:
+            title_bar.update()
+
     def _init_mac_title_bar(self):
         """
         标题栏改成 macOS 的样子：高度收到系统标题栏的 28pt，标题内容给红绿灯让位
@@ -334,6 +346,17 @@ class MainWindow(MSFluentWindow):
 
         if metrics is None:
             return
+
+        # 换成自带绘制的标题栏：全屏时它在自己身上补画三颗红绿灯。
+        # 画在标题栏自己的 paintEvent 里，不改变控件树结构
+        from gui.component.widget.mac_title_bar import MacTitleBar
+
+        self.setTitleBar(MacTitleBar(self))
+
+        # MSFluentWindow 是在它自己 new 出来的那个标题栏上设的这两项，
+        # 换过实例后要补回，否则标题栏背景不再走样式表
+        self.titleBar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.titleBar.raise_()
 
         self.titleBar.setFixedHeight(MAC_TITLE_BAR_HEIGHT)
         self.hBoxLayout.setContentsMargins(0, MAC_TITLE_BAR_HEIGHT, 0, 0)
