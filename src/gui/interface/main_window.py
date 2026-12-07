@@ -754,7 +754,27 @@ class MainWindow(MSFluentWindow):
         self.current_route_key = key
 
     def reset_route_key(self):
+        from PySide6.QtGui import QCursor
+
+        # 点击导航按钮关闭 flyout 时，不要把指示器拉回旧页面
+        if self._is_nav_switch_button(QCursor.pos()):
+            return
+
         self.navigationInterface.setCurrentItem(self.current_route_key)
+
+    def _is_nav_switch_button(self, global_pos) -> bool:
+        # flyout 是 Qt.Popup，点击外部（包括导航栏的解析/下载/收藏/设置按钮）时，
+        # Qt 在 mouse press 阶段就关闭 flyout 并同步发出 closed 信号；
+        # 而导航按钮的 clicked 要等 mouse release 才发出。若在 reset_route_key
+        # 里不区分点击位置，指示器会先滑回 current_route_key（旧页面），随后
+        # 按钮的 clicked 再把它滑到目标页，动画起点因此变成旧页面而非收藏页。
+        #
+        # 点击空白处关闭 flyout 时鼠标不在这些按钮上，照常滑回旧页面。
+        for btn in (self.parse_btn, self.download_btn, self.favorite_btn, self.setting_btn):
+            if btn.isVisible() and btn.rect().contains(btn.mapFromGlobal(global_pos)):
+                return True
+
+        return False
 
     def _activate_window(self):
         if not self.initialized:
