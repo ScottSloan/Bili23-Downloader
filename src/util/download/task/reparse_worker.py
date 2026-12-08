@@ -35,7 +35,11 @@ class ReparseWorker(QRunnable, ParserBase):
 
             episode_node = self.parse_episode_node_info()
 
-            signal_bus.download.create_task.emit(episode_node.get_all_children(to_dict = True), self.show_toast, self.options)
+            children = episode_node.get_all_children(to_dict = True)
+
+            self.inherit_entry_times(children)
+
+            signal_bus.download.create_task.emit(children, self.show_toast, self.options)
 
         except Exception as e:
             logger.exception("解析下载任务失败： %s", self.episode_info.get("title", ""))
@@ -46,6 +50,31 @@ class ReparseWorker(QRunnable, ParserBase):
                     Translator.ERROR_MESSAGES("PARSE_FAILED"),
                     str(e)
                 )
+
+    # 只属于「这条条目出现在哪个列表里」的时间，稿件详情接口里没有
+    ENTRY_TIME_KEYS = ("favtime", "viewtime")
+
+    def inherit_entry_times(self, children: list):
+        """
+        把发起下载的那条条目上的收藏 / 观看时间回填到二次解析出的子条目上
+
+        收藏时间（收藏夹、稍后再看）与观看时间（历史记录）是列表接口逐条给出的，
+        只写在列表里那个 TreeItem 上；共享的 EpisodeData 一个来源只有一份，存不下逐条的时间。
+        二次解析改用稿件详情接口重建条目，那里根本没有这两个字段，TreeItem 取默认值 0，
+        命名规则里的 {fav_time} 就成了 1970-01-01（#582）。
+
+        分P与合集展开出的子条目共用外层条目的时间：它们在列表里本来就只占一行。
+        只补 0 值，解析器哪天自己给出了时间，以解析器为准。
+        """
+        for key in self.ENTRY_TIME_KEYS:
+            value = self.episode_info.get(key, 0)
+
+            if not value:
+                continue
+
+            for child in children:
+                if not child.get(key):
+                    child[key] = value
 
     def parse_episode_node_info(self):
         if self.episode_info.get("attribute", 0) & Attribute.VIDEO_BIT:
