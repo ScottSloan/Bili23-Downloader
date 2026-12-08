@@ -754,7 +754,32 @@ class MainWindow(MSFluentWindow):
         self.current_route_key = key
 
     def reset_route_key(self):
+        from PySide6.QtGui import QCursor
+
+        # 点击导航按钮关闭 flyout 时，不要把指示器拉回旧页面。
+        #
+        # 只看光标位置不够，还得确认左键此刻正按着：点开收藏后光标多半还停在收藏按钮上，
+        # 这时按 Esc 关掉 flyout（Qt.Popup 的默认行为），或者未登录时用回车关掉「需要登录」
+        # 提示框，光标都在导航按钮上，却没有任何 clicked 会随后到来接手 —— 跳过恢复的话，
+        # 指示器就停在「收藏」上，与实际页面对不上。右键按下也一样不会发出 clicked。
+        if QApplication.mouseButtons() & Qt.MouseButton.LeftButton and self._is_nav_switch_button(QCursor.pos()):
+            return
+
         self.navigationInterface.setCurrentItem(self.current_route_key)
+
+    def _is_nav_switch_button(self, global_pos) -> bool:
+        # flyout 是 Qt.Popup，点击外部（包括导航栏的解析/下载/收藏/设置按钮）时，
+        # Qt 在 mouse press 阶段就关闭 flyout 并同步发出 closed 信号；
+        # 而导航按钮的 clicked 要等 mouse release 才发出。若在 reset_route_key
+        # 里不区分点击位置，指示器会先滑回 current_route_key（旧页面），随后
+        # 按钮的 clicked 再把它滑到目标页，动画起点因此变成旧页面而非收藏页。
+        #
+        # 点击空白处关闭 flyout 时鼠标不在这些按钮上，照常滑回旧页面。
+        for btn in (self.parse_btn, self.download_btn, self.favorite_btn, self.setting_btn):
+            if btn.isVisible() and btn.rect().contains(btn.mapFromGlobal(global_pos)):
+                return True
+
+        return False
 
     def _activate_window(self):
         if not self.initialized:
