@@ -71,6 +71,27 @@ def unsupported_version_error(request_id, requested: str):
         {"supported": SUPPORTED_VERSIONS, "requested": requested}
     )
 
+def _as_dict(value) -> dict:
+    """
+    把客户端给出的容器字段安全地取成字典
+
+    params 与 _meta 的类型完全由客户端决定，JSON-RPC 允许 params 是数组，
+    协议也没有给 _meta 规定类型。直接 .get 会让一条畸形请求在版本探测阶段
+    抛 AttributeError，而版本探测发生在 Dispatcher 的错误处理之外：
+    异常一路穿过 do_POST，连接被直接断开，客户端收到的不是 JSON-RPC 错误体
+    而是"对端关闭了连接"，也就无从知道自己错在哪。
+
+    这里只做取值，不做判定 —— params 到底该不该是对象由 Dispatcher 决定，
+    那一步才能给出带错误码的响应
+    """
+    return value if isinstance(value, dict) else {}
+
+def get_params(message: dict) -> dict:
+    return _as_dict(message.get("params"))
+
+def get_meta(message: dict) -> dict:
+    return _as_dict(get_params(message).get("_meta"))
+
 def get_request_version(message: dict) -> str:
     """
     取出请求声明的协议版本
@@ -78,9 +99,9 @@ def get_request_version(message: dict) -> str:
     modern 请求在 params._meta 中携带；legacy 的 initialize 放在 params.protocolVersion；
     legacy 的后续请求则不带任何版本信息（靠握手时协商的结果）
     """
-    params = message.get("params") or {}
+    params = get_params(message)
 
-    meta = params.get("_meta") or {}
+    meta = get_meta(message)
 
     if version := meta.get(PROTOCOL_VERSION_KEY):
         return version
@@ -91,11 +112,7 @@ def get_request_version(message: dict) -> str:
     return ""
 
 def is_modern_request(message: dict) -> bool:
-    params = message.get("params") or {}
-
-    meta = params.get("_meta") or {}
-
-    return bool(meta.get(PROTOCOL_VERSION_KEY))
+    return bool(get_meta(message).get(PROTOCOL_VERSION_KEY))
 
 class Dispatcher:
     """
@@ -126,6 +143,17 @@ class Dispatcher:
 
         # 无 id 即为通知。规范要求接受后回 202 且不带响应体
         is_notification = "id" not in message
+
+        # MCP 的方法全部按命名参数取值，JSON-RPC 允许的位置参数数组在这里没有意义。
+        # 静默当成空对象会把"params 写错了"伪装成"少了必填参数"，调用方照着
+        # 报错去补参数只会越走越偏，因此明确拒绝
+        params = message.get("params")
+
+        if params is not None and not isinstance(params, dict):
+            if is_notification:
+                return 400, None
+
+            return 400, make_error(request_id, INVALID_PARAMS, "params must be an object")
 
         version = get_request_version(message)
 
@@ -161,7 +189,7 @@ class Dispatcher:
         logger.debug("忽略未知的 MCP 通知：%s", method)
 
     def _handle_request(self, method: str, message: dict, request_id, modern: bool):
-        params = message.get("params") or {}
+        params = get_params(message)
 
         match method:
             case "server/discover":

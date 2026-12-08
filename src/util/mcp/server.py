@@ -5,6 +5,7 @@ from ..common._json import loads, dumps_bytes, JSONDecodeError
 from .protocol import (
     Dispatcher, make_error, HEADER_MISMATCH, PARSE_ERROR, INVALID_REQUEST,
     SUPPORTED_VERSIONS, is_modern_request, unsupported_version_error,
+    get_meta, get_params,
 )
 
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -244,9 +245,7 @@ class MCPRequestHandler(BaseHTTPRequestHandler):
             if not version_header:
                 return make_error(message.get("id"), HEADER_MISMATCH, "Missing MCP-Protocol-Version header")
 
-            body_version = (message.get("params") or {}).get("_meta", {}).get(
-                "io.modelcontextprotocol/protocolVersion", ""
-            )
+            body_version = get_meta(message).get("io.modelcontextprotocol/protocolVersion", "")
 
             if version_header != body_version:
                 return make_error(
@@ -272,7 +271,7 @@ class MCPRequestHandler(BaseHTTPRequestHandler):
         if message.get("method") == "tools/call":
             name_header = self.headers.get("Mcp-Name", "")
 
-            body_name = (message.get("params") or {}).get("name", "")
+            body_name = get_params(message).get("name", "")
 
             if modern and not name_header:
                 return make_error(message.get("id"), HEADER_MISMATCH, "Missing Mcp-Name header")
