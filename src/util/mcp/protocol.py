@@ -146,14 +146,35 @@ class Dispatcher:
 
         # MCP 的方法全部按命名参数取值，JSON-RPC 允许的位置参数数组在这里没有意义。
         # 静默当成空对象会把"params 写错了"伪装成"少了必填参数"，调用方照着
-        # 报错去补参数只会越走越偏，因此明确拒绝
-        params = message.get("params")
+        # 报错去补参数只会越走越偏，因此明确拒绝。
+        #
+        # 空数组是唯一例外：不少通用 JSON-RPC 库在没有参数时发的是 "params": []，
+        # 与省略字段同义，按"没带参数"处理；非空数组才是位置参数。
+        #
+        # 状态码用 200 而不是 400：消息本身是成形的 JSON-RPC 请求，只是参数不合法，
+        # 与 _call_tool 的 INVALID_PARAMS 保持一致。400 留给"根本不是请求"
+        # （-32600），否则按状态码分支的客户端会把可修正的参数错误当成传输层失败
+        raw_params = message.get("params")
 
-        if params is not None and not isinstance(params, dict):
+        if isinstance(raw_params, list) and not raw_params:
+            raw_params = None
+
+        if raw_params is not None and not isinstance(raw_params, dict):
             if is_notification:
-                return 400, None
+                return 202, None
 
-            return 400, make_error(request_id, INVALID_PARAMS, "params must be an object")
+            return 200, make_error(request_id, INVALID_PARAMS, "params must be an object")
+
+        # _meta 非对象时若静默按 legacy 处理，modern 客户端会拿到缺 resultType /
+        # ttlMs / cacheScope 的结果并整个拒收，却看不出问题出在 _meta 上 —— 与
+        # params 静默变空对象是同一类问题，因此同样明确拒绝
+        meta = raw_params.get("_meta") if raw_params is not None else None
+
+        if meta is not None and not isinstance(meta, dict):
+            if is_notification:
+                return 202, None
+
+            return 200, make_error(request_id, INVALID_PARAMS, "params._meta must be an object")
 
         version = get_request_version(message)
 
@@ -255,7 +276,13 @@ class Dispatcher:
         if not self.tools.has(name):
             return 200, make_error(request_id, INVALID_PARAMS, f"Unknown tool: {name}")
 
-        arguments = params.get("arguments") or {}
+        arguments = params.get("arguments")
+
+        # 只有缺省（含 JSON null）才算"没有参数"。空数组、空串、0、false 看着像
+        # 没带参数，实际是类型写错了：静默当空对象会让工具按无参执行，模型看到
+        # 的是"缺少必填参数"，真正的原因被藏了起来
+        if arguments is None:
+            arguments = {}
 
         if not isinstance(arguments, dict):
             return 200, make_error(request_id, INVALID_PARAMS, "Tool arguments must be an object")
