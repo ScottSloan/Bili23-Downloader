@@ -18,7 +18,7 @@ from util.common.signal_bus import signal_bus
 from util.common.icon import ExtendedFluentIcon
 from util.common.translator import Translator
 from util.common.data import url_patterns
-from util.common.data.url_pattern import bare_id_patterns
+from util.common.data.url_pattern import bv_id_pattern
 from util.common.config import config
 from util.common.runtime import runtime
 
@@ -64,13 +64,20 @@ WBI_FETCH_KICK_TICKS = 10
 # 一次挡掉。末尾的 '() 等由 rstrip 兜底。
 _URL_CHARS = r"[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+"
 
-CLIPBOARD_URL_RE = re.compile(
-    r"https?://(?:[\w-]+\.)*(?:bilibili\.com|b23\.tv|bili2233\.cn)/" + _URL_CHARS
-)
+_BILIBILI_HOST = r"(?:[\w-]+\.)*(?:bilibili\.com|b23\.tv|bili2233\.cn)/"
 
-_URL_TAIL_RE = re.compile(_URL_CHARS)
+# 带协议头的 B 站链接是强信号，出现在句子中间也认 —— App 的分享文案就是
+# 「【标题】 https://b23.tv/xxx」这种形态
+CLIPBOARD_URL_RE = re.compile(r"https?://" + _BILIBILI_HOST + _URL_CHARS)
 
-_BARE_ID_PATTERN_SET = frozenset(pattern for _, pattern in bare_id_patterns)
+# 不带协议头的 B 站链接只在整段剪贴板就是它时才认（fullmatch），
+# 理由见 _parse_clipboard_url 里的说明
+CLIPBOARD_BARE_URL_RE = re.compile(_BILIBILI_HOST + _URL_CHARS)
+
+# 超过这个长度的剪贴板内容不做自动识别。App 分享文案是标题（上限 80 字）加一条短链，
+# 一两百字封顶；再长基本是整篇文档、日志或代码，里面夹带的链接不是"想下载这个"的意思，
+# 而每次复制都去扫一遍全文也没必要
+CLIPBOARD_MAX_CHARS = 500
 
 logger = logging.getLogger(__name__)
 
@@ -523,18 +530,37 @@ class ParseInterface(QFrame):
         if mime_data is None or not mime_data.hasText():
             return None
 
-        text = self.clipboard.text()
+        # 程序自己写进剪贴板的内容不是用户从外面带进来的链接：解析列表「查看元数据」
+        # 里复制出的文本带着该项的 url，日志列表复制出的行也常带 BV 号。不挡掉的话，
+        # 用户只是想复制一下元数据，正在看的整张解析列表就被换成了那一个视频
+        if self.clipboard.ownsClipboard():
+            return None
 
-        # 剪贴板是任意复制片段，可能是「看这个 https://... 挺有意思」这种句子，
-        # 不能直接拿整段文本去解析。先从文本里提取出真正的目标：
+        text = self.clipboard.text().strip()
+
+        if len(text) > CLIPBOARD_MAX_CHARS:
+            return None
+
+        # 自动识别只认强信号，宁可漏掉也不误触发。手动输入与「粘贴并解析」是用户
+        # 主动发起的，不走这里，仍按 url_patterns 宽松识别。
         #
-        #   1. 有完整 B 站 URL → 提取 URL（保留 scheme 和 query）
-        #   2. 有 http 链接但不是 B 站 → 放弃，不再退化去抠里面夹带的裸 ID
-        #   3. 没有 URL → 用 url_patterns 对文本 search，取匹配段
+        #   1. 带协议头的 B 站链接 → 在句子中间也提取出来（保留 query）
+        #   2. 有 http 链接但不是 B 站 → 整段放弃
+        #   3. 否则整段（去掉首尾空白与末尾标点）必须恰好是一条不带协议头的 B 站链接
+        #      或一个 BV 号，不再从文本中间往外抠
         #
-        # 第 2 条是必要的闸门：https://example.com/video/BV1Yb1pzDE5g 这种外部
-        # 链接里的 BV 号不该被当成本站视频解析。文本里一旦出现 http，要么是
-        # B 站 URL 被第 1 条接走，要么是外部链接整段放弃，不再往下抠裸 ID
+        # 第 2 条挡的是 https://example.com/video/BV1Yb1pzDE5g 这种外部链接里的 BV 号。
+        #
+        # 第 3 条之所以要求整段：从任意文本里搜裸 ID，命中的几乎都不是 ID。
+        # 「视频编码选 AV1 还是 HEVC」里的 AV1 是编码名（而 av1 恰好是一个真实存在的视频），
+        # 「文件的 md5 校验不一致」里的 md5 是哈希算法，「see ep1 and ep2」只是在聊剧集。
+        # 靠前后不许紧贴字母、汉字的边界约束挡不住这些用空格隔开的词；而误判一旦提取成功
+        # 就是真的发请求、换掉当前解析列表，比整段送去解析然后报错更打扰人。
+        # BV 号固定 12 位、误判概率低，但日志行、报错信息里的 BV 号同样不是"想下载"，一并按整段处理。
+        #
+        # 裸 ID 只认 BV 号：av / ep / ss / md / am / au 前缀短、数字长度不固定，就算要求整段，
+        # 双击选中「AV1」「md5」「ep1」这样一个词再复制也会命中。这些 ID 改由用户手动输入或
+        # 「粘贴并解析」，自动识别宁可漏掉
         if m := CLIPBOARD_URL_RE.search(text):
             url = m.group(0)
 
@@ -542,23 +568,7 @@ class ParseInterface(QFrame):
             return None
 
         else:
-            url = None
-
-            for _, pattern in url_patterns:
-                if m := pattern.search(text):
-                    if pattern in _BARE_ID_PATTERN_SET:
-                        url = m.group(0)
-
-                    elif tail := _URL_TAIL_RE.match(text, m.start()):
-                        url = tail.group(0)
-
-                    else:
-                        url = m.group(0)
-
-                    break
-
-        if not url:
-            return None
+            url = text
 
         # 去掉 URL 末尾的英文标点：「see https://b23.tv/xxx.」的句号、
         # 「[x](https://b23.tv/xxx)」的右括号、「...mD), nice」的 ), 都不属于链接。
@@ -567,6 +577,12 @@ class ParseInterface(QFrame):
         url = url.rstrip(".,;:!?)]}>'*")
 
         if not url:
+            return None
+
+        if not m and not (
+            CLIPBOARD_BARE_URL_RE.fullmatch(url)
+            or bv_id_pattern.fullmatch(url)
+        ):
             return None
 
         # 同一次复制产生的重复通知只解析一次，见 CLIPBOARD_DEBOUNCE_S。

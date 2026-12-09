@@ -1,8 +1,12 @@
 import re
 
 
+# 单独命名：剪贴板自动识别的裸 ID 只认 BV 号（固定 12 位，误判概率低），
+# 按名字引用，免得靠它在 bare_id_patterns 里的位置去取
+bv_id_pattern = re.compile(r"(?<![a-zA-Z0-9])[Bb][Vv][a-zA-Z0-9]{10}(?![a-zA-Z0-9])")
+
 bare_id_patterns = [
-    ("video", re.compile(r"(?<![a-zA-Z0-9])[Bb][Vv][a-zA-Z0-9]{10}(?![a-zA-Z0-9])")),
+    ("video", bv_id_pattern),
     ("video", re.compile(r"(?<![a-zA-Z0-9\u4e00-\u9fff])[Aa][Vv][0-9]+(?![a-zA-Z0-9\u4e00-\u9fff])")),
     ("bangumi", re.compile(r"(?<![a-zA-Z0-9\u4e00-\u9fff])(?:ep[0-9]+|ss[0-9]+|md[0-9]+)(?![a-zA-Z0-9\u4e00-\u9fff])")),
     ("audio", re.compile(r"(?<![a-zA-Z0-9\u4e00-\u9fff])(?:am[0-9]+|au[0-9]+)(?![a-zA-Z0-9\u4e00-\u9fff])")),
