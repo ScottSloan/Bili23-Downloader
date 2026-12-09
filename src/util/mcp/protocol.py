@@ -71,6 +71,27 @@ def unsupported_version_error(request_id, requested: str):
         {"supported": SUPPORTED_VERSIONS, "requested": requested}
     )
 
+def _as_dict(value) -> dict:
+    """
+    把客户端给出的容器字段安全地取成字典
+
+    params 与 _meta 的类型完全由客户端决定，JSON-RPC 允许 params 是数组，
+    协议也没有给 _meta 规定类型。直接 .get 会让一条畸形请求在版本探测阶段
+    抛 AttributeError，而版本探测发生在 Dispatcher 的错误处理之外：
+    异常一路穿过 do_POST，连接被直接断开，客户端收到的不是 JSON-RPC 错误体
+    而是"对端关闭了连接"，也就无从知道自己错在哪。
+
+    这里只做取值，不做判定 —— params 到底该不该是对象由 Dispatcher 决定，
+    那一步才能给出带错误码的响应
+    """
+    return value if isinstance(value, dict) else {}
+
+def get_params(message: dict) -> dict:
+    return _as_dict(message.get("params"))
+
+def get_meta(message: dict) -> dict:
+    return _as_dict(get_params(message).get("_meta"))
+
 def get_request_version(message: dict) -> str:
     """
     取出请求声明的协议版本
@@ -78,9 +99,9 @@ def get_request_version(message: dict) -> str:
     modern 请求在 params._meta 中携带；legacy 的 initialize 放在 params.protocolVersion；
     legacy 的后续请求则不带任何版本信息（靠握手时协商的结果）
     """
-    params = message.get("params") or {}
+    params = get_params(message)
 
-    meta = params.get("_meta") or {}
+    meta = get_meta(message)
 
     if version := meta.get(PROTOCOL_VERSION_KEY):
         return version
@@ -91,11 +112,7 @@ def get_request_version(message: dict) -> str:
     return ""
 
 def is_modern_request(message: dict) -> bool:
-    params = message.get("params") or {}
-
-    meta = params.get("_meta") or {}
-
-    return bool(meta.get(PROTOCOL_VERSION_KEY))
+    return bool(get_meta(message).get(PROTOCOL_VERSION_KEY))
 
 class Dispatcher:
     """
@@ -126,6 +143,38 @@ class Dispatcher:
 
         # 无 id 即为通知。规范要求接受后回 202 且不带响应体
         is_notification = "id" not in message
+
+        # MCP 的方法全部按命名参数取值，JSON-RPC 允许的位置参数数组在这里没有意义。
+        # 静默当成空对象会把"params 写错了"伪装成"少了必填参数"，调用方照着
+        # 报错去补参数只会越走越偏，因此明确拒绝。
+        #
+        # 空数组是唯一例外：不少通用 JSON-RPC 库在没有参数时发的是 "params": []，
+        # 与省略字段同义，按"没带参数"处理；非空数组才是位置参数。
+        #
+        # 状态码用 200 而不是 400：消息本身是成形的 JSON-RPC 请求，只是参数不合法，
+        # 与 _call_tool 的 INVALID_PARAMS 保持一致。400 留给"根本不是请求"
+        # （-32600），否则按状态码分支的客户端会把可修正的参数错误当成传输层失败
+        raw_params = message.get("params")
+
+        if isinstance(raw_params, list) and not raw_params:
+            raw_params = None
+
+        if raw_params is not None and not isinstance(raw_params, dict):
+            if is_notification:
+                return 202, None
+
+            return 200, make_error(request_id, INVALID_PARAMS, "params must be an object")
+
+        # _meta 非对象时若静默按 legacy 处理，modern 客户端会拿到缺 resultType /
+        # ttlMs / cacheScope 的结果并整个拒收，却看不出问题出在 _meta 上 —— 与
+        # params 静默变空对象是同一类问题，因此同样明确拒绝
+        meta = raw_params.get("_meta") if raw_params is not None else None
+
+        if meta is not None and not isinstance(meta, dict):
+            if is_notification:
+                return 202, None
+
+            return 200, make_error(request_id, INVALID_PARAMS, "params._meta must be an object")
 
         version = get_request_version(message)
 
@@ -161,7 +210,7 @@ class Dispatcher:
         logger.debug("忽略未知的 MCP 通知：%s", method)
 
     def _handle_request(self, method: str, message: dict, request_id, modern: bool):
-        params = message.get("params") or {}
+        params = get_params(message)
 
         match method:
             case "server/discover":
@@ -227,7 +276,13 @@ class Dispatcher:
         if not self.tools.has(name):
             return 200, make_error(request_id, INVALID_PARAMS, f"Unknown tool: {name}")
 
-        arguments = params.get("arguments") or {}
+        arguments = params.get("arguments")
+
+        # 只有缺省（含 JSON null）才算"没有参数"。空数组、空串、0、false 看着像
+        # 没带参数，实际是类型写错了：静默当空对象会让工具按无参执行，模型看到
+        # 的是"缺少必填参数"，真正的原因被藏了起来
+        if arguments is None:
+            arguments = {}
 
         if not isinstance(arguments, dict):
             return 200, make_error(request_id, INVALID_PARAMS, "Tool arguments must be an object")

@@ -5,6 +5,7 @@ from ..common._json import loads, dumps_bytes, JSONDecodeError
 from .protocol import (
     Dispatcher, make_error, HEADER_MISMATCH, PARSE_ERROR, INVALID_REQUEST,
     SUPPORTED_VERSIONS, is_modern_request, unsupported_version_error,
+    get_meta,
 )
 
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -244,9 +245,7 @@ class MCPRequestHandler(BaseHTTPRequestHandler):
             if not version_header:
                 return make_error(message.get("id"), HEADER_MISMATCH, "Missing MCP-Protocol-Version header")
 
-            body_version = (message.get("params") or {}).get("_meta", {}).get(
-                "io.modelcontextprotocol/protocolVersion", ""
-            )
+            body_version = get_meta(message).get("io.modelcontextprotocol/protocolVersion", "")
 
             if version_header != body_version:
                 return make_error(
@@ -272,16 +271,22 @@ class MCPRequestHandler(BaseHTTPRequestHandler):
         if message.get("method") == "tools/call":
             name_header = self.headers.get("Mcp-Name", "")
 
-            body_name = (message.get("params") or {}).get("name", "")
-
             if modern and not name_header:
                 return make_error(message.get("id"), HEADER_MISMATCH, "Missing Mcp-Name header")
 
-            if name_header and decode_header_value(name_header) != body_name:
-                return make_error(
-                    message.get("id"), HEADER_MISMATCH,
-                    f"Mcp-Name header does not match body value '{body_name}'"
-                )
+            # 这里跑在 Dispatcher 之前。params 不是对象时体内没有可比对的 name，
+            # 照常比对只会让客户端拿到"与空串不一致"的头错位错误，看不到真正的
+            # 原因；这种请求交给 Dispatcher 回 -32602
+            raw_params = message.get("params")
+
+            if name_header and isinstance(raw_params, dict):
+                body_name = raw_params.get("name", "")
+
+                if decode_header_value(name_header) != body_name:
+                    return make_error(
+                        message.get("id"), HEADER_MISMATCH,
+                        f"Mcp-Name header does not match body value '{body_name}'"
+                    )
 
         return None
 
