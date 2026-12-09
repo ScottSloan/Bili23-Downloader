@@ -5,8 +5,11 @@ gui/interface/parse.py —— 剪贴板监控的链接识别。
 bangumi、team123 被认成 audio），命中后还把整段剪贴板文本塞进 url_box，
 含链接的句子整句送进解析必然报错。
 
-修复后剪贴板层从文本中提取目标（完整 URL 优先，否则用 url_patterns 提取
-裸 ID 或 URL 前缀），提取出的目标走和手动输入完全一样的 url_patterns 判定。
+修复后剪贴板层只认强信号：带协议头的 B 站链接可以出现在句子中间；不带协议头的
+链接与 BV 号必须整段就是它本身，不再从任意文本里往外抠（「编码选 AV1」「md5 校验」
+「see ep1」这类用空格隔开的词，靠边界约束挡不住）。av / ep / ss / md / am / au
+这类弱特征裸 ID 即使整段就是它也不自动识别。程序自己写进剪贴板的内容、
+超长文本一律不识别。提取出的目标走和手动输入完全一样的 url_patterns 判定。
 规则的匹配与顺序由 test_url_pattern.py 覆盖；这里只测剪贴板层的行为。
 
 测试用 _FakeClipboard 而不是 QApplication.clipboard()：后者是系统真实剪贴板，
@@ -23,6 +26,7 @@ class _FakeClipboard:
 
     def __init__(self):
         self._mime = None
+        self.owned = False
 
     def set_text(self, text: str):
         self._mime = QMimeData()
@@ -33,6 +37,9 @@ class _FakeClipboard:
 
     def text(self):
         return self._mime.text() if self._mime else ""
+
+    def ownsClipboard(self):
+        return self.owned
 
 
 @pytest.fixture
@@ -120,10 +127,10 @@ def test_watchlater_url_with_query(parse_interface):
     assert parse_interface._parse_clipboard_url() == "watch_later"
 
 
-# ---- 无 scheme 的链接：URL 规则命中后不能截断尾部 ----
+# ---- 无 scheme 的链接：整段就是链接时原样保留 ----
 
 def test_bare_b23_link_keeps_short_code(parse_interface):
-    # 无 https:// 的 b23 短链：b23 规则只匹配域名，需要从匹配起点取到空白
+    # 无 https:// 的 b23 短链：b23 规则只匹配域名，短码必须随整段一起保留
     _set_clipboard(parse_interface, "b23.tv/AbCdEf")
 
     parse_interface._parse_clipboard_url()
@@ -148,22 +155,33 @@ def test_bare_lists_url_keeps_id(parse_interface):
 
 
 def test_bare_video_url_keeps_page_param(parse_interface):
-    # www. 不在 bilibili\.com/video/ 规则的匹配范围内，m.start() 指向 bilibili.com 的 b，
-    # 所以提取到的是 bilibili.com/video/...（不含 www.），能正常解析，尾部 ?p=3 保留
     _set_clipboard(parse_interface, "www.bilibili.com/video/BV1xx411c7mD?p=3")
 
     parse_interface._parse_clipboard_url()
 
-    assert parse_interface._captured == ["bilibili.com/video/BV1xx411c7mD?p=3"]
+    assert parse_interface._captured == ["www.bilibili.com/video/BV1xx411c7mD?p=3"]
 
 
-def test_bare_url_followed_by_chinese(parse_interface):
-    # 无 scheme 的 URL 后面紧跟中文：尾部截断到中文前
-    _set_clipboard(parse_interface, "b23.tv/AbCdEf这视频不错")
+def test_bare_url_surrounding_whitespace_and_trailing_period(parse_interface):
+    _set_clipboard(parse_interface, "  b23.tv/AbCdEf.\n")
 
     parse_interface._parse_clipboard_url()
 
     assert parse_interface._captured == ["b23.tv/AbCdEf"]
+
+
+# 不带协议头的链接夹在句子里不认：「UP 主空间在 space.bilibili.com/12345 里」这种
+# 只是在提到一个地址，报错日志里的请求路径同理
+@pytest.mark.parametrize("text", [
+    "b23.tv/AbCdEf这视频不错",
+    "UP 主空间在 space.bilibili.com/12345 里",
+    "GET www.bilibili.com/festival/2026 403",
+])
+def test_bare_url_inside_text_not_matched(parse_interface, text):
+    _set_clipboard(parse_interface, text)
+
+    assert parse_interface._parse_clipboard_url() is None
+    assert parse_interface._captured == []
 
 
 # ---- 末尾英文标点应被去除 ----
@@ -220,7 +238,7 @@ def test_non_bilibili_url_without_bv_not_matched(parse_interface):
     assert parse_interface._parse_clipboard_url() is None
 
 
-# ---- 裸 BV/av：中文紧贴也识别（强特征 BV）----
+# ---- 裸 BV 号：整段就是它时识别 ----
 
 def test_bare_bv_id(parse_interface):
     _set_clipboard(parse_interface, "BV1Yb1pzDE5g")
@@ -229,49 +247,54 @@ def test_bare_bv_id(parse_interface):
     assert parse_interface._captured == ["BV1Yb1pzDE5g"]
 
 
-def test_bv_id_with_trailing_text(parse_interface):
-    _set_clipboard(parse_interface, "BV1Yb1pzDE5g 这是标题")
+def test_bare_bv_id_surrounding_whitespace(parse_interface):
+    _set_clipboard(parse_interface, "\tBV1Yb1pzDE5g \r\n")
 
     assert parse_interface._parse_clipboard_url() == "video"
     assert parse_interface._captured == ["BV1Yb1pzDE5g"]
 
 
-def test_bv_id_adjacent_to_chinese(parse_interface):
-    _set_clipboard(parse_interface, "看看BV1Yb1pzDE5g吧")
+# BV 号固定 12 位、误判概率低，但夹在文本里同样不认：日志行、报错信息里的 BV 号不是"想下载"
+@pytest.mark.parametrize("text", [
+    "BV1Yb1pzDE5g 这是标题",
+    "看看BV1Yb1pzDE5g吧",
+    "[2026-12-09 10:00:01] INFO 检测到复制链接，已自动解析，链接: BV1Yb1pzDE5g",
+])
+def test_bv_id_inside_text_not_matched(parse_interface, text):
+    _set_clipboard(parse_interface, text)
 
-    assert parse_interface._parse_clipboard_url() == "video"
-    assert parse_interface._captured == ["BV1Yb1pzDE5g"]
+    assert parse_interface._parse_clipboard_url() is None
+    assert parse_interface._captured == []
 
 
-# ---- 裸弱特征：独立复制识别 ----
+# ---- 弱特征裸 ID：整段就是它也不自动识别 ----
 
-def test_bare_ep_id(parse_interface):
-    _set_clipboard(parse_interface, "ep123")
+# 前缀短、数字长度不固定，双击选中「AV1」「md5」这样一个词复制就会命中。
+# 这些 ID 只能手动输入或「粘贴并解析」，自动识别宁可漏掉
+@pytest.mark.parametrize("text", [
+    "av123",
+    "AV1",
+    "ep123",
+    "ss456",
+    "md5",
+    "am789",
+    "au3",
+])
+def test_weak_bare_id_not_auto_matched(parse_interface, text):
+    _set_clipboard(parse_interface, text)
+
+    assert parse_interface._parse_clipboard_url() is None
+    assert parse_interface._captured == []
+
+
+def test_weak_id_in_bilibili_url_still_matched(parse_interface):
+    # 只是裸 ID 不认，带协议头的链接里的 ep 号不受影响
+    _set_clipboard(parse_interface, "https://www.bilibili.com/bangumi/play/ep123")
 
     assert parse_interface._parse_clipboard_url() == "bangumi"
-    assert parse_interface._captured == ["ep123"]
 
 
-def test_bare_am_id(parse_interface):
-    _set_clipboard(parse_interface, "am789")
-
-    assert parse_interface._parse_clipboard_url() == "audio"
-
-
-def test_bare_av_id(parse_interface):
-    _set_clipboard(parse_interface, "av123")
-
-    assert parse_interface._parse_clipboard_url() == "video"
-    assert parse_interface._captured == ["av123"]
-
-
-def test_ss_id_with_trailing_chinese(parse_interface):
-    _set_clipboard(parse_interface, "ss123 是第几集")
-
-    assert parse_interface._parse_clipboard_url() == "bangumi"
-
-
-# ---- 弱特征内嵌中文/英文：不识别 ----
+# ---- 弱特征夹在文本里：紧贴或用空格隔开都不识别 ----
 
 @pytest.mark.parametrize("text", [
     "用md5校验",
@@ -285,6 +308,18 @@ def test_ss_id_with_trailing_chinese(parse_interface):
     "看看av123吧",
     "看这个av1230",
     "av123看",
+    "ss123 是第几集",
+    # 以下是用空格、标点与正文隔开的词：边界约束挡不住，只能靠"整段才认"
+    "视频编码选 AV1 还是 HEVC？",
+    "codec: AV1",
+    "ffmpeg -c:v libaom-av1",
+    "hashlib.md5(data).hexdigest()",
+    "文件的 md5 校验不一致",
+    "第 2 季 ep3 更新了吗",
+    "see ep1 and ep2",
+    "ss1 屏幕截图",
+    "会议 9:00 am1 号楼",
+    "au3 音频",
 ])
 def test_weak_id_inside_text_not_matched(parse_interface, text):
     _set_clipboard(parse_interface, text)
@@ -354,3 +389,37 @@ def test_debounce_keys_on_target_not_full_text(parse_interface, monkeypatch):
     second = parse_interface._parse_clipboard_url()
 
     assert second is None
+
+
+# ---- 程序自己写进剪贴板的内容不识别 ----
+
+def test_own_clipboard_content_ignored(parse_interface):
+    # 解析列表「查看元数据」复制出的文本带着该项的 url，不挡掉会把当前列表整个换掉
+    parse_interface.clipboard.owned = True
+
+    _set_clipboard(parse_interface, "bvid: BV1Yb1pzDE5g\nurl: https://www.bilibili.com/video/BV1Yb1pzDE5g")
+
+    assert parse_interface._parse_clipboard_url() is None
+    assert parse_interface._captured == []
+
+
+# ---- 超长文本不识别 ----
+
+def test_overlong_text_ignored(parse_interface):
+    from gui.interface.parse import CLIPBOARD_MAX_CHARS
+
+    text = "正文" * CLIPBOARD_MAX_CHARS + " https://www.bilibili.com/video/BV1Yb1pzDE5g"
+
+    _set_clipboard(parse_interface, text)
+
+    assert parse_interface._parse_clipboard_url() is None
+
+
+def test_share_text_within_limit(parse_interface):
+    # App 分享文案：标题（上限 80 字）加一条短链，必须落在长度上限之内
+    title = "标" * 80
+
+    _set_clipboard(parse_interface, f"【{title}-哔哩哔哩】 https://b23.tv/AbCdEf")
+
+    assert parse_interface._parse_clipboard_url() == "b23"
+    assert parse_interface._captured == ["https://b23.tv/AbCdEf"]
