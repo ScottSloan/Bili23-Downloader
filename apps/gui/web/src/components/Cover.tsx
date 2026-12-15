@@ -1,14 +1,17 @@
 /**
- * 封面占位图：浅灰底 + 线条图标（明暗主题各一套灰度，延续 2.x 的灰色占位风格；图标是 demo 自绘的通用"播放框"，
- * 不使用任何品牌形象）。P5 中封面加载出来之前、或没有封面（例如课程）时显示它；
- * 真实封面由 core 封面缓存返回的本地路径提供（草案 01 §7）。
+ * 封面：真实封面经宿主的 `cover://` 协议由 core 下载并缓存（core/cover.ts）；加载出来之前、加载失败或没有封面
+ * （例如课程）时显示占位图：浅灰底 + 线条图标（明暗主题各一套灰度，延续 2.x 的灰色占位风格，不使用任何品牌形象）。
  */
-import { memo } from "react";
+import { memo, useState } from "react";
 import { makeStyles } from "@fluentui/react-components";
+import { coverUrl } from "../core/cover";
+import type { SizeClass } from "../core/types.gen";
 
 interface Props {
-  /** 保留参数：P5 中用于取真实封面；占位图不再按 seed 着色 */
-  seed?: number;
+  /** B 站图床上的封面地址；没有时只显示占位图 */
+  url?: string | null;
+  /** 缩略图尺寸（列表用 small，卡片用 medium） */
+  size?: SizeClass;
   /** 16:9（视频）或 3:4（海报） */
   ratio?: "video" | "poster";
   className?: string;
@@ -16,7 +19,52 @@ interface Props {
   dim?: boolean;
 }
 
-export const Cover = memo(function Cover({ ratio = "video", className, style, dim }: Props) {
+const usePlaceholderStyles = makeStyles({
+  wrap: { position: "relative", width: "100%", height: "100%", overflow: "hidden" },
+  img: {
+    position: "absolute",
+    inset: 0,
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    transitionProperty: "opacity",
+    transitionDuration: "180ms",
+  },
+});
+
+export const Cover = memo(function Cover({ url, size = "medium", ratio = "video", className, style, dim }: Props) {
+  const c = usePlaceholderStyles();
+  const src = coverUrl(url, size);
+  // 记住加载成功的地址：虚拟列表复用元素换了地址时，新图加载完之前先显示占位图
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const showImg = src && failed !== src;
+  return (
+    <div className={className} style={{ ...WRAP, opacity: dim ? 0.55 : 1, ...style }} aria-hidden>
+      <div className={c.wrap}>
+        <Placeholder ratio={ratio} />
+        {showImg && (
+          <img
+            key={src}
+            className={c.img}
+            src={src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            style={{ opacity: loaded === src ? 1 : 0 }}
+            onLoad={() => setLoaded(src)}
+            onError={() => setFailed(src)}
+          />
+        )}
+      </div>
+    </div>
+  );
+});
+
+const WRAP: React.CSSProperties = { display: "block", width: "100%", height: "100%" };
+
+function Placeholder({ ratio }: { ratio: "video" | "poster" }) {
   const w = ratio === "video" ? 320 : 240;
   const h = ratio === "video" ? 180 : 320;
   // 图标按短边的 28% 绘制，居中
@@ -24,13 +72,7 @@ export const Cover = memo(function Cover({ ratio = "video", className, style, di
   const x = (w - s * 1.25) / 2;
   const y = (h - s) / 2;
   return (
-    <svg
-      viewBox={`0 0 ${w} ${h}`}
-      preserveAspectRatio="xMidYMid slice"
-      className={className}
-      style={{ display: "block", width: "100%", height: "100%", opacity: dim ? 0.55 : 1, ...style }}
-      aria-hidden
-    >
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid slice" style={{ display: "block", width: "100%", height: "100%" }}>
       <rect width={w} height={h} fill="var(--b23-ph-bg)" />
       <g fill="none" stroke="var(--b23-ph-fg)" strokeWidth={Math.max(3, s * 0.07)} strokeLinecap="round" strokeLinejoin="round">
         <rect x={x} y={y} width={s * 1.25} height={s} rx={s * 0.18} />
@@ -38,7 +80,7 @@ export const Cover = memo(function Cover({ ratio = "video", className, style, di
       </g>
     </svg>
   );
-});
+}
 
 const usePillStyles = makeStyles({
   pill: {

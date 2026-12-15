@@ -32,11 +32,12 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "script-src": "'self'",
-        "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data: blob: cover: http://cover.localhost",
-        "connect-src": "'self' ipc: http://ipc.localhost",
-        "font-src": "'self' data:"
+        "script-src": "'self' https://static.geetest.com https://static.geevisit.com https://api.geetest.com https://api.geevisit.com",
+        "style-src": "'self' 'unsafe-inline' https://static.geetest.com https://static.geevisit.com https://api.geetest.com https://api.geevisit.com",
+        "img-src": "'self' data: blob: cover: http://cover.localhost https://static.geetest.com https://static.geevisit.com https://api.geetest.com https://api.geevisit.com",
+        "connect-src": "'self' ipc: http://ipc.localhost https://static.geetest.com https://static.geevisit.com https://api.geetest.com https://api.geevisit.com",
+        "font-src": "'self' data:",
+        "frame-src": "https://static.geetest.com https://static.geevisit.com https://api.geetest.com https://api.geevisit.com"
       }
     }
   },

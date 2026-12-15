@@ -305,7 +305,7 @@ export function LibraryPage() {
                 whileHover={{ y: -4 }}
               >
                 <div className={s.posterImg}>
-                  <Cover seed={w.coverSeed} ratio="poster" dim={workState(w) === "unreachable"} />
+                  <Cover ratio="poster" dim={workState(w) === "unreachable"} />
                   <span className={s.stateDot}>
                     <WorkBadge w={w} />
                   </span>
@@ -341,7 +341,7 @@ export function LibraryPage() {
                   <td className={s.td}>
                     <span className={s.rowHead}>
                       <span className={s.thumb}>
-                        <Cover seed={w.coverSeed} ratio="poster" dim={workState(w) === "unreachable"} />
+                        <Cover ratio="poster" dim={workState(w) === "unreachable"} />
                       </span>
                       <button
                         type="button"
@@ -380,7 +380,7 @@ export function LibraryPage() {
             <DrawerBody>
               <div className={s.work}>
                 <div className={s.workCover}>
-                  <Cover seed={work.coverSeed} ratio="poster" dim={workState(work) === "unreachable"} />
+                  <Cover ratio="poster" dim={workState(work) === "unreachable"} />
                 </div>
                 <div className={s.workInfo}>
                   <Text>

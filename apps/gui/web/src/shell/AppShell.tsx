@@ -32,16 +32,17 @@ import {
   WeatherSunny20Regular,
 } from "@fluentui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
-import { useDownloads, useParse, useUi, type Page } from "../store";
+import { useApp, useDownloads, useLoggedIn, useUi, type Page } from "../store";
 import { GlobalSearch } from "../search/GlobalSearch";
-import { TrafficLights, WindowsButtons, usePlatform } from "./WindowControls";
+import { TrafficLightsSpace, WindowsButtons, dragRegion, usePlatform } from "./WindowControls";
 import { layoutSpring, pageVariants, popSpring } from "../theme/motion";
 import { ParsePage } from "../pages/parse/ParsePage";
 import { DownloadsPage } from "../pages/downloads/DownloadsPage";
 import { LibraryPage } from "../pages/library/LibraryPage";
 import { NamingPage } from "../pages/naming/NamingPage";
 import { SettingsPage } from "../pages/settings/SettingsPage";
-import { DemoPanel } from "./DemoPanel";
+import { AppearanceDrawer } from "./AppearanceDrawer";
+import { StatusBanner } from "./StatusBanner";
 import { LoginDialog } from "../dialogs/LoginDialog";
 import { FirstRunDialog } from "../dialogs/FirstRunDialog";
 import { AppMark } from "../components/AppMark";
@@ -49,6 +50,7 @@ import { PAGE_PAD } from "../components/PageTitle";
 import { TOASTER_ID } from "../components/toaster";
 import { getDirection } from "../theme/directions";
 import { useEffective } from "../theme/context";
+import { coverUrl } from "../core/cover";
 
 const useStyles = makeStyles({
   root: {
@@ -167,37 +169,36 @@ function useWide() {
   return wide;
 }
 
+/** 界面偏好（ui.json）是否已经读进来：读完之前不判断“首次启动” */
+function useHydrated() {
+  const [hydrated, setHydrated] = useState(() => useUi.persist.hasHydrated());
+  useEffect(() => useUi.persist.onFinishHydration(() => setHydrated(true)), []);
+  return hydrated;
+}
+
 export function AppShell() {
   const s = useStyles();
+  const hydrated = useHydrated();
   const page = useUi((x) => x.page);
   const setPage = useUi((x) => x.setPage);
   const navStyle = useUi((x) => x.navStyle);
   const dir = getDirection(useUi((x) => x.direction));
   const mode = useUi((x) => x.mode);
   const setMode = useUi((x) => x.setMode);
-  const loggedIn = useUi((x) => x.loggedIn);
+  const loggedIn = useLoggedIn();
+  const auth = useApp((x) => x.auth);
+  const accountName = auth?.uname ?? "账号";
   const setLoginOpen = useUi((x) => x.setLoginOpen);
   const setSearchFocus = useUi((x) => x.setSearchFocus);
-  const setDemoPanelOpen = useUi((x) => x.setDemoPanelOpen);
+  const setAppearanceOpen = useUi((x) => x.setAppearanceOpen);
   const pulse = useUi((x) => x.downloadPulse);
   // 徽标只数"正在下载 / 合并中"的任务，排队的不算，避免长期显示 99+
   const active = useDownloads((x) => x.tasks.filter((t) => t.status === "downloading" || t.status === "merging").length);
-  const tick = useDownloads((x) => x.tick);
   const wide = useWide();
   // 展开式导航只在窗口足够宽时生效，窄窗口一律收成窄栏（借鉴竞品 B）
   const pill = (navStyle === "auto" ? dir.nav === "expanded" : navStyle === "expanded") && wide;
   const sidebar = dir.layout === "sidebar";
   const mac = usePlatform() === "mac";
-
-  // 模拟下载进度推进
-  useEffect(() => {
-    const t = setInterval(() => {
-      tick();
-      // 解析页里条目的下载状态与进度同步推进（demo 模拟；P5 订阅 core 的任务事件）
-      useParse.getState().tickItems();
-    }, 600);
-    return () => clearInterval(t);
-  }, [tick]);
 
   const isDark = useEffective().mode === "dark";
   // 抽屉、对话框关闭后，焦点回到打开它的按钮
@@ -255,7 +256,7 @@ export function AppShell() {
   const controls = (
     <div className={s.titleRight}>
       <Tooltip content="外观" relationship="label">
-        <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setDemoPanelOpen(true)} {...returnFocus} />
+        <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setAppearanceOpen(true)} {...returnFocus} />
       </Tooltip>
       {/* 明暗：点一下在 跟随系统（默认，电脑图标）→ 浅色 → 深色 之间轮换；图标显示当前选择 */}
       <Tooltip
@@ -281,17 +282,17 @@ export function AppShell() {
   return (
     <div className={mergeClasses(s.root, sidebar && s.rootSidebar)}>
       {sidebar ? (
-        <header className={mergeClasses(s.title, s.titleSidebar)}>
-          <div className={s.pageTitle}>
+        <header className={mergeClasses(s.title, s.titleSidebar)} {...dragRegion}>
+          <div className={s.pageTitle} {...dragRegion}>
             <h1 className={s.pageTitleText}>{PAGE_TITLE[page]}</h1>
             {!pill && <div className={s.pageTitleSearch}>{search}</div>}
           </div>
           {controls}
         </header>
       ) : (
-        <header className={s.title}>
-          <div className={s.brand}>
-            {mac && <TrafficLights className={s.lightsGap} />}
+        <header className={s.title} {...dragRegion}>
+          <div className={s.brand} {...dragRegion}>
+            {mac && <TrafficLightsSpace className={s.lightsGap} />}
             <AppMark size={22} />
             {/* 窄窗口里搜索框两侧放不下名字，只留标志 */}
             {wide && "Bili23 Downloader"}
@@ -303,9 +304,9 @@ export function AppShell() {
 
       <nav className={mergeClasses(s.nav, pill ? s.navPill : s.navRail, sidebar && s.navSidebar)} aria-label="主导航">
         {sidebar && (
-          <div className={s.sideBrand} style={pill ? undefined : { justifyContent: "center", padding: 0 }}>
+          <div className={s.sideBrand} style={pill ? undefined : { justifyContent: "center", padding: 0 }} {...dragRegion}>
             {/* macOS：侧栏顶部只放红绿灯，应用名由系统菜单栏显示 */}
-            {mac ? <TrafficLights /> : <AppMark size={22} />}
+            {mac ? <TrafficLightsSpace /> : <AppMark size={22} />}
             {!mac && pill && "Bili23 Downloader"}
           </div>
         )}
@@ -316,15 +317,22 @@ export function AppShell() {
           className={mergeClasses(s.navItem, pill ? s.navItemPill : s.navItemRail)}
           onClick={openAccount}
           {...returnFocus}
-          title={loggedIn && !pill ? "示例用户" : undefined}
+          title={loggedIn && !pill ? accountName : undefined}
         >
-          <Avatar size={pill ? 24 : 32} name={loggedIn ? "示例用户" : undefined} color={loggedIn ? "colorful" : "neutral"} aria-hidden />
-          {pill ? <span>{loggedIn ? "示例用户" : "登录"}</span> : <span>{loggedIn ? "账号" : "登录"}</span>}
+          <Avatar
+            size={pill ? 24 : 32}
+            name={loggedIn ? accountName : undefined}
+            image={loggedIn && auth?.face ? { src: coverUrl(auth.face, "small") } : undefined}
+            color={loggedIn ? "colorful" : "neutral"}
+            aria-hidden
+          />
+          {pill ? <span>{loggedIn ? accountName : "登录"}</span> : <span>{loggedIn ? "账号" : "登录"}</span>}
         </button>
         {navButton({ id: "settings", label: "设置", icon: <Settings24Regular />, iconOn: <Settings24Filled /> })}
       </nav>
 
       <main className={mergeClasses(s.main, sidebar && s.mainSidebar)}>
+        <StatusBanner />
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={page} className={s.page} variants={pageVariants} initial="initial" animate="animate" exit="exit">
             {page === "parse" && <ParsePage />}
@@ -337,9 +345,9 @@ export function AppShell() {
       </main>
 
       <Toaster toasterId={TOASTER_ID} position="bottom-end" offset={{ vertical: 72 }} />
-      <DemoPanel />
+      <AppearanceDrawer />
       <LoginDialog />
-      <FirstRunDialog />
+      <FirstRunDialog hydrated={hydrated} />
     </div>
   );
 }

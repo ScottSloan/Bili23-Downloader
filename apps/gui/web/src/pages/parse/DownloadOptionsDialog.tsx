@@ -624,7 +624,7 @@ export function DownloadOptionsDialog({
                 {/* 右侧：媒体信息预览，三页都可见 */}
                 <aside className={s.side} aria-label="媒体信息预览">
                   <div style={{ borderRadius: "var(--b23-r-m)", overflow: "hidden", aspectRatio: "16 / 9" }}>
-                    <Cover seed={source?.coverSeed} />
+                    <Cover />
                   </div>
                   <Text weight="semibold" truncate wrap={false} block>
                     {source ? `#${source.order} ${source.title}` : "—"}

@@ -3,8 +3,6 @@
  * demo 里的"业务结果"（解析、建任务、查重、命名渲染）全是模拟，P5 中改为调用 core。
  */
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import type { CardStyle, ColorMode, DirectionId } from "../theme/directions";
 import {
   RECENT_PARSES,
   initialSessions,
@@ -20,145 +18,11 @@ import {
 import { AUDIO_FROM, makeTasks, type Task } from "../mock/downloads";
 import { initialRules, type NamingRule } from "../mock/naming";
 
-export type Page = "parse" | "downloads" | "library" | "naming" | "settings";
-export type ViewMode = "cards" | "tree";
-export type MotionPref = "system" | "reduce" | "full";
-/** 全局搜索选中某一项后，目标页面要定位的对象（页面挂载后读取并清空） */
-export type SearchFocus =
-  | { kind: "setting"; section: string; label: string }
-  | { kind: "library"; id: string }
-  | { kind: "task"; title: string }
-  | { kind: "parseItem"; sessionId: string; itemId: string };
-/** auto = 跟随主题风格（晴空展开、放映厅窄栏） */
-export type NavStyle = "auto" | "rail" | "expanded";
+export * from "./ui";
+export * from "./app";
+import { useUi, type SortState, type ViewMode } from "./ui";
 
-export type TreeColumnKey = "order" | "title" | "flags" | "lib" | "duration" | "time" | "up";
-export interface TreeColumnPref {
-  key: TreeColumnKey;
-  show: boolean;
-}
-export const DEFAULT_TREE_COLUMNS: TreeColumnPref[] = [
-  { key: "order", show: true },
-  { key: "title", show: true },
-  { key: "flags", show: true },
-  { key: "lib", show: true },
-  { key: "duration", show: true },
-  { key: "time", show: true },
-  { key: "up", show: false },
-];
-/** 列表视图按哪一列排序；null 是原来的顺序 */
-export type SortState = { key: TreeColumnKey; dir: "asc" | "desc" } | null;
-/** 标题栏窗口按钮：auto = 按系统（macOS 红绿灯，其他系统用 Windows 式按钮）；外观抽屉里可以强制切换 */
-export type WindowControls = "auto" | "windows" | "mac";
-
-interface UiState {
-  page: Page;
-  direction: DirectionId;
-  mode: ColorMode | "system";
-  motion: MotionPref;
-  /** 自定义强调色（#RRGGBB）；null 表示用主题风格的默认色 */
-  accent: string | null;
-  /** auto = 跟随主题风格 */
-  cardStyle: CardStyle | "auto";
-  navStyle: NavStyle;
-  windowControls: WindowControls;
-  /** 解析结果的默认视图（设置 → 解析）；新开的标签用它，页面上临时切换不影响默认值 */
-  defaultView: ViewMode;
-  /** 列表视图显示哪些列、按什么顺序（2.x 的 parse_list_column）；标题列不能隐藏 */
-  treeColumns: TreeColumnPref[];
-  loggedIn: boolean;
-  loginOpen: boolean;
-  firstRunOpen: boolean;
-  demoPanelOpen: boolean;
-  /** 下载按钮的"飞入"提示计数（每次建任务 +1，导航上的下载入口会弹跳一下） */
-  downloadPulse: number;
-  searchFocus: SearchFocus | null;
-  setSearchFocus: (f: SearchFocus | null) => void;
-  setPage: (p: Page) => void;
-  setDirection: (d: DirectionId) => void;
-  setMode: (m: ColorMode | "system") => void;
-  setMotion: (m: MotionPref) => void;
-  setAccent: (a: string | null) => void;
-  setCardStyle: (c: CardStyle | "auto") => void;
-  setNavStyle: (n: NavStyle) => void;
-  setWindowControls: (w: WindowControls) => void;
-  setDefaultView: (v: ViewMode) => void;
-  setTreeColumns: (c: TreeColumnPref[]) => void;
-  setLoginOpen: (v: boolean) => void;
-  setLoggedIn: (v: boolean) => void;
-  setFirstRunOpen: (v: boolean) => void;
-  setDemoPanelOpen: (v: boolean) => void;
-  pulseDownload: () => void;
-}
-
-const params = new URLSearchParams(location.search);
-
-/**
- * 纯界面偏好（主题风格、明暗、强调色、卡片样式、导航栏样式、动效）持久化到本地。
- * demo 用 localStorage；P5 按 ADR-008 写入数据目录下 GUI 专用的 `ui.json`（Tauri store 插件），不进 core 配置。
- */
-export const useUi = create<UiState>()(
-  persist(
-    (set) => ({
-      page: "parse",
-      direction: "cinema",
-      mode: "system",
-      motion: "system",
-      accent: null,
-      cardStyle: "auto",
-      navStyle: "auto",
-      windowControls: "auto",
-      defaultView: "cards",
-      treeColumns: DEFAULT_TREE_COLUMNS,
-      loggedIn: true,
-      loginOpen: false,
-      firstRunOpen: false,
-      demoPanelOpen: false,
-      downloadPulse: 0,
-      searchFocus: null,
-      setSearchFocus: (searchFocus) => set({ searchFocus }),
-      setPage: (page) => set({ page }),
-      setDirection: (direction) => set({ direction }),
-      setMode: (mode) => set({ mode }),
-      setMotion: (motion) => set({ motion }),
-      setAccent: (accent) => set({ accent }),
-      setCardStyle: (cardStyle) => set({ cardStyle }),
-      setNavStyle: (navStyle) => set({ navStyle }),
-      setWindowControls: (windowControls) => set({ windowControls }),
-      setDefaultView: (defaultView) => set({ defaultView }),
-      setTreeColumns: (treeColumns) => set({ treeColumns }),
-      setLoginOpen: (loginOpen) => set({ loginOpen }),
-      setLoggedIn: (loggedIn) => set({ loggedIn }),
-      setFirstRunOpen: (firstRunOpen) => set({ firstRunOpen }),
-      setDemoPanelOpen: (demoPanelOpen) => set({ demoPanelOpen }),
-      pulseDownload: () => set((s) => ({ downloadPulse: s.downloadPulse + 1 })),
-    }),
-    {
-      name: "b23-ui-demo",
-      version: 5,
-      partialize: (s) => ({ direction: s.direction, mode: s.mode, motion: s.motion, accent: s.accent, cardStyle: s.cardStyle, navStyle: s.navStyle, defaultView: s.defaultView, windowControls: s.windowControls, treeColumns: s.treeColumns }),
-      // 旧版本的偏好（含已淘汰的"樱桃汽水"、没有"跟随主题风格"的导航栏）直接丢弃
-      migrate: () => ({}),
-    },
-  ),
-);
-
-// 链接参数优先（用于截图与分享特定界面），例如 ?dir=fluent&mode=dark&page=library&card=below
-{
-  const p = Object.fromEntries(params.entries());
-  const patch: Partial<UiState> = {};
-  if (p.page) patch.page = p.page as Page;
-  if (p.dir === "fluent" || p.dir === "cinema" || p.dir === "minimal") patch.direction = p.dir;
-  if (p.mode === "light" || p.mode === "dark" || p.mode === "system") patch.mode = p.mode;
-  if (p.card === "auto" || p.card === "overlay" || p.card === "below") patch.cardStyle = p.card;
-  if (p.nav === "auto" || p.nav === "rail" || p.nav === "expanded") patch.navStyle = p.nav;
-  if (p.os === "auto" || p.os === "windows" || p.os === "mac") patch.windowControls = p.os;
-  if (p.accent) patch.accent = `#${p.accent.replace(/^#/, "")}`;
-  if (p.login === "0") patch.loggedIn = false;
-  if (p.dialog === "login") patch.loginOpen = true;
-  if (p.dialog === "firstrun") patch.firstRunOpen = true;
-  useUi.setState(patch);
-}
+const params = new URLSearchParams();
 
 interface ParseState {
   sessions: ParseSession[];

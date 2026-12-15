@@ -350,7 +350,7 @@ const ItemCard = memo(function ItemCard({
     >
       <div className={mergeClasses("b23-cover", s.coverWrap, overlay && s.coverOnly, flat && s.coverFlat, flat && selected && s.coverFlatSel)}>
         <Morph id={it.id} morph={morph} className={s.coverFill}>
-          <Cover seed={it.coverSeed} dim={disabled} />
+          <Cover dim={disabled} />
         </Morph>
         <CoverPill style={{ top: 6, left: 6 }}>#{it.order}</CoverPill>
         {it.isTarget && (
@@ -411,7 +411,7 @@ function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onC
             <ErrorCircle20Regular color={tokens.colorStatusDangerForeground1} />
           </div>
         ) : (
-          <Cover seed={src.coverSeed} />
+          <Cover />
         )}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -686,7 +686,7 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, focus, m
             <span key={k} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, paddingLeft: Math.max(0, depth - 1) * 20 }}>
               {hasParts && <Chevron title={it.title} collapsed={collapsed.has(it.id)} onClick={opts.parent && !q ? () => toggleCollapse(it.id) : undefined} />}
               <Morph id={it.id} morph={morph && !opts.parent} className={s.treeThumb}>
-                <Cover seed={it.coverSeed} dim={opts.disabled} />
+                <Cover dim={opts.disabled} />
               </Morph>
               <span className={mergeClasses(s.treeTitle, s.ellipsis, opts.parent && s.treeParentTitle)} title={it.title}>
                 {it.isTarget && (

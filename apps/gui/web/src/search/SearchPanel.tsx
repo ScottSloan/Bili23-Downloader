@@ -280,7 +280,7 @@ export default function SearchPanel({ q, ctx, listId, onActive, onDone, ref }: P
                   >
                     {r.coverSeed != null && !r.icon ? (
                       <span className={s.thumb}>
-                        <Cover seed={r.coverSeed} />
+                        <Cover />
                       </span>
                     ) : (
                       <span className={s.icon}>{ICONS[r.icon ?? ""] ?? <ArrowRight20Regular />}</span>

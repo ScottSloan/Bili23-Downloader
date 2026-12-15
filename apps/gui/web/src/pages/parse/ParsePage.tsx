@@ -395,7 +395,7 @@ function SessionHead({ session, actions }: { session: ParseSession; actions: Rea
   return (
     <div className={s.head}>
       <div className={s.headCover}>
-        <Cover seed={src.coverSeed} />
+        <Cover />
       </div>
       <div style={{ minWidth: 0 }}>
         <div className={s.headTitle}>{src.title}</div>

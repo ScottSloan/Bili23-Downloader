@@ -322,7 +322,7 @@ export function DownloadsPage() {
   useEffect(() => {
     if (searchFocus?.kind !== "task") return;
     setFilter("all");
-    setQ(searchFocus.title);
+    setQ(useDownloads.getState().tasks.find((t) => t.id === searchFocus.id)?.title ?? "");
     setKinds([]);
     setQuals([]);
     setSearchFocus(null);
@@ -618,7 +618,7 @@ export function DownloadsPage() {
                 >
                   <Checkbox checked={sel.has(r.t.id)} onChange={(_, d) => mark([r.t.id], !!d.checked)} aria-label={`选择：${r.t.title}`} />
                   <div className={s.thumb}>
-                    <Cover seed={r.t.coverSeed} dim={r.t.status === "failed"} />
+                    <Cover dim={r.t.status === "failed"} />
                     <CoverPill style={{ top: 4, left: 4 }}>{r.t.kind}</CoverPill>
                     {r.t.duration ? <CoverPill style={{ bottom: 4, right: 4 }}>{fmtDuration(r.t.duration)}</CoverPill> : null}
                   </div>

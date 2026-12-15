@@ -4,7 +4,7 @@
  * 分级返回：本地就有的内容（功能、设置、已打开的标签页）立即返回；需要查询的内容按模拟耗时陆续返回，
  * 先到先显示，后到的分组追加在下方，不打乱已显示的结果（键盘高亮位置也不会跳）。
  */
-import { useDownloads, useParse, useUi, type Page } from "../store";
+import { useApp, useDownloads, useParse, useUi, type Page } from "../store";
 import { MY_COLLECTIONS, leaves, type ParseItem, type ParseSession } from "../mock/parse";
 import { makeLibrary, type LibraryWork } from "../mock/library";
 
@@ -147,11 +147,11 @@ function commands(dark: boolean): Cmd[] {
     },
     {
       id: "login",
-      title: ui.loggedIn ? "前往账号设置" : "扫码登录",
+      title: useApp.getState().auth?.logged_in ? "前往账号设置" : "扫码登录",
       keys: ["login", "account", "登录", "账号", "扫码"],
       icon: "person",
       run: () => {
-        if (!ui.loggedIn) return ui.setLoginOpen(true);
+        if (!useApp.getState().auth?.logged_in) return ui.setLoginOpen(true);
         ui.setSearchFocus({ kind: "setting", section: "account", label: "登录账号" });
         ui.setPage("settings");
       },
@@ -307,7 +307,7 @@ const taskProvider: Provider = {
           sub: `${t.sub} · ${t.quality}`,
           coverSeed: t.coverSeed,
           run: () => {
-            useUi.getState().setSearchFocus({ kind: "task", title: t.title });
+            useUi.getState().setSearchFocus({ kind: "task", id: t.id });
             useUi.getState().setPage("downloads");
           },
         }))
@@ -320,7 +320,7 @@ const favoriteProvider: Provider = {
   latency: 380,
   // 没登录时没有收藏可搜
   search: (q) =>
-    q && useUi.getState().loggedIn
+    q && useApp.getState().auth?.logged_in
       ? rank(MY_COLLECTIONS, q, (c) => [c.title, c.kind]).map((c) => ({
           id: `fav-${c.id}`,
           group: "favorite" as const,

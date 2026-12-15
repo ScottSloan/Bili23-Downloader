@@ -1,8 +1,11 @@
 /**
- * 登录：默认扫码；短信登录在 P5 中打开 WebView 窗口完成极验与登录（P5-03），这里点"打开登录窗口"直接算登录成功。
- * 不提供 Cookie 粘贴入口（避免引导用户手动处理凭据；如需要在 P5 再议）。
+ * 登录：
+ * - 扫码（默认）：`login.qr_start` 给出二维码内容，宿主画成 SVG；状态经 `login.qr_state_changed` 事件推送；
+ *   二维码过期后可以刷新；关闭对话框时取消本次扫码。
+ * - 短信：`login.captcha_start` 取极验参数 → WebView 中完成极验 → `login.sms_send` → 输入验证码 → `login.sms_verify`。
+ * 不提供 Cookie 粘贴入口（避免引导用户手动处理凭据；core 的 `login.cookie_import` 留给命令行）。
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Button,
   Dialog,
@@ -11,95 +14,208 @@ import {
   DialogContent,
   DialogSurface,
   DialogTitle,
+  Field,
+  Input,
   Spinner,
   Tab,
   TabList,
   Text,
   tokens,
 } from "@fluentui/react-components";
-import { CheckmarkCircle48Filled, Phone24Regular, QrCode24Regular } from "@fluentui/react-icons";
+import { ArrowClockwise20Regular, CheckmarkCircle48Filled, Phone24Regular, QrCode24Regular } from "@fluentui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
-import { useUi } from "../store";
+import { login, system } from "../core/api";
+import { onEvent, type QrState } from "../core/events";
+import { errorText } from "../core/errors";
+import { useApp, useUi } from "../store";
 import { useSurfaceMotion } from "../theme/context";
 import { enter } from "../theme/motion";
-import { rng } from "../mock/rand";
-
-/** 二维码占位图案：只是看起来像二维码的随机方块，不能扫描 */
-function FakeQr({ faded }: { faded?: boolean }) {
-  const r = rng(42);
-  const n = 25;
-  const cells: React.ReactElement[] = [];
-  const finder = (x: number, y: number) => x < 7 && y < 7;
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      if (finder(x, y) || finder(n - 1 - x, y) || finder(x, n - 1 - y)) continue;
-      if (r() < 0.48) cells.push(<rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" />);
-    }
-  const F = ({ x, y }: { x: number; y: number }) => (
-    <g transform={`translate(${x} ${y})`}>
-      <rect width="7" height="7" />
-      <rect x="1" y="1" width="5" height="5" fill="#fff" />
-      <rect x="2" y="2" width="3" height="3" />
-    </g>
-  );
-  return (
-    <svg viewBox={`-2 -2 ${n + 4} ${n + 4}`} width="196" height="196" style={{ background: "#fff", borderRadius: 12, opacity: faded ? 0.15 : 1 }}>
-      <g fill="#111">
-        {cells}
-        <F x={0} y={0} />
-        <F x={n - 7} y={0} />
-        <F x={0} y={n - 7} />
-      </g>
-    </svg>
-  );
-}
-
-type QrState = "waiting" | "scanned" | "done";
+import { runGeetest } from "./geetest";
 
 /** 两种登录方式的内容一样高，切换时对话框不会跳 */
 const PANE: React.CSSProperties = { minHeight: 256, display: "grid", justifyItems: "center", alignContent: "center", gap: 14 };
 
+type QrPhase = { kind: "loading" } | { kind: "shown"; loginId: string; svg: string; state: QrState } | { kind: "error"; message: string };
+
+const QR_CAPTION: Record<QrState, string> = {
+  waiting_scan: "请使用哔哩哔哩手机客户端扫码登录",
+  waiting_confirm: "已扫码，请在手机上确认登录",
+  succeeded: "登录成功",
+  expired: "二维码已过期",
+  failed: "登录失败",
+  cancelled: "已取消",
+};
+
+function QrPane({ active, onDone }: { active: boolean; onDone: () => void }) {
+  const [phase, setPhase] = useState<QrPhase>({ kind: "loading" });
+  const [round, setRound] = useState(0);
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    let loginId: string | null = null;
+    let finished = false;
+    setPhase({ kind: "loading" });
+    const off = onEvent("login.qr_state_changed", ({ login_id, state }) => {
+      if (login_id !== loginId) return;
+      if (state === "succeeded" || state === "expired" || state === "failed" || state === "cancelled") finished = true;
+      setPhase((p) => (p.kind === "shown" ? { ...p, state } : p));
+      if (state === "succeeded") onDone();
+    });
+    (async () => {
+      try {
+        const qr = await login.qrStart();
+        loginId = qr.login_id;
+        const svg = await system.qrSvg(qr.url);
+        if (!cancelled) setPhase({ kind: "shown", loginId: qr.login_id, svg, state: "waiting_scan" });
+      } catch (e) {
+        if (!cancelled) setPhase({ kind: "error", message: errorText(e) });
+      }
+    })();
+    return () => {
+      cancelled = true;
+      off();
+      if (loginId && !finished) void login.qrCancel(loginId).catch(() => undefined);
+    };
+  }, [active, round, onDone]);
+
+  const refresh = <Button icon={<ArrowClockwise20Regular />} onClick={() => setRound((r) => r + 1)}>刷新二维码</Button>;
+  if (phase.kind === "loading") return <div style={PANE}><Spinner label="正在获取二维码…" /></div>;
+  if (phase.kind === "error") {
+    return (
+      <div style={PANE}>
+        <Text>{phase.message}</Text>
+        {refresh}
+      </div>
+    );
+  }
+  const faded = phase.state !== "waiting_scan";
+  return (
+    <div style={PANE}>
+      <div style={{ position: "relative", width: 196, height: 196 }}>
+        <div
+          style={{ width: 196, height: 196, background: "#fff", borderRadius: 12, padding: 6, boxSizing: "border-box", opacity: faded ? 0.15 : 1 }}
+          // 宿主用 qrcode 生成的 SVG，只含矩形，不含脚本
+          dangerouslySetInnerHTML={{ __html: phase.svg.replace(/<svg /, '<svg style="width:100%;height:100%" ') }}
+        />
+        <AnimatePresence>
+          {(phase.state === "waiting_confirm" || phase.state === "succeeded") && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1, transition: enter }}
+              style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}
+            >
+              {phase.state === "waiting_confirm" ? <Spinner size="large" /> : <CheckmarkCircle48Filled color={tokens.colorPaletteGreenForeground1} />}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+      <Text weight="semibold">{QR_CAPTION[phase.state]}</Text>
+      {(phase.state === "expired" || phase.state === "failed") && refresh}
+    </div>
+  );
+}
+
+function SmsPane({ onDone }: { onDone: () => void }) {
+  const [cid, setCid] = useState("86");
+  const [tel, setTel] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState<{ loginId: string; ticket: string } | null>(null);
+  const [cooldown, setCooldown] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { login_id, captcha } = await login.captchaStart();
+      const geetest = await runGeetest(captcha);
+      const r = await login.smsSend(login_id, Number(cid), tel.trim(), geetest);
+      setSent({ loginId: login_id, ticket: r.sms_ticket });
+      setCooldown(r.resend_after_secs);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verify = async () => {
+    if (!sent) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const status = await login.smsVerify(sent.loginId, Number(cid), tel.trim(), code.trim(), sent.ticket);
+      if (status.logged_in) onDone();
+      else setError("登录没有成功，请重试");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ ...PANE, justifyItems: "stretch", alignContent: "start", paddingTop: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "88px 1fr", gap: 8 }}>
+        <Field label="区号">
+          <Input value={cid} onChange={(_, d) => setCid(d.value.replace(/\D/g, ""))} contentBefore="+" />
+        </Field>
+        <Field label="手机号">
+          <Input value={tel} onChange={(_, d) => setTel(d.value.replace(/\D/g, ""))} inputMode="numeric" />
+        </Field>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8, alignItems: "end" }}>
+        <Field label="验证码">
+          <Input value={code} onChange={(_, d) => setCode(d.value.replace(/\D/g, ""))} inputMode="numeric" disabled={!sent} />
+        </Field>
+        <Button disabled={busy || !tel || !cid || cooldown > 0} onClick={() => void send()}>
+          {cooldown > 0 ? `${cooldown} 秒后重发` : sent ? "重新发送" : "获取验证码"}
+        </Button>
+      </div>
+      {error && <Text style={{ color: tokens.colorPaletteRedForeground1 }}>{error}</Text>}
+      <Button appearance="primary" disabled={busy || !sent || !code} onClick={() => void verify()}>
+        登录
+      </Button>
+    </div>
+  );
+}
+
 export function LoginDialog() {
   const open = useUi((s) => s.loginOpen);
   const setOpen = useUi((s) => s.setLoginOpen);
-  const setLoggedIn = useUi((s) => s.setLoggedIn);
+  const refreshAuth = useApp((s) => s.refreshAuth);
   const surfaceMotion = useSurfaceMotion();
   const [tab, setTab] = useState("qr");
-  const [state, setState] = useState<QrState>("waiting");
+  const [done, setDone] = useState(false);
   const closeBtn = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (open) setTab("qr");
+    if (open) {
+      setTab("qr");
+      setDone(false);
+    }
   }, [open]);
 
-  // 只在看着二维码时等待扫码；切到短信登录再切回来，重新开始等
-  useEffect(() => {
-    if (!open || tab !== "qr") return;
-    setState("waiting");
-    // 模拟：3 秒后"已扫码"，再 2 秒后"登录成功"
-    const a = setTimeout(() => setState("scanned"), 3000);
-    const b = setTimeout(() => setState("done"), 5000);
-    return () => {
-      clearTimeout(a);
-      clearTimeout(b);
-    };
-  }, [open, tab]);
+  const onDone = useCallback(() => {
+    setDone(true);
+    void refreshAuth();
+  }, [refreshAuth]);
 
   useEffect(() => {
-    if (state === "done") {
-      setLoggedIn(true);
-      // 标签被禁用、"打开登录窗口"消失后，焦点会掉出对话框，关闭时就回不到打开它的按钮；先移到仍可用的按钮上
-      closeBtn.current?.focus();
-      const t = setTimeout(() => setOpen(false), 1200);
-      return () => clearTimeout(t);
-    }
-  }, [state, setLoggedIn, setOpen]);
-
-  const caption: Record<QrState, string> = {
-    waiting: "请使用哔哩哔哩手机客户端扫码登录",
-    scanned: "已扫码，请在手机上确认登录",
-    done: "登录成功",
-  };
+    if (!done) return;
+    // 标签被禁用后焦点会掉出对话框，先移到仍可用的按钮上
+    closeBtn.current?.focus();
+    const t = setTimeout(() => setOpen(false), 1200);
+    return () => clearTimeout(t);
+  }, [done, setOpen]);
 
   return (
     <Dialog open={open} onOpenChange={(_, d) => setOpen(d.open)} {...surfaceMotion}>
@@ -107,46 +223,23 @@ export function LoginDialog() {
         <DialogBody>
           <DialogTitle>登录</DialogTitle>
           <DialogContent>
-            <TabList selectedValue={tab} disabled={state === "done"} onTabSelect={(_, d) => setTab(d.value as string)} style={{ margin: "0 0 12px -12px" }}>
+            <TabList selectedValue={tab} disabled={done} onTabSelect={(_, d) => setTab(d.value as string)} style={{ margin: "0 0 12px -12px" }}>
               <Tab value="qr" icon={<QrCode24Regular />}>扫码登录</Tab>
               <Tab value="sms" icon={<Phone24Regular />}>短信登录</Tab>
             </TabList>
-            {tab === "qr" ? (
+            {done ? (
               <div style={PANE}>
-                <div style={{ position: "relative", width: 196, height: 196 }}>
-                  <FakeQr faded={state !== "waiting"} />
-                  <AnimatePresence>
-                    {state !== "waiting" && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.8 }}
-                        animate={{ opacity: 1, scale: 1, transition: enter }}
-                        style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}
-                      >
-                        {state === "scanned" ? <Spinner size="large" /> : <CheckmarkCircle48Filled color={tokens.colorPaletteGreenForeground1} />}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-                <Text weight="semibold">{caption[state]}</Text>
+                <CheckmarkCircle48Filled color={tokens.colorPaletteGreenForeground1} />
+                <Text weight="semibold">登录成功</Text>
               </div>
+            ) : tab === "qr" ? (
+              <QrPane active={open && tab === "qr"} onDone={onDone} />
             ) : (
-              <div style={PANE}>
-                {state === "done" ? (
-                  <>
-                    <CheckmarkCircle48Filled color={tokens.colorPaletteGreenForeground1} />
-                    <Text weight="semibold">{caption.done}</Text>
-                  </>
-                ) : (
-                  <>
-                    <Text>短信登录需要先完成人机验证</Text>
-                    <Button appearance="primary" onClick={() => setState("done")}>打开登录窗口</Button>
-                  </>
-                )}
-              </div>
+              <SmsPane onDone={onDone} />
             )}
           </DialogContent>
           <DialogActions>
-            <Button ref={closeBtn} appearance="secondary" onClick={() => setOpen(false)}>{state === "done" ? "关闭" : "取消"}</Button>
+            <Button ref={closeBtn} appearance="secondary" onClick={() => setOpen(false)}>{done ? "关闭" : "取消"}</Button>
           </DialogActions>
         </DialogBody>
       </DialogSurface>

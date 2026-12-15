@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FluentProvider } from "@fluentui/react-components";
 import { MotionConfig } from "motion/react";
 import { buildTheme, extraVars, getDirection, type ColorMode } from "./theme/directions";
-import { useUi } from "./store";
+import { useApp, useUi } from "./store";
 import { AppShell } from "./shell/AppShell";
 import { EffectiveCtx } from "./theme/context";
 
@@ -22,6 +22,10 @@ export function App() {
   const modePref = useUi((s) => s.mode);
   const motionPref = useUi((s) => s.motion);
   const accent = useUi((s) => s.accent);
+  // 启动时取宿主状态、登录状态与版本，并开始监听 core 事件
+  useEffect(() => {
+    void useApp.getState().init();
+  }, []);
   const sysDark = useMedia("(prefers-color-scheme: dark)");
   const sysReduce = useMedia("(prefers-reduced-motion: reduce)");
   const mode: ColorMode = modePref === "system" ? (sysDark ? "dark" : "light") : modePref;

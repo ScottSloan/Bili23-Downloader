@@ -22,7 +22,7 @@ import {
 } from "@fluentui/react-icons";
 import { MY_COLLECTIONS, type MyCollection } from "../../mock/parse";
 import { fmtWhen } from "../../mock/rand";
-import { useParse, useUi } from "../../store";
+import { useLoggedIn, useParse, useUi } from "../../store";
 import { kindIcon } from "./kindIcon";
 
 const useStyles = makeStyles({
@@ -101,7 +101,7 @@ const ICON: Record<MyCollection["kind"], React.ReactElement> = {
 
 export function StartSections() {
   const s = useStyles();
-  const loggedIn = useUi((x) => x.loggedIn);
+  const loggedIn = useLoggedIn();
   const setLoginOpen = useUi((x) => x.setLoginOpen);
   const returnFocus = useRestoreFocusTarget();
   const openCollections = useParse((x) => x.openCollections);
