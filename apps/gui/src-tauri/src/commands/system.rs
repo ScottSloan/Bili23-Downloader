@@ -67,6 +67,21 @@ pub fn app_status(core: State<'_, Core>) -> AppStatus {
     }
 }
 
+/// 重新启动任务服务（启动时没取到引擎锁，例如当时 CLI 正在下载；对方退出后从状态横幅重试）。
+/// 已经在运行或还在启动时什么也不做；返回之后的宿主状态。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn task_service_start(core: State<'_, Core>) -> CmdResult<AppStatus> {
+    if matches!(core.engine(), EngineState::Failed(_)) {
+        core.set_engine(EngineState::Starting);
+        let state = match core.app()?.ensure_tasks_mode(bili23_app::tasks::TaskMode::Run).await {
+            Ok(()) => EngineState::Running,
+            Err(e) => EngineState::Failed(e),
+        };
+        core.set_engine(state);
+    }
+    Ok(app_status(core))
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub fn system_version(core: State<'_, Core>) -> CmdResult<VersionInfo> {
     Ok(core.app()?.system_version())

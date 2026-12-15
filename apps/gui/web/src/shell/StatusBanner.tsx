@@ -26,7 +26,7 @@ export function StatusBanner() {
   const s = useStyles();
   const status = useApp((x) => x.status);
   const resume = useApp((x) => x.resume);
-  const refresh = useApp((x) => x.refreshStatus);
+  const retryEngine = useApp((x) => x.retryTaskService);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!status) return null;
@@ -48,10 +48,20 @@ export function StatusBanner() {
         <MessageBarBody>
           <MessageBarTitle>下载功能暂不可用</MessageBarTitle>
           {describeError(status.engine_error)}
-          {holder && status.engine_error.code === "IO_ENGINE_BUSY" ? `。请先退出 ${holder.program}（PID ${holder.pid}），再重新打开本程序。` : "。"}
+          {holder && status.engine_error.code === "IO_ENGINE_BUSY" ? `。请先退出 ${holder.program}（PID ${holder.pid}），然后点“重试”。` : "。"}
         </MessageBarBody>
         <MessageBarActions>
-          <Button onClick={() => void refresh()}>重新检查</Button>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void retryEngine()
+                .catch((e: unknown) => setError(errorText(e)))
+                .finally(() => setBusy(false));
+            }}
+          >
+            重试
+          </Button>
         </MessageBarActions>
       </MessageBar>,
     );

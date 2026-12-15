@@ -7,6 +7,7 @@ import { login, system, task } from "../core/api";
 import { onEvent } from "../core/events";
 import type { AppStatus, AuthStatus, VersionInfo } from "../core/types.gen";
 import { errorText } from "../core/errors";
+import { useDownloads } from "./tasks";
 
 interface AppState {
   ready: boolean;
@@ -16,6 +17,8 @@ interface AppState {
   init: () => Promise<void>;
   refreshStatus: () => Promise<void>;
   refreshAuth: () => Promise<void>;
+  /** 任务服务启动失败后重试；成功时重读任务列表 */
+  retryTaskService: () => Promise<void>;
   /** 风控暂停后用户点“继续”：`task.run` 放开派发并清除暂停 */
   resume: () => Promise<void>;
   logout: () => Promise<void>;
@@ -58,6 +61,11 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
   refreshAuth: async () => set({ auth: await login.status() }),
+  retryTaskService: async () => {
+    const status = await system.startTaskService();
+    set({ status });
+    if (status.engine === "running") await useDownloads.getState().reload();
+  },
   resume: async () => {
     await task.run();
     await get().refreshStatus();

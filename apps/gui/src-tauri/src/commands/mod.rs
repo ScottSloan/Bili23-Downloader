@@ -30,6 +30,7 @@ macro_rules! all_commands {
     () => {
         tauri::generate_handler![
             $crate::commands::system::app_status,
+            $crate::commands::system::task_service_start,
             $crate::commands::system::system_version,
             $crate::commands::system::system_paths,
             $crate::commands::system::system_check_update,

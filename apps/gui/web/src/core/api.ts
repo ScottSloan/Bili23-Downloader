@@ -58,6 +58,8 @@ export type LoginId = string;
 
 export const system = {
   status: () => call<AppStatus>("app_status"),
+  /** 任务服务启动失败后重试（取引擎锁） */
+  startTaskService: () => call<AppStatus>("task_service_start"),
   version: () => call<VersionInfo>("system_version"),
   paths: () => call<PathsView>("system_paths"),
   checkUpdate: (manual: boolean) => call<UpdateInfo>("system_check_update", { manual }),
