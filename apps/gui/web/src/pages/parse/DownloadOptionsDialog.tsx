@@ -18,7 +18,6 @@ import {
   DialogSurface,
   DialogTitle,
   Dropdown,
-  Link,
   Option,
   Radio,
   RadioGroup,
@@ -479,8 +478,7 @@ export function DownloadOptionsDialog({
           label="命名"
           desc={
             <>
-              按设置中的命名模板命名。命名规则库还没有接入 core，这里暂时不能为这一次另选规则。{" "}
-              <Link onClick={() => useUi.getState().setPage("settings")}>打开设置</Link>
+              使用内置的默认命名规则。命名规则库还没有接入 core，这里暂时不能另选规则。
             </>
           }
           control={null}

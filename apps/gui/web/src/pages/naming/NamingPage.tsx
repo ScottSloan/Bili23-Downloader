@@ -4,11 +4,15 @@
  * - 片段是"芯片"：变量芯片点开设置格式化器链，文字芯片直接编辑，可选段是虚线括号容器；
  * - 片段可以在一行内拖动，也可以拖进 / 拖出可选段；目录层可以上下拖动；
  * - 键盘：焦点在片段上时，Ctrl+Shift+左右方向键移动，Delete 删除，回车 / 空格打开变量的设置；
- * - 预览与诊断在 P5 中调用 core 的 `naming.preview`，demo 为前端模拟。
  *
- * demo 未实现：跨行拖动片段、FirstOf 容器、文本视图的编辑（只读展示）。
+ * 【未接入】变量表、预览、诊断与规则库应调用 core 的 `naming.*` 用例，core 还没有这些用例（P5-04、P5-22，
+ * 见 docs/phases/P5-backend-gaps.md）。页面顶部明确提示：这里的规则只在本次运行中保存，下载时 core 使用
+ * 内置的默认命名规则（`builtin.<上下文>`）；预览是本地近似渲染。
+ *
+ * 未实现：跨行拖动片段、FirstOf 容器、文本视图的编辑（只读展示）。
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { MessageBar, MessageBarBody, MessageBarTitle } from "@fluentui/react-components";
 import {
   Button,
   Divider,
@@ -974,12 +978,18 @@ export function NamingPage() {
           <Button appearance="subtle" icon={<Add20Regular />} className={s.sideAction} style={{ marginTop: 6 }} onClick={create}>
             新建规则
           </Button>
-          <Button appearance="subtle" icon={<ArrowImport20Regular />} className={s.sideAction}>
+          <Button appearance="subtle" icon={<ArrowImport20Regular />} className={s.sideAction} disabled>
             从 2.x 规则转换…
           </Button>
         </>
       }
     >
+      <MessageBar intent="warning" layout="multiline">
+        <MessageBarBody>
+          <MessageBarTitle>命名规则还没有接入下载</MessageBarTitle>
+          这里编辑的规则只在本次运行中保存，预览是近似效果；下载时使用内置的默认命名规则。
+        </MessageBarBody>
+      </MessageBar>
       <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
         {/* 窗口窄时由名称让出宽度，这一行不折行 */}
         <Field label="规则名称" style={{ flex: "1 1 160px", minWidth: 0, maxWidth: 320 }}>

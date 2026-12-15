@@ -3,7 +3,7 @@
  *
  * 【未接入】core 还没有命名规则的用例（变量表、预览、校验、规则库与按类型绑定，P5-04 / P5-22，
  * 见 docs/phases/P5-backend-gaps.md）。在那之前规则只存在于本次运行的内存里，建任务时不传给 core，
- * core 按配置 `naming.*` 里的默认模板命名。
+ * core 使用内置的默认命名规则（`builtin.<上下文>`）。
  */
 import { create } from "zustand";
 import { initialRules, type NamingRule } from "../pages/naming/rules";
