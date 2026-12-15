@@ -47,6 +47,7 @@
 | G14 | 配置的读写 | 只按点分键读写（`useConfigValue("extras.cover", …)`），没有类型 | `bili23-store::Config` 不在 domain 的 DTO 里，没有生成的 TypeScript 类型；`config.schema` 是运行时的，不能用于编译期检查 | 新 |
 | G15 | 查重各情形可选的动作 | 照 `DedupCase::allowed_actions` 抄在 `web/src/model/dedup.ts`，写入时由 core 校验 | 查询各情形允许动作的用例（或把它放进 `config.schema`） | 新 |
 | G16 | 下载选项对话框里各档画质 / 编码 / 音质的体积 | 前端按流的 `size`，没有时按码率 × 时长估算，只用于显示 | `media.stream_options` 只给按偏好选中的那一路的 `estimated_bytes`；每一档的估计可以由 core 给出 | 新（小） |
+| G16b | 条目能不能下载 | 前端结合当前账号（是否登录、是否大会员）换算角标：大会员账号的“大会员专享”、已登录账号的“需要登录”视为可以下载；付费、充电、地区等标“可能无权限”但仍可勾选，由服务器取流时判定 | core 的 `availability` 只按角标原文推出（`crates/app/src/session.rs:59`），不看账号；应在 core 中结合账号给出，或另给“对当前账号是否可播放” | 新（2026-12-15 大会员账号番剧正片被置灰的问题由此而来） |
 | G17 | 全局搜索里识别粘贴的链接 | `search/providers.ts` 用前端正则找出链接与 BV / av / ep / ss / md 号 | 从剪贴板与分享文案中提取链接的 core 实现（ADR-008：前端不写业务逻辑） | P5-32 |
 
 ### 2.3 数据字段不足（界面上留空或用占位）
