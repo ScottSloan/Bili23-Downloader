@@ -96,6 +96,7 @@ const ICONS: Record<string, React.ReactElement> = {
   person: <Person20Regular />,
   star: <Star20Regular />,
   link: <Link20Regular />,
+  task: <ArrowDownload20Regular />,
 };
 
 /** 每个分组先显示几项；"显示更多"每次追加多少 */
@@ -145,27 +146,39 @@ export default function SearchPanel({ q, ctx, listId, onActive, onDone, ref }: P
   const listRef = useRef<HTMLDivElement>(null);
   const query = q.trim();
 
-  // 查询变化：同步分组立即算；异步分组按模拟耗时陆续返回（过期的返回直接丢弃）
+  // 查询变化：同步分组立即算；需要查询的分组陆续返回（过期的返回直接丢弃）。输入停顿 150ms 后才发查询
   useEffect(() => {
     const sync: Partial<Record<GroupId, SearchResult[]>> = {};
-    const later = PROVIDERS.filter((p) => p.latency > 0 && (query || p.showWhenEmpty));
-    for (const p of PROVIDERS) if (p.latency === 0) sync[p.group] = p.search(query, ctx);
+    const later = PROVIDERS.filter((p) => p.async && (query || p.showWhenEmpty));
+    for (const p of PROVIDERS) if (!p.async) sync[p.group] = p.search(query, ctx) as SearchResult[];
     setResults(sync);
     setPending(new Set(later.map((p) => p.group)));
     setLimit({});
     setActive(0);
-    const timers = later.map((p) =>
-      setTimeout(() => {
-        const r = p.search(query, ctx);
-        setResults((x) => ({ ...x, [p.group]: r }));
-        setPending((x) => {
-          const n = new Set(x);
-          n.delete(p.group);
-          return n;
-        });
-      }, p.latency),
-    );
-    return () => timers.forEach(clearTimeout);
+    let alive = true;
+    const done = (group: GroupId, r: SearchResult[]) => {
+      if (!alive) return;
+      setResults((x) => ({ ...x, [group]: r }));
+      setPending((x) => {
+        const n = new Set(x);
+        n.delete(group);
+        return n;
+      });
+    };
+    const timer = setTimeout(() => {
+      for (const p of later)
+        void Promise.resolve(p.search(query, ctx)).then(
+          (r) => done(p.group, r),
+          (e: unknown) => {
+            console.warn(`搜索“${p.label}”失败`, e);
+            done(p.group, []);
+          },
+        );
+    }, 150);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
     // ctx.dark 只影响"切换明暗"的文字，不需要因为它重新搜索
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
@@ -278,9 +291,9 @@ export default function SearchPanel({ q, ctx, listId, onActive, onDone, ref }: P
                     initial={sec.group === "command" || sec.group === "setting" || sec.group === "link" ? false : { opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0, transition: { ...enter, duration: DUR.fast } }}
                   >
-                    {r.coverSeed != null && !r.icon ? (
+                    {r.cover && !r.icon ? (
                       <span className={s.thumb}>
-                        <Cover />
+                        <Cover url={r.cover} size="small" />
                       </span>
                     ) : (
                       <span className={s.icon}>{ICONS[r.icon ?? ""] ?? <ArrowRight20Regular />}</span>

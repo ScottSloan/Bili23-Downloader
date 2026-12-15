@@ -13,7 +13,7 @@ import { DndContext, KeyboardCode, KeyboardSensor, PointerSensor, closestCenter,
 import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { DEFAULT_TREE_COLUMNS, useUi, type SortState, type TreeColumnKey, type TreeColumnPref } from "../../store";
-import type { ParseItem } from "../../mock/parse";
+import type { ParseItem } from "../../model/parse";
 import { zhDndA11y } from "../../components/dndA11y";
 import { PAGE_PAD } from "../../components/PageTitle";
 

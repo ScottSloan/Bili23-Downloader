@@ -1,12 +1,14 @@
 /**
- * 全局搜索的数据源（demo 全在前端模拟；P5 中"媒体库 / 下载任务 / 收藏"改为调用 core 的查询用例）。
+ * 全局搜索的数据源：功能、设置、已打开的标签页与解析结果、下载任务在前端已有的数据里找；媒体库调用 core 的 `library.list`。
  *
- * 分级返回：本地就有的内容（功能、设置、已打开的标签页）立即返回；需要查询的内容按模拟耗时陆续返回，
- * 先到先显示，后到的分组追加在下方，不打乱已显示的结果（键盘高亮位置也不会跳）。
+ * 分级返回：本地就有的内容立即返回；需要查询的内容（`async`）陆续返回，先到先显示，后到的分组追加在下方，
+ * 不打乱已显示的结果（键盘高亮位置也不会跳）。
+ *
+ * 【未接入】账号的收藏夹列表（P5-08，见 docs/phases/P5-backend-gaps.md），所以没有"收藏"分组。
  */
 import { useApp, useDownloads, useParse, useUi, type Page } from "../store";
-import { MY_COLLECTIONS, leaves, type ParseItem, type ParseSession } from "../mock/parse";
-import { makeLibrary, type LibraryWork } from "../mock/library";
+import { library } from "../core/api";
+import { leaves, type ParseItem, type ParseSession } from "../model/parse";
 
 export type GroupId = "link" | "command" | "setting" | "tab" | "parseItem" | "task" | "favorite" | "library";
 
@@ -17,8 +19,8 @@ export interface SearchResult {
   sub?: string;
   /** 右侧提示：选中它会在哪里打开 */
   hint?: string;
-  /** 用于封面占位图 */
-  coverSeed?: number;
+  /** 封面（B 站图床地址）；有封面的结果显示缩略图 */
+  cover?: string;
   icon?: string;
   run: () => void;
 }
@@ -26,11 +28,11 @@ export interface SearchResult {
 export interface Provider {
   group: GroupId;
   label: string;
-  /** 模拟查询耗时（毫秒）；0 表示同步返回 */
-  latency: number;
+  /** 需要查询（返回 Promise）：结果陆续到达 */
+  async?: boolean;
   /** 空查询时是否也显示（例如常用功能） */
   showWhenEmpty?: boolean;
-  search: (q: string, ctx: SearchCtx) => SearchResult[];
+  search: (q: string, ctx: SearchCtx) => SearchResult[] | Promise<SearchResult[]>;
 }
 
 export interface SearchCtx {
@@ -130,7 +132,7 @@ function commands(dark: boolean): Cmd[] {
       keys: ["pause", "暂停", "下载"],
       icon: "pause",
       run: () => {
-        useDownloads.getState().pauseAll();
+        void useDownloads.getState().pauseAll();
         useUi.getState().setPage("downloads");
       },
     },
@@ -141,7 +143,7 @@ function commands(dark: boolean): Cmd[] {
       keys: ["resume", "start", "继续", "开始", "下载"],
       icon: "play",
       run: () => {
-        useDownloads.getState().startAll();
+        void useDownloads.getState().startAll();
         useUi.getState().setPage("downloads");
       },
     },
@@ -162,7 +164,6 @@ function commands(dark: boolean): Cmd[] {
 const commandProvider: Provider = {
   group: "command",
   label: "功能",
-  latency: 0,
   showWhenEmpty: true,
   search: (q, ctx) => {
     const list = commands(ctx.dark);
@@ -215,7 +216,6 @@ const SETTINGS: { section: string; sectionTitle: string; label: string; desc?: s
 const settingProvider: Provider = {
   group: "setting",
   label: "设置",
-  latency: 0,
   search: (q) =>
     q
       ? rank(SETTINGS, q, (x) => [x.label, x.desc ?? "", ...(x.keys ?? []), x.sectionTitle]).map((x) => ({
@@ -237,7 +237,6 @@ const settingProvider: Provider = {
 const tabProvider: Provider = {
   group: "tab",
   label: "标签页",
-  latency: 0,
   search: (q) =>
     q
       ? rank(useParse.getState().sessions, q, (x) => [x.title, ...x.sources.map((s) => s.upName)]).map((x) => ({
@@ -270,7 +269,6 @@ const hitsOf = (sess: ParseSession): Hit[] =>
 const parseItemProvider: Provider = {
   group: "parseItem",
   label: "解析结果",
-  latency: 80,
   search: (q) => {
     if (!q) return [];
     const all = useParse.getState().sessions.flatMap(hitsOf);
@@ -281,7 +279,7 @@ const parseItemProvider: Provider = {
       group: "parseItem",
       title: it.title,
       sub: `${sess.title} · ${parent ? parent.title : `#${it.order}`}`,
-      coverSeed: it.coverSeed,
+      cover: it.cover,
       run: () => {
         useParse.getState().setActive(sess.id);
         // 多P稿件定位到它的第一个分P
@@ -292,20 +290,19 @@ const parseItemProvider: Provider = {
   },
 };
 
-// ---------------------------------------------------------------- 下载任务、收藏、媒体库（模拟需要查询的内容）
+// ---------------------------------------------------------------- 下载任务、媒体库
 
 const taskProvider: Provider = {
   group: "task",
   label: "下载任务",
-  latency: 220,
   search: (q) =>
     q
-      ? rank(useDownloads.getState().tasks, q, (t) => [t.title, t.sub]).map((t) => ({
+      ? rank(useDownloads.getState().tasks, q, (t) => [t.title]).map((t) => ({
           id: `task-${t.id}`,
           group: "task" as const,
           title: t.title,
-          sub: `${t.sub} · ${t.quality}`,
-          coverSeed: t.coverSeed,
+          sub: [t.kind, t.quality].filter(Boolean).join(" · "),
+          icon: "task",
           run: () => {
             useUi.getState().setSearchFocus({ kind: "task", id: t.id });
             useUi.getState().setPage("downloads");
@@ -314,44 +311,25 @@ const taskProvider: Provider = {
       : [],
 };
 
-const favoriteProvider: Provider = {
-  group: "favorite",
-  label: "收藏",
-  latency: 380,
-  // 没登录时没有收藏可搜
-  search: (q) =>
-    q && useApp.getState().auth?.logged_in
-      ? rank(MY_COLLECTIONS, q, (c) => [c.title, c.kind]).map((c) => ({
-          id: `fav-${c.id}`,
-          group: "favorite" as const,
-          title: c.title,
-          sub: `${c.kind} · ${c.count} 个视频${c.private ? " · 仅自己可见" : ""}`,
-          hint: "在新标签页中解析",
-          icon: "star",
-          run: () => {
-            useParse.getState().openCollections([c]);
-            useUi.getState().setPage("parse");
-          },
-        }))
-      : [],
-};
+const CONTENT_LABEL: Record<string, string> = { ugc: "视频", pgc: "番剧", cheese: "课程", lesson: "课程", audio: "音频" };
+const STATUS_LABEL: Record<string, string> = { complete: "完整", partial: "部分下载", missing: "文件缺失", unreachable: "磁盘未接入" };
 
-let lib: LibraryWork[] | null = null;
+/** 媒体库：core 的 `library.list`（按标题搜索） */
 const libraryProvider: Provider = {
   group: "library",
   label: "媒体库",
-  latency: 650,
-  search: (q) => {
+  async: true,
+  search: async (q) => {
     if (!q) return [];
-    lib ??= makeLibrary();
-    return rank(lib, q, (w) => [w.title, w.up]).map((w) => ({
-      id: `lib-${w.id}`,
+    const page = await library.list({ text: q, limit: 20 });
+    return page.items.map((w) => ({
+      id: `lib-${w.item_id}`,
       group: "library" as const,
       title: w.title,
-      sub: `${w.kind} · ${w.up} · ${w.entries.length} 个条目 · ${w.year}`,
-      coverSeed: w.coverSeed,
+      sub: `${CONTENT_LABEL[w.content_kind] ?? w.content_kind} · ${STATUS_LABEL[w.status] ?? w.status}`,
+      icon: "library",
       run: () => {
-        useUi.getState().setSearchFocus({ kind: "library", id: w.id });
+        useUi.getState().setSearchFocus({ kind: "library", id: String(w.item_id) });
         useUi.getState().setPage("library");
       },
     }));
@@ -359,7 +337,7 @@ const libraryProvider: Provider = {
 };
 
 /** 按"返回快慢"排列：先到的在上，后到的追加在下方 */
-export const PROVIDERS: Provider[] = [commandProvider, settingProvider, tabProvider, parseItemProvider, taskProvider, favoriteProvider, libraryProvider];
+export const PROVIDERS: Provider[] = [commandProvider, settingProvider, tabProvider, parseItemProvider, taskProvider, libraryProvider];
 
 export function linkResult(q: string): SearchResult | null {
   const links = extractLinks(q);
@@ -371,7 +349,10 @@ export function linkResult(q: string): SearchResult | null {
     sub: "在新标签页中解析",
     icon: "link",
     run: () => {
-      useParse.getState().openUrl(links.join("\n"));
+      void useParse
+        .getState()
+        .openUrl(links.join("\n"))
+        .catch((e: unknown) => console.warn("无法开始解析", e));
       useUi.getState().setPage("parse");
     },
   };

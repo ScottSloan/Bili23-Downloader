@@ -6,7 +6,7 @@
  * （见 docs/phases/P5-backend-gaps.md）。
  */
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { inTauri } from "./invoke";
+import { CoreFailure, inTauri } from "./invoke";
 import type {
   AuthStatus,
   CoreError,
@@ -91,6 +91,21 @@ function ensureListening() {
         console.error(`事件 ${event.kind} 的处理出错`, e);
       }
     }
+  });
+}
+
+/**
+ * 等一个异步操作（`OperationId`）结束：`operation.finished` 的 `ok` 为假时以 core 的错误拒绝。
+ * 要在发起操作之前调用不了（拿不到 ID），所以 core 应当保证结束事件在调用返回之后才发出（事件经宿主转发，总是晚于命令的返回）。
+ */
+export function waitOperation(operationId: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const off = onEvent("operation.finished", (p) => {
+      if (p.operation_id !== operationId) return;
+      off();
+      if (p.ok) resolve(p.result);
+      else reject(new CoreFailure(p.error ?? ({ code: "INTERNAL", message: "operation failed" } as unknown as CoreError)));
+    });
   });
 }
 

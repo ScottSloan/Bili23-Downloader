@@ -2,7 +2,7 @@
  * 把会话展开成可虚拟化的行（草案 01 §7 的"平铺投影 / 树投影"，demo 里在前端计算；
  * P5 中由 core 的 `parse.session_snapshot(range)` 提供投影，前端只按区间取数）。
  */
-import type { ParseGroup, ParseItem, ParseSession, ParseSource } from "../../mock/parse";
+import type { ParseGroup, ParseItem, ParseSession, ParseSource } from "../../model/parse";
 
 /** leaves：这一行下面符合筛选词的叶子条目（数量与"全选"都按它算，不会选中看不到的条目） */
 export type Row =

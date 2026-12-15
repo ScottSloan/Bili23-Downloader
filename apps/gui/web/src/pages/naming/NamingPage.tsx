@@ -94,11 +94,10 @@ import {
   type NamingRule,
   type RuleRow,
   type Segment,
-} from "../../mock/naming";
+} from "./rules";
 import { fakeRender, type RenderedRow } from "./fakeRender";
 import { fitListbox } from "../../components/OptionList";
 import { PaneItem, TwoPane } from "../../components/TwoPane";
-import { useDownloadOptions } from "../parse/DownloadOptionsDialog";
 import { zhDndA11y } from "../../components/dndA11y";
 
 const useStyles = makeStyles({
@@ -905,7 +904,7 @@ export function NamingPage() {
   const nameInput = useRef<HTMLInputElement>(null);
   const addRowBtn = useRef<HTMLButtonElement>(null);
   // 在下载选项里保存过的选择也算数：标"默认"的就是现在下载这个类型时用的那一条
-  const ruleByKind = useDownloadOptions((x) => x.ruleByKind);
+  const ruleByKind = useNaming((x) => x.ruleByKind);
   const isDefault = (r: NamingRule) => r.appliesTo !== "全部类型" && pickRule(rules, r.appliesTo, ruleByKind).id === r.id;
 
   const create = () => {

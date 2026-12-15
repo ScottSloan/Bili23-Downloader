@@ -20,6 +20,7 @@ import {
   SkeletonItem,
   Text,
   Toast,
+  ToastBody,
   ToastTitle,
   ToastTrigger,
   Tooltip,
@@ -60,18 +61,19 @@ import {
   type DragOverEvent,
 } from "@dnd-kit/core";
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
-import { useDownloads, useParse, useUi, type ViewMode } from "../../store";
+import { useParse, useUi, type ViewMode } from "../../store";
 import { useEffective } from "../../theme/context";
 import { getDirection } from "../../theme/directions";
-import { leaves, type ParseItem, type ParseSession } from "../../mock/parse";
-import { fmtBytes } from "../../mock/rand";
+import { leaves, type ParseItem, type ParseSession } from "../../model/parse";
 import { Cover } from "../../components/Cover";
 import { enter, exit, layoutSpring } from "../../theme/motion";
 import { CardView, LoadMore, TreeView, type PickMods } from "./Views";
 import { hasMatch, locate, orderedSelectable } from "./rows";
 import type { MarqueePhase } from "../../components/marquee";
-import { DownloadOptionsDialog, estimateBytes, outputOf, useDownloadOptions, useOptionChips, type Opts } from "./DownloadOptionsDialog";
-import { DuplicateDialog, buildCases, type DupCase } from "./DuplicateDialog";
+import { DEFAULT_CREATE_OPTIONS, DownloadOptionsDialog, useOptionChips } from "./DownloadOptionsDialog";
+import { task as taskApi } from "../../core/api";
+import type { CreateOptions } from "../../core/types.gen";
+import { useNotify } from "../../components/notify";
 import { resolveExpr } from "./selectExpr";
 import { TOASTER_ID } from "../../components/toaster";
 import { EmptyHint } from "../../components/EmptyHint";
@@ -240,6 +242,7 @@ const useStyles = makeStyles({
 function EmptyState() {
   const s = useStyles();
   const openUrl = useParse((x) => x.openUrl);
+  const notify = useNotify();
   const [v, setV] = useState("");
   const ta = useRef<HTMLTextAreaElement>(null);
   const lines = v.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -255,8 +258,13 @@ function EmptyState() {
 
   const submit = () => {
     if (!lines.length) return;
-    openUrl(lines.join("\n"));
+    const text = lines.join("\n");
     setV("");
+    // 失败时把输入放回去，方便改
+    void openUrl(text).catch((e: unknown) => {
+      setV(text);
+      notify.error(e, "无法开始解析");
+    });
   };
 
   return (
@@ -395,7 +403,7 @@ function SessionHead({ session, actions }: { session: ParseSession; actions: Rea
   return (
     <div className={s.head}>
       <div className={s.headCover}>
-        <Cover />
+        <Cover url={src.cover} />
       </div>
       <div style={{ minWidth: 0 }}>
         <div className={s.headTitle}>{src.title}</div>
@@ -524,8 +532,6 @@ export function ParsePage() {
   const setSelection = useParse((x) => x.setSelection);
   const toggle = useParse((x) => x.toggle);
   const loadingIds = useParse((x) => x.loadingIds);
-  const addTasks = useDownloads((x) => x.add);
-  const queueItems = useParse((x) => x.queueItems);
   const pulse = useUi((x) => x.pulseDownload);
   const setPage = useUi((x) => x.setPage);
   const cardPref = useUi((x) => x.cardStyle);
@@ -537,7 +543,10 @@ export function ParsePage() {
   // 下载选项、查重对话框关闭后，焦点回到打开它的按钮
   const returnFocus = useRestoreFocusTarget();
   const [optsOpen, setOptsOpen] = useState(false);
-  const opts = useDownloadOptions();
+  const askOptions = useUi((x) => x.askDownloadOptions);
+  const prepareDownload = useParse((x) => x.prepareDownload);
+  const notify = useNotify();
+  const [creating, setCreating] = useState(false);
   const [morph, setMorph] = useState(false);
   // 筛选词按标签页分别记住；切换标签页时，没有筛选词的自动收起筛选框
   const query = useParse((x) => x.query[activeId] ?? "");
@@ -554,7 +563,6 @@ export function ParsePage() {
   );
   const setCollapsed = useParse((x) => x.setCollapsed);
   const [exprOpen, setExprOpen] = useState(false);
-  const [dup, setDup] = useState<{ cases: DupCase[]; items: ParseItem[]; opts: Opts } | null>(null);
   const dlBtn = useRef<HTMLButtonElement>(null);
   const { dispatchToast } = useToastController(TOASTER_ID);
 
@@ -622,8 +630,11 @@ export function ParsePage() {
   };
   const selectOnly = (expr: string) => {
     if (!session) return;
-    const { ids } = resolveExpr(session, expr);
-    setSelection(session.id, new Set(order.filter((id) => ids.has(id))));
+    const sid = session.id;
+    void resolveExpr(sid, expr).then(({ ids, error }) => {
+      if (error) notify.error(new Error(error));
+      else setSelection(sid, new Set(order.filter((id) => ids.has(id))));
+    });
   };
 
   // ---- 定位：打开带"链接指向"条目的标签时滚到它；从全局搜索跳来时滚到并闪一下 ----
@@ -664,52 +675,61 @@ export function ParsePage() {
     setTimeout(() => setMorph(false), 650);
   };
 
-  const commit = (items: ParseItem[], o: Opts) => {
-    if (!items.length || !session) return;
-    if (dlBtn.current && !reduce) flyToDownloads(dlBtn.current, items.slice(0, 5).map((i) => i.coverSeed));
-    addTasks(
-      items.map((i) => {
-        const src = locate(session, i.id)?.src ?? session.sources[0];
-        return { title: i.title, sub: src.title, kind: src.kindLabel, up: i.up, duration: i.duration, coverSeed: i.coverSeed, ...outputOf(o, i.duration) };
-      }),
-    );
-    // 加入队列的条目在解析页上立即显示为"排队中"，之后随下载推进变为"正在下载"、"已下载"
-    queueItems(session.id, items.map((i) => i.id));
-    setTimeout(pulse, reduce ? 0 : 520);
-    dispatchToast(
-      <Toast>
-        <ToastTitle
-          action={
-            <ToastTrigger>
-              <Link onClick={() => setPage("downloads")}>查看</Link>
-            </ToastTrigger>
-          }
-        >
-          已加入下载队列：{items.length} 项
-        </ToastTitle>
-      </Toast>,
-      { intent: "success", timeout: 3500 },
-    );
+  /**
+   * 建任务：先把还没展开的条目展开（收藏夹里的稿件等），再交给 core 的 `task.create`。
+   * 查重按设置里的策略在 core 中进行，需要用户决定的任务会出现在下载页的"需要处理"里。
+   */
+  const commit = async (items: ParseItem[], o: CreateOptions) => {
+    if (!items.length || !session || creating) return;
+    setCreating(true);
+    try {
+      const ids = await prepareDownload(session.id, items.map((i) => i.id));
+      const report = await taskApi.create(session.id, ids, o);
+      if (dlBtn.current && !reduce) flyToDownloads(dlBtn.current, items.slice(0, 5).map((i) => i.cover));
+      setTimeout(pulse, reduce ? 0 : 520);
+      const notes = [
+        report.reused?.length ? `${report.reused.length} 项沿用已有任务` : "",
+        report.replaced?.length ? `${report.replaced.length} 项按新选项重建` : "",
+        report.duplicates.length ? `${report.duplicates.length} 项与同批其他条目重复，已略过` : "",
+      ].filter(Boolean);
+      dispatchToast(
+        <Toast>
+          <ToastTitle
+            action={
+              <ToastTrigger>
+                <Link onClick={() => setPage("downloads")}>查看</Link>
+              </ToastTrigger>
+            }
+          >
+            已加入下载队列：{report.tasks.length} 项
+          </ToastTitle>
+          {notes.length > 0 && <ToastBody>{notes.join("；")}</ToastBody>}
+        </Toast>,
+        { intent: "success", timeout: 3500 },
+      );
+    } catch (e) {
+      notify.error(e, "没有建立下载任务");
+    } finally {
+      setCreating(false);
+    }
   };
 
-  // 点"下载"：先弹出下载选项（2.x 的习惯；可以设为不再弹出），确认后再查重
+  // 点"下载"：先弹出下载选项（2.x 的习惯；可以设为不再弹出）
   const download = () => {
-    if (!selectedItems.length) return;
-    if (opts.skipNextTime) afterOptions(opts);
-    else setOptsOpen(true);
+    if (!selectedItems.length || creating) return;
+    if (askOptions) setOptsOpen(true);
+    else void commit(selectedItems, DEFAULT_CREATE_OPTIONS);
   };
-  const afterOptions = (o: Opts) => {
+  const afterOptions = (o: CreateOptions) => {
     setOptsOpen(false);
-    const cases = buildCases(selectedItems);
-    if (cases.length) setDup({ cases, items: selectedItems, opts: o });
-    else commit(selectedItems, o);
+    void commit(selectedItems, o);
   };
 
   // Ctrl+Enter 下载；解析中、任何对话框打开时不响应（下载选项与查重对话框自己处理这个快捷键）
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key !== "Enter" || e.defaultPrevented || e.repeat) return;
-      if (!selectedItems.length || loading || optsOpen || exprOpen || dup) return;
+      if (!selectedItems.length || loading || optsOpen || exprOpen || creating) return;
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       e.preventDefault();
       download();
@@ -718,14 +738,7 @@ export function ParsePage() {
     return () => removeEventListener("keydown", on);
   });
 
-  // 所选条目来自哪些类型的来源（没选时按第一个来源），命名规则按类型各用各的
-  const kinds = useMemo(() => {
-    const ids = new Set(selectedItems.map((i) => i.id));
-    const used = session?.sources.filter((src) => src.groups.some((g) => g.items.some((it) => (it.parts ?? [it]).some((x) => ids.has(x.id))))) ?? [];
-    return [...new Set((used.length ? used : (session?.sources.slice(0, 1) ?? [])).map((src) => src.kindLabel))];
-  }, [session, selectedItems]);
-  const chips = useOptionChips(kinds);
-  const bytes = estimateBytes(opts, selectedItems.reduce((n, i) => n + i.duration, 0));
+  const chips = useOptionChips();
 
   return (
     <div className={s.root}>
@@ -883,7 +896,7 @@ export function ParsePage() {
                     <MenuList>
                       <MenuItem onClick={selectAll}>全选</MenuItem>
                       <MenuItem onClick={() => selectOnly("not-in-library")}>只选未下载</MenuItem>
-                      {session.sources.some((x) => x.groups.some((g) => g.title === "正片")) && <MenuItem onClick={() => selectOnly("main")}>只选正片</MenuItem>}
+                      {session.sources.some((x) => x.linkKind === "bangumi") && <MenuItem onClick={() => selectOnly("main")}>只选正片</MenuItem>}
                       <MenuItem onClick={invert}>反选</MenuItem>
                       <MenuItem onClick={() => setSelection(session.id, new Set())}>全不选</MenuItem>
                       <MenuDivider />
@@ -968,11 +981,6 @@ export function ParsePage() {
                 </motion.span>{" "}
                 / {all.length} 项
               </Text>
-              {bytes > 0 && (
-                <Text size={200} style={{ color: tokens.colorNeutralForeground3, marginLeft: 8 }}>
-                  约 {fmtBytes(bytes)}
-                </Text>
-              )}
             </div>
             <Tooltip content="修改下载选项" relationship="description">
               <button className={s.chips} disabled={!selectedItems.length} onClick={() => setOptsOpen(true)} {...returnFocus}>
@@ -986,7 +994,7 @@ export function ParsePage() {
                 </span>
               </button>
             </Tooltip>
-            <Button ref={dlBtn} appearance="primary" size="large" icon={<ArrowDownload20Filled />} disabled={!selectedItems.length} onClick={download} style={{ flexShrink: 0 }} {...returnFocus}>
+            <Button ref={dlBtn} appearance="primary" size="large" icon={<ArrowDownload20Filled />} disabled={!selectedItems.length || creating} onClick={download} style={{ flexShrink: 0 }} {...returnFocus}>
               {selectedItems.length ? `下载 ${selectedItems.length} 项` : "下载"}<span className={s.kbd}>{mac ? "⌘↩" : "Ctrl+Enter"}</span>
             </Button>
           </div>
@@ -997,18 +1005,6 @@ export function ParsePage() {
             onCancel={() => setOptsOpen(false)}
             onConfirm={afterOptions}
           />
-          {dup && (
-            <DuplicateDialog
-              open
-              cases={dup.cases}
-              total={dup.items.length}
-              onCancel={() => setDup(null)}
-              onConfirm={(skipIds) => {
-                commit(dup.items.filter((i) => !skipIds.has(i.id)), dup.opts);
-                setDup(null);
-              }}
-            />
-          )}
         </>
       )}
     </div>

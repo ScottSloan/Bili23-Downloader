@@ -13,7 +13,7 @@ import {
   DocumentDismiss16Regular,
   PlugDisconnected16Regular,
 } from "@fluentui/react-icons";
-import type { Access, LibStatus } from "../mock/parse";
+import type { Access, LibStatus } from "../model/parse";
 
 const ON_DARK: React.CSSProperties = { color: "#fff", background: "rgba(0,0,0,.6)", borderColor: "rgba(255,255,255,.35)" };
 

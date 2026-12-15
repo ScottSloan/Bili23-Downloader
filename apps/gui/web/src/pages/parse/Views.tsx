@@ -13,14 +13,15 @@ import {
   Location16Filled,
 } from "@fluentui/react-icons";
 import { motion } from "motion/react";
-import { timeLabelOf, type ParseItem, type ParseSession, type ParseSource } from "../../mock/parse";
-import { fmtDuration, fmtTime } from "../../mock/rand";
+import { timeLabelOf, type ParseItem, type ParseSession, type ParseSource } from "../../model/parse";
+import { fmtDuration, fmtTime } from "../../util/format";
 import { Cover, CoverPill } from "../../components/Cover";
 import { FlagBadges, LibIcon, QualityBadge } from "../../components/LibBadge";
 import { PAGE_PAD } from "../../components/PageTitle";
 import { VirtualRows } from "../../components/VirtualRows";
 import { useMarquee, type MarqueePhase } from "../../components/marquee";
-import { useParse, useUi, type TreeColumnKey } from "../../store";
+import { LOAD_ALL_CAP, useParse, useUi, type TreeColumnKey } from "../../store";
+import { useNotify } from "../../components/notify";
 import { COLUMN_GAP, TreeHeader, durationOf, gridTemplate, sortItems } from "./treeColumns";
 import { cardRows, rowIndexOf, selectableIds, treeRows, triState, type Row } from "./rows";
 import { layoutSpring } from "../../theme/motion";
@@ -350,7 +351,7 @@ const ItemCard = memo(function ItemCard({
     >
       <div className={mergeClasses("b23-cover", s.coverWrap, overlay && s.coverOnly, flat && s.coverFlat, flat && selected && s.coverFlatSel)}>
         <Morph id={it.id} morph={morph} className={s.coverFill}>
-          <Cover dim={disabled} />
+          <Cover url={it.cover} dim={disabled} />
         </Morph>
         <CoverPill style={{ top: 6, left: 6 }}>#{it.order}</CoverPill>
         {it.isTarget && (
@@ -393,6 +394,7 @@ function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onC
 }) {
   const s = useStyles();
   const retrySource = useParse((x) => x.retrySource);
+  const notify = useNotify();
   const ids = selectableIds(leaves);
   const st = triState(ids, selection);
   // 解析失败（或正在重试）的来源没有条目：勾选框与箭头只留出位置，各来源的缩略图与标题仍对齐
@@ -411,7 +413,7 @@ function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onC
             <ErrorCircle20Regular color={tokens.colorStatusDangerForeground1} />
           </div>
         ) : (
-          <Cover />
+          <Cover url={src.cover} size="small" />
         )}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -433,7 +435,7 @@ function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onC
       </div>
       {(src.state === "partial" || src.state === "loading") && <LoadMore src={src} sessionId={sessionId} />}
       {src.state === "failed" && (
-        <Button size="small" icon={<ArrowClockwise16Regular />} onClick={() => retrySource(sessionId, src.id)}>
+        <Button size="small" icon={<ArrowClockwise16Regular />} onClick={() => void retrySource(sessionId, src.id).catch((e: unknown) => notify.error(e, "重新解析失败"))}>
           重试
         </Button>
       )}
@@ -448,14 +450,19 @@ function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onC
  */
 export function LoadMore({ src, sessionId }: { src: ParseSource; sessionId: string }) {
   const loadPages = useParse((x) => x.loadPages);
-  const left = Math.max(0, (src.pagesTotal ?? 0) - (src.pagesLoaded ?? 0));
+  const loadAll = useParse((x) => x.loadAll);
+  const notify = useNotify();
+  // 游标分页的来源（历史记录等）不知道总页数
+  const known = src.pagesTotal !== undefined;
+  const left = known ? Math.max(0, src.pagesTotal! - (src.pagesLoaded ?? 0)) : Infinity;
   const [n, setN] = useState(1);
-  const count = Math.min(Math.max(1, n), left || 1);
+  const count = Math.min(Math.max(1, n), Number.isFinite(left) ? left || 1 : 99);
+  const run = (p: Promise<void>) => void p.catch((e: unknown) => notify.error(e, "加载失败"));
   if (src.state === "loading")
     return <Spinner size="tiny" label="正在加载…" labelPosition="after" style={{ flexShrink: 0 }} />;
   if (left === 1)
     return (
-      <Button size="small" style={{ flexShrink: 0 }} onClick={() => loadPages(sessionId, src.id, 1)}>
+      <Button size="small" style={{ flexShrink: 0 }} onClick={() => run(loadPages(sessionId, src.id, 1))}>
         加载最后 1 页
       </Button>
     );
@@ -464,7 +471,7 @@ export function LoadMore({ src, sessionId }: { src: ParseSource; sessionId: stri
       <SpinButton
         size="small"
         min={1}
-        max={left}
+        max={Number.isFinite(left) ? left : 99}
         value={count}
         onChange={(_, d) => {
           const v = d.value ?? Number(d.displayValue);
@@ -476,11 +483,11 @@ export function LoadMore({ src, sessionId }: { src: ParseSource; sessionId: stri
       <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
         页
       </Text>
-      <Button size="small" onClick={() => loadPages(sessionId, src.id, count)}>
+      <Button size="small" onClick={() => run(loadPages(sessionId, src.id, count))}>
         再加载
       </Button>
-      <Button size="small" appearance="subtle" onClick={() => loadPages(sessionId, src.id, left)}>
-        全部加载（剩 {left} 页）
+      <Button size="small" appearance="subtle" onClick={() => run(loadAll(sessionId, src.id))}>
+        {known && left <= LOAD_ALL_CAP ? `全部加载（剩 ${left} 页）` : `继续加载（最多 ${LOAD_ALL_CAP} 页）`}
       </Button>
     </span>
   );
@@ -686,7 +693,7 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, focus, m
             <span key={k} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, paddingLeft: Math.max(0, depth - 1) * 20 }}>
               {hasParts && <Chevron title={it.title} collapsed={collapsed.has(it.id)} onClick={opts.parent && !q ? () => toggleCollapse(it.id) : undefined} />}
               <Morph id={it.id} morph={morph && !opts.parent} className={s.treeThumb}>
-                <Cover dim={opts.disabled} />
+                <Cover url={it.cover} size="small" dim={opts.disabled} />
               </Morph>
               <span className={mergeClasses(s.treeTitle, s.ellipsis, opts.parent && s.treeParentTitle)} title={it.title}>
                 {it.isTarget && (

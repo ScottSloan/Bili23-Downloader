@@ -2,7 +2,7 @@
  * 用表达式选择（从"选择"菜单的二级入口打开）：输入时即时预览会选中多少项或哪里写错，
  * 下方列出常用写法，点一下追加到输入框。回车或"选择"生效，替换当前选择。
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   Dialog,
@@ -16,9 +16,9 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { Code20Regular } from "@fluentui/react-icons";
-import type { ParseSession } from "../../mock/parse";
+import type { ParseSession } from "../../model/parse";
 import { useSurfaceMotion } from "../../theme/context";
-import { EXPR_HINTS, resolveExpr } from "./selectExpr";
+import { EXPR_HINTS, useResolvedExpr } from "./selectExpr";
 
 const useStyles = makeStyles({
   body: { display: "grid", gap: "12px" },
@@ -57,9 +57,12 @@ export function ExprDialog({
   const surfaceMotion = useSurfaceMotion();
   const [expr, setExpr] = useState("");
   const ref = useRef<HTMLInputElement>(null);
-  const r = useMemo(() => resolveExpr(session, expr), [session, expr]);
+  const r = useResolvedExpr(session.id, expr) ?? { ids: new Set<string>() };
   const ok = !r.error && r.ids.size > 0;
-  const status = !expr.trim() ? "多个条件用空格分隔，! 表示排除" : (r.error ?? (r.ids.size ? `将选中 ${r.ids.size} 项，替换当前选择` : "没有符合条件的条目"));
+  const note = [r.needsLoading && "还有未加载的页，只按已加载的部分选择", r.libraryUnavailable && "媒体库查不了，未按库内状态过滤"].filter(Boolean).join("；");
+  const status = !expr.trim()
+    ? "多个条件用空格分隔，! 表示排除"
+    : (r.error ?? (r.ids.size ? `将选中 ${r.ids.size} 项，替换当前选择${note ? `（${note}）` : ""}` : "没有符合条件的条目"));
 
   useEffect(() => {
     if (open) setTimeout(() => ref.current?.focus(), 0);

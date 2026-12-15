@@ -1,16 +1,16 @@
 /**
  * 下载选项对话框（延续 2.x 的弹出式对话框：媒体 / 附加内容 / 保存 三页，顶部切换）。
- * 点"下载"时先弹出它，确认后再做查重与建任务。
+ * 点"下载"时先弹出它（可以关掉），确认后交给 `task.create`。
  *
- * 媒体页可以预览媒体信息：以一项为例（默认是链接指向的那一项，选了多项时可以换），获取后列出当前账号可用的画质、音质、编码，
- * 并显示分辨率、帧率、码率、体积估计。只列出当前账号能播放的档位（ADR-000 R4）；P5 中拿到的若只是试看片段，要明确标出。
- *
- * demo 中的媒体信息是模拟的；P5 改为调用 core 的 `media.stream_options`（以及建任务前的 `task.create` 选项校验）。
+ * 媒体页以一项为例（默认是链接指向的那一项，选了多项时可以换）调用 `media.stream_options`，列出当前账号
+ * 可用的画质、编码、音质，并显示分辨率、帧率、码率与体积估计。只列出当前账号能播放的档位（ADR-000 R4），
+ * 拿到的只是试看片段时明确标出。选项的初值来自 core 的配置；这里只组装 `CreateOptions`，取流、回退与校验都在 core。
  */
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { create } from "zustand";
+import { useEffect, useMemo, useState } from "react";
 import {
+  Badge,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogBody,
@@ -18,7 +18,6 @@ import {
   DialogSurface,
   DialogTitle,
   Dropdown,
-  Input,
   Link,
   Option,
   Radio,
@@ -33,246 +32,112 @@ import {
   mergeClasses,
   tokens,
 } from "@fluentui/react-components";
-import {
-  Attach20Regular,
-  Folder20Regular,
-  MoviesAndTv20Regular,
-  Save20Regular,
-  Warning16Filled,
-  ArrowDownload20Filled,
-} from "@fluentui/react-icons";
-import type { Task } from "../../mock/downloads";
-import type { ParseItem, ParseSession } from "../../mock/parse";
-import { fmtBytes } from "../../mock/rand";
-import { pickRule, ruleName, samplesFor, type Sample } from "../../mock/naming";
-import { useNaming, useUi } from "../../store";
+import { Attach20Regular, MoviesAndTv20Regular, Save20Regular, Warning16Filled, ArrowDownload20Filled } from "@fluentui/react-icons";
+import { media } from "../../core/api";
+import { errorText } from "../../core/errors";
+import type { AudioStream, CreateOptions, ExtrasOverride, StreamInfo, StreamPreference, StreamSelection, VideoStream } from "../../core/types.gen";
+import type { ParseItem, ParseSession } from "../../model/parse";
+import { AUDIO_QUALITIES, AUDIO_QUALITY_LABEL, VIDEO_CODECS, VIDEO_CODEC_LABEL, VIDEO_QUALITIES, VIDEO_QUALITY_LABEL, firstChoice, priorityFrom } from "../../model/quality";
+import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/extras";
+import { fmtBytes } from "../../util/format";
+import { useConfig, useConfigValue, useUi } from "../../store";
 import { useSurfaceMotion } from "../../theme/context";
-import { fakePath } from "../naming/fakeRender";
-import { locate } from "./rows";
 import { Cover } from "../../components/Cover";
+import { DirPicker } from "../../components/DirPicker";
+import { useNotify } from "../../components/notify";
 import { CONTROL_WIDTH, CONTROL_WIDTH_WIDE, OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
 
-// ---------- 选项 ----------
+// ---------- 这一次下载的选项 ----------
 
-export type Codec = "AVC" | "HEVC" | "AV1";
+/** 附加内容（与配置 `extras.*` 同名的字段，全部给出） */
+type Extras = { [K in "danmaku_formats" | "subtitles" | "subtitle_format" | "cover" | "cover_format" | "chapters" | "nfo" | "json_metadata"]-?: NonNullable<ExtrasOverride[K]> };
 
-export interface Opts {
-  quality: string; // "auto" 或具体档位
-  audio: string;
-  codec: Codec | "auto";
-  video: boolean;
-  audioStream: boolean;
-  merge: boolean;
-  danmaku: boolean;
-  danmakuFmt: string;
-  subtitle: boolean;
-  subtitleLang: string;
-  subtitleFmt: string;
-  cover: boolean;
-  coverFmt: string;
-  chapters: boolean;
-  nfo: boolean;
-  dir: string;
-  /** 手动选过的命名规则，按内容类型分别记住；没选过的类型用适用于它的规则 */
-  ruleByKind: Record<string, string>;
-  skipNextTime: boolean;
-  set: (p: Partial<Opts>) => void;
+interface Draft {
+  streams: StreamSelection;
+  /** 指定的画质（qn）；null = 按设置里的优先级 */
+  qn: number | null;
+  /** 指定的编码（codecid）；null = 按优先级 */
+  codecid: number | null;
+  /** 指定的音质（id）；null = 按优先级 */
+  audioId: number | null;
+  extras: Extras;
+  /** 保存位置；null = 设置里的默认保存位置 */
+  outputDir: string | null;
 }
 
-/** 全局的下载选项：设置页改的就是它，对话框从它开始 */
-export const useDownloadOptions = create<Opts>((set) => ({
-  quality: "auto",
-  audio: "auto",
-  codec: "auto",
-  video: true,
-  audioStream: true,
-  merge: true,
-  danmaku: true,
-  danmakuFmt: "ASS",
-  subtitle: true,
-  subtitleLang: "全部可用语言",
-  subtitleFmt: "SRT",
-  cover: false,
-  coverFmt: "JPG",
-  chapters: true,
-  nfo: true,
-  dir: "D:\\Videos\\Bili23",
-  ruleByKind: {},
-  skipNextTime: false,
-  set: (p) => set(p),
-}));
+const STREAM_CHOICES: [StreamSelection, string][] = [
+  ["av", "视频和音频"],
+  ["video_only", "仅视频"],
+  ["audio_only", "仅音频"],
+  ["none", "只下载附加内容"],
+];
 
-/** 从对话框去"管理命名规则"时暂存的草稿：回到这个标签页再打开对话框，接着改 */
-let parked: { sessionId: string; draft: Partial<Opts>; asDefault: boolean } | null = null;
-
-/** 对话框里改的是这一次下载的草稿；两边共用的控件从这里取该改的那一份，没有草稿（设置页）时就是全局的 */
-const DraftCtx = createContext<Opts | null>(null);
-function useOpts(): Opts {
-  const global = useDownloadOptions();
-  return useContext(DraftCtx) ?? global;
+/** 配置里的附加内容默认值 */
+function useExtrasDefaults(): Extras {
+  return {
+    danmaku_formats: useConfigValue<string[]>("extras.danmaku_formats", []),
+    subtitles: useConfigValue("extras.subtitles", false),
+    subtitle_format: useConfigValue("extras.subtitle_format", "srt"),
+    cover: useConfigValue("extras.cover", false),
+    cover_format: useConfigValue("extras.cover_format", "jpg"),
+    chapters: useConfigValue("extras.chapters", false),
+    nfo: useConfigValue("extras.nfo", false),
+    json_metadata: useConfigValue("extras.json_metadata", false),
+  };
 }
 
-/** 底栏上显示的选项摘要（全局的选项，也就是这次下载默认会用的）；kinds 是要下载的内容类型，各用各的命名规则 */
-export function useOptionChips(kinds: string[]): string[] {
-  const o = useDownloadOptions();
-  const rules = useNaming((x) => x.rules);
-  const chips = o.video ? [o.quality === "auto" ? "最高可用画质" : o.quality] : [o.audioStream ? "仅音频" : "不下载音视频"];
-  if (o.video && o.codec !== "auto") chips.push(o.codec);
-  if (o.danmaku) chips.push("弹幕");
-  if (o.subtitle) chips.push("字幕");
-  if (o.cover) chips.push("封面");
-  if (o.nfo) chips.push("元数据");
-  chips.push([...new Set(kinds.map((k) => ruleName(pickRule(rules, k, o.ruleByKind))))].join("、"));
+/** 不弹对话框时直接用的选项：全部取 core 的配置（不传覆盖项） */
+export const DEFAULT_CREATE_OPTIONS: CreateOptions = {};
+
+/** 底栏上显示的选项摘要（不弹对话框时会用的设置） */
+export function useOptionChips(): string[] {
+  const vq = useConfigValue<string[]>("stream.video_quality_priority", []);
+  const codec = useConfigValue<string[]>("stream.video_codec_priority", []);
+  const extras = useExtrasDefaults();
+  const q = firstChoice(VIDEO_QUALITIES, vq);
+  const chips = [q ? VIDEO_QUALITY_LABEL[q] : "最高可用画质"];
+  if (codec[0] && codec[0] !== VIDEO_CODECS[0]) chips.push(codec[0]);
+  if (extras.danmaku_formats.length) chips.push("弹幕");
+  if (extras.subtitles) chips.push("字幕");
+  if (extras.cover) chips.push("封面");
+  if (extras.nfo) chips.push("元数据");
   return chips;
 }
 
-// ---------- 模拟的媒体信息 ----------
+const qualityLabel = (v: { quality?: string | null; qn: number }) => (v.quality ? (VIDEO_QUALITY_LABEL[v.quality as keyof typeof VIDEO_QUALITY_LABEL] ?? v.quality) : `qn ${v.qn}`);
+const audioLabel = (a: { quality?: string | null; id: number }) => (a.quality ? (AUDIO_QUALITY_LABEL[a.quality as keyof typeof AUDIO_QUALITY_LABEL] ?? a.quality) : `id ${a.id}`);
 
-interface VideoStream {
-  label: string;
-  res: string;
-  fps: number;
-  /** 各编码的码率（kbps）；没有的编码不出现 */
-  kbps: Partial<Record<Codec, number>>;
-}
-interface AudioStream {
-  label: string;
-  codec: string;
-  kbps: number;
-}
+/** 流的体积：接口给出 size 时用它，否则按码率 × 时长估算（只用于显示） */
+const streamBytes = (s: { size?: number | null; bandwidth: number } | undefined, ms: number) => (!s ? 0 : (s.size ?? (s.bandwidth * ms) / 8000));
 
-const VIDEO: VideoStream[] = [
-  { label: "1080P 高码率", res: "1920×1080", fps: 30, kbps: { AVC: 6200, HEVC: 3900, AV1: 2900 } },
-  { label: "1080P", res: "1920×1080", fps: 30, kbps: { AVC: 3100, HEVC: 1900, AV1: 1400 } },
-  { label: "720P", res: "1280×720", fps: 30, kbps: { AVC: 1600, HEVC: 1000, AV1: 760 } },
-  { label: "480P", res: "852×480", fps: 30, kbps: { AVC: 820, HEVC: 520 } },
-  { label: "360P", res: "640×360", fps: 30, kbps: { AVC: 420, HEVC: 300 } },
-];
-const AUDIO: AudioStream[] = [
-  { label: "192K", codec: "AAC", kbps: 192 },
-  { label: "132K", codec: "AAC", kbps: 132 },
-  { label: "64K", codec: "AAC", kbps: 64 },
-];
-export const CODECS: Codec[] = ["AVC", "HEVC", "AV1"];
-const CODEC_TIP: Record<Codec, string> = {
-  AVC: "体积大，兼容性最好",
-  HEVC: "体积小，兼容性一般",
-  AV1: "体积最小，兼容性差",
-};
-const sizeOf = (kbps: number, sec: number) => (kbps * 1000 * sec) / 8;
-
-/** 按选项选出实际会下载的视频流、编码、音频流 */
-function pickStreams(o: Pick<Opts, "quality" | "audio" | "codec">) {
-  const stream = o.quality === "auto" ? VIDEO[0] : (VIDEO.find((v) => v.label === o.quality) ?? VIDEO[0]);
-  const codec: Codec = o.codec === "auto" ? "AVC" : stream.kbps[o.codec] ? o.codec : "HEVC";
-  const audio = o.audio === "auto" ? AUDIO[0] : (AUDIO.find((a) => a.label === o.audio) ?? AUDIO[0]);
-  return { stream, codec, audio };
-}
-
-/** 这么长的内容按当前选项下载大约多大（字节）；底栏与对话框共用 */
-export function estimateBytes(o: Pick<Opts, "quality" | "audio" | "codec" | "video" | "audioStream">, seconds: number): number {
-  const { stream, codec, audio } = pickStreams(o);
-  return sizeOf((o.video ? (stream.kbps[codec] ?? 0) : 0) + (o.audioStream ? audio.kbps : 0), seconds);
-}
-
-/** 音视频保存成什么格式；不合并时是两个文件。只下载附加内容时没有 */
-function formatOf(o: Pick<Opts, "video" | "audioStream" | "merge">): string | undefined {
-  if (!o.video) return o.audioStream ? "M4A" : undefined;
-  return o.audioStream && !o.merge ? "MP4 + M4A" : "MP4";
-}
-
-/** 这些选项下载出来是什么样，写进下载任务 */
-export function outputOf(o: Opts, seconds: number): Pick<Task, "quality" | "audio" | "container" | "extras" | "size" | "stage" | "merge"> {
-  const { stream, codec, audio } = pickStreams(o);
-  const extras = [o.danmaku && "弹幕", o.subtitle && "字幕", o.cover && "封面", o.nfo && "元数据"].filter((x) => x !== false);
-  return {
-    quality: o.video ? `${stream.label} · ${codec}` : o.audioStream ? "仅音频" : "",
-    audio: o.audioStream ? audio.label : undefined,
-    container: formatOf(o),
-    extras,
-    stage: o.video ? "视频流" : o.audioStream ? "音频流" : "附加内容",
-    merge: o.video && o.audioStream && o.merge,
-    // 只下载附加内容时也有几十 KB
-    size: Math.max(64 * 1024, Math.round(estimateBytes(o, seconds))),
+/**
+ * 在可选的流里预演 core 会选中哪一路（只用于右侧预览）：指定了就用指定的，否则按优先级取第一个有的。
+ * 真正的选择在 core 建任务、取流时做，结果写在任务的 `outcome.selected` 里。
+ */
+function previewPick(info: StreamInfo, d: Draft, pref: StreamPreference | null) {
+  const order = <T,>(chosen: number | null, priority: number[] | undefined, all: T[], key: (x: T) => number) => {
+    if (chosen != null) {
+      const hit = all.find((x) => key(x) === chosen);
+      if (hit) return hit;
+    }
+    for (const p of priority ?? []) {
+      const hit = all.find((x) => key(x) === p);
+      if (hit) return hit;
+    }
+    return all[0];
   };
-}
-
-/** 路径预览的样本：用会话与条目自己的信息填写，demo 里没有的字段（季序号、各种 ID）取同类型的示例 */
-function previewSample(session: ParseSession, it: ParseItem): Sample {
-  const at = locate(session, it.id);
-  const src = at?.src ?? session.sources[0];
-  const kind = src.kindLabel;
-  // 批量解析的标签页标题不是内容的标题，用来源自己的
-  const title = session.sources.length > 1 ? src.title : session.title;
-  const up = it.up ?? "";
-  const ep = /^第 (\d+) 话 /.exec(it.title);
-  const part = /^P(\d+) /.exec(it.title);
-  return {
-    ...samplesFor(kind)[0],
-    leaf_title: part ? it.title.slice(part[0].length) : it.title,
-    parent_title: at?.parent?.title ?? (kind === "多P视频" ? title : ""),
-    p: part?.[1] ?? "",
-    order: String(it.order),
-    season_title: kind === "番剧" ? title.replace(/ 第.+季$/, "") : "",
-    episode_number: ep?.[1] ?? "",
-    episode_title: ep ? it.title.slice(ep[0].length) : kind === "番剧" ? it.title : "",
-    // 只有一个分组时不算章节
-    section_title: at?.group.kind === "section" && src.groups.length > 1 ? at.group.title : "",
-    collection_title: !kind.endsWith("合集") ? "" : title.startsWith(`${up} · `) ? title.slice(up.length + 3) : title,
-    uploader: up,
-    // sv-SE 的日期写法就是 YYYY-MM-DD
-    pub_time: it.time ? new Date(it.time).toLocaleDateString("sv-SE") : "",
-  };
-}
-
-// ---------- 与设置页共用的控件 ----------
-
-export const QUALITY_CHOICES = VIDEO.map((v) => v.label);
-export const AUDIO_CHOICES = AUDIO.map((a) => a.label);
-
-const EXTRA_CHOICES = {
-  danmakuFmt: ["ASS", "XML"],
-  subtitleFmt: ["SRT", "ASS", "VTT"],
-  subtitleLang: ["全部可用语言", "仅简体中文", "简体中文 + 英文"],
-  coverFmt: ["JPG", "PNG", "WebP"],
-};
-
-/** 附加内容的格式与语言 */
-export function ExtraDropdown({ field }: { field: keyof typeof EXTRA_CHOICES }) {
-  const o = useOpts();
-  return (
-    <Dropdown {...fitListbox} value={o[field]} selectedOptions={[o[field]]} onOptionSelect={(_, d) => d.optionValue && o.set({ [field]: d.optionValue })} style={{ minWidth: 0, width: CONTROL_WIDTH }}>
-      {EXTRA_CHOICES[field].map((x) => (
-        <Option key={x} value={x}>
-          {x}
-        </Option>
-      ))}
-    </Dropdown>
-  );
-}
-
-/** 保存位置 */
-export function DirInput() {
-  const o = useOpts();
-  return (
-    <Input
-      value={o.dir}
-      onChange={(_, d) => o.set({ dir: d.value })}
-      style={{ width: CONTROL_WIDTH_WIDE }}
-      contentAfter={
-        <Tooltip content="选择文件夹" relationship="label">
-          <Button appearance="transparent" size="small" icon={<Folder20Regular />} />
-        </Tooltip>
-      }
-    />
-  );
+  const qn = order(d.qn, pref?.video_quality_priority, info.video_qualities, (x) => x.qn)?.qn;
+  const ofQn = info.video.filter((v) => v.qn === qn);
+  const video: VideoStream | undefined = order(d.codecid, pref?.video_codec_priority, ofQn, (x) => x.codecid);
+  const audio: AudioStream | undefined = order(d.audioId, pref?.audio_quality_priority, info.audio, (x) => x.id);
+  return { qn, video, audio, codecs: ofQn };
 }
 
 // ---------- 样式 ----------
 
 const useStyles = makeStyles({
   surface: { maxWidth: "880px", width: "calc(100vw - 48px)" },
-  // 高度固定、两栏各自滚动（始终留出滚动条的宽度）：切换三页时对话框不跳动；减去的 230px 是标题、页签、底部操作区与内边距，窄窗口下外层不会再滚动
+  // 高度固定、两栏各自滚动：切换三页时对话框不跳动
   body: { display: "grid", gridTemplateColumns: "minmax(0,1fr) 260px", gridTemplateRows: "minmax(0,1fr)", gap: "16px", height: "min(500px, calc(100vh - 230px))" },
   pageScroll: { minHeight: 0, overflowY: "auto", scrollbarGutter: "stable", paddingRight: "4px", display: "grid", gap: "12px", alignContent: "start" },
   side: { minHeight: 0, overflowY: "auto", display: "grid", gap: "10px", alignContent: "start", padding: "12px", borderRadius: "var(--b23-r-l)", background: tokens.colorNeutralBackground2, border: "1px solid var(--b23-stroke)" },
@@ -296,8 +161,15 @@ const useStyles = makeStyles({
   },
   codecOn: { border: "1px solid var(--b23-brand)", boxShadow: "0 0 0 1px var(--b23-brand)", background: "var(--b23-brand-softer)", ":hover": { background: "var(--b23-brand-soft)" } },
   ellipsis: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  path: { fontFamily: tokens.fontFamilyMonospace, fontSize: "12px", lineHeight: "18px", padding: "6px 8px", borderRadius: "var(--b23-r-s)", background: tokens.colorNeutralBackground3, wordBreak: "break-all" },
+  formats: { display: "flex", gap: "12px", flexWrap: "wrap" },
+  warn: { color: tokens.colorStatusWarningForeground1, display: "inline-flex", gap: "4px", alignItems: "center" },
 });
+
+const CODEC_TIP: Record<string, string> = {
+  AVC: "体积大，兼容性最好",
+  HEVC: "体积小，兼容性一般",
+  AV1: "体积最小，兼容性差",
+};
 
 // ---------- 组件 ----------
 
@@ -313,59 +185,95 @@ export function DownloadOptionsDialog({
   /** 要下载的条目，都在 session 里 */
   items: ParseItem[];
   onCancel: () => void;
-  onConfirm: (o: Opts) => void;
+  onConfirm: (o: CreateOptions) => void;
 }) {
   const s = useStyles();
   const surfaceMotion = useSurfaceMotion();
-  const global = useDownloadOptions();
-  // 每次打开都从全局选项开始；改动只记在草稿里，取消就丢掉
-  const [draft, setDraft] = useState<Partial<Opts>>({});
-  const o: Opts = { ...global, ...draft, set: (p) => setDraft((d) => ({ ...d, ...p })) };
-  const rules = useNaming((x) => x.rules);
+  const notify = useNotify();
+  const extrasDefault = useExtrasDefaults();
+  const defaultDir = useConfigValue<string | null>("download.default_dir", null);
+  const ask = useUi((x) => x.askDownloadOptions);
+  const setAsk = useUi((x) => x.setAskDownloadOptions);
+  const setConfig = useConfig((x) => x.set);
+  const fresh = (): Draft => ({ streams: "av", qn: null, codecid: null, audioId: null, extras: extrasDefault, outputDir: null });
+  const [d, setD] = useState<Draft>(fresh);
+  const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
+  const patchExtras = (p: Partial<Extras>) => setD((x) => ({ ...x, extras: { ...x.extras, ...p } }));
   const [tab, setTab] = useState<"media" | "extras" | "save">("media");
-  const initialSource = useMemo(() => (items.find((i) => i.isTarget) ?? items[0])?.id ?? "", [items]);
-  const [sourceId, setSourceId] = useState(initialSource);
-  const [fetching, setFetching] = useState(true);
+  const initialPreview = useMemo(() => (items.find((i) => i.isTarget) ?? items[0])?.id ?? "", [items]);
+  const [previewId, setPreviewId] = useState(initialPreview);
   const [asDefault, setAsDefault] = useState(false);
-  const source = items.find((i) => i.id === sourceId) ?? items[0];
+  const [pref, setPref] = useState<StreamPreference | null>(null);
+  const [info, setInfo] = useState<{ id: string; info?: StreamInfo; error?: string } | null>(null);
+  const preview = items.find((i) => i.id === previewId) ?? items[0];
 
-  // 换预览条目时，模拟一次"获取媒体信息"
+  // 每次打开都从配置开始；改动只记在这一次里，取消就丢掉
   useEffect(() => {
     if (!open) return;
-    setFetching(true);
-    const t = setTimeout(() => setFetching(false), 700);
-    return () => clearTimeout(t);
-  }, [open, sourceId]);
-  useEffect(() => {
-    if (!open) return;
-    const back = parked?.sessionId === session.id ? parked : null;
-    parked = null;
-    setSourceId(initialSource);
-    setTab(back ? "save" : "media");
-    setDraft(back?.draft ?? {});
-    setAsDefault(back?.asDefault ?? false);
-  }, [open, initialSource, session.id]);
+    setD(fresh());
+    setTab("media");
+    setPreviewId(initialPreview);
+    setAsDefault(false);
+    void media
+      .streamPreference()
+      .then(setPref)
+      .catch(() => setPref(null));
+    // 只在打开时取一次初值
+  }, [open, initialPreview]);
 
-  const { stream, codec, audio } = pickStreams(o);
-  const fallback = o.codec !== "auto" && !stream.kbps[o.codec];
-  const dur = source?.duration ?? 0;
-  const av = o.video || o.audioStream;
-  const total = estimateBytes(o, items.reduce((n, i) => n + i.duration, 0));
-  // 这次要下载的条目来自哪些来源；批量解析时类型可能不同，各用各的命名规则
-  const from = useMemo(() => {
-    const ids = new Set(items.map((i) => i.id));
-    return session.sources.flatMap((src) => {
-      const first = src.groups.flatMap((g) => g.items.flatMap((it) => it.parts ?? [it])).find((it) => ids.has(it.id));
-      return first ? [{ src, first }] : [];
-    });
-  }, [session, items]);
-  const kinds = [...new Set(from.map((x) => x.src.kindLabel))];
-  const ruleOf = (kind: string) => pickRule(rules, kind, o.ruleByKind);
-  const usedRules = [...new Set(kinds.map(ruleOf))];
-  const nothing = !o.video && !o.audioStream && !o.danmaku && !o.subtitle && !o.cover && !o.nfo;
+  // 取预览条目的可用流
+  useEffect(() => {
+    if (!open || !previewId) return;
+    let alive = true;
+    setInfo(null);
+    media
+      .streamOptions(session.id, [previewId])
+      .then(([r]) => {
+        if (!alive) return;
+        setInfo({ id: previewId, info: r?.info ?? undefined, error: r?.error ? errorText(r.error) : r?.info ? undefined : "没有可用的流" });
+      })
+      .catch((e: unknown) => alive && setInfo({ id: previewId, error: errorText(e) }));
+    return () => {
+      alive = false;
+    };
+  }, [open, previewId, session.id]);
+
+  const fetching = !info || info.id !== previewId;
+  const si = info?.info;
+  const pick = si ? previewPick(si, d, pref) : null;
+  const ms = si?.timelength_ms ?? (preview?.duration ?? 0) * 1000;
+  const wantVideo = d.streams === "av" || d.streams === "video_only";
+  const wantAudio = d.streams === "av" || d.streams === "audio_only";
+  const bytes = (wantVideo ? streamBytes(pick?.video, ms) : 0) + (wantAudio ? streamBytes(pick?.audio, ms) : 0);
+  const nothing = d.streams === "none" && !d.extras.danmaku_formats.length && !d.extras.subtitles && !d.extras.cover && !d.extras.nfo && !d.extras.json_metadata;
+
+  const buildOptions = (): CreateOptions => {
+    const chosen = d.qn != null || d.codecid != null || d.audioId != null;
+    return {
+      streams: d.streams,
+      extras: d.extras,
+      output_dir: d.outputDir,
+      preference: chosen && pref ? { ...pref, video_quality: d.qn, video_codec: d.codecid, audio_quality: d.audioId } : null,
+    };
+  };
+
+  /** "保存为全局设置"：把这一次的选项写回配置（逐项经 core 校验） */
+  const saveAsDefault = async () => {
+    const writes: [string, unknown][] = Object.entries(d.extras).map(([k, v]) => [`extras.${k}`, v]);
+    if (d.outputDir) writes.push(["download.default_dir", d.outputDir]);
+    const vq = si?.video_qualities.find((v) => v.qn === d.qn)?.quality;
+    if (vq) writes.push(["stream.video_quality_priority", priorityFrom(VIDEO_QUALITIES, vq as (typeof VIDEO_QUALITIES)[number])]);
+    const vc = si?.video.find((v) => v.codecid === d.codecid)?.codec;
+    if (vc) writes.push(["stream.video_codec_priority", [vc, ...VIDEO_CODECS.filter((c) => c !== vc)]]);
+    const aq = si?.audio.find((a) => a.id === d.audioId)?.quality;
+    if (aq) writes.push(["stream.audio_quality_priority", priorityFrom(AUDIO_QUALITIES, aq as (typeof AUDIO_QUALITIES)[number])]);
+    for (const [k, v] of writes) await setConfig(k, v);
+  };
 
   const confirm = () => {
-    if (asDefault) global.set(draft);
+    if (nothing) return;
+    const o = buildOptions();
+    if (asDefault) void saveAsDefault().catch((e: unknown) => notify.error(e, "保存为全局设置失败"));
     onConfirm(o);
   };
 
@@ -374,10 +282,13 @@ export function DownloadOptionsDialog({
     if (!(e.ctrlKey || e.metaKey) || e.key !== "Enter") return;
     e.preventDefault();
     e.stopPropagation();
-    if (!e.repeat && !nothing) confirm();
+    if (!e.repeat) confirm();
   };
 
-  const media = (
+  const autoQuality = si && pick?.qn != null ? `按设置（${qualityLabel(si.video_qualities.find((v) => v.qn === pick.qn) ?? { qn: pick.qn })}）` : "按设置";
+  const autoAudio = pick?.audio ? `按设置（${audioLabel(pick.audio)}）` : "按设置";
+
+  const mediaPage = (
     <>
       {items.length > 1 && (
         <OptionGroup>
@@ -385,12 +296,13 @@ export function DownloadOptionsDialog({
             label="预览条目"
             desc="画质和体积以这一项为例"
             control={
-              <Dropdown {...fitListbox}
-                value={source ? `#${source.order} ${source.title}` : ""}
-                selectedOptions={[sourceId]}
-                onOptionSelect={(_, d) => d.optionValue && setSourceId(d.optionValue)}
+              <Dropdown
+                {...fitListbox}
+                value={preview ? `#${preview.order} ${preview.title}` : ""}
+                selectedOptions={[previewId]}
+                onOptionSelect={(_, x) => x.optionValue && setPreviewId(x.optionValue)}
                 style={{ minWidth: 0, width: CONTROL_WIDTH }}
-                button={{ children: <span className={s.ellipsis}>{source ? `#${source.order} ${source.title}` : ""}</span> }}
+                button={{ children: <span className={s.ellipsis}>{preview ? `#${preview.order} ${preview.title}` : ""}</span> }}
               >
                 {items.slice(0, 50).map((i) => (
                   <Option key={i.id} value={i.id} text={`#${i.order} ${i.title}`}>
@@ -406,88 +318,83 @@ export function DownloadOptionsDialog({
 
       <OptionGroup>
         <OptionRow
+          label="下载内容"
+          control={
+            <Dropdown {...fitListbox} value={STREAM_CHOICES.find(([v]) => v === d.streams)?.[1]} selectedOptions={[d.streams]} onOptionSelect={(_, x) => x.optionValue && patch({ streams: x.optionValue as StreamSelection })} style={{ minWidth: 0, width: CONTROL_WIDTH }}>
+              {STREAM_CHOICES.map(([v, t]) => (
+                <Option key={v} value={v}>
+                  {t}
+                </Option>
+              ))}
+            </Dropdown>
+          }
+          desc={
+            d.streams === "video_only" && (
+              <span className={s.warn}>
+                <Warning16Filled /> 视频流通常不包含声音
+              </span>
+            )
+          }
+        />
+        <OptionRow
           label={
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
               画质{fetching && <Spinner size="extra-tiny" />}
             </span>
           }
-          desc="没有这个画质的条目，用最接近的较低画质"
+          desc="其他条目没有这个画质时，按设置里的优先级换用最接近的"
           control={
-            <Dropdown {...fitListbox}
-              disabled={fetching || !o.video}
-              value={o.quality === "auto" ? `最高可用（${VIDEO[0].label}）` : o.quality}
-              selectedOptions={[o.quality]}
-              onOptionSelect={(_, d) => o.set({ quality: d.optionValue ?? "auto" })}
+            <Dropdown
+              {...fitListbox}
+              disabled={fetching || !wantVideo || !si}
+              value={d.qn == null ? autoQuality : qualityLabel(si?.video_qualities.find((v) => v.qn === d.qn) ?? { qn: d.qn })}
+              selectedOptions={[String(d.qn ?? "auto")]}
+              onOptionSelect={(_, x) => patch({ qn: x.optionValue && x.optionValue !== "auto" ? Number(x.optionValue) : null, codecid: null })}
               style={{ minWidth: 0, width: CONTROL_WIDTH }}
             >
-              <Option value="auto" text={`最高可用（${VIDEO[0].label}）`}>
-                最高可用（{VIDEO[0].label}）
+              <Option value="auto" text={autoQuality}>
+                {autoQuality}
               </Option>
-              {VIDEO.map((v) => (
-                <Option key={v.label} value={v.label} text={v.label}>
-                  <span style={{ display: "flex", justifyContent: "space-between", width: "100%", gap: 12 }}>
-                    <span>{v.label}</span>
-                    <span style={{ opacity: 0.6, fontSize: 12 }}>
-                      {v.res} · {v.fps} fps · 约 {fmtBytes(estimateBytes({ ...o, video: true, quality: v.label }, dur))}
+              {si?.video_qualities.map((v) => {
+                const best = si.video.find((x) => x.qn === v.qn);
+                return (
+                  <Option key={v.qn} value={String(v.qn)} text={qualityLabel(v)}>
+                    <span style={{ display: "flex", justifyContent: "space-between", width: "100%", gap: 12 }}>
+                      <span>{qualityLabel(v)}</span>
+                      {best && (
+                        <span style={{ opacity: 0.6, fontSize: 12 }}>
+                          {best.width}×{best.height} · 约 {fmtBytes(streamBytes(best, ms))}
+                        </span>
+                      )}
                     </span>
-                  </span>
-                </Option>
-              ))}
-            </Dropdown>
-          }
-        />
-        <OptionRow
-          label="音质"
-          control={
-            <Dropdown {...fitListbox}
-              disabled={fetching || !o.audioStream}
-              value={o.audio === "auto" ? `最高可用（${AUDIO[0].label}）` : o.audio}
-              selectedOptions={[o.audio]}
-              onOptionSelect={(_, d) => o.set({ audio: d.optionValue ?? "auto" })}
-              style={{ minWidth: 0, width: CONTROL_WIDTH }}
-            >
-              <Option value="auto" text={`最高可用（${AUDIO[0].label}）`}>
-                最高可用（{AUDIO[0].label}）
-              </Option>
-              {AUDIO.map((a) => (
-                <Option key={a.label} value={a.label} text={a.label}>
-                  {a.label} · {a.codec} · 约 {fmtBytes(sizeOf(a.kbps, dur))}
-                </Option>
-              ))}
+                  </Option>
+                );
+              })}
             </Dropdown>
           }
         />
         <OptionRow
           label="编码"
-          desc={
-            fallback ? (
-              <span style={{ color: tokens.colorStatusWarningForeground1, display: "inline-flex", gap: 4, alignItems: "center" }}>
-                <Warning16Filled /> {stream.label} 没有 {o.codec} 编码，将使用 {codec}
-              </span>
-            ) : o.codec === "auto" ? (
-              "优先 AVC，没有时用其他编码"
-            ) : (
-              "没有这种编码时自动换用其他编码"
-            )
-          }
+          desc={d.codecid == null ? "按设置里的编码优先级" : "这一档没有这种编码时，按优先级换用其他编码"}
           control={
-            <RadioGroup layout="horizontal" value={o.codec === "auto" ? "auto" : "manual"} onChange={(_, d) => o.set({ codec: d.value === "auto" ? "auto" : "AVC" })}>
-              <Radio value="auto" label="自动" />
-              <Radio value="manual" label="指定" />
+            <RadioGroup layout="horizontal" value={d.codecid == null ? "auto" : "manual"} onChange={(_, x) => patch({ codecid: x.value === "auto" ? null : (pick?.video?.codecid ?? null) })}>
+              <Radio value="auto" label="按设置" disabled={!wantVideo} />
+              <Radio value="manual" label="指定" disabled={!wantVideo || !pick?.codecs.length} />
             </RadioGroup>
           }
           below={
             <div className={s.codecs}>
-              {CODECS.map((c) => {
-                const k = stream.kbps[c];
+              {VIDEO_CODECS.map((c) => {
+                const st = pick?.codecs.find((v) => v.codec === c);
+                const on = pick?.video?.codec === c;
                 return (
-                  <button key={c} className={mergeClasses(s.codec, codec === c && s.codecOn)} aria-pressed={codec === c} disabled={!k || fetching || !o.video} onClick={() => o.set({ codec: c })}>
-                    <Text weight="semibold">{c}</Text>
+                  <button key={c} className={mergeClasses(s.codec, on && s.codecOn)} aria-pressed={on} disabled={!st || fetching || !wantVideo} onClick={() => st && patch({ codecid: st.codecid })}>
+                    <Text weight="semibold">{VIDEO_CODEC_LABEL[c]}</Text>
                     <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
                       {CODEC_TIP[c]}
                     </Text>
                     <Text size={200} style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {k ? `约 ${fmtBytes(estimateBytes({ ...o, video: true, codec: c }, dur))}` : "这个画质没有"}
+                      {st ? `约 ${fmtBytes(streamBytes(st, ms))}` : "这一档没有"}
                     </Text>
                   </button>
                 );
@@ -495,194 +402,187 @@ export function DownloadOptionsDialog({
             </div>
           }
         />
-      </OptionGroup>
-
-      <OptionGroup>
-        <OptionRow label="视频流" control={<Switch checked={o.video} onChange={(_, d) => o.set({ video: d.checked })} />} />
         <OptionRow
-          label="音频流"
-          desc={
-            o.video &&
-            !o.audioStream && (
-              <span style={{ color: tokens.colorStatusWarningForeground1, display: "inline-flex", gap: 4, alignItems: "center" }}>
-                <Warning16Filled /> 注意！视频流通常不包含音频
-              </span>
-            )
-          }
-          control={<Switch checked={o.audioStream} onChange={(_, d) => o.set({ audioStream: d.checked })} />}
-        />
-        <OptionRow
-          label="合并为一个文件"
-          desc={(!o.video || !o.audioStream) && "需要同时下载视频流和音频流"}
-          control={<Switch checked={o.merge} disabled={!o.video || !o.audioStream} onChange={(_, d) => o.set({ merge: d.checked })} />}
-        />
-      </OptionGroup>
-    </>
-  );
-
-  const extras = (
-    <OptionGroup>
-      <OptionRow label="弹幕" desc="可在播放器中显示" control={<Switch checked={o.danmaku} onChange={(_, d) => o.set({ danmaku: d.checked })} />} subOpen={o.danmaku}>
-        <OptionRow label="格式" control={<ExtraDropdown field="danmakuFmt" />} />
-      </OptionRow>
-      <OptionRow
-        label="字幕"
-        desc="UP 主上传的字幕与自动生成的字幕"
-        control={<Switch checked={o.subtitle} onChange={(_, d) => o.set({ subtitle: d.checked })} />}
-        subOpen={o.subtitle}
-      >
-        <OptionRow label="格式" control={<ExtraDropdown field="subtitleFmt" />} />
-        <OptionRow label="语言" control={<ExtraDropdown field="subtitleLang" />} />
-      </OptionRow>
-      <OptionRow label="封面图片" desc="与视频同名保存" control={<Switch checked={o.cover} onChange={(_, d) => o.set({ cover: d.checked })} />} subOpen={o.cover}>
-        <OptionRow label="格式" control={<ExtraDropdown field="coverFmt" />} />
-      </OptionRow>
-      <OptionRow label="章节" desc="有分段章节的视频，写入视频文件的章节信息" control={<Switch checked={o.chapters} onChange={(_, d) => o.set({ chapters: d.checked })} />} />
-      <OptionRow label="媒体服务器元数据（NFO）" desc="让 Jellyfin、Kodi 等识别标题、简介和海报" control={<Switch checked={o.nfo} onChange={(_, d) => o.set({ nfo: d.checked })} />} />
-    </OptionGroup>
-  );
-
-  // 路径预览：一般取前三项；来自几个来源时各取一项
-  const samples = (tab !== "save" ? [] : from.length > 1 ? from.slice(0, 3).map((x) => x.first) : items.slice(0, 3)).map((it) => ({
-    rule: ruleOf(locate(session, it.id)?.src.kindLabel ?? ""),
-    sample: { ...previewSample(session, it), video_quality: stream.label, video_codec: codec },
-  }));
-  const ruleNames = usedRules.map(ruleName).join("、");
-
-  const save = (
-    <>
-      <OptionGroup>
-        <OptionRow label="保存到" control={<DirInput />} />
-        <OptionRow
-          label="命名规则"
-          desc={
-            <Link
-              onClick={() => {
-                parked = { sessionId: session.id, draft, asDefault };
-                useUi.getState().setPage("naming");
-              }}
-            >
-              管理命名规则
-            </Link>
-          }
+          label="音质"
           control={
-            <Dropdown {...fitListbox}
-              value={ruleNames}
-              selectedOptions={usedRules.map((r) => r.id)}
-              onOptionSelect={(_, d) => d.optionValue && o.set({ ruleByKind: { ...o.ruleByKind, ...Object.fromEntries(kinds.map((k) => [k, d.optionValue!])) } })}
-              style={{ minWidth: 0, width: CONTROL_WIDTH_WIDE }}
-              button={{ children: <span className={s.ellipsis}>{ruleNames}</span> }}
+            <Dropdown
+              {...fitListbox}
+              disabled={fetching || !wantAudio || !si}
+              value={d.audioId == null ? autoAudio : audioLabel(si?.audio.find((a) => a.id === d.audioId) ?? { id: d.audioId })}
+              selectedOptions={[String(d.audioId ?? "auto")]}
+              onOptionSelect={(_, x) => patch({ audioId: x.optionValue && x.optionValue !== "auto" ? Number(x.optionValue) : null })}
+              style={{ minWidth: 0, width: CONTROL_WIDTH }}
             >
-              {rules.map((r) => (
-                <Option key={r.id} value={r.id} text={ruleName(r)}>
-                  {ruleName(r)}
-                  <span style={{ marginLeft: 6, fontSize: 12, opacity: 0.6 }}>{r.appliesTo}</span>
+              <Option value="auto" text={autoAudio}>
+                {autoAudio}
+              </Option>
+              {si?.audio.map((a) => (
+                <Option key={a.id} value={String(a.id)} text={audioLabel(a)}>
+                  {audioLabel(a)} · 约 {fmtBytes(streamBytes(a, ms))}
                 </Option>
               ))}
             </Dropdown>
           }
-          below={
-            <>
-              <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-                预览
-              </Text>
-              {samples.map((x, i) => (
-                <div key={i} className={s.path}>
-                  {o.dir}\{fakePath(x.rule, x.sample).replace(/\//g, "\\")}
-                </div>
-              ))}
-            </>
-          }
         />
-      </OptionGroup>
-      <OptionGroup>
-        <OptionRow label="保存为全局设置" desc="以后的下载都从这三页的选项开始" control={<Switch checked={asDefault} onChange={(_, d) => setAsDefault(d.checked)} />} />
       </OptionGroup>
     </>
   );
 
+  const extrasPage = (
+    <OptionGroup>
+      <OptionRow
+        label="弹幕"
+        control={<Switch checked={d.extras.danmaku_formats.length > 0} onChange={(_, x) => patchExtras({ danmaku_formats: x.checked ? ["ass"] : [] })} />}
+        subOpen={d.extras.danmaku_formats.length > 0}
+      >
+        <OptionRow
+          label="格式"
+          desc="可以多选"
+          control={
+            <div className={s.formats}>
+              {DANMAKU_FORMATS.map(([v, t]) => (
+                <Checkbox
+                  key={v}
+                  label={t.replace(/（.*）/, "")}
+                  checked={d.extras.danmaku_formats.includes(v)}
+                  onChange={(_, x) => {
+                    const next = x.checked ? [...d.extras.danmaku_formats, v] : d.extras.danmaku_formats.filter((f) => f !== v);
+                    if (next.length) patchExtras({ danmaku_formats: next });
+                  }}
+                />
+              ))}
+            </div>
+          }
+        />
+      </OptionRow>
+      <OptionRow label="字幕" desc="UP 主上传的字幕与自动生成的字幕" control={<Switch checked={d.extras.subtitles} onChange={(_, x) => patchExtras({ subtitles: x.checked })} />} subOpen={d.extras.subtitles}>
+        <OptionRow label="格式" control={<FormatDropdown options={SUBTITLE_FORMATS} value={d.extras.subtitle_format} onChange={(v) => patchExtras({ subtitle_format: v })} />} />
+      </OptionRow>
+      <OptionRow label="封面图片" desc="与视频同名保存" control={<Switch checked={d.extras.cover} onChange={(_, x) => patchExtras({ cover: x.checked })} />} subOpen={d.extras.cover}>
+        <OptionRow label="格式" control={<FormatDropdown options={COVER_FORMATS} value={d.extras.cover_format} onChange={(v) => patchExtras({ cover_format: v })} />} />
+      </OptionRow>
+      <OptionRow label="章节" desc="有分段章节的视频，写入视频文件的章节信息" control={<Switch checked={d.extras.chapters} onChange={(_, x) => patchExtras({ chapters: x.checked })} />} />
+      <OptionRow label="媒体服务器元数据（NFO）" desc="让 Jellyfin、Kodi 等识别标题、简介和海报" control={<Switch checked={d.extras.nfo} onChange={(_, x) => patchExtras({ nfo: x.checked })} />} />
+      <OptionRow label="JSON 元数据" control={<Switch checked={d.extras.json_metadata} onChange={(_, x) => patchExtras({ json_metadata: x.checked })} />} />
+    </OptionGroup>
+  );
+
+  const savePage = (
+    <>
+      <OptionGroup>
+        <OptionRow
+          label="保存到"
+          desc={d.outputDir ? undefined : defaultDir ? "设置里的默认保存位置" : <span className={s.warn}>还没有设置默认保存位置，请选择一个文件夹</span>}
+          control={<DirPicker value={d.outputDir ?? defaultDir} placeholder="选择保存位置" clearable={d.outputDir !== null} onChange={(p) => patch({ outputDir: p })} width={CONTROL_WIDTH_WIDE} />}
+        />
+        <OptionRow
+          label="命名"
+          desc={
+            <>
+              按设置中的命名模板命名。命名规则库还没有接入 core，这里暂时不能为这一次另选规则。{" "}
+              <Link onClick={() => useUi.getState().setPage("settings")}>打开设置</Link>
+            </>
+          }
+          control={null}
+        />
+      </OptionGroup>
+      <OptionGroup>
+        <OptionRow label="保存为全局设置" desc="以后的下载都从这三页的选项开始" control={<Switch checked={asDefault} onChange={(_, x) => setAsDefault(x.checked)} />} />
+      </OptionGroup>
+    </>
+  );
+
+  const noDir = !d.outputDir && !defaultDir;
+
   return (
-    <DraftCtx.Provider value={o}>
-      <Dialog open={open} onOpenChange={(_, d) => !d.open && onCancel()} {...surfaceMotion}>
-        <DialogSurface className={s.surface} onKeyDownCapture={onKeyDownCapture}>
-          <DialogBody>
-            <DialogTitle>下载选项</DialogTitle>
-            <DialogContent>
-              <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as typeof tab)} style={{ margin: "0 0 12px -12px" }}>
-                <Tab value="media" icon={<MoviesAndTv20Regular />}>
-                  媒体
-                </Tab>
-                <Tab value="extras" icon={<Attach20Regular />}>
-                  附加内容
-                </Tab>
-                <Tab value="save" icon={<Save20Regular />}>
-                  保存
-                </Tab>
-              </TabList>
-              <div className={s.body}>
-                <div key={tab} className={s.pageScroll}>{tab === "media" ? media : tab === "extras" ? extras : save}</div>
-                {/* 右侧：媒体信息预览，三页都可见 */}
-                <aside className={s.side} aria-label="媒体信息预览">
-                  <div style={{ borderRadius: "var(--b23-r-m)", overflow: "hidden", aspectRatio: "16 / 9" }}>
-                    <Cover />
-                  </div>
-                  <Text weight="semibold" truncate wrap={false} block>
-                    {source ? `#${source.order} ${source.title}` : "—"}
-                  </Text>
-                  {fetching ? (
-                    <Spinner size="tiny" label="正在获取媒体信息…" />
-                  ) : (
-                    <>
-                      <div className={s.kv}>
-                        <span className={s.k}>分辨率</span>
-                        <span className={s.v}>{o.video ? stream.res : "—"}</span>
-                        <span className={s.k}>帧率</span>
-                        <span className={s.v}>{o.video ? `${stream.fps} fps` : "—"}</span>
-                        <span className={s.k}>视频</span>
-                        <span className={s.v}>{o.video ? `${codec} · ${((stream.kbps[codec] ?? 0) / 1000).toFixed(1)} Mbps` : "不下载"}</span>
-                        <span className={s.k}>音频</span>
-                        <span className={s.v}>{o.audioStream ? `${audio.codec} · ${audio.kbps} kbps` : "不下载"}</span>
-                        <span className={s.k}>格式</span>
-                        <span className={s.v}>{formatOf(o) ?? "—"}</span>
-                        <span className={s.k}>体积</span>
-                        <span className={s.v}>{av ? `约 ${fmtBytes(estimateBytes(o, dur))}` : "—"}</span>
-                      </div>
-                      {/* P5：拿到的只是试看片段时，在这里显示警告色徽标"仅试看片段" */}
-                    </>
-                  )}
-                </aside>
+    <Dialog open={open} onOpenChange={(_, x) => !x.open && onCancel()} {...surfaceMotion}>
+      <DialogSurface className={s.surface} onKeyDownCapture={onKeyDownCapture}>
+        <DialogBody>
+          <DialogTitle>下载选项</DialogTitle>
+          <DialogContent>
+            <TabList selectedValue={tab} onTabSelect={(_, x) => setTab(x.value as typeof tab)} style={{ margin: "0 0 12px -12px" }}>
+              <Tab value="media" icon={<MoviesAndTv20Regular />}>
+                媒体
+              </Tab>
+              <Tab value="extras" icon={<Attach20Regular />}>
+                附加内容
+              </Tab>
+              <Tab value="save" icon={<Save20Regular />}>
+                保存
+              </Tab>
+            </TabList>
+            <div className={s.body}>
+              <div key={tab} className={s.pageScroll}>
+                {tab === "media" ? mediaPage : tab === "extras" ? extrasPage : savePage}
               </div>
-            </DialogContent>
-            <DialogActions fluid position="start" style={{ gridColumn: "1 / -1", width: "100%", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
-                {/* 三页都能看到；它管的是以后弹不弹，不属于这一次的选项，改了立即生效 */}
-                <Tooltip content="关闭后直接按全局设置下载，可在“设置 › 解析”中重新打开" relationship="description" positioning="above-start">
-                  <Switch
-                    checked={!global.skipNextTime}
-                    onChange={(_, d) => global.set({ skipNextTime: !d.checked })}
-                    label="每次下载前弹出"
-                    indicator={{ style: { marginLeft: 0 } }}
-                  />
-                </Tooltip>
-                {/* 只有一项时，右侧的"体积"就是合计 */}
-                {av && items.length > 1 && (
-                  <Text size={200} truncate wrap={false} style={{ color: tokens.colorNeutralForeground3, minWidth: 0 }}>
-                    合计约 {fmtBytes(total)}
+              {/* 右侧：媒体信息预览，三页都可见 */}
+              <aside className={s.side} aria-label="媒体信息预览">
+                <div style={{ borderRadius: "var(--b23-r-m)", overflow: "hidden", aspectRatio: "16 / 9" }}>
+                  <Cover url={preview?.cover} />
+                </div>
+                <Text weight="semibold" truncate wrap={false} block>
+                  {preview ? `#${preview.order} ${preview.title}` : "—"}
+                </Text>
+                {fetching ? (
+                  <Spinner size="tiny" label="正在获取媒体信息…" />
+                ) : info?.error ? (
+                  <Text size={200} style={{ color: tokens.colorStatusDangerForeground1 }}>
+                    {info.error}
                   </Text>
+                ) : (
+                  <>
+                    {si?.preview_only && (
+                      <Badge appearance="tint" color="warning" shape="rounded">
+                        仅试看片段
+                      </Badge>
+                    )}
+                    <div className={s.kv}>
+                      <span className={s.k}>分辨率</span>
+                      <span className={s.v}>{wantVideo && pick?.video ? `${pick.video.width}×${pick.video.height}` : "—"}</span>
+                      <span className={s.k}>帧率</span>
+                      <span className={s.v}>{wantVideo && pick?.video?.frame_rate ? `${Number(pick.video.frame_rate).toFixed(0)} fps` : "—"}</span>
+                      <span className={s.k}>视频</span>
+                      <span className={s.v}>{wantVideo && pick?.video ? `${pick.video.codec ?? pick.video.codecs} · ${(pick.video.bandwidth / 1e6).toFixed(1)} Mbps` : "不下载"}</span>
+                      <span className={s.k}>音频</span>
+                      <span className={s.v}>{wantAudio && pick?.audio ? `${audioLabel(pick.audio)} · ${Math.round(pick.audio.bandwidth / 1000)} kbps` : "不下载"}</span>
+                      <span className={s.k}>体积</span>
+                      <span className={s.v}>{bytes ? `约 ${fmtBytes(bytes)}` : "—"}</span>
+                    </div>
+                  </>
                 )}
-              </span>
-              <span style={{ display: "flex", gap: 8 }}>
-                <Button appearance="secondary" onClick={onCancel}>
-                  取消
-                </Button>
-                <Button appearance="primary" icon={<ArrowDownload20Filled />} disabled={nothing} onClick={confirm}>
-                  下载 {items.length} 项
-                </Button>
-              </span>
-            </DialogActions>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
-    </DraftCtx.Provider>
+              </aside>
+            </div>
+          </DialogContent>
+          <DialogActions fluid position="start" style={{ gridColumn: "1 / -1", width: "100%", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
+              {/* 它管的是以后弹不弹，不属于这一次的选项，改了立即生效 */}
+              <Tooltip content="关闭后直接按设置下载，可在“设置 › 解析”中重新打开" relationship="description" positioning="above-start">
+                <Switch checked={ask} onChange={(_, x) => setAsk(x.checked)} label="每次下载前弹出" indicator={{ style: { marginLeft: 0 } }} />
+              </Tooltip>
+            </span>
+            <span style={{ display: "flex", gap: 8 }}>
+              <Button appearance="secondary" onClick={onCancel}>
+                取消
+              </Button>
+              <Button appearance="primary" icon={<ArrowDownload20Filled />} disabled={nothing || noDir} onClick={confirm}>
+                下载 {items.length} 项
+              </Button>
+            </span>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
+
+function FormatDropdown({ options, value, onChange }: { options: readonly (readonly [string, string])[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <Dropdown {...fitListbox} value={options.find(([v]) => v === value)?.[1] ?? value} selectedOptions={[value]} onOptionSelect={(_, x) => x.optionValue && onChange(x.optionValue)} style={{ minWidth: 0, width: CONTROL_WIDTH }}>
+      {options.map(([v, t]) => (
+        <Option key={v} value={v}>
+          {t}
+        </Option>
+      ))}
+    </Dropdown>
   );
 }

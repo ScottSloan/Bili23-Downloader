@@ -47,10 +47,11 @@ import {
 } from "@fluentui/react-icons";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { useApp, useLoggedIn, useUi } from "../../store";
+import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/extras";
+import { DEDUP_ACTION_LABEL, DEDUP_CASES } from "../../model/dedup";
 import { useConfig, useConfigOptional, useConfigValue } from "../../store/config";
 import { PaneItem, TwoPane } from "../../components/TwoPane";
 import { CONTROL_WIDTH, OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
-import { useDownloadOptions } from "../parse/DownloadOptionsDialog";
 import { ColumnEditor } from "../parse/treeColumns";
 import { AccentPicker, CardStylePicker, StylePicker } from "../../components/Appearance";
 import { DirPicker } from "../../components/DirPicker";
@@ -131,34 +132,7 @@ function useSave() {
   return useCallback((key: string, value: unknown) => void set(key, value).catch((e) => notify.error(e, "设置没有保存")), [set, notify]);
 }
 
-/**
- * 下载前查重的选项（草案 03 §6.2）。各情形可选的动作与 core 的 `DedupCase::allowed_actions` 一致；
- * core 没有提供查询它的用例（见 docs/phases/P5-backend-gaps.md），写入时由 core 校验。
- */
-const DEDUP_ACTION_LABEL: Record<DedupAction, string> = {
-  ask: "每次询问",
-  skip: "跳过",
-  download_anyway: "仍然下载",
-  overwrite: "覆盖",
-  new_variant: "另存为新版本",
-  replace: "替换旧版本",
-  proceed: "照常下载",
-  find_first: "先查找文件",
-};
-const DEDUP_CASES: { key: "same_variant" | "other_variant" | "missing" | "unreachable"; label: string; actions: DedupAction[] }[] = [
-  { key: "same_variant", label: "相同版本已在库中", actions: ["ask", "skip", "download_anyway", "overwrite"] },
-  { key: "other_variant", label: "库中有其他画质或编码的版本", actions: ["ask", "skip", "new_variant", "replace"] },
-  { key: "missing", label: "库中有记录但文件缺失", actions: ["proceed", "skip"] },
-  { key: "unreachable", label: "文件所在的磁盘未接入", actions: ["ask", "skip", "download_anyway"] },
-];
 
-const DANMAKU_FORMATS = [
-  ["ass", "ASS（可在播放器中显示）"],
-  ["xml", "XML"],
-  ["json", "JSON"],
-] as const;
-const SUBTITLE_FORMATS = [["srt", "SRT"], ["ass", "ASS"], ["lrc", "LRC"], ["txt", "TXT"], ["json", "JSON"]] as const;
-const COVER_FORMATS = [["jpg", "JPG"], ["png", "PNG"], ["webp", "WebP"], ["avif", "AVIF"]] as const;
 
 export function SettingsPage() {
   const s = useStyles();
@@ -181,8 +155,8 @@ export function SettingsPage() {
   const save = useSave();
 
   // 每次下载前弹出下载选项：纯界面行为，存在下载选项的界面状态里
-  const skipNextTime = useDownloadOptions((x) => x.skipNextTime);
-  const setDl = useDownloadOptions((x) => x.set);
+  const askOptions = useUi((x) => x.askDownloadOptions);
+  const setAskOptions = useUi((x) => x.setAskDownloadOptions);
 
   const loggedIn = useLoggedIn();
   const auth = useApp((x) => x.auth);
@@ -385,7 +359,7 @@ export function SettingsPage() {
           <ColumnEditor />
         </Item>
         <Item label="每次下载前弹出下载选项" desc="关闭后直接按下面的默认设置下载">
-          <Switch checked={!skipNextTime} onChange={(_, d) => setDl({ skipNextTime: !d.checked })} />
+          <Switch checked={askOptions} onChange={(_, d) => setAskOptions(d.checked)} />
         </Item>
         <Item label="重新打开程序时恢复解析标签页" desc="只恢复链接与已加载的页，内容会重新解析">
           <Switch disabled={!configLoaded} checked={restoreSessions} onChange={(_, d) => save("parse.restore_sessions", d.checked)} />

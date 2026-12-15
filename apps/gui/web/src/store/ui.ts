@@ -34,6 +34,16 @@ export const DEFAULT_TREE_COLUMNS: TreeColumnPref[] = [
   { key: "up", show: false },
 ];
 /** 列表视图按哪一列排序；null 是原来的顺序 */
+/** 最近解析（新标签页里列出，点一下重新解析）：只是界面上的输入历史，不是解析结果 */
+export interface RecentParse {
+  title: string;
+  kind: string;
+  url: string;
+  time: number;
+}
+
+const RECENT_MAX = 8;
+
 export type SortState = { key: TreeColumnKey; dir: "asc" | "desc" } | null;
 
 interface UiState {
@@ -52,6 +62,9 @@ interface UiState {
   treeColumns: TreeColumnPref[];
   /** 首次启动告知已经看过 */
   firstRunSeen: boolean;
+  recentParses: RecentParse[];
+  /** 点"下载"时先弹出下载选项（2.x 的习惯；可以在对话框或设置里关掉） */
+  askDownloadOptions: boolean;
   loginOpen: boolean;
   appearanceOpen: boolean;
   /** 下载按钮的"飞入"提示计数（每次建任务 +1，导航上的下载入口会弹跳一下） */
@@ -68,6 +81,10 @@ interface UiState {
   setDefaultView: (v: ViewMode) => void;
   setTreeColumns: (c: TreeColumnPref[]) => void;
   setFirstRunSeen: () => void;
+  /** 记一条最近解析（同一个链接只留最新的一条） */
+  addRecentParse: (r: RecentParse) => void;
+  clearRecentParses: () => void;
+  setAskDownloadOptions: (v: boolean) => void;
   setLoginOpen: (v: boolean) => void;
   setAppearanceOpen: (v: boolean) => void;
   pulseDownload: () => void;
@@ -86,6 +103,8 @@ export const useUi = create<UiState>()(
       defaultView: "cards",
       treeColumns: DEFAULT_TREE_COLUMNS,
       firstRunSeen: false,
+      recentParses: [],
+      askDownloadOptions: true,
       loginOpen: false,
       appearanceOpen: false,
       downloadPulse: 0,
@@ -101,6 +120,9 @@ export const useUi = create<UiState>()(
       setDefaultView: (defaultView) => set({ defaultView }),
       setTreeColumns: (treeColumns) => set({ treeColumns }),
       setFirstRunSeen: () => set({ firstRunSeen: true }),
+      addRecentParse: (r) => set((s) => ({ recentParses: [r, ...s.recentParses.filter((x) => x.url !== r.url)].slice(0, RECENT_MAX) })),
+      clearRecentParses: () => set({ recentParses: [] }),
+      setAskDownloadOptions: (askDownloadOptions) => set({ askDownloadOptions }),
       setLoginOpen: (loginOpen) => set({ loginOpen }),
       setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
       pulseDownload: () => set((s) => ({ downloadPulse: s.downloadPulse + 1 })),
@@ -119,6 +141,8 @@ export const useUi = create<UiState>()(
         defaultView: s.defaultView,
         treeColumns: s.treeColumns,
         firstRunSeen: s.firstRunSeen,
+        recentParses: s.recentParses,
+        askDownloadOptions: s.askDownloadOptions,
       }),
     },
   ),

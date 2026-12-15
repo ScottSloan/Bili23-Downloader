@@ -1,6 +1,7 @@
 /**
- * 下载列表：1200 条模拟任务的虚拟列表，按状态分段（分段标题吸顶），顶部是当前速度、状态页签与工具条。
- * 进度条用 CSS 过渡平滑推进；P5 中进度来自 core 的节流事件（ADR-006），按 selector 订阅。
+ * 下载列表：core 任务队列的虚拟列表，按状态分段（分段标题吸顶），顶部是当前速度、状态页签与工具条。
+ * 任务与进度来自 `useDownloads`（`task.list` + 节流的 `task.*` 事件，ADR-006）；进度条用 CSS 过渡平滑推进。
+ * 操作（暂停、继续、重试、删除、回答查重问题）都交给 core，结果以事件回来。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -49,10 +50,17 @@ import {
   ErrorCircle20Filled,
   Info20Regular,
 } from "@fluentui/react-icons";
-import { useDownloads, useUi } from "../../store";
+import { useConfigValue, useDownloads, useUi } from "../../store";
+import { library } from "../../core/api";
+import { openPath } from "@tauri-apps/plugin-opener";
+import { useNotify } from "../../components/notify";
+import { ConflictDialog } from "./ConflictDialog";
+import { errorText } from "../../core/errors";
+import { dedupCaseOf } from "../../model/dedup";
 import { PAGE_PAD, PageTitle } from "../../components/PageTitle";
-import { TASK_KINDS, type Task } from "../../mock/downloads";
-import { fmtBytes, fmtDuration, fmtTime, fmtWhen } from "../../mock/rand";
+import { ACTIVE_STATUSES, ATTENTION_STATUSES, DONE_STATUSES, type Task } from "../../model/task";
+import type { TaskRejection } from "../../core/types.gen";
+import { fmtBytes, fmtTime, fmtWhen } from "../../util/format";
 import { Cover, CoverPill } from "../../components/Cover";
 import { EmptyHint } from "../../components/EmptyHint";
 import { VirtualRows } from "../../components/VirtualRows";
@@ -146,16 +154,19 @@ const useStyles = makeStyles({
 
 type Filter = "all" | "active" | "failed" | "done";
 const SECTIONS: { key: string; title: string; match: (t: Task) => boolean }[] = [
-  { key: "active", title: "进行中", match: (t) => ["downloading", "merging", "queued", "paused"].includes(t.status) },
-  { key: "failed", title: "需要处理", match: (t) => t.status === "failed" },
-  { key: "done", title: "已完成", match: (t) => t.status === "completed" || t.status === "skipped" },
+  { key: "active", title: "进行中", match: (t) => ACTIVE_STATUSES.includes(t.status) },
+  { key: "failed", title: "需要处理", match: (t) => ATTENTION_STATUSES.includes(t.status) },
+  { key: "done", title: "已结束", match: (t) => DONE_STATUSES.includes(t.status) },
 ];
+
+/** 常见的内容类型固定列出（core 的 `content_kind`），其他的有任务时才出现 */
+const TASK_KINDS = ["视频", "番剧", "课程", "音频"];
 
 const EMPTY_TEXT: Record<Filter, string> = {
   all: "还没有下载任务",
   active: "没有进行中的任务",
   failed: "没有需要处理的任务",
-  done: "还没有下载完成的任务",
+  done: "还没有结束的任务",
 };
 
 type SortKey = "created" | "title" | "size" | "progress";
@@ -171,22 +182,31 @@ function fmtEta(sec: number): string {
   return min % 60 ? `${Math.floor(min / 60)} 小时 ${min % 60} 分` : `${min / 60} 小时`;
 }
 
+/** 一项操作的结果：core 拒绝的任务（状态不允许等）汇总成一条提示 */
+type Act = (ids: string[]) => Promise<TaskRejection[]>;
+
 /**
  * 卡片上的主要操作，随状态变化；正在合并时没有。各种状态用的是同一个按钮，点过之后焦点还在上面。
  */
-function TaskAction({ t, setStatus }: { t: Task; setStatus: (ids: string[], status: Task["status"]) => void }) {
+function TaskAction({ t, run, onResolve, onReveal }: { t: Task; run: (act: Act, ids: string[]) => void; onResolve: () => void; onReveal: (t: Task) => void }) {
+  const { pause, resume, retry } = useDownloads.getState();
   if (t.status === "merging") return null;
   const a =
-    t.status === "downloading"
-      ? { label: "暂停", icon: <Pause20Regular />, run: () => setStatus([t.id], "paused") }
-      : t.status === "paused" || t.status === "queued"
-        ? { label: "开始", icon: <Play20Regular />, run: () => setStatus([t.id], "downloading") }
-        : t.status === "failed"
-          ? { label: "重试", icon: <ArrowClockwise20Regular />, run: () => setStatus([t.id], "queued") }
-          : { label: "打开所在文件夹", icon: <FolderOpen20Regular />, run: undefined };
+    t.status === "downloading" || t.status === "queued"
+      ? { label: "暂停", icon: <Pause20Regular />, go: () => run(pause, [t.id]) }
+      : t.status === "paused"
+        ? { label: "继续", icon: <Play20Regular />, go: () => run(resume, [t.id]) }
+        : t.status === "failed" || t.status === "cancelled"
+          ? { label: "重试", icon: <ArrowClockwise20Regular />, go: () => run(retry, [t.id]) }
+          : t.status === "awaiting"
+            ? { label: "处理", icon: <Info20Regular />, go: onResolve }
+            : t.status === "completed"
+              ? { label: "打开所在文件夹", icon: <FolderOpen20Regular />, go: () => onReveal(t) }
+              : null;
+  if (!a) return null;
   return (
     <Tooltip content={a.label} relationship="label">
-      <Button size="small" appearance="subtle" icon={a.icon} onClick={a.run} />
+      <Button size="small" appearance="subtle" icon={a.icon} onClick={a.go} />
     </Tooltip>
   );
 }
@@ -204,7 +224,7 @@ function ToolButton({ label, icon, disabled, onClick }: { label: string; icon: R
 function TaskTags({ t }: { t: Task }) {
   const s = useStyles();
   const [vq, codec] = t.quality.split(" · ");
-  const tags = [vq, codec, t.audio, t.container, ...(t.extras ?? [])].filter(Boolean) as string[];
+  const tags = [t.kind, vq, codec, t.audio, t.container].filter(Boolean) as string[];
   return (
     <div className={s.tags} title={tags.join(" · ")}>
       {tags.map((m) => (
@@ -220,36 +240,37 @@ function TaskTags({ t }: { t: Task }) {
  * 右侧状态区（2.x 的 getStatusText）：进行中的任务是"进度条 + 百分比"，下面一行是
  * "阶段 · 已下载 / 总大小 · 速度 · 剩余时间"，状态词总在最前；完成后是"大小 · 完成时间"；失败显示原因。
  */
-function StatusCell({ t }: { t: Task }) {
+function StatusCell({ t, onResolve }: { t: Task; onResolve: () => void }) {
   const s = useStyles();
   const setPage = useUi((x) => x.setPage);
   const reduce = useEffective().reduceMotion;
   if (t.status === "downloading" || t.status === "paused" || t.status === "queued" || t.status === "merging") {
     const pct = Math.round(t.progress * 100);
-    const done = `${fmtBytes(t.progress * t.size)} / ${fmtBytes(t.size)}`;
+    const done = t.size ? `${fmtBytes(t.done)} / ${fmtBytes(t.size)}` : fmtBytes(t.done);
     const line = (
       t.status === "downloading"
-        ? [t.stage ?? "正在下载", done, `${fmtBytes(t.speed)}/s`, t.speed ? `剩余 ${fmtEta(((1 - t.progress) * t.size) / t.speed)}` : ""]
+        ? ["正在下载", done, `${fmtBytes(t.speed)}/s`, t.speed && t.size ? `剩余 ${fmtEta((t.size - t.done) / t.speed)}` : ""]
         : t.status === "merging"
-          ? ["正在合并音视频", fmtBytes(t.size)]
+          ? [t.stage ?? "正在处理", t.size ? fmtBytes(t.size) : ""]
           : t.status === "paused"
             ? ["已暂停", done]
-            : ["排队中", fmtBytes(t.size)]
+            : [t.stage ?? (t.interrupted ? "上次运行被中断，排队等待继续" : "排队中"), t.size ? fmtBytes(t.size) : ""]
     )
       .filter(Boolean)
       .join(" · ");
+    // 取流中、合并中没有进度可报：来回滑动的进度条；减少动态效果时改成静止的满条（Fluent 只看系统偏好）
+    const indeterminate = t.status === "merging" || t.state === "resolving";
     return (
       <div className={s.prog}>
         <div className={s.progTop}>
           <ProgressBar
-            // 合并没有进度可报，显示来回滑动的进度条；减少动态效果时改成静止的满条（Fluent 只看系统偏好）
-            value={t.status !== "merging" ? t.progress : reduce ? 1 : undefined}
+            value={indeterminate ? (reduce ? 1 : undefined) : t.progress}
             thickness="large"
             color={t.status === "paused" ? "warning" : "brand"}
             shape="rounded"
             aria-label={`${t.title} 的下载进度`}
           />
-          <span className={s.pct}>{t.status === "merging" ? "" : `${pct}%`}</span>
+          <span className={s.pct}>{indeterminate ? "" : `${pct}%`}</span>
         </div>
         <span className={s.statusLine} title={line}>
           {line}
@@ -258,26 +279,47 @@ function StatusCell({ t }: { t: Task }) {
     );
   }
   if (t.status === "failed") {
-    const kept = `${fmtBytes(t.progress * t.size)} / ${fmtBytes(t.size)} · 重试时从这里继续`;
+    const kept = t.done ? `已下载 ${fmtBytes(t.done)}${t.size ? ` / ${fmtBytes(t.size)}` : ""} · 重试时从这里继续` : "";
     return (
       <span className={s.prog}>
         <span className={mergeClasses(s.result, s.failed)}>
           <ErrorCircle20Filled />
           <span className={s.title} title={t.error}>
-            {t.error}
+            {t.error ?? "下载失败"}
           </span>
         </span>
-        <span className={s.statusLine} title={kept}>
-          {kept}
-        </span>
+        {kept && (
+          <span className={s.statusLine} title={kept}>
+            {kept}
+          </span>
+        )}
       </span>
     );
   }
+  if (t.status === "awaiting") {
+    const c = dedupCaseOf(t.question?.case);
+    return (
+      <span className={s.result}>
+        <Info20Regular color={tokens.colorStatusWarningForeground1} />
+        <span className={s.title}>{c ? `${c.label}，等待你的决定` : "等待你的决定"}</span>
+        <Link as="button" inline className={s.link} onClick={onResolve}>
+          处理
+        </Link>
+      </span>
+    );
+  }
+  if (t.status === "cancelled")
+    return (
+      <span className={s.result}>
+        <Info20Regular />
+        <span className={s.title}>已取消</span>
+      </span>
+    );
   if (t.status === "skipped")
     return (
       <span className={s.result}>
         <Info20Regular />
-        <span className={s.title}>已存在，已跳过</span>
+        <span className={s.title}>{t.skipReason ?? "已跳过"}</span>
         <Link as="button" inline className={s.link} onClick={() => setPage("library")}>
           在媒体库中查看
         </Link>
@@ -286,9 +328,10 @@ function StatusCell({ t }: { t: Task }) {
   const doneAt = t.completedAt ?? t.createdAt;
   return (
     <span className={s.result}>
-      <CheckmarkCircle20Filled color={tokens.colorPaletteGreenForeground1} />
-      <span className={s.title} title={`完成于 ${fmtTime(doneAt)}`}>
-        {fmtBytes(t.size)} · {fmtWhen(doneAt)} 完成
+      {t.warning ? <Info20Regular color={tokens.colorStatusWarningForeground1} /> : <CheckmarkCircle20Filled color={tokens.colorPaletteGreenForeground1} />}
+      <span className={s.title} title={t.warning ?? `完成于 ${fmtTime(doneAt)}`}>
+        {t.size ? `${fmtBytes(t.size)} · ` : ""}
+        {fmtWhen(doneAt)} 完成{t.warning ? "（有警告）" : ""}
       </span>
     </span>
   );
@@ -297,11 +340,36 @@ function StatusCell({ t }: { t: Task }) {
 export function DownloadsPage() {
   const s = useStyles();
   const tasks = useDownloads((x) => x.tasks);
-  const setStatus = useDownloads((x) => x.setStatus);
-  const remove = useDownloads((x) => x.remove);
-  const pauseAll = useDownloads((x) => x.pauseAll);
-  const startAll = useDownloads((x) => x.startAll);
+  const loadError = useDownloads((x) => x.loadError);
+  const { pause, resume, retry, remove, resolveConflicts } = useDownloads.getState();
   const setPage = useUi((x) => x.setPage);
+  const defaultDir = useConfigValue<string | null>("download.default_dir", null);
+  const notify = useNotify();
+  /** 打开着的查重对话框要处理的任务 */
+  const [conflicts, setConflicts] = useState<Task[] | null>(null);
+  /** 执行一项操作；core 拒绝的任务（状态已经变了等）汇总成一条提示 */
+  const run = useCallback(
+    (act: Act, ids: string[]) => {
+      if (!ids.length) return;
+      void act(ids)
+        .then((rej) => {
+          if (rej.length) notify.error(new Error(`${rej.length} 个任务没有执行：${errorText(rej[0].error)}`));
+        })
+        .catch((e: unknown) => notify.error(e, "操作失败"));
+    },
+    [notify],
+  );
+  /** 打开完成任务所在的文件夹：按来源键在媒体库中找到条目，由 core 定位文件 */
+  const reveal = useCallback(
+    (t: Task) => {
+      void library
+        .item(t.sourceKey)
+        .then((it) => library.reveal({ target: "item", item_id: it.item_id }))
+        .catch((e: unknown) => notify.error(e, "无法打开所在文件夹"));
+    },
+    [notify],
+  );
+  const awaiting = useMemo(() => tasks.filter((t) => t.status === "awaiting"), [tasks]);
   const sidebar = useSidebarLayout();
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
@@ -335,7 +403,7 @@ export function DownloadsPage() {
       if (SECTIONS[1].match(t)) c.failed++;
       if (SECTIONS[2].match(t)) c.done++;
       if (t.status === "queued") c.queued++;
-      if (t.status === "paused") c.paused++;
+      if (t.status === "paused" || t.status === "failed") c.paused++;
       if (t.status === "downloading") {
         c.downloading++;
         c.speed += t.speed;
@@ -382,7 +450,8 @@ export function DownloadsPage() {
 
   // 批量操作只针对当前列表里看得到的任务；被页签、搜索或筛选藏起来的勾选保留着，但不计数、不参与操作
   const picked = useMemo(() => rows.flatMap((r) => (r.kind === "task" && sel.has(r.t.id) ? [r.t] : [])), [rows, sel]);
-  const startable = picked.filter((t) => t.status === "paused" || t.status === "failed").map((t) => t.id);
+  const resumable = picked.filter((t) => t.status === "paused").map((t) => t.id);
+  const retryable = picked.filter((t) => t.status === "failed" || t.status === "cancelled").map((t) => t.id);
   const pausable = picked.filter((t) => t.status === "downloading" || t.status === "queued").map((t) => t.id);
 
   const mark = (ids: string[], on: boolean) =>
@@ -392,9 +461,11 @@ export function DownloadsPage() {
       return n;
     });
   const removeTasks = (ids: string[]) => {
-    remove(ids);
+    run(remove, ids);
     mark(ids, false);
   };
+  const startAll = () => run(() => useDownloads.getState().startAll(), ["*"]);
+  const pauseAll = () => run(() => useDownloads.getState().pauseAll(), ["*"]);
   // 批量操作做完后所选任务可能都离开了这一类，工具条换回针对全部任务的按钮，焦点放到当前页签上
   const batch = (run: () => void) => () => {
     run();
@@ -448,8 +519,16 @@ export function DownloadsPage() {
             <Text size={200} className={s.picked}>
               已选 {picked.length} 项
             </Text>
-            <ToolButton label="开始所选" icon={<Play20Regular />} disabled={!startable.length} onClick={batch(() => setStatus(startable, "queued"))} />
-            <ToolButton label="暂停所选" icon={<Pause20Regular />} disabled={!pausable.length} onClick={batch(() => setStatus(pausable, "paused"))} />
+            <ToolButton
+              label="开始所选"
+              icon={<Play20Regular />}
+              disabled={!resumable.length && !retryable.length}
+              onClick={batch(() => {
+                run(resume, resumable);
+                run(retry, retryable);
+              })}
+            />
+            <ToolButton label="暂停所选" icon={<Pause20Regular />} disabled={!pausable.length} onClick={batch(() => run(pause, pausable))} />
             <ToolButton label="删除任务（不删除已下载的文件）" icon={<Delete20Regular />} onClick={batch(() => removeTasks(picked.map((t) => t.id)))} />
             <ToolButton label="取消选择" icon={<Dismiss20Regular />} onClick={batch(() => setSel(new Set()))} />
           </div>
@@ -457,7 +536,12 @@ export function DownloadsPage() {
           <div key="all" className={s.tools}>
             <ToolButton label="全部开始" icon={<Play20Regular />} disabled={!counts.paused} onClick={startAll} />
             <ToolButton label="全部暂停" icon={<Pause20Regular />} disabled={!counts.downloading && !counts.queued} onClick={pauseAll} />
-            <ToolButton label="打开下载文件夹" icon={<FolderOpen20Regular />} />
+            <ToolButton
+              label="打开下载文件夹"
+              icon={<FolderOpen20Regular />}
+              disabled={!defaultDir}
+              onClick={() => defaultDir && void openPath(defaultDir).catch((e: unknown) => notify.error(e, "无法打开下载文件夹"))}
+            />
           </div>
         )}
         <div className={s.tools}>
@@ -483,7 +567,7 @@ export function DownloadsPage() {
                 <MenuDivider />
                 <MenuGroup>
                   <MenuGroupHeader>画质</MenuGroupHeader>
-                  {["4K", "1080P", "720P"].map((k) => (
+                  {["8K", "4K", "1080P", "720P", "480P"].map((k) => (
                     <MenuItemCheckbox key={k} name="quality" value={k}>
                       {k}
                     </MenuItemCheckbox>
@@ -555,6 +639,25 @@ export function DownloadsPage() {
           </Button>
         </div>
       )}
+      {conflicts && <ConflictDialog tasks={conflicts} onClose={() => setConflicts(null)} onResolve={resolveConflicts} />}
+      {awaiting.length > 0 && !conflicts && (
+        <div className={s.chips}>
+          <Info20Regular color={tokens.colorStatusWarningForeground1} />
+          <Text size={200}>有 {awaiting.length} 个任务可能已经下载过，等待你的决定</Text>
+          <Button size="small" appearance="primary" onClick={() => setConflicts(awaiting)}>
+            处理
+          </Button>
+        </div>
+      )}
+      {loadError ? (
+        <div className={s.chips}>
+          <ErrorCircle20Filled color={tokens.colorStatusDangerForeground1} />
+          <Text size={200}>读取任务列表失败：{errorText(loadError)}</Text>
+          <Button size="small" onClick={() => void useDownloads.getState().reload()}>
+            重试
+          </Button>
+        </div>
+      ) : null}
       <div className={s.list}>
         {rows.length === 0 ? (
           q.trim() || filterCount ? (
@@ -618,31 +721,32 @@ export function DownloadsPage() {
                 >
                   <Checkbox checked={sel.has(r.t.id)} onChange={(_, d) => mark([r.t.id], !!d.checked)} aria-label={`选择：${r.t.title}`} />
                   <div className={s.thumb}>
+                    {/* core 的任务摘要还没有封面地址（见 docs/phases/P5-backend-gaps.md） */}
                     <Cover dim={r.t.status === "failed"} />
                     <CoverPill style={{ top: 4, left: 4 }}>{r.t.kind}</CoverPill>
-                    {r.t.duration ? <CoverPill style={{ bottom: 4, right: 4 }}>{fmtDuration(r.t.duration)}</CoverPill> : null}
                   </div>
                   <div className={s.mid}>
                     <div className={s.taskTitle} title={r.t.title}>
                       {r.t.title}
                     </div>
-                    <div className={s.sub} title={`${r.t.up ?? r.t.sub} · 加入于 ${fmtTime(r.t.createdAt)}`}>
-                      <span className={s.title}>{r.t.up ?? r.t.sub}</span>
-                      <span className={s.when}>{` · ${fmtWhen(r.t.createdAt)} 加入`}</span>
+                    <div className={s.sub} title={`加入于 ${fmtTime(r.t.createdAt)}`}>
+                      <span className={s.when}>{`${fmtWhen(r.t.createdAt)} 加入`}</span>
                     </div>
                     <TaskTags t={r.t} />
                   </div>
-                  <StatusCell t={r.t} />
+                  <StatusCell t={r.t} onResolve={() => setConflicts(awaiting)} />
                   <div className={mergeClasses("b23-actions", s.actions, r.t.status === "failed" && s.actionsOn)}>
-                    <TaskAction t={r.t} setStatus={setStatus} />
+                    <TaskAction t={r.t} run={run} onResolve={() => setConflicts(awaiting)} onReveal={reveal} />
                     <Menu>
                       <MenuTrigger disableButtonEnhancement>
                         <Button size="small" appearance="subtle" icon={<MoreHorizontal20Regular />} aria-label="更多" />
                       </MenuTrigger>
                       <MenuPopover>
                         <MenuList>
-                          <MenuItem>复制链接</MenuItem>
-                          <MenuItem>查看详情与日志</MenuItem>
+                          {(r.t.status === "downloading" || r.t.status === "queued" || r.t.status === "paused" || r.t.status === "awaiting") && (
+                            <MenuItem onClick={() => run(useDownloads.getState().cancel, [r.t.id])}>取消下载</MenuItem>
+                          )}
+                          <MenuItem onClick={() => void navigator.clipboard.writeText(r.t.title)}>复制标题</MenuItem>
                           <MenuDivider />
                           <MenuItem subText="不删除已下载的文件" onClick={() => removeTasks([r.t.id])}>
                             删除任务

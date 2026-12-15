@@ -2,7 +2,7 @@
  * 命名规则的"假渲染"：只为 demo 预览服务。
  * P5 中一律调用 core 的 `naming.preview`（清洗、平台限制、诊断都在 core，草案 02 §5、§8.2）。
  */
-import { VARIABLES, type Formatter, type NamingRule, type Segment } from "../../mock/naming";
+import { VARIABLES, type Formatter, type NamingRule, type Segment } from "./rules";
 
 export interface Piece {
   text: string;

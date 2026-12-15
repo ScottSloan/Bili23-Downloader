@@ -43,7 +43,7 @@ import {
 } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { FILE_STATE_LABEL, ROOTS, makeLibrary, workState, type FileState, type LibraryWork } from "../../mock/library";
-import { fmtBytes } from "../../mock/rand";
+import { fmtBytes } from "../../util/format";
 import { Cover } from "../../components/Cover";
 import { EmptyHint } from "../../components/EmptyHint";
 import { ViewSwitch } from "../../components/ViewSwitch";

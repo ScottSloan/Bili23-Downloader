@@ -1,9 +1,10 @@
 /**
- * 命名模板的模拟数据，结构对照设计草案 02：规则 = 若干目录层 + 文件名；
+ * 命名规则编辑器的本地数据，结构对照设计草案 02：规则 = 若干目录层 + 文件名；
  * 片段 = 变量（带格式化器链）/ 字面量 / 可选段（Optional，内含片段）。
  *
- * 注意：demo 里的"渲染预览"是前端假实现，只为展示交互；
- * P5 中渲染、清洗、诊断一律调用 core 的 `naming.preview`（ADR-008 职责边界）。
+ * 【未接入】变量表、渲染预览、清洗与诊断应调用 core 的 `naming.variables` / `naming.preview` /
+ * `naming.validate`（ADR-008 职责边界），core 还没有这些用例（P5-04、P5-22，见 docs/phases/P5-backend-gaps.md），
+ * 这里先保留 UI demo 的本地实现，规则也不传给 core。
  */
 
 export interface Formatter {
