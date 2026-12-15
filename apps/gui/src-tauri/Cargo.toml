@@ -19,6 +19,7 @@ tauri-build.workspace = true
 bili23-app.workspace = true
 bili23-domain.workspace = true
 qrcode = { workspace = true, features = ["svg"] }
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri.workspace = true

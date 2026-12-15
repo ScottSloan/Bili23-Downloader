@@ -13,6 +13,8 @@ mod commands;
 mod events;
 mod prefs;
 mod protocol;
+#[cfg(test)]
+mod schema;
 mod state;
 
 use std::time::Duration;

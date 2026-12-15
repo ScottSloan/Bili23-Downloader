@@ -456,6 +456,7 @@ dependencies = [
  "bili23-app",
  "bili23-domain",
  "qrcode",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
  "tauri",

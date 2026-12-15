@@ -15,21 +15,21 @@ use super::CmdResult;
 use crate::state::Core;
 
 /// 快照的区间（半开区间 `[start, end)`），虚拟列表按需取数用。
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize, schemars::JsonSchema)]
 pub struct NodeRange {
     pub start: usize,
     pub end: usize,
 }
 
 /// `parse.add_sources` 的结果。
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct AddSourcesResult {
     pub operation_id: OperationId,
     pub source_ids: Vec<SourceId>,
 }
 
 /// `parse.node_detail` 的结果。
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct NodeDetail {
     pub node: NodeView,
     /// 条目引用的元数据快照（没有时为 `null`）

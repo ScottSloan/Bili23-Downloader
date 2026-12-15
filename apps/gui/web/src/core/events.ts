@@ -1,0 +1,109 @@
+/**
+ * core 事件（ADR-006 §4）：宿主把 core 的全部事件原样经 `core://event` 转发过来，这里按 `kind` 分发给订阅者。
+ *
+ * 事件封套（`EventEnvelope`）有 schema，但各事件的 `payload` 在 core 中是 `serde_json::Value`，没有导出 schema，
+ * 所以下面的载荷类型是对照 core 源码（crates/app/src 中各 `publish` 调用）写的；core 补上载荷 schema 后应改为生成
+ * （见 docs/phases/P5-backend-gaps.md）。
+ */
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { inTauri } from "./invoke";
+import type {
+  AuthStatus,
+  CoreError,
+  EventKind,
+  NodeId,
+  NodeView,
+  OperationId,
+  Scope,
+  SourceId,
+  SourceState,
+  SourceSummary,
+  TargetState,
+  TaskProgress,
+  TaskState,
+  TaskTransition,
+} from "./types.gen";
+
+/** 事件封套。 */
+export interface CoreEvent<P = unknown> {
+  schema_version: number;
+  seq: number;
+  ts: string;
+  scope: Scope;
+  kind: EventKind;
+  payload: P;
+}
+
+/** 扫码登录的状态（crates/api/src/auth.rs `QrState`）。 */
+export type QrState = "waiting_scan" | "waiting_confirm" | "succeeded" | "expired" | "failed" | "cancelled";
+
+/** 各事件的载荷（对照 crates/app/src）。 */
+export interface EventPayloads {
+  "parse.source_added": { source_id: SourceId; input: string };
+  "parse.source_state_changed": { source_id: SourceId; state: SourceState; summary: SourceSummary; hints?: unknown };
+  "parse.nodes_appended": { source_id: SourceId; page: number; nodes: NodeView[] };
+  "parse.nodes_updated": { source_id: SourceId; node_ids: NodeId[]; nodes: NodeView[] };
+  "parse.pagination_changed": {
+    source_id: SourceId;
+    loaded_pages: number[];
+    total_pages: number | null;
+    loaded_items: number;
+    exhausted: boolean;
+  };
+  "parse.target_located": { source_id: SourceId; target: TargetState };
+  "parse.target_pending": { source_id: SourceId; target: TargetState };
+  "parse.target_unresolvable": { source_id: SourceId; target: TargetState };
+  "parse.session_dormant": Record<string, never>;
+  "parse.session_closed": Record<string, never>;
+  "operation.progress": { done: number; total: number; unit: string; current?: string; stage?: string };
+  "operation.finished": { operation_id: OperationId; ok: boolean; error?: CoreError; result?: unknown };
+  "task.created": { items: TaskTransition[] };
+  "task.state_changed": { items: TaskTransition[] };
+  "task.progress": { items: TaskProgress[] };
+  "task.removed": { ids: string[] };
+  "task.counts_changed": { counts: Partial<Record<TaskState, number>> };
+  "task.queue_drained": Record<string, never>;
+  "auth.state_changed": { status: AuthStatus };
+  "login.qr_state_changed": { login_id: string; state: QrState };
+  notice: { code: string; sticky?: boolean; context?: Record<string, unknown> };
+  "system.update_available": Record<string, unknown>;
+  "config.changed": { key?: string; value?: unknown; restart_required?: boolean };
+  "system.resync": null;
+  "library.item_changed": { item_ids: string[] };
+  "library.file_state_changed": { file_ids: number[]; state: string };
+  "library.root_reachability_changed": { root_id: number; reachable: boolean };
+}
+
+type Handler<K extends EventKind> = (payload: EventPayloads[K], event: CoreEvent<EventPayloads[K]>) => void;
+
+const handlers = new Map<EventKind, Set<Handler<EventKind>>>();
+let started: Promise<UnlistenFn> | null = null;
+
+function ensureListening() {
+  if (started || !inTauri) return;
+  started = listen<CoreEvent>("core://event", ({ payload: event }) => {
+    const set = handlers.get(event.kind);
+    if (!set) return;
+    for (const h of set) {
+      try {
+        h(event.payload as never, event as never);
+      } catch (e) {
+        console.error(`事件 ${event.kind} 的处理出错`, e);
+      }
+    }
+  });
+}
+
+/** 订阅一种事件；返回取消订阅的函数。 */
+export function onEvent<K extends EventKind>(kind: K, handler: Handler<K>): () => void {
+  ensureListening();
+  let set = handlers.get(kind);
+  if (!set) {
+    set = new Set();
+    handlers.set(kind, set);
+  }
+  set.add(handler as unknown as Handler<EventKind>);
+  return () => {
+    set.delete(handler as unknown as Handler<EventKind>);
+  };
+}

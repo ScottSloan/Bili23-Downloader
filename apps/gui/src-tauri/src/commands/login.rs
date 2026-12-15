@@ -9,7 +9,7 @@ use super::CmdResult;
 use crate::state::Core;
 
 /// `login.captcha_start` 的结果。
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct CaptchaStart {
     pub login_id: LoginId,
     pub captcha: Captcha,

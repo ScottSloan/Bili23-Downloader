@@ -10,20 +10,32 @@ use crate::prefs;
 use crate::state::{Core, EngineState, internal};
 
 /// 引擎持有者（另一个进程持有数据目录的引擎锁时，`IO_ENGINE_BUSY` 的提示用）。
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct EngineHolder {
     pub pid: u32,
     pub program: String,
     pub since_ms: i64,
 }
 
+/// 任务服务的状态。
+#[derive(Debug, Clone, Copy, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EngineStatus {
+    /// 还在启动
+    Starting,
+    /// 已运行
+    Running,
+    /// 启动失败（见 `engine_error`）
+    Failed,
+}
+
 /// 宿主状态：启动是否成功、任务服务是否在运行、是否处于风控暂停。
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct AppStatus {
     /// `App::start` 失败时的错误；有值时其余命令都不可用
     pub start_error: Option<CoreError>,
-    /// 任务服务：`starting` / `running` / `failed`
-    pub engine: &'static str,
+    /// 任务服务
+    pub engine: EngineStatus,
     /// 任务服务启动失败的错误
     pub engine_error: Option<CoreError>,
     /// 风控暂停中（解析的自动加载与下载派发都已停止，`task_run` 解除）
@@ -35,9 +47,9 @@ pub struct AppStatus {
 #[tauri::command(rename_all = "snake_case")]
 pub fn app_status(core: State<'_, Core>) -> AppStatus {
     let (engine, engine_error) = match core.engine() {
-        EngineState::Starting => ("starting", None),
-        EngineState::Running => ("running", None),
-        EngineState::Failed(e) => ("failed", Some(e)),
+        EngineState::Starting => (EngineStatus::Starting, None),
+        EngineState::Running => (EngineStatus::Running, None),
+        EngineState::Failed(e) => (EngineStatus::Failed, Some(e)),
     };
     let app = core.app().ok();
     AppStatus {
