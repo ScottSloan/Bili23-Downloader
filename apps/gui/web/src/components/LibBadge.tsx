@@ -20,10 +20,10 @@ const ON_DARK: React.CSSProperties = { color: "#fff", background: "rgba(0,0,0,.6
 export function FlagBadges({ flags, access, onDark }: { flags: string[]; access: Access; onDark?: boolean }) {
   return (
     <>
-      {access === "vip" && (
-        <Tooltip content="当前账号不能播放，无法下载" relationship="description">
-          <Badge appearance="outline" color="informative" size="small" shape="rounded" style={onDark ? ON_DARK : undefined}>
-            无权限
+      {access === "restricted" && (
+        <Tooltip content="当前账号可能不能播放（大会员、付费、充电或地区限制），下载时由服务器判定" relationship="description">
+          <Badge appearance="outline" color="warning" size="small" shape="rounded" style={onDark ? ON_DARK : undefined}>
+            可能无权限
           </Badge>
         </Tooltip>
       )}

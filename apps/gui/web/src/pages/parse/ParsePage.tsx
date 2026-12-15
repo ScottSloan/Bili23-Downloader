@@ -318,7 +318,7 @@ function tabStatus(session: ParseSession, loading: boolean): { icon: React.React
   for (const it of leaves(session)) {
     if (it.lib === "downloading") downloading++;
     else if (it.lib === "queued") queued++;
-    if (it.access === "ok") {
+    if (it.access !== "invalid") {
       ok++;
       if (it.lib === "complete") done++;
     }

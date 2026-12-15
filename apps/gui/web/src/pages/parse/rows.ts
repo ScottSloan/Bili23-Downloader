@@ -2,7 +2,7 @@
  * 把会话展开成可虚拟化的行（草案 01 §7 的"平铺投影 / 树投影"，demo 里在前端计算；
  * P5 中由 core 的 `parse.session_snapshot(range)` 提供投影，前端只按区间取数）。
  */
-import type { ParseGroup, ParseItem, ParseSession, ParseSource } from "../../model/parse";
+import { selectable, type ParseGroup, type ParseItem, type ParseSession, type ParseSource } from "../../model/parse";
 
 /** leaves：这一行下面符合筛选词的叶子条目（数量与"全选"都按它算，不会选中看不到的条目） */
 export type Row =
@@ -95,9 +95,9 @@ export function treeRows(s: ParseSession, collapsed: Set<string>, q: string): Ro
   return rows;
 }
 
-/** 其中可以选择的条目（去掉无权限、已失效的） */
+/** 其中可以选择的条目（去掉已失效的；有门槛的仍可选，由服务器判定） */
 export function selectableIds(items: ParseItem[]): string[] {
-  return items.filter((i) => i.access === "ok").map((i) => i.id);
+  return items.filter(selectable).map((i) => i.id);
 }
 
 /** 三态：全选 / 部分 / 未选 */

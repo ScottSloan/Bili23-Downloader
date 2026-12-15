@@ -329,7 +329,7 @@ const ItemCard = memo(function ItemCard({
   flash?: boolean;
 }) {
   const s = useStyles();
-  const disabled = it.access !== "ok";
+  const disabled = it.access === "invalid";
   const badges = (
     <>
       <LibIcon status={it.lib} note={it.libNote} progress={it.progress} />
@@ -806,7 +806,7 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, focus, m
                   case "item": {
                     const it = r.item;
                     const on = selection.has(it.id);
-                    const disabled = it.access !== "ok";
+                    const disabled = it.access === "invalid";
                     const pick = (m: PickMods) => onPick(it.id, { ...m, order: shown });
                     return (
                       <div
