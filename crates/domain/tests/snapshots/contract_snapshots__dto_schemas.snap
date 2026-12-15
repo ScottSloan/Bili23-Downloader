@@ -6337,6 +6337,13 @@ expression: "sorted(serde_json::Value::Object(all))"
             "$ref": "#/$defs/ContentKind",
             "description": "内容类型"
           },
+          "cover": {
+            "description": "封面地址（建任务时条目的封面快照；没有封面时省略。P5 起提供）",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_at_ms": {
             "description": "创建时间（Unix 毫秒）",
             "format": "int64",
@@ -7000,6 +7007,13 @@ expression: "sorted(serde_json::Value::Object(all))"
       "content_kind": {
         "$ref": "#/$defs/ContentKind",
         "description": "内容类型"
+      },
+      "cover": {
+        "description": "封面地址（建任务时条目的封面快照；没有封面时省略。P5 起提供）",
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "created_at_ms": {
         "description": "创建时间（Unix 毫秒）",

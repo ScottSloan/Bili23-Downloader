@@ -81,6 +81,8 @@ export interface Task {
   /** 上次运行被中断（启动时恢复为排队） */
   interrupted?: boolean;
   finalPath?: string;
+  /** 封面地址（B 站图床，建任务时的快照） */
+  cover?: string;
   createdAt: number;
   completedAt?: number;
 }
@@ -137,6 +139,7 @@ export function taskOf(t: TaskSummary): Task {
     question: t.state === "awaiting_decision" ? (obj(o.question) as DedupQuestion | undefined) : undefined,
     interrupted: o.interrupted === true || undefined,
     finalPath: t.final_path ?? undefined,
+    cover: t.cover ?? undefined,
     createdAt: t.created_at_ms,
     completedAt: t.completed_at_ms ?? undefined,
   };

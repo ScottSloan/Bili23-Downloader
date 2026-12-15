@@ -2063,6 +2063,10 @@ completed_at_ms?: (number | null)
  */
 content_kind: ContentKind
 /**
+ * 封面地址（建任务时条目的封面快照；没有封面时省略。P5 起提供）
+ */
+cover?: (string | null)
+/**
  * 创建时间（Unix 毫秒）
  */
 created_at_ms: number

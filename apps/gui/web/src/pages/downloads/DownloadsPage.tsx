@@ -721,8 +721,7 @@ export function DownloadsPage() {
                 >
                   <Checkbox checked={sel.has(r.t.id)} onChange={(_, d) => mark([r.t.id], !!d.checked)} aria-label={`选择：${r.t.title}`} />
                   <div className={s.thumb}>
-                    {/* core 的任务摘要还没有封面地址（见 docs/phases/P5-backend-gaps.md） */}
-                    <Cover dim={r.t.status === "failed"} />
+                    <Cover url={r.t.cover} size="small" dim={r.t.status === "failed"} />
                     <CoverPill style={{ top: 4, left: 4 }}>{r.t.kind}</CoverPill>
                   </div>
                   <div className={s.mid}>
