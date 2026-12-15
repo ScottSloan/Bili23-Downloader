@@ -8,3 +8,4 @@ export * from "./config";
 export * from "./parse";
 export * from "./tasks";
 export * from "./naming";
+export * from "./library";
