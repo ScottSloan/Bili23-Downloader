@@ -2,9 +2,9 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "ui-demo",
+      "name": "gui-web",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--dir", "prototypes/ui-demo", "dev"],
+      "runtimeArgs": ["--dir", "apps/gui/web", "dev"],
       "port": 5823
     }
   ]
