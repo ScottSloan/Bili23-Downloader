@@ -50,7 +50,7 @@ import {
   ErrorCircle20Filled,
   Info20Regular,
 } from "@fluentui/react-icons";
-import { useConfigValue, useDownloads, useUi } from "../../store";
+import { useDefaultOutputDir, useDownloads, useUi } from "../../store";
 import { library } from "../../core/api";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { useNotify } from "../../components/notify";
@@ -343,7 +343,7 @@ export function DownloadsPage() {
   const loadError = useDownloads((x) => x.loadError);
   const { pause, resume, retry, remove, resolveConflicts } = useDownloads.getState();
   const setPage = useUi((x) => x.setPage);
-  const defaultDir = useConfigValue<string | null>("download.default_dir", null);
+  const defaultDir = useDefaultOutputDir();
   const notify = useNotify();
   /** 打开着的查重对话框要处理的任务 */
   const [conflicts, setConflicts] = useState<Task[] | null>(null);

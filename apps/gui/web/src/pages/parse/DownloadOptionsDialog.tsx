@@ -39,7 +39,7 @@ import type { ParseItem, ParseSession } from "../../model/parse";
 import { AUDIO_QUALITIES, AUDIO_QUALITY_LABEL, VIDEO_CODECS, VIDEO_CODEC_LABEL, VIDEO_QUALITIES, VIDEO_QUALITY_LABEL, firstChoice, priorityFrom } from "../../model/quality";
 import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/extras";
 import { fmtBytes } from "../../util/format";
-import { useConfig, useConfigValue, useUi } from "../../store";
+import { useConfig, useConfigValue, useDefaultOutputDir, useUi } from "../../store";
 import { useSurfaceMotion } from "../../theme/context";
 import { Cover } from "../../components/Cover";
 import { DirPicker } from "../../components/DirPicker";
@@ -190,7 +190,9 @@ export function DownloadOptionsDialog({
   const surfaceMotion = useSurfaceMotion();
   const notify = useNotify();
   const extrasDefault = useExtrasDefaults();
-  const defaultDir = useConfigValue<string | null>("download.default_dir", null);
+  const configuredDir = useConfigValue<string | null>("download.default_dir", null);
+  // 没有设置默认保存位置时，core 用系统的"下载"文件夹
+  const defaultDir = useDefaultOutputDir();
   const ask = useUi((x) => x.askDownloadOptions);
   const setAsk = useUi((x) => x.setAskDownloadOptions);
   const setConfig = useConfig((x) => x.set);
@@ -471,7 +473,7 @@ export function DownloadOptionsDialog({
       <OptionGroup>
         <OptionRow
           label="保存到"
-          desc={d.outputDir ? undefined : defaultDir ? "设置里的默认保存位置" : <span className={s.warn}>还没有设置默认保存位置，请选择一个文件夹</span>}
+          desc={d.outputDir ? undefined : configuredDir ? "设置里的默认保存位置" : defaultDir ? "系统的“下载”文件夹（可以在设置里另选默认位置）" : <span className={s.warn}>找不到默认保存位置，请选择一个文件夹</span>}
           control={<DirPicker value={d.outputDir ?? defaultDir} placeholder="选择保存位置" clearable={d.outputDir !== null} onChange={(p) => patch({ outputDir: p })} width={CONTROL_WIDTH_WIDE} />}
         />
         <OptionRow

@@ -5,8 +5,9 @@
  * 配置的结构由 core 的 `config.schema` 描述，但 `bili23-store::Config` 不在 domain 的 DTO 里，前端拿不到生成的类型，
  * 所以下面只按点分键读写（见 docs/phases/P5-backend-gaps.md）。
  */
+import { useEffect, useState } from "react";
 import { create } from "zustand";
-import { config } from "../core/api";
+import { config, task } from "../core/api";
 import { onEvent } from "../core/events";
 
 type Json = unknown;
@@ -80,4 +81,24 @@ export function useConfigOptional<T>(key: string): T | null {
     const v = s.values ? getPath(s.values, key) : undefined;
     return (v ?? null) as T | null;
   });
+}
+
+/**
+ * 实际使用的默认保存位置：配置 `download.default_dir`，没有设置时是系统的"下载"文件夹
+ * （由 core 的 `task.default_output_dir` 决定）。配置改了之后重新取；还没取到或取不到时为 null。
+ */
+export function useDefaultOutputDir(): string | null {
+  const configured = useConfigOptional<string>("download.default_dir");
+  const [dir, setDir] = useState<string | null>(configured);
+  useEffect(() => {
+    let alive = true;
+    task
+      .defaultOutputDir()
+      .then((d) => alive && setDir(d))
+      .catch(() => alive && setDir(configured));
+    return () => {
+      alive = false;
+    };
+  }, [configured]);
+  return dir;
 }
