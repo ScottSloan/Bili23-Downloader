@@ -70,6 +70,18 @@ jobs:
         with:
           tool: tauri-cli@${{ env.TAURI_CLI_VERSION }}
 
+      # GUI 前端（apps/gui/web）由 tauri build 的 beforeBuildCommand 执行 `pnpm build` 构建；
+      # pnpm 的版本取 package.json 的 packageManager（corepack），不另装第三方 action
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 安装 GUI 前端依赖
+        working-directory: apps/gui/web
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
       - name: 构建 CLI，放入 sidecar 目录
         run: |
           cargo build --release --locked -p bili23-cli --target $env:TARGET
@@ -223,6 +235,18 @@ jobs:
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: tauri-cli@${{ env.TAURI_CLI_VERSION }}
+
+      # GUI 前端（apps/gui/web）由 tauri build 的 beforeBuildCommand 执行 `pnpm build` 构建；
+      # pnpm 的版本取 package.json 的 packageManager（corepack），不另装第三方 action
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 安装 GUI 前端依赖
+        working-directory: apps/gui/web
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
 
       - name: 导入签名证书（临时钥匙串）
         env:
@@ -439,6 +463,18 @@ jobs:
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: tauri-cli@${{ env.TAURI_CLI_VERSION }}
+
+      # GUI 前端（apps/gui/web）由 tauri build 的 beforeBuildCommand 执行 `pnpm build` 构建；
+      # pnpm 的版本取 package.json 的 packageManager（corepack），不另装第三方 action
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 安装 GUI 前端依赖
+        working-directory: apps/gui/web
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
 
       - name: 构建静态 CLI（musl）
         run: |

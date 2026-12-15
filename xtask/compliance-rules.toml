@@ -9,7 +9,7 @@ include = ["crates/", "apps/", "xtask/", "tools/", ".github/"]
 fixtures = ["fixtures/"]
 fixture_rules = ["A1", "A2", "F"]
 # 排除（任意一级目录名，或完整相对路径）
-exclude_dirs = ["target", "node_modules", ".cache", "__pycache__", ".venv", "icons"]
+exclude_dirs = ["target", "node_modules", ".cache", "__pycache__", ".venv", "icons", "dist"]
 exclude_files = ["xtask/compliance-rules.toml", "xtask/compliance-allowlist.toml", "Cargo.lock"]
 
 # A2：已知公开 App / TV 端 appkey、appsec 的 SHA-256 摘要（小写十六进制）。
