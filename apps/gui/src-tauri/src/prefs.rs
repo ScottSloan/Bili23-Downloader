@@ -1,0 +1,73 @@
+//! 纯界面偏好（ADR-008 前端职责边界）：主题风格、明暗、强调色、列配置等由 GUI 自己持久化到数据目录下的
+//! `ui.json`，不进 core 的配置（CLI 用不到它们）。内容由前端定义，宿主只负责原子地读写一个 JSON 对象。
+
+use std::path::{Path, PathBuf};
+
+use bili23_domain::{CoreError, ErrorCode};
+use serde_json::Value;
+
+/// 文件名。
+pub const FILE_NAME: &str = "ui.json";
+
+/// `ui.json` 的位置。
+pub fn path(data_dir: &Path) -> PathBuf {
+    data_dir.join(FILE_NAME)
+}
+
+/// 读取；文件不存在或内容不是 JSON 对象时返回 `None`（前端用默认值）。
+pub fn load(file: &Path) -> Option<Value> {
+    let text = std::fs::read_to_string(file).ok()?;
+    if let Ok(v @ Value::Object(_)) = serde_json::from_str::<Value>(&text) {
+        Some(v)
+    } else {
+        tracing::warn!(path = %file.display(), "ui.json is not a JSON object, ignored");
+        None
+    }
+}
+
+/// 写入：先写临时文件再改名，避免写到一半时程序退出留下损坏的文件。
+///
+/// # Errors
+///
+/// 内容不是 JSON 对象（`ARG_INVALID`）；写盘失败（`IO_WRITE`）。
+pub fn save(file: &Path, value: &Value) -> Result<(), CoreError> {
+    if !value.is_object() {
+        return Err(CoreError::new(
+            ErrorCode::ArgInvalid,
+            "ui prefs must be an object",
+        ));
+    }
+    let text = serde_json::to_string_pretty(value)
+        .map_err(|e| CoreError::new(ErrorCode::Internal, e.to_string()))?;
+    let tmp = file.with_extension("json.tmp");
+    let io = |e: std::io::Error| {
+        CoreError::new(ErrorCode::IoOther, e.to_string()).with("path", file.display().to_string())
+    };
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
+    std::fs::write(&tmp, text).map_err(io)?;
+    std::fs::rename(&tmp, file).map_err(io)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip_and_rejects_non_objects() {
+        let dir = std::env::temp_dir().join(format!("bili23-gui-prefs-{}", std::process::id()));
+        let file = path(&dir);
+        assert!(load(&file).is_none());
+        let v = serde_json::json!({"direction": "cinema", "accent": null});
+        save(&file, &v).unwrap();
+        assert_eq!(load(&file), Some(v));
+        assert_eq!(
+            save(&file, &serde_json::json!([1])).unwrap_err().code,
+            ErrorCode::ArgInvalid
+        );
+        std::fs::write(&file, "[1,2]").unwrap();
+        assert!(load(&file).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

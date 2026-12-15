@@ -1,13 +1,163 @@
-//! Bili23 Downloader Next 的图形界面。
+//! Bili23 Downloader Next 的图形界面：Tauri 宿主。
 //!
-//! P0 阶段只是一个空窗口，用来验证三平台构建、打包、签名与公证流程（ADR-005）。
-//! 正式界面在 P5 实现，前端改用 React + Fluent UI（ADR-008）。
+//! 宿主持有 core 的 [`App`]，每个用例一个 `#[tauri::command]` 薄封装（[`commands`]），core 的事件原样转发给前端
+//! （[`events`]）。前端是 `apps/gui/web`（React + Fluent UI v9，ADR-008），不写业务逻辑。
+//!
+//! 进程级的初始化与 CLI 相同：日志（前缀 `bili23-gui`）、panic hook（本地崩溃报告，不联网上报）。
+//! 启动后取引擎持有者锁并启动任务服务（P4 报告 §7）；CLI 同时运行时任务服务启动失败，前端据 `app_status` 提示。
 
 // 发布版在 Windows 上不弹出控制台窗口
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod commands;
+mod events;
+mod prefs;
+mod protocol;
+mod state;
+
+use std::time::Duration;
+
+use bili23_app::logging::{LogOptions, write_crash_report};
+use bili23_app::tasks::TaskMode;
+use bili23_app::{App, AppOptions};
+use tauri::{Manager, RunEvent};
+
+use crate::state::{Core, EngineState};
+
+/// 程序名：日志文件前缀、引擎持有者锁的诊断信息。
+const PROGRAM: &str = "bili23-gui";
+/// 退出时等待任务与会话收尾的时间（ADR-003 §1 退出协议）。
+const SHUTDOWN_BUDGET: Duration = Duration::from_secs(10);
+/// 检查长时间未访问的解析会话、让它们休眠的间隔（草案 01 §9，P5-20 的宿主部分）。
+const DORMANT_SWEEP_INTERVAL: Duration = Duration::from_secs(60);
+
 fn main() {
-    tauri::Builder::default()
-        .run(tauri::generate_context!())
-        .expect("Tauri 运行失败");
+    let log_dir = bili23_app::logging::default_dir(None);
+    let _log = init_logging(log_dir.clone());
+    install_panic_hook(log_dir);
+
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .register_asynchronous_uri_scheme_protocol(protocol::SCHEME, protocol::handle)
+        .invoke_handler(all_commands!())
+        .setup(|tauri_app| {
+            let started = tauri::async_runtime::block_on(async {
+                App::start(AppOptions {
+                    locale: "zh-CN".into(),
+                    program: PROGRAM.into(),
+                    ..AppOptions::default()
+                })
+            });
+            if let Err(e) = &started {
+                tracing::error!(code = %e.code, dev_message = %e.dev_message, "core failed to start");
+            }
+            let core_app = started.as_ref().ok().cloned();
+            tauri_app.manage(Core::new(started));
+            if let Some(core_app) = core_app {
+                events::forward(&core_app, tauri_app.handle().clone());
+                spawn_startup(core_app, tauri_app.handle().clone());
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!());
+
+    let app = match app {
+        Ok(app) => app,
+        Err(e) => {
+            tracing::error!(error = %e, "tauri failed to build");
+            eprintln!("错误：界面无法启动：{e}");
+            std::process::exit(1);
+        }
+    };
+
+    app.run(|handle, event| {
+        if let RunEvent::Exit = event
+            && let Ok(core_app) = handle.state::<Core>().app()
+        {
+            tauri::async_runtime::block_on(core_app.shutdown(SHUTDOWN_BUDGET));
+        }
+    });
+}
+
+/// 启动后的后台工作：风控参数初始化、任务服务（取引擎锁）、恢复上次的会话、定时让闲置会话休眠。
+fn spawn_startup(core_app: App, handle: tauri::AppHandle) {
+    tauri::async_runtime::spawn({
+        let core_app = core_app.clone();
+        async move {
+            let failed = core_app.bootstrap().await;
+            if !failed.is_empty() {
+                tracing::info!(?failed, "risk bootstrap incomplete; will retry on demand");
+            }
+        }
+    });
+    tauri::async_runtime::spawn({
+        let core_app = core_app.clone();
+        async move {
+            let state = match core_app.ensure_tasks_mode(TaskMode::Run).await {
+                Ok(()) => EngineState::Running,
+                Err(e) => {
+                    tracing::warn!(code = %e.code, dev_message = %e.dev_message, "task service failed to start");
+                    EngineState::Failed(e)
+                }
+            };
+            handle.state::<Core>().set_engine(state);
+        }
+    });
+    tauri::async_runtime::spawn({
+        let core_app = core_app.clone();
+        async move {
+            let restored = core_app.restore_sessions().await;
+            if !restored.is_empty() {
+                tracing::info!(count = restored.len(), "parse sessions restored");
+            }
+        }
+    });
+    tauri::async_runtime::spawn(async move {
+        let mut tick = tokio::time::interval(DORMANT_SWEEP_INTERVAL);
+        tick.tick().await;
+        loop {
+            tick.tick().await;
+            let n = core_app.sweep_dormant().await;
+            if n > 0 {
+                tracing::debug!(count = n, "idle parse sessions made dormant");
+            }
+        }
+    });
+}
+
+fn init_logging(dir: Option<std::path::PathBuf>) -> Option<bili23_app::logging::LogGuard> {
+    let dir = dir?;
+    match bili23_app::logging::init(&LogOptions {
+        dir,
+        file_prefix: PROGRAM.into(),
+        stderr: cfg!(debug_assertions).then(|| "info".to_owned()),
+        file: "info".into(),
+        ansi: false,
+    }) {
+        Ok((guard, warning)) => {
+            if let Some(w) = warning {
+                tracing::warn!(code = %w.code, dev_message = %w.dev_message, "log directory unavailable");
+            }
+            Some(guard)
+        }
+        Err(_) => None,
+    }
+}
+
+/// panic hook：写本地崩溃报告（Plan 10.3），不联网上报。
+fn install_panic_hook(dir: Option<std::path::PathBuf>) {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let bt = std::backtrace::Backtrace::force_capture();
+        let message = format!("{info}\n\nbacktrace:\n{bt}");
+        tracing::error!("panic: {info}");
+        if dir
+            .as_deref()
+            .and_then(|d| write_crash_report(d, PROGRAM, &message))
+            .is_none()
+        {
+            default_hook(info);
+        }
+    }));
 }
