@@ -73,7 +73,11 @@ pub fn app_status(core: State<'_, Core>) -> AppStatus {
 pub async fn task_service_start(core: State<'_, Core>) -> CmdResult<AppStatus> {
     if matches!(core.engine(), EngineState::Failed(_)) {
         core.set_engine(EngineState::Starting);
-        let state = match core.app()?.ensure_tasks_mode(bili23_app::tasks::TaskMode::Run).await {
+        let state = match core
+            .app()?
+            .ensure_tasks_mode(bili23_app::tasks::TaskMode::Run)
+            .await
+        {
             Ok(()) => EngineState::Running,
             Err(e) => EngineState::Failed(e),
         };
