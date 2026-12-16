@@ -169,6 +169,8 @@ pub const CHEESE_PAGE: &str = "https://www.bilibili.com/cheese/play/";
 pub const AUDIO_PAGE: &str = "https://www.bilibili.com/audio/au";
 /// 会员购课程：`LESSON_PAGE + "?courseId=…&lessonId=…&itemId=…"`（2.x `episode/lesson.py:127-132`）
 pub const LESSON_PAGE: &str = "https://mall.bilibili.com/lesson/play";
+/// 个人空间页（收藏夹 `{mid}/favlist?fid=`、合集 `{mid}/lists/{id}?type=season` 的链接前缀；`account.folders` 用）
+pub const SPACE_PAGE: &str = "https://space.bilibili.com/";
 
 const API: &str = "api.bilibili.com";
 const WWW: &str = "www.bilibili.com";

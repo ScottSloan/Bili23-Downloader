@@ -1,7 +1,7 @@
 //! `login.*`：扫码、短信（极验在 `WebView` 中完成）、导入 Cookie、退出。扫码的状态经 `login.qr_state_changed` 事件推送。
 
 use bili23_app::{AuthStatus, Captcha, GeetestResult, QrStart, SmsSent};
-use bili23_domain::LoginId;
+use bili23_domain::{FolderEntry, LoginId};
 use serde::Serialize;
 use tauri::State;
 
@@ -18,6 +18,12 @@ pub struct CaptchaStart {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn login_status(core: State<'_, Core>) -> CmdResult<AuthStatus> {
     core.app()?.login_status().await
+}
+
+/// `account.folders`：登录账号自己的收藏夹与订阅。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn account_folders(core: State<'_, Core>) -> CmdResult<Vec<FolderEntry>> {
+    core.app()?.account_folders().await
 }
 
 #[tauri::command(rename_all = "snake_case")]

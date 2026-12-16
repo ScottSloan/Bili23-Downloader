@@ -44,6 +44,7 @@ macro_rules! all_commands {
             $crate::commands::config::config_schema,
             $crate::commands::config::config_export,
             $crate::commands::login::login_status,
+            $crate::commands::login::account_folders,
             $crate::commands::login::login_qr_start,
             $crate::commands::login::login_qr_cancel,
             $crate::commands::login::login_captcha_start,

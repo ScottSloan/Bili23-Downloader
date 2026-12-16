@@ -54,6 +54,8 @@ fn generate() -> Value {
         d::GeetestResult,
         d::SmsSent,
         d::SizeClass,
+        d::FolderEntry,
+        d::FolderKind,
         // 解析与选择
         d::ExpandPolicy,
         d::Projection,

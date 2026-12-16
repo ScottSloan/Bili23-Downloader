@@ -3,7 +3,7 @@
 //! 3.0 只有一个活跃账号（P2 清单 Q2）：凭据存在系统凭据库的 `account:{uid}`，当前 uid 记在 `device.json`。
 
 use bili23_api::auth::{self, Captcha, CredentialVault as _, GeetestResult, NavInfo, QrState};
-use bili23_domain::{AuthStatus, QrStart, SmsSent};
+use bili23_domain::{AuthStatus, FolderEntry, QrStart, SmsSent};
 use bili23_domain::{CoreError, ErrorCode, EventKind, LoginId, Scope};
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
@@ -55,6 +55,33 @@ impl App {
         let (info, raw) = auth::nav(&self.inner.api).await?;
         self.inner.risk.absorb_nav(&self.inner.api, &raw);
         Ok(auth_status(info))
+    }
+
+    /// 登录账号自己的收藏夹与订阅的收藏夹、合集（`account.folders`；P11、P12）。只查询本人的 uid（ADR-000 R6）。
+    /// 先列自己创建的收藏夹，再列订阅；订阅取不到时只返回收藏夹。
+    ///
+    /// # Errors
+    ///
+    /// 未登录（`AUTH_REQUIRED`）；取收藏夹列表时的网络与接口错误。
+    pub async fn account_folders(&self) -> Result<Vec<FolderEntry>, CoreError> {
+        let uid = self
+            .inner
+            .api
+            .cookies()
+            .credentials()
+            .and_then(|c| c.dede_user_id.parse::<u64>().ok())
+            .ok_or_else(|| CoreError::new(ErrorCode::AuthRequired, "not logged in"))?;
+        let api = &self.inner.api;
+        let (created, collected) = tokio::join!(
+            bili23_api::account::created_folders(api, uid),
+            bili23_api::account::collected(api, uid)
+        );
+        let mut out = created?;
+        match collected {
+            Ok(c) => out.extend(c),
+            Err(e) => tracing::warn!(code = %e.code, "订阅列表取不到：{}", e.dev_message),
+        }
+        Ok(out)
     }
 
     /// 凭据已写进 Cookie 存储之后：存凭据库、记当前账号、取账号信息并发出 `auth.state_changed`。

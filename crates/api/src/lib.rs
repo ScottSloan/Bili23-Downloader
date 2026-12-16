@@ -2,6 +2,7 @@
 //!
 //! 端点常量只能定义在 [`endpoints`] 中（R5 §5、ADR-000），由 `cargo xtask check-endpoints` 检查。
 
+pub mod account;
 pub mod auth;
 pub mod bvid;
 pub mod cdn;

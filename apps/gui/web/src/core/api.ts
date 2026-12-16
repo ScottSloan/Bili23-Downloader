@@ -4,6 +4,7 @@
  */
 import { call } from "./invoke";
 import type {
+  FolderEntry,
   AddSourcesResult,
   AppStatus,
   AuthStatus,
@@ -80,6 +81,12 @@ export const config = {
   schema: () => call<Record<string, unknown>>("config_schema"),
   /** 导出为 TOML 文本（不含凭据） */
   export: () => call<string>("config_export"),
+};
+
+/** 登录账号自己的数据（只读本人，ADR-000 R6） */
+export const account = {
+  /** 自己的收藏夹，以及订阅的收藏夹、合集 */
+  folders: () => call<FolderEntry[]>("account_folders"),
 };
 
 export const login = {

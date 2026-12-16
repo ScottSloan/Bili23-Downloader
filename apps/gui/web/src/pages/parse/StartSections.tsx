@@ -7,12 +7,16 @@
  * - 未登录时给出扫码登录；其他页面里可以用全局搜索（Ctrl+K）直接搜收藏夹名字打开。
  *
  * 稍后再看、历史记录用 core 的程序内部伪链接（`bili23://watch_later`、`bili23://history`）解析；
- * 收藏夹与订阅合集的列表要由 core 的账号用例提供（只读取登录账号自己的数据，ADR-000 R6），core 还没有这个用例
- * （P5-08，见 docs/phases/P5-backend-gaps.md），这里先说明，可以把收藏夹链接粘贴到上面解析。
+ * 收藏夹与订阅的收藏夹、合集由 core 的 `account.folders` 列出（只读取登录账号自己的数据，ADR-000 R6），
+ * 每一项带着可以直接解析的链接。追番列表还没有接入（P5-08）。
  * "最近解析"是本机界面偏好里记下的输入历史，没有记录时整块不显示。
  */
-import { Button, Text, makeStyles, mergeClasses, tokens, useRestoreFocusTarget } from "@fluentui/react-components";
-import { Clock20Regular, History20Regular, Star20Regular, Person20Regular } from "@fluentui/react-icons";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button, Spinner, Text, makeStyles, tokens, useRestoreFocusTarget } from "@fluentui/react-components";
+import { Clock20Regular, History20Regular, Star20Regular, Person20Regular, Folder20Regular, Stack20Regular, ArrowClockwise16Regular } from "@fluentui/react-icons";
+import { account } from "../../core/api";
+import { errorText } from "../../core/errors";
+import type { FolderEntry, FolderKind } from "../../core/types.gen";
 import { fmtWhen } from "../../util/format";
 import { useLoggedIn, useParse, useUi } from "../../store";
 import { useNotify } from "../../components/notify";
@@ -61,6 +65,8 @@ const useStyles = makeStyles({
   tileOn: { border: "1px solid var(--b23-brand)", background: "var(--b23-brand-softer)", ":hover": { background: "var(--b23-brand-soft)" } },
   icon: { width: "36px", height: "36px", borderRadius: "var(--b23-r-m)", display: "grid", placeItems: "center", background: "var(--b23-brand-softer)", color: "var(--b23-brand-fg)" },
   title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  text: { display: "grid", minWidth: 0 },
+  sub: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
   // 叠在按钮的点击层上面，才看得到自己的悬停提示
   lock: { position: "relative", zIndex: 1, marginLeft: "4px", verticalAlign: "-1px", color: tokens.colorNeutralForeground3 },
   check: { position: "absolute", top: "4px", right: "4px", zIndex: 1, opacity: 0, transitionProperty: "opacity", transitionDuration: tokens.durationFast },
@@ -91,6 +97,35 @@ export const ACCOUNT_LISTS = [
   { id: "history", title: "历史记录", url: "bili23://history", icon: <History20Regular /> },
 ] as const;
 
+const FOLDER_ICON: Record<FolderKind, ReactNode> = {
+  favorites: <Star20Regular />,
+  collected_favorites: <Folder20Regular />,
+  season: <Stack20Regular />,
+};
+const FOLDER_KIND: Record<FolderKind, string> = { favorites: "收藏夹", collected_favorites: "订阅的收藏夹", season: "订阅的合集" };
+
+/** 登录账号的收藏夹与订阅：登录后取一次；换账号、退出登录时重取或清空 */
+function useFolders(loggedIn: boolean) {
+  const [state, setState] = useState<{ list?: FolderEntry[]; error?: string; loading: boolean }>({ loading: false });
+  const [nonce, setNonce] = useState(0);
+  useEffect(() => {
+    if (!loggedIn) {
+      setState({ loading: false });
+      return;
+    }
+    let alive = true;
+    setState((x) => ({ ...x, loading: true, error: undefined }));
+    account
+      .folders()
+      .then((list) => alive && setState({ list, loading: false }))
+      .catch((e: unknown) => alive && setState({ error: errorText(e), loading: false }));
+    return () => {
+      alive = false;
+    };
+  }, [loggedIn, nonce]);
+  return { ...state, reload: () => setNonce((n) => n + 1) };
+}
+
 export function StartSections() {
   const s = useStyles();
   const loggedIn = useLoggedIn();
@@ -101,12 +136,20 @@ export function StartSections() {
   const clearRecent = useUi((x) => x.clearRecentParses);
   const notify = useNotify();
   const open = (url: string) => void openUrl(url).catch((e: unknown) => notify.error(e, "无法开始解析"));
+  const folders = useFolders(loggedIn);
 
   return (
     <div className={s.root}>
       <section className={s.section} aria-label="我的收藏">
         <div className={s.head}>
           <span className={s.headTitle}>我的收藏</span>
+          {folders.loading && <Spinner size="extra-tiny" />}
+          <span style={{ flex: 1 }} />
+          {loggedIn && !folders.loading && (
+            <Button size="small" appearance="subtle" icon={<ArrowClockwise16Regular />} onClick={folders.reload}>
+              刷新
+            </Button>
+          )}
         </div>
         {!loggedIn ? (
           <div className={s.login}>
@@ -117,7 +160,7 @@ export function StartSections() {
               <Text weight="semibold" block>
                 登录后在这里打开你的收藏
               </Text>
-              <span className={s.muted}>稍后再看、历史记录</span>
+              <span className={s.muted}>稍后再看、历史记录、收藏夹与订阅的合集</span>
             </div>
             <Button appearance="primary" onClick={() => setLoginOpen(true)} {...returnFocus}>
               扫码登录
@@ -134,18 +177,34 @@ export function StartSections() {
                   </button>
                 </div>
               ))}
+              {folders.list?.map((f) => (
+                <div key={`${f.kind}-${f.id}`} className={s.tile}>
+                  <button className={s.tileBtn} onClick={() => open(f.url)} title={f.title}>
+                    <span className={s.icon}>{FOLDER_ICON[f.kind]}</span>
+                    <span className={s.text}>
+                      <span className={s.title}>{f.title}</span>
+                      <span className={s.sub}>
+                        {FOLDER_KIND[f.kind]} · {f.media_count} 个内容{f.owner ? ` · ${f.owner}` : ""}
+                      </span>
+                    </span>
+                  </button>
+                </div>
+              ))}
             </div>
-            <div className={mergeClasses(s.login)} style={{ boxShadow: "none" }}>
-              <span className={s.icon}>
-                <Star20Regular />
-              </span>
-              <div style={{ flex: 1 }}>
-                <Text weight="semibold" block>
-                  收藏夹与订阅的合集暂时不能在这里列出
-                </Text>
-                <span className={s.muted}>可以把收藏夹或合集的链接粘贴到上面解析</span>
+            {folders.error && (
+              <div className={s.login}>
+                <span className={s.icon}>
+                  <Star20Regular />
+                </span>
+                <div style={{ flex: 1 }}>
+                  <Text weight="semibold" block>
+                    收藏夹列表没有取到
+                  </Text>
+                  <span className={s.muted}>{folders.error}；也可以把收藏夹或合集的链接粘贴到上面解析</span>
+                </div>
+                <Button onClick={folders.reload}>重试</Button>
               </div>
-            </div>
+            )}
           </>
         )}
       </section>

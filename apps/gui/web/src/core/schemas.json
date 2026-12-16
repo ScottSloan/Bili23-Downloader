@@ -1658,6 +1658,81 @@
       ],
       "type": "object"
     },
+    "FolderEntry": {
+      "description": "登录账号自己的收藏夹与订阅（`account.folders`；只读本人数据，ADR-000 R6）。\n每一项给出可以直接解析的链接，界面点开后走普通的解析流程。",
+      "properties": {
+        "cover": {
+          "description": "封面地址（接口给出时）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "收藏夹或合集的 ID",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FolderKind"
+            }
+          ],
+          "description": "种类"
+        },
+        "media_count": {
+          "description": "内容数",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "创建者（订阅的收藏夹与合集）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "标题",
+          "type": "string"
+        },
+        "url": {
+          "description": "解析用的链接",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "title",
+        "media_count",
+        "url"
+      ],
+      "type": "object"
+    },
+    "FolderKind": {
+      "description": "账号侧列表中一项的种类（`account.folders`）。",
+      "oneOf": [
+        {
+          "const": "favorites",
+          "description": "自己创建的收藏夹",
+          "type": "string"
+        },
+        {
+          "const": "collected_favorites",
+          "description": "订阅的别人的收藏夹",
+          "type": "string"
+        },
+        {
+          "const": "season",
+          "description": "订阅的合集",
+          "type": "string"
+        }
+      ]
+    },
     "GeetestResult": {
       "description": "geetest 完成后的结果（前端回传）。",
       "properties": {
@@ -4597,6 +4672,12 @@
     },
     "FindMovedReport": {
       "$ref": "#/definitions/FindMovedReport"
+    },
+    "FolderEntry": {
+      "$ref": "#/definitions/FolderEntry"
+    },
+    "FolderKind": {
+      "$ref": "#/definitions/FolderKind"
     },
     "GeetestResult": {
       "$ref": "#/definitions/GeetestResult"

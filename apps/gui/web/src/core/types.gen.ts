@@ -128,6 +128,13 @@ export type EventKind = ("parse.source_added" | "parse.source_state_changed" | "
  */
 export type ExpandPolicy = ("natural" | "target_only")
 /**
+ * 账号侧列表中一项的种类（`account.folders`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "FolderKind".
+ */
+export type FolderKind = ("favorites" | "collected_favorites" | "season")
+/**
  * 内容类型（替代 2.x 的 VIDEO / BANGUMI / CHEESE / LESSON / AUDIO 位）。
  * 同时是命名变量 `content_kind` 的取值（草案 02 §4.2）。
  * 
@@ -427,6 +434,8 @@ ErrorCode?: ErrorCode
 EventKind?: EventKind
 ExpandPolicy?: ExpandPolicy
 FindMovedReport?: FindMovedReport
+FolderEntry?: FolderEntry
+FolderKind?: FolderKind
 GeetestResult?: GeetestResult
 ItemDetail?: ItemDetail
 LibraryListQuery?: LibraryListQuery
@@ -898,6 +907,43 @@ found: [number, string][]
  * 仍然缺失的文件数
  */
 still_missing: number
+}
+/**
+ * 登录账号自己的收藏夹与订阅（`account.folders`；只读本人数据，ADR-000 R6）。
+ * 每一项给出可以直接解析的链接，界面点开后走普通的解析流程。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "FolderEntry".
+ */
+export interface FolderEntry {
+/**
+ * 封面地址（接口给出时）
+ */
+cover?: (string | null)
+/**
+ * 收藏夹或合集的 ID
+ */
+id: number
+/**
+ * 种类
+ */
+kind: FolderKind
+/**
+ * 内容数
+ */
+media_count: number
+/**
+ * 创建者（订阅的收藏夹与合集）
+ */
+owner?: (string | null)
+/**
+ * 标题
+ */
+title: string
+/**
+ * 解析用的链接
+ */
+url: string
 }
 /**
  * geetest 完成后的结果（前端回传）。
