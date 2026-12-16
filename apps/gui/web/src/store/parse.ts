@@ -375,12 +375,13 @@ export const useParse = create<ParseState>((set, get) => {
       const view = get().sessions.find((x) => x.id === sessionId);
       if (!view) return ids;
       const pending = [...leaves(view)].filter((i) => i.unresolved && ids.includes(i.id)).map((i) => i.id);
-      if (!pending.length) return ids;
-      const op = await parseApi.resolveNodes(sessionId, pending);
-      pendingOps.set(op, sessionId);
-      await waitOperation(op);
-      await refresh(sessionId);
-      // 展开后，原来的节点变成多P稿件（带分P）或仍是条目
+      if (pending.length) {
+        const op = await parseApi.resolveNodes(sessionId, pending);
+        pendingOps.set(op, sessionId);
+        await waitOperation(op);
+        await refresh(sessionId);
+      }
+      // 展开后，原来的节点变成多P稿件（带分P）或仍是条目；之前已经展开过的（例如在下载选项里预览过）同样换成分P
       const after = get().sessions.find((x) => x.id === sessionId);
       if (!after) return ids;
       const parts = new Map<string, string[]>();

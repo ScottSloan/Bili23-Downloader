@@ -16,7 +16,8 @@ export class CoreFailure extends Error {
   }
 }
 
-function isCoreError(v: unknown): v is CoreError {
+/** 是否是 core 的错误对象（命令失败时的返回值，或结果里带的 `error` 字段）。 */
+export function isCoreError(v: unknown): v is CoreError {
   return typeof v === "object" && v !== null && "code" in v && "category" in v;
 }
 

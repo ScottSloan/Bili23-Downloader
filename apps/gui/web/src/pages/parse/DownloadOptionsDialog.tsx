@@ -39,7 +39,7 @@ import type { ParseItem, ParseSession } from "../../model/parse";
 import { AUDIO_QUALITIES, AUDIO_QUALITY_LABEL, VIDEO_CODECS, VIDEO_CODEC_LABEL, VIDEO_QUALITIES, VIDEO_QUALITY_LABEL, firstChoice, priorityFrom } from "../../model/quality";
 import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/extras";
 import { fmtBytes } from "../../util/format";
-import { useConfig, useConfigValue, useDefaultOutputDir, useUi } from "../../store";
+import { useConfig, useConfigValue, useDefaultOutputDir, useParse, useUi } from "../../store";
 import { useSurfaceMotion } from "../../theme/context";
 import { Cover } from "../../components/Cover";
 import { DirPicker } from "../../components/DirPicker";
@@ -196,6 +196,7 @@ export function DownloadOptionsDialog({
   const ask = useUi((x) => x.askDownloadOptions);
   const setAsk = useUi((x) => x.setAskDownloadOptions);
   const setConfig = useConfig((x) => x.set);
+  const prepareDownload = useParse((x) => x.prepareDownload);
   const fresh = (): Draft => ({ streams: "av", qn: null, codecid: null, audioId: null, extras: extrasDefault, outputDir: null });
   const [d, setD] = useState<Draft>(fresh);
   const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
@@ -227,8 +228,10 @@ export function DownloadOptionsDialog({
     if (!open || !previewId) return;
     let alive = true;
     setInfo(null);
-    media
-      .streamOptions(session.id, [previewId])
+    // 历史记录、收藏夹等来源的条目要先二次解析（core 的 `parse.resolve_nodes`）才能取流；
+    // 多 P 稿件展开后取第一个分 P 的流作预览。建任务时会沿用这次展开的结果
+    prepareDownload(session.id, [previewId])
+      .then((ids) => media.streamOptions(session.id, [ids[0] ?? previewId]))
       .then(([r]) => {
         if (!alive) return;
         setInfo({ id: previewId, info: r?.info ?? undefined, error: r?.error ? errorText(r.error) : r?.info ? undefined : "没有可用的流" });
@@ -237,7 +240,7 @@ export function DownloadOptionsDialog({
     return () => {
       alive = false;
     };
-  }, [open, previewId, session.id]);
+  }, [open, previewId, session.id, prepareDownload]);
 
   const fetching = !info || info.id !== previewId;
   const si = info?.info;

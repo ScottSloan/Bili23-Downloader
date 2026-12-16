@@ -2,7 +2,7 @@
  * 错误码 → 界面文案（ADR-006 §6：core 只给错误码与结构化参数，文案由前端生成）。
  * 对照 CLI 的 apps/cli/src/msg.rs，去掉了命令行的用法提示，改为界面上的说法。
  */
-import { CoreFailure } from "./invoke";
+import { CoreFailure, isCoreError } from "./invoke";
 import type { CoreError, ErrorCode } from "./types.gen";
 
 const BASE: Record<ErrorCode, string> = {
@@ -147,9 +147,10 @@ export function describeError(e: CoreError): string {
   return out;
 }
 
-/** 任意异常的说明：core 的错误按错误码，其他按消息。 */
+/** 任意异常的说明：core 的错误（抛出的，或结果里带的错误对象）按错误码，其他按消息。 */
 export function errorText(e: unknown): string {
   if (e instanceof CoreFailure) return describeError(e.error);
+  if (isCoreError(e)) return describeError(e);
   if (e instanceof Error) return e.message;
   return String(e);
 }
