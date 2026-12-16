@@ -4,7 +4,7 @@
  * 从一个视图"飞"到另一个视图的对应位置，帮助用户理解"这是同一批条目"（ADR-008 的布局动画）。
  */
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, Checkbox, SpinButton, Spinner, Text, Tooltip, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { Button, Checkbox, Text, Tooltip, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import {
   ChevronDown16Regular,
   ChevronRight16Regular,
@@ -20,7 +20,8 @@ import { FlagBadges, LibIcon, QualityBadge } from "../../components/LibBadge";
 import { PAGE_PAD } from "../../components/PageTitle";
 import { VirtualRows } from "../../components/VirtualRows";
 import { useMarquee, type MarqueePhase } from "../../components/marquee";
-import { LOAD_ALL_CAP, useParse, useUi, type TreeColumnKey } from "../../store";
+import { useParse, useUi, type TreeColumnKey } from "../../store";
+import { Pager, isPaged } from "./Pager";
 import { useNotify } from "../../components/notify";
 import { COLUMN_GAP, TreeHeader, durationOf, gridTemplate, sortItems } from "./treeColumns";
 import { cardRows, rowIndexOf, selectableIds, treeRows, triState, type Row } from "./rows";
@@ -433,63 +434,13 @@ function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onC
           )}
         </div>
       </div>
-      {(src.state === "partial" || src.state === "loading") && <LoadMore src={src} sessionId={sessionId} />}
+      {isPaged(src) && <Pager src={src} sessionId={sessionId} compact />}
       {src.state === "failed" && (
         <Button size="small" icon={<ArrowClockwise16Regular />} onClick={() => void retrySource(sessionId, src.id).catch((e: unknown) => notify.error(e, "重新解析失败"))}>
           重试
         </Button>
       )}
     </div>
-  );
-}
-
-/**
- * 分页来源（收藏夹、UP 主空间等）的"再加载几页"：数字框选页数（默认 1，最多到剩余页数），
- * 也可以一次加载剩下的全部；只剩一页时就是一个按钮。加载中显示进度，期间不能再点。
- * 批量解析里放在来源行右端，只有一个来源时放在会话头里。
- */
-export function LoadMore({ src, sessionId }: { src: ParseSource; sessionId: string }) {
-  const loadPages = useParse((x) => x.loadPages);
-  const loadAll = useParse((x) => x.loadAll);
-  const notify = useNotify();
-  // 游标分页的来源（历史记录等）不知道总页数
-  const known = src.pagesTotal !== undefined;
-  const left = known ? Math.max(0, src.pagesTotal! - (src.pagesLoaded ?? 0)) : Infinity;
-  const [n, setN] = useState(1);
-  const count = Math.min(Math.max(1, n), Number.isFinite(left) ? left || 1 : 99);
-  const run = (p: Promise<void>) => void p.catch((e: unknown) => notify.error(e, "加载失败"));
-  if (src.state === "loading")
-    return <Spinner size="tiny" label="正在加载…" labelPosition="after" style={{ flexShrink: 0 }} />;
-  if (left === 1)
-    return (
-      <Button size="small" style={{ flexShrink: 0 }} onClick={() => run(loadPages(sessionId, src.id, 1))}>
-        加载最后 1 页
-      </Button>
-    );
-  return (
-    <span style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }} data-no-marquee>
-      <SpinButton
-        size="small"
-        min={1}
-        max={Number.isFinite(left) ? left : 99}
-        value={count}
-        onChange={(_, d) => {
-          const v = d.value ?? Number(d.displayValue);
-          if (Number.isFinite(v)) setN(v as number);
-        }}
-        style={{ width: 72 }}
-        aria-label="再加载的页数"
-      />
-      <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-        页
-      </Text>
-      <Button size="small" onClick={() => run(loadPages(sessionId, src.id, count))}>
-        再加载
-      </Button>
-      <Button size="small" appearance="subtle" onClick={() => run(loadAll(sessionId, src.id))}>
-        {known && left <= LOAD_ALL_CAP ? `全部加载（剩 ${left} 页）` : `继续加载（最多 ${LOAD_ALL_CAP} 页）`}
-      </Button>
-    </span>
   );
 }
 

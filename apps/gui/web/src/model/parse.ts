@@ -62,6 +62,8 @@ export interface ParseItem {
   time?: number;
   /** UP 主或出品方 */
   up?: string;
+  /** 所在页码（分页来源；不分页的来源都是 1） */
+  page: number;
 }
 
 export interface ParseGroup {
@@ -89,6 +91,8 @@ export interface ParseSource {
   paused?: boolean;
   pagesLoaded?: number;
   pagesTotal?: number;
+  /** 已加载的页码（升序） */
+  loadedPages: number[];
   /** 下一个要加载的页码 */
   nextPage?: number;
   /** core 建议勾选的条目（目标定位结果 + 默认策略） */
@@ -232,6 +236,7 @@ function itemOf(n: NodeView, src: SourceSummary, targets: Set<string>, hints: Hi
     sourceKey: key,
     time: timeOf(n, src.link_kind),
     up: it.uploader?.name || undefined,
+    page: it.page,
     ...libStatus(key, hints),
   };
 }
@@ -292,6 +297,7 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
       const parent: ParseItem = {
         id: n.node_id,
         order: first?.order ?? 0,
+        page: first?.page ?? 1,
         title: n.title,
         duration: parts.reduce((t, p) => t + p.duration, 0),
         cover: first?.cover,
@@ -338,6 +344,7 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
       paused: src.state === "paused" || undefined,
       pagesLoaded,
       pagesTotal,
+      loadedPages: [...src.loaded_pages].sort((a, b) => a - b),
       nextPage: src.exhausted ? undefined : maxPage + 1,
       suggested: src.suggested,
       groups,

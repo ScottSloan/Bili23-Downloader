@@ -34,6 +34,11 @@ interface ParseState {
   sort: Record<string, SortState>;
   /** 收起的来源、分组、多P稿件（节点 ID 在所有会话里不重复） */
   collapsed: Set<string>;
+  /**
+   * 分页来源当前看的页（按来源 ID；来源 ID 在所有会话里不重复）。没有记录时看已加载的最小页码；
+   * 0 表示把已加载的各页连在一起看（"加载全部"之后）。只影响显示，勾选跨页保留
+   */
+  page: Record<string, number>;
   /** 还没有任何结果、正在解析的标签页（显示骨架屏） */
   loadingIds: Set<string>;
   /** 新建会话失败等不属于某个来源的错误 */
@@ -55,8 +60,8 @@ interface ParseState {
   closeNewTab: () => void;
   /** 解析链接：text 可以是多行，一行一个链接，放在同一个新标签页里 */
   openUrl: (text: string) => Promise<void>;
-  /** 分页来源再加载 n 页 */
-  loadPages: (sessionId: string, sourceId: string, n: number) => Promise<void>;
+  /** 翻到分页来源的第 n 页（还没加载时让 core 加载它）；0 = 连起来看已加载的全部页 */
+  goPage: (sessionId: string, sourceId: string, n: number) => Promise<void>;
   /** 加载分页来源的全部页（上限 LOAD_ALL_CAP 页） */
   loadAll: (sessionId: string, sourceId: string) => Promise<void>;
   /** 重新解析一个来源（失败或风控暂停后） */
@@ -214,6 +219,7 @@ export const useParse = create<ParseState>((set, get) => {
     query: {},
     sort: {},
     collapsed: new Set(),
+    page: {},
     loadingIds: new Set(),
     lastError: null,
     init: () => {
@@ -353,15 +359,17 @@ export const useParse = create<ParseState>((set, get) => {
         throw e;
       }
     },
-    loadPages: async (sessionId, sourceId, n) => {
+    goPage: async (sessionId, sourceId, n) => {
       const src = get().sessions.find((x) => x.id === sessionId)?.sources.find((x) => x.id === sourceId);
-      const from = src?.nextPage;
-      if (!from) return;
-      const op = n <= 1 ? await parseApi.loadMore(sessionId, sourceId) : await parseApi.loadRange(sessionId, sourceId, from, from + n - 1);
+      if (!src) return;
+      set((s) => ({ page: { ...s.page, [sourceId]: n } }));
+      if (n <= 0 || src.loadedPages.includes(n)) return;
+      const op = await parseApi.loadPage(sessionId, sourceId, n);
       pendingOps.set(op, sessionId);
       scheduleRefresh(sessionId, 0);
     },
     loadAll: async (sessionId, sourceId) => {
+      set((s) => ({ page: { ...s.page, [sourceId]: 0 } }));
       const op = await parseApi.loadAll(sessionId, sourceId, LOAD_ALL_CAP);
       pendingOps.set(op, sessionId);
       scheduleRefresh(sessionId, 0);

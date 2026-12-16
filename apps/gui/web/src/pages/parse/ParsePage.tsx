@@ -67,8 +67,9 @@ import { getDirection } from "../../theme/directions";
 import { leaves, type ParseItem, type ParseSession } from "../../model/parse";
 import { Cover } from "../../components/Cover";
 import { enter, exit, layoutSpring } from "../../theme/motion";
-import { CardView, LoadMore, TreeView, type PickMods } from "./Views";
+import { CardView, TreeView, type PickMods } from "./Views";
 import { hasMatch, locate, orderedSelectable } from "./rows";
+import { Pager, isPaged, pageView } from "./Pager";
 import type { MarqueePhase } from "../../components/marquee";
 import { DEFAULT_CREATE_OPTIONS, DownloadOptionsDialog, useOptionChips } from "./DownloadOptionsDialog";
 import { task as taskApi } from "../../core/api";
@@ -150,6 +151,8 @@ const useStyles = makeStyles({
   meta: { display: "flex", alignItems: "center", gap: "8px", color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, flexWrap: "wrap" },
   results: { flex: 1, minHeight: 0, position: "relative" },
   viewLayer: { position: "absolute", inset: 0 },
+  // 单个分页来源的页码条：结果区下方、底栏上方，居中（B 站网页端的位置）
+  pagerBar: { display: "flex", justifyContent: "center", padding: `8px ${PAGE_PAD.x}px`, borderTop: "1px solid var(--b23-stroke)", flexShrink: 0 },
   dock: {
     display: "flex",
     alignItems: "center",
@@ -398,8 +401,6 @@ function SessionHead({ session, actions }: { session: ParseSession; actions: Rea
     );
   }
   const src = session.sources[0];
-  // 收藏夹这类来源一次只加载一部分，剩下的页从这里继续加载
-  const paged = src.state === "partial" || src.state === "loading";
   return (
     <div className={s.head}>
       <div className={s.headCover}>
@@ -411,11 +412,7 @@ function SessionHead({ session, actions }: { session: ParseSession; actions: Rea
           <Badge appearance="filled" color="brand" size="small" shape="rounded">
             {src.kindLabel}
           </Badge>
-          <span>
-            {src.upName}
-            {paged && ` · 已加载 ${src.pagesLoaded}/${src.pagesTotal} 页`}
-          </span>
-          {paged && <LoadMore key={src.id} src={src} sessionId={session.id} />}
+          {src.upName && <span>{src.upName}</span>}
         </div>
       </div>
       {right}
@@ -571,13 +568,17 @@ export function ParsePage() {
   const selection = session ? (selMap[session.id] ?? new Set<string>()) : new Set<string>();
   const loading = session ? loadingIds.has(session.id) : false;
   const all = useMemo(() => (session ? [...leaves(session)] : []), [session]);
+  // 分页来源只显示当前页（勾选与建任务仍以整个会话为准）
+  const pageMap = useParse((x) => x.page);
+  const goPage = useParse((x) => x.goPage);
+  const shown = useMemo(() => (session ? pageView(session, pageMap) : undefined), [session, pageMap]);
   const selectedItems = useMemo(() => all.filter((i) => selection.has(i.id)), [all, selection]);
   const onToggle = useCallback((ids: string[], on: boolean) => session && toggle(session.id, ids, on), [session, toggle]);
 
   // ---- 多选：普通点击只选这一项；Ctrl 切换；Shift 从锚点连续选择（Ctrl+Shift 追加）；点复选框只切换这一项 ----
   const anchor = useRef<Record<string, string>>({});
-  const order = useMemo(() => (session ? orderedSelectable(session, query.toLowerCase()) : []), [session, query]);
-  const noHit = useMemo(() => !!query && !!session && !hasMatch(session, query.toLowerCase()), [session, query]);
+  const order = useMemo(() => (shown ? orderedSelectable(shown, query.toLowerCase()) : []), [shown, query]);
+  const noHit = useMemo(() => !!query && !!shown && !hasMatch(shown, query.toLowerCase()), [shown, query]);
   // 回调里读最新的选择与顺序，回调本身保持稳定（卡片是 memo 的）
   const latest = useRef({ selection, order, session });
   latest.current = { selection, order, session };
@@ -647,7 +648,12 @@ export function ParsePage() {
       // 要看的条目可能被筛掉了，或者藏在收起的来源、分组里
       clearFilter(session.id);
       const at = locate(session, searchFocus.itemId);
-      if (at) setCollapsed([at.src.id, at.group.id, at.parent?.id ?? ""], false);
+      if (at) {
+        setCollapsed([at.src.id, at.group.id, at.parent?.id ?? ""], false);
+        // 条目在分页来源的另一页上：先翻到那一页
+        const page = (at.parent ?? at.group.items.find((i) => i.id === searchFocus.itemId))?.page;
+        if (page && isPaged(at.src) && (pageMap[at.src.id] ?? at.src.loadedPages[0]) !== page) void goPage(session.id, at.src.id, page);
+      }
       setFocus({ id: searchFocus.itemId, nonce: Date.now(), flash: true });
       setSearchFocus(null);
       // 已经有要看的条目，不再滚到"链接指向"的那一项
@@ -658,7 +664,7 @@ export function ParsePage() {
     shownTarget.add(session.id);
     const t = all.find((i) => i.isTarget);
     setFocus(t ? { id: t.id, nonce: Date.now() } : null);
-  }, [session, loading, searchFocus, setSearchFocus, all, clearFilter, setCollapsed]);
+  }, [session, loading, searchFocus, setSearchFocus, all, clearFilter, setCollapsed, pageMap, goPage]);
   // 闪过之后去掉标记：条目滚出视口再滚回来、切换视图时不会重播（nonce 不变，不会再次滚动）
   useEffect(() => {
     if (!focus?.flash) return;
@@ -962,16 +968,21 @@ export function ParsePage() {
               <LayoutGroup id={`views-${session.id}`}>
                 {view === "cards" ? (
                   <motion.div key="cards" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1, transition: enter }}>
-                    <CardView session={session} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} flat={dir.flatCards} query={query} />
+                    <CardView session={shown!} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} flat={dir.flatCards} query={query} />
                   </motion.div>
                 ) : (
                   <motion.div key="tree" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1, transition: enter }}>
-                    <TreeView session={session} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} query={query} />
+                    <TreeView session={shown!} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} query={query} />
                   </motion.div>
                 )}
               </LayoutGroup>
             )}
           </div>
+          {session.sources.length === 1 && isPaged(session.sources[0]) && (
+            <div className={s.pagerBar}>
+              <Pager key={session.sources[0].id} src={session.sources[0]} sessionId={session.id} />
+            </div>
+          )}
           <div className={s.dock}>
             <div style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
               <Text weight="semibold">
