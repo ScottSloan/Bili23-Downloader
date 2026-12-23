@@ -1,6 +1,6 @@
 # 推迟事项总表
 
-> 状态：**v1.6（2026-12-04，对照基准切换到 v2.22.0）**。v1.6 新增 P5-32（剪贴板与分享文案中提取链接，2.x #525）、P5-33（GUI 产物启动自检，2.x #571）、P5-34（不支持系统主题通知时降级，2.x `51bd0389`），P5-30、P5-31 的 2.x 提交哈希按 tag 更正（第 5.5 节）。v1.5（2026-12-04，对齐 2.x #569 等冻结点之后的提交）新增 P5-30（GUI 未登录下载确认，2.x #544）、P5-31（退出时交出剪贴板，2.x #563），P5-26 的键名随 `download.cdn_mirrors` 更新（第 5.4 节）。v1.4（2026-12-01，CLI 易用性第 2 轮）新增 P5-27、P5-28、POST-05、MAN-07、NO-09（第 5.3 节），P5-28 在同一轮中修复、结案为 DONE-34；之后按维护者的要求登记 P5-29（CLI 多语言）。v1.3（U 轨道前的文档整理）结案 L31-04（DONE-33），新增 P5-24～P5-26（第 5.2 节）。v1.2 关闭 P4 组（第 3.1 节；15 条完成，移入第 4 节 DONE-18～DONE-28、DONE-30～DONE-32），P4-06 转为 MAN-05，新增 P5-22、P5-23、MAN-06。v1.1 加入文档核对新增的 15 条（第 1 节）。维护者确认第 2 节的 10 条全部按建议处理；STATUS 第 4 节已改为按去向分组的精简版，第 5 节的过时说法已同步修改。
+> 状态：**v1.7（2026-12-23，P5 收尾）**。v1.7 有 18 条 P5 事项完成、移到第 4 节，新增 P5-35～P5-37；汇总表中"原先未登记""经拍板"两栏仍是 v1.6 的数字。v1.6 新增 P5-32（剪贴板与分享文案中提取链接，2.x #525）、P5-33（GUI 产物启动自检，2.x #571）、P5-34（不支持系统主题通知时降级，2.x `51bd0389`），P5-30、P5-31 的 2.x 提交哈希按 tag 更正（第 5.5 节）。v1.5（2026-12-04，对齐 2.x #569 等冻结点之后的提交）新增 P5-30（GUI 未登录下载确认，2.x #544）、P5-31（退出时交出剪贴板，2.x #563），P5-26 的键名随 `download.cdn_mirrors` 更新（第 5.4 节）。v1.4（2026-12-01，CLI 易用性第 2 轮）新增 P5-27、P5-28、POST-05、MAN-07、NO-09（第 5.3 节），P5-28 在同一轮中修复、结案为 DONE-34；之后按维护者的要求登记 P5-29（CLI 多语言）。v1.3（U 轨道前的文档整理）结案 L31-04（DONE-33），新增 P5-24～P5-26（第 5.2 节）。v1.2 关闭 P4 组（第 3.1 节；15 条完成，移入第 4 节 DONE-18～DONE-28、DONE-30～DONE-32），P4-06 转为 MAN-05，新增 P5-22、P5-23、MAN-06。v1.1 加入文档核对新增的 15 条（第 1 节）。维护者确认第 2 节的 10 条全部按建议处理；STATUS 第 4 节已改为按去向分组的精简版，第 5 节的过时说法已同步修改。
 > 维护：新增或关闭推迟项时，先改本文对应分组，再同步 STATUS 第 4 节的计数与一句话摘要；每个阶段收尾时核对一遍本组。
 > 用途：把散落在 STATUS 第 4 节、P0～P3 的报告与清单、半期审计、ADR、porting-ledger、Plan、设计草案中的"推迟 / 延后 / 暂不 / 留到某阶段 / 待补录"条目汇总到一处，逐条核对现状，并按去向重新分组。STATUS 第 4 节只保留按去向分组的摘要，详细内容以本文为准。
 
@@ -22,15 +22,15 @@
 | 去向 | 条数 | 其中 ☆ 原先未登记 | 其中经拍板 |
 |---|---:|---:|---:|
 | P4（CLI alpha） | 0 | 0 | 0 |
-| P5（GUI，3.0 beta） | 33 | 14 | 10 |
+| P5（GUI，3.0 beta） | 18 | 14 | 10 |
 | P6（3.0 正式版之前） | 7 | 3 | 2 |
 | 3.1 及以后 | 3 | 0 | 0 |
 | 3.0 之后（P7、直播、其他 backlog） | 5 | 0 | 1 |
 | 等素材再补录 | 6 | 2 | 0 |
 | 需要你在本机手动操作 | 7 | 1 | 3 |
 | 永久不做 | 9 | 2 | 0 |
-| **合计（仍需跟踪）** | **70** | **22** | **16** |
-| 已完成或已结案（第 4 节，移出跟踪） | 34 | — | — |
+| **合计（仍需跟踪）** | **55** | **22** | **16** |
+| 已完成或已结案（第 4 节，移出跟踪） | 52 | — | — |
 
 "其中经拍板"一栏：v1.1 只计第 2 节的拍板；自 v1.2 起也计入 P4 清单中经维护者确认的去向（Q7 → P5-22、Q8 → P5-23、Q12 → MAN-05，以及 MAN-06）。v1.3 新增的 P5-24～P5-26 与 L31-04 结案经维护者在文档整理中确认，不计入此栏。v1.5 的 P5-30、P5-31 与 v1.6 的 P5-32～P5-34 是对齐执行清单中经维护者确认的去向，计入此栏。
 
@@ -83,38 +83,23 @@
 | 编号 | 事项 | 状态 | 出处 | 备注 |
 |---|---|---|---|---|
 | P5-01 | NSIS 卸载程序签名（`bundle.windows.signCommand`） | 仍有效 | STATUS §4；ADR-005"P0 实测与回填"；P0 报告 §4 | |
-| P5-02 | "数据根目录与 Tauri path API 一致"的断言 | 仍有效 | STATUS §4；P1 清单第 8 项；P1 报告 §4 | |
 | P5-03 | 登录的真实流程：短信（WebView 中完成极验）；扫码真实走查；扫码与短信接口字段的人工核对 | 仍有效；**可合并** | STATUS §4（短信）；P2 清单 Q12、第 4 项"风险"；P2 报告 §4（扫码 U5 ☆） | 短信已登记，扫码与字段核对未登记，合成一条。P4：CLI 只做扫码与导入 Cookie（P4 清单 Q6），扫码已在干净环境验收中真实走过一次（P4 报告 §2） |
-| P5-04 | 自定义命名规则的存储（`naming.bindings` 指向的规则库）与 `naming.import_v2` 的入口 | 已完成（2026-12-23，P5 收尾时移入已完成） | STATUS §4；P3 报告 §3、§7 | `crates/app/src/naming_rules.rs`；规则存在配置目录的 `naming-rules.json`；`crates/app/tests/naming_rules.rs` |
-| P5-05 | GUI 侧性能：解析列表渲染、冷启动、常驻内存，加上 WebView 后重测峰值内存 | 仍有效；**可合并** | STATUS §4（GUI 渲染）；R7 §3、§4；R7 §5.2；P3 清单 Q16③ ☆ | |
+| P5-05 | GUI 侧性能：解析列表渲染、冷启动、常驻内存，加上 WebView 后重测峰值内存 | 部分完成（2026-12-23）：冷启动、长列表达标，常驻内存超出预算，等 W25；下载中的峰值内存随长测（MAN-03）一起测 | STATUS §4（GUI 渲染）；R7 §3、§4；R7 §5.2；P3 清单 Q16③ ☆ | |
 | P5-06 | macOS / Linux 的性能基线 | 前提被取代 → **已改写**（拍板 #5） | STATUS §4；R7 §3 | 有实机时在本机测；没有就不做，3.0 发布清单注明只有 Windows 的基线 |
 | P5-07 ☆ | 解析会话按总内存预算触发休眠 | 仍有效 | 草案 01 §9；P2 清单 W6 | 与 STATUS 第 3 节 W10 一起在 P5 实测后定 |
-| P5-08 ☆ | 账号侧列表 P11～P13（本人的收藏夹、订阅合集、追番）的 app 用例与命名 | **已完成（2026-12-23）**：收藏夹与订阅为 `account.folders`，追番追剧为 `account.follows`（按页） | P2 清单第 6 项；R5 §9 第 2 项 | 追番接口还没有用真实账号跑过；录制归入阶段收尾 |
 | P5-09 ☆ | `cache.db`：有缩略图索引或界面状态缓存的需求时再建 | 仍有效 | P3 清单 Q14 | |
-| P5-10 ☆ | ADR-002 的 P5 验收：Tauri 平台配置项、WebView2 `EBWebView` 的实际位置、与 2.22 并存安装、"检测到已安装的 2.22"的提示 | 仍有效；**前提部分被取代** | ADR-002"验证方式（P5 验收）"、第 3 节 | 原文写"只能在干净的虚拟机或 CI runner 上验证"，CI 不再跑测试，只剩本机虚拟机 |
+| P5-10 ☆ | ADR-002 的 P5 验收：Tauri 平台配置项、WebView2 `EBWebView` 的实际位置、与 2.22 并存安装、"检测到已安装的 2.22"的提示 | 部分完成（2026-12-23）：检测旧版并提示已实现（安装程序与首次启动各一处）；`EBWebView` 在 `%LOCALAPPDATA%\\com.scottsloan.bili23.next\\` 下，与 2.x 不重叠。并存安装还没有实际装过 | ADR-002"验证方式（P5 验收）"、第 3 节 | 原文写"只能在干净的虚拟机或 CI runner 上验证"，CI 不再跑测试，只剩本机虚拟机 |
 | P5-11 ☆ | macOS entitlements 最小化（原则上不再需要 `allow-unsigned-executable-memory`、`disable-library-validation`）实测 | 仍有效 | ADR-005 §2 签名表 | |
-| P5-12 ☆ | `.gitignore` 补 `apps/gui/**/dist/` | **已完成（2026-12-23）**：`.gitignore` 已有 `/apps/gui/**/dist/` | 审计 D.4 | 前端构建产物 |
 | P5-13 ☆ | Plan 6.2 排在 P5 的验证：#508 Win11 云母效果、#471 VoiceOver 冒烟、macOS 全屏标题栏 | 仍有效 | Plan 6.2；ledger 第 3 行 | 进 U2 spike 与发布前人工走查清单 |
-| P5-14 ☆ | ledger 中留给 P5 的收尾：第 4 行界面性能预算复测、第 12 行"并行合并"的设置页说明、第 2 行 2.22 译文用语表作为 i18n 参考词表 | 仍有效 | ledger 第 2、4、12 行 | |
+| P5-14 ☆ | ledger 中留给 P5 的收尾：第 4 行界面性能预算复测、第 12 行"并行合并"的设置页说明、第 2 行 2.22 译文用语表作为 i18n 参考词表 | 部分完成（2026-12-23）：并行合并的说明与译文已完成；界面性能见 [P5 报告](phases/P5-report.md)第 2 节 | ledger 第 2、4、12 行 | |
 | P5-15 | 首个 `v3.*` tag 前：验证 #555 的修复（macOS 两种架构、Linux AppImage 的 FFmpeg 核对）；`cargo xtask pre-release` 第一次完整运行 | 仍有效 | STATUS §4（#555）；P3 报告 §2.5、§4；审计 F 节"验证"☆ | 拍板 #6：P4 不发 tag，留在 P5；推 tag 前先在本机跑 `pre-release` |
-| P5-16 ☆ | 前端测试（Vitest、Playwright 视觉回归、tauri-driver）原计划在 CI 中运行，前端 lint 与类型检查"每次提交跑" | **前提被取代** | Plan 10.2、10.4；R4 第 206 行；ADR-008"测试" | 按 ADR-009：前端 lint 与类型检查可以进 CI（静态），组件测试与端到端在本机运行并纳入 `pre-release` |
-| P5-17 ☆ | `bili23 doctor --bundle` 导出脱敏诊断包 | **已完成（2026-12-23）**：`crates/app/src/bundle.rs`，设置页"诊断"有同样的入口 | Plan 10.3"可观测性" | 自检结果、`config.export`、最近 7 个日志与崩溃报告；全部文本再过一遍 `redact`，用户目录换成 `~`；凭据库与各数据库不进包 |
-| P5-18 ☆ | 解析列表的库内状态与任务状态：节点没有 `library_state` / `task_state` 字段，没有订阅 `library.item_changed` 去发 `NodesUpdated`；目前只有选择表达式 `not-in-library` 会查库 | 已完成（2026-12-23，P5 收尾时移入已完成） | 草案 01 §3、§10；草案 03 §6.3、§10；`crates/domain/src/session.rs:109-121` | P4 没有做（`parse` 不输出库内状态，CLI 用 `library lookup` 查询），随 GUI 在 P5 做；实现：`crates/app/src/item_states.rs`，由宿主启用，CLI 不变 |
-| P5-19 ☆ | `task.queue_drained` 的事件类别：ADR-006 写"通知"，代码是 `EventClass::State` | 仍有效 | ADR-006 §4；`crates/domain/src/event.rs:106` | 与 W10（进度事件频率）一起定 |
-| P5-20 ☆ | 解析会话中设计了、P2/P3 没有实现的部分：默认勾选策略（2.x 的 `auto_select_mode`，现在是"有目标取目标，否则全选"）；平铺投影中的分组标题项（现在只有条目）；`parse.background_resolve` 只有配置键、没有功能；`SourceStateChanged` 的"重定向""等待 wbi 密钥"子状态；节点的 `flags`（`ItemFlags`：试看、合作、充电等）只定义了类型，没有挂到任何节点或条目 DTO 上；休眠清扫 `sweep_dormant` 与启动恢复 `restore_sessions` 要由宿主主动调用 | 部分完成：默认勾选策略已实现（`parse.default_selection`，2026-12-23），`parse.background_resolve` 已实现（`crates/app/src/background.rs`，2026-12-23），休眠清扫与启动恢复由 GUI 宿主调用；其余仍有效 | 草案 01 §3.2、§3.4、§6、§7、§9、§10；`crates/app/src/session.rs:407-411`、`parse_ops.rs:496,796,948`；`crates/domain/src/content.rs` 的 `ItemFlags` | GUI 宿主负责定时清扫与启动恢复 |
-| P5-21 ☆ | GUI 的名称：`tauri.conf.json` 的 `productName` 与窗口标题是"Bili23 Downloader Next"，ADR-002 要求界面显示名为"Bili23 Downloader"；Linux 包名 `bili23`、desktop 文件与 WM_CLASS 用 `com.scottsloan.bili23.next` 没有配置覆盖，要实际构建核实 | 仍有效 | ADR-002 §1；`apps/gui/src-tauri/tauri.conf.json`；`tauri.release-linux.conf.json` | P0 空壳的遗留 |
-| P5-22 | App 的 `naming.variables / preview / validate` 用例与通知收件箱 `notice.pending / dismiss`（原 P4-08 的一部分） | 已完成（2026-12-23，P5 收尾时移入已完成） | ADR-006 §2；P4-08 | 没有 CLI 命令使用，与命名编辑器、通知界面一起做；实现：`crates/app/src/notices.rs`、`crates/domain/src/notice.rs` |
-| P5-23 | `bili23 config import` / 设置页导入配置：迁移与校验 | **已完成（2026-12-23）**：`App::config_import`；先迁移、校验，再备份并整份替换；代理用户名、附加文件限定词在文本里没有时沿用现有的，绑定到本机没有的命名规则时改回内置 | P4-03；ledger 第 17 行 | 自定义命名规则不在配置里，不随导出带走 |
-| P5-24 | 日志的 span（`session_id`、`task_id`、`url_kind`）与事件覆盖面：P4 只记了任务结束、风控信号、接口失败等少数事件，没有任何 span；按天滚动的日志文件由 `tracing-appender` 创建，没有单独收紧为 0600（只收紧了日志目录 0700，崩溃报告为 0600） | 仍有效（2026-12-01 登记） | P4 报告 §4 第 7 条；P4 清单 2.3 节；Plan 10.3；`crates/app/src/logging.rs` | 随 GUI 的诊断需求补充；与 P5-17 的诊断包一起做 |
-| P5-25 | 查重策略 `find_first`（"文件缺失"时先查找文件）没有实现：配置为 `find_first` 时，流水线不查找，交互时当作询问、非交互时跳过；而回答时 `task_resolve_conflicts` 拒绝 `proceed` 与 `find_first`，"缺失"情形只剩"跳过"可选，用户没法选重新下载。默认值 `proceed` 不受影响 | **已完成（2026-12-23）**：第 2 检查点遇到"缺失"且策略为 `find_first` 时，在这个任务的保存位置里查找一次，找到的按新的情形重新判定，找不到就照常下载；非交互时同样查找 | 草案 03 §6.2；`crates/domain/src/library.rs` 的 `DedupCase::allowed_actions`；`crates/app/src/pipeline.rs` 查重第 2 检查点；`crates/app/src/tasks.rs` 的 `task_resolve_conflicts` | 二选一：实现查找（复用 `library.find_moved`），或先从可选值中去掉 `find_first` |
-| P5-26 | `config set` 的"数组键接受逗号分隔"只在键当前已有数组值时生效；未设置的可选数组键（`download.cdn_mirrors`，2026-12-04 之前是 `cdn_mirrors_cn / _ov`）会被当作字符串，报 `CFG_INVALID` | **已完成（2026-12-23）**：按 schema 中的类型判断是否拆分 | `crates/app/src/config_ops.rs` 的 `config_set`；`docs/cli.md` 第 4 节 | 按 schema 的类型判断是否拆分 |
-| P5-27 | 能一次看完的单页帮助（BBDown 的帮助含文件名变量全表）：`bili23 --help` 目前只有命令、全局选项与退出码，完整说明在 `docs/cli.md` | 仍有效（2026-12-01 登记，B24） | CLI 易用性第 2 轮 | 命名变量要等规则可以自定义（P5-04）与 `naming.variables` 用例（P5-22）之后才有意义，届时加 `bili23 help naming` 或单页帮助 |
-| P5-29 | CLI 的多语言（English、简体中文、繁体中文，与 2.x 的语言范围相同：2.x 以英文为源文，另有 `zh_CN`、`zh_TW` 两份译文，`src/res/i18n/`）。现状：CLI 的文案全部写死为简体中文（P4 清单 Q9），约 290 处中文字面量（`msg.rs` 的错误码表、`wait.rs` / `show.rs` / `cmd/*` 的输出）加上 clap 帮助文本（doc 注释，编译期常量）；配置中没有界面语言的键，`AppOptions::locale` 固定传 `zh-CN`。`--json` / `--jsonl` 的结构与语言无关，不受影响 | 仍有效（2026-12-01 登记，维护者提出） | 2.x 多语言；P4 清单 Q9；STATUS W11；Plan P2-13 | 技术上可行，推迟的原因是要与 GUI 共用一套译文与方案：等 W11 在 P5 执行清单中定下 i18n 方案（Plan P2-13 提过 Fluent ftl / JSON，W11 写的是 i18next / FormatJS）后一起做。要做的：文案改为按键查表（错误码表天然就是键）；语言来源的优先级（`--lang` / 环境变量 > 配置的界面语言 > 系统语言 > English）；clap 帮助在运行时按语言替换（`Command::mut_arg` / `about`）；附加文件限定词已按语言区分（W4），不受影响；繁中译文可以参考 2.22 的 `zh_TW` 词表（P5-14） |
-| P5-30 | GUI 的"未登录下载确认"（2.x #544，`6004ca05`；登记时按开发分支写作 `6efedafc`，发版前被改写）：未登录或登录已失效、且要下载音视频流时，在创建任务的各个入口（解析页的下载按钮、"作为单个视频下载"、分P选择）弹出确认：登录（成功后继续下载）/ 仍然下载 / 取消；默认开启，可以勾选不再提示，在设置中重新开启（界面偏好，不进 core 配置） | **已完成（2026-12-23）**：`AnonymousDownloadDialog`；3.x 的 GUI 只有解析页一个创建入口，只下载附加文件时不询问 | ledger 第 24 行；2.x `src/gui/dialog/misc/download_without_login.py` | CLI 已有一行提示（`hint_if_anonymous`）；登录状态用 `login.status`，GUI 可用 `auth.state_changed` 事件缓存，避免每次多一次 nav |
+| P5-21 ☆ | GUI 的名称：`tauri.conf.json` 的 `productName` 与窗口标题是"Bili23 Downloader Next"，ADR-002 要求界面显示名为"Bili23 Downloader"；Linux 包名 `bili23`、desktop 文件与 WM_CLASS 用 `com.scottsloan.bili23.next` 没有配置覆盖，要实际构建核实 | 部分完成（2026-12-23）：窗口标题是"Bili23 Downloader"，Linux 的 `productName` 是 `bili23`；安装包与主程序的文件名仍带 Next，与 2.x 区分。Linux 包要实际构建后核实 | ADR-002 §1；`apps/gui/src-tauri/tauri.conf.json`；`tauri.release-linux.conf.json` | P0 空壳的遗留 |
 | P5-31 | GUI 退出时交出剪贴板（2.x #563，`2c973b24`；登记时按开发分支写作 `be242c38`，发版前被改写）：2.x 以 `TerminateProcess` 结束进程，跳过了 `OleFlushClipboard`，复制后立即退出时粘贴为空。Tauri 的退出流程不同，要在 U2 / P5 确认剪贴板写入方式（`tauri-plugin-clipboard-manager` 或前端 `navigator.clipboard`）与退出方式组合下数据不丢 | 待走查（2026-12-23）：界面只用 `navigator.clipboard`（只有"复制标题"一处），宿主只读不写，正常退出经 Tauri 事件循环，不强行结束进程。【推断】Chromium 在 Windows 上复制时立即交出数据，不会丢；还没有实测 | ledger 第 23 行 | 加入发布前人工走查清单：复制链接、路径后立即退出，粘贴不为空（Windows 为主，macOS / Linux 有实机时补） |
-| P5-32 | 从剪贴板或分享文案中提取链接（2.x #525，`2a887959`、`5a32b7cf`）：有完整的 B 站链接（`bilibili.com`、`b23.tv`、`bili2233.cn`）就取这条链接，字符白名单取 RFC 3986；文字中有非 B 站的 http 链接时整段放弃，不再从中抠裸 ID；没有链接时按链接规则搜索，裸 ID 只取 ID 本身；最后去掉末尾的英文标点、引号与星号。2.x 只用在剪贴板监控，3.x 的 GUI 粘贴框、剪贴板监控与 CLI 读标准输入都可以用 | 已完成（2026-12-23，P5 收尾时移入已完成） | ledger 第 26 行；2.x `src/gui/interface/parse.py` 的 `CLIPBOARD_URL_RE` 与 `test/test_clipboard_parse.py` | 提取逻辑放在 core（`bili23-api::url`，ADR-008：前端不写业务逻辑），移植 2.x 的 `test_clipboard_parse.py` 用例；CLI 的 `find_links` 目前按空白切分，可一并改用。2026-12-23：2.x #584（`8154cc02`）收紧了自动识别的规则，以 ledger 第 34 行为准。实现：`crates/api/src/url.rs` 的 `find_links` / `split_inputs`（主动输入）与 `auto_link`（剪贴板） |
 | P5-33 | GUI 产物的启动自检（2.x #571 的 `--self-check`）：发布流程在各平台产物上启动一次，检查单实例、WebView、凭据库、随包 FFmpeg 与 SQLite，失败即中止发布。2.x 靠它发现了 macOS 运行时缺少 keyring 依赖、凭据静默退回明文的问题 | **已实现（2026-12-23），流水线待验证**：`--self-check <报告.json>`（`apps/gui/src-tauri/src/self_check.rs`），`release.yml` 在 Windows 便携版、macOS dmg、Linux deb 上各运行一次。本机用开发构建验证过通过与缺 FFmpeg 两种结果；三个平台的流水线步骤要等下一个测试 tag。单实例插件在自检时不启用，另行实测 | ledger 第 27 行；2.x `src/util/misc/self_check.py`、`scripts/verify_package.py` | 与 P5-15（首个 `v3.*` tag 前的验证）一起做；CLI 产物 `release.yml` 已运行 `--version`，可加 `doctor --json`。3.x 的凭据库不可用时明确报错，不回落到明文（ledger 第 17 行） |
-| P5-34 | 跟随系统主题时，系统不提供主题变化通知（Windows Server、Windows 10 1607 之前、macOS 10.14 之前）只降级为不跟随，不崩溃、不刷错误日志（2.x `51bd0389`：darkdetect 的监听线程在这些系统上一启动就抛异常退出） | 仍有效（2026-12-04 登记） | ledger 第 28 行 | U2 / P5 确认 Tauri 主题 API 在这些系统上的行为；加入发布前人工走查清单（有对应环境时） |
+| P5-34 | 跟随系统主题时，系统不提供主题变化通知（Windows Server、Windows 10 1607 之前、macOS 10.14 之前）只降级为不跟随，不崩溃、不刷错误日志（2.x `51bd0389`：darkdetect 的监听线程在这些系统上一启动就抛异常退出） | 读过源码（2026-12-23）：这些系统上收不到主题变化事件，只是不跟随，不会报错。还没有在对应系统上看过 | ledger 第 28 行 | U2 / P5 确认 Tauri 主题 API 在这些系统上的行为；加入发布前人工走查清单（有对应环境时） |
+| P5-35 | 从收藏夹等列表展开出来的互动视频不自动探查剧情分支，要用"只解析此项"单独解析 | 仍有效（2026-12-23 登记） | [能力对齐清单](phases/P5-parity.md)第 6 节 | 自动探查会多发很多请求，所以没有默认做 |
+| P5-36 | 前端的组件测试与视觉回归（Vitest、Playwright） | 仍有效（2026-12-23 登记，原 P5-16 的一部分） | Plan 10.2 | 目前前端只有类型检查、lint 与译文检查，流程靠在程序里实测 |
+| P5-37 | 安装程序里"检测到旧版"的提示只有中文 | 仍有效（2026-12-23 登记） | `apps/gui/src-tauri/nsis/hooks.nsh` | Tauri 的 NSIS 模板支持多语言字符串，等安装程序整体做多语言时一起改 |
 
 ### 3.3 P6（媒体库 L2，3.0 正式版之前）
 
@@ -223,6 +208,24 @@
 | DONE-32 | P4-15 `pre-release` 跑 CLI 测试时开 `dev` 并设严格变量；P4-16 后缀预留接上 `longest_suffix`、误导的注释与 xtask 用法 | P4 | 已完成 | `xtask/src/pre_release.rs`；`crates/app/src/pipeline.rs` 的 `reserved_suffix` |
 | DONE-33 | L31-04 MP4 的 avif 封面会失败（随包 FFmpeg 没有 AV1 软件解码器） | 3.1 及以后 | 结案：#564 之后 3.x 嵌入主文件只用 jpg / png，另存格式为 webp / avif 时按 jpg 再取一次，不会把 avif 交给 FFmpeg 嵌入；FFmpeg 本身的限制仍记在 `docs/ffmpeg-components.md`"已知限制" | `crates/app/src/pipeline.rs` 的 `fetched_cover_ext` 与嵌入封面处 |
 | DONE-34 | P5-28 同一次运行中给了 `--proxy` 又执行 `config set` / `config reset` 时，临时代理被写进配置文件 | P5 | 结案（2026-12-01，CLI 易用性第 2 轮）：`App::start` 留下覆盖之前的代理配置，`config.get / set / reset / export` 以去掉临时覆盖的配置为准（`App::saved_config`），写回后在内存中重新套上临时代理 | `crates/app/src/lib.rs`、`crates/app/src/config_ops.rs`；`crates/app/tests/system.rs` 的 `proxy_override_stays_out_of_config_file` |
+| DONE-35 | P5-02 数据根目录与 Tauri path API 一致的断言 | P5 | 已完成：启动自检里逐项比对，不一致即失败 | `apps/gui/src-tauri/src/self_check.rs` 的 `path_mismatches` |
+| DONE-36 | P5-04 自定义命名规则的存储与 `naming.import_v2` 的入口 | P5 | 已完成 | `crates/app/src/naming_rules.rs`；`crates/app/tests/naming_rules.rs` |
+| DONE-37 | P5-08 账号侧列表（收藏夹、订阅合集、追番）的用例 | P5 | 已完成；追番接口没有用真实账号跑过，归入 P5-03 | `account.folders`、`account.follows` |
+| DONE-38 | P5-12 `.gitignore` 补 `apps/gui/**/dist/` | P5 | 已完成 | `.gitignore` |
+| DONE-39 | P5-16 前端 lint 与类型检查 | P5 | 已完成：oxlint、类型检查与译文检查进 CI 的 `web` 作业（只做静态检查）。组件测试与视觉回归没有做，转 P5-36 | `.github/workflows/ci.yml`；`apps/gui/web/.oxlintrc.json` |
+| DONE-40 | P5-17 `bili23 doctor --bundle` 导出脱敏诊断包 | P5 | 已完成 | `crates/app/src/bundle.rs` |
+| DONE-41 | P5-18 解析列表的库内状态与任务状态 | P5 | 已完成 | `crates/app/src/item_states.rs` |
+| DONE-42 | P5-19 `task.queue_drained` 的事件类别 | P5 | 已完成：改为通知类，与 ADR-006 一致 | `crates/domain/src/event.rs` |
+| DONE-43 | P5-20 解析会话中设计了、没有实现的部分 | P5 | 已完成：默认勾选策略、后台展开、`flags`、定时休眠与启动恢复都已实现。平铺投影的分组标题不做（GUI 用树投影，已经有分组）；"等待 wbi 密钥"子状态不做（等待时间很短，界面不区分） | `crates/app/src/{session,background}.rs`；ADR-006 文末 |
+| DONE-44 | P5-22 `naming.*` 用例与通知收件箱 | P5 | 已完成 | `crates/app/src/{naming_ops,notices}.rs` |
+| DONE-45 | P5-23 `config import` | P5 | 已完成 | `App::config_import` |
+| DONE-46 | P5-24 日志的 span 与事件覆盖面 | P5 | 已完成：解析带 `session_id`、`source_id`，任务带 `task_id`。日志文件的权限没有单独收紧，目录已是 0700 | `crates/app/src/parse_ops.rs`；`crates/download/src/engine.rs` |
+| DONE-47 | P5-25 查重策略 `find_first` | P5 | 已完成 | `crates/app/src/pipeline.rs` |
+| DONE-48 | P5-26 `config set` 的可选数组键 | P5 | 已完成 | `crates/app/src/config_ops.rs` |
+| DONE-49 | P5-27 命名变量的一览（B24） | P5 | 已完成：`bili23 config naming-variables`；没有另做单页帮助 | `apps/cli/src/cmd/config.rs` |
+| DONE-50 | P5-29 CLI 的多语言 | P5 | 已完成：简体、繁体、英文；`--lang`、`BILI23_LANG`、配置、系统语言依次决定。`config schema` 的说明与 `config export` 的文件头由 core 给出，仍是中文 | `apps/cli/i18n/`；`apps/cli/tests/i18n.rs` |
+| DONE-51 | P5-30 GUI 的未登录下载确认 | P5 | 已完成 | `AnonymousDownloadDialog` |
+| DONE-52 | P5-32 从剪贴板或分享文案中提取链接 | P5 | 已完成 | `crates/api/src/url.rs` |
 
 ## 5. 已同步修改的过时说法（2026-12-01）
 

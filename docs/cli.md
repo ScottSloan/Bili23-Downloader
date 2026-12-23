@@ -187,6 +187,7 @@ bili23 download <合集链接> --select all -j 3
 | `config set KEY VALUE` | 值按 JSON 解析（`3`、`true`、`null`、`"x"`），解析不了时当作字符串；数组类的键可以写成逗号分隔（`ass,xml`，空字符串清空）；`null` 清除可选键。非法值报错，文件不变 |
 | `config reset [KEY]` | 恢复默认值；省略 KEY 时重置整份配置（附加文件限定词保留） |
 | `config schema` | 配置的 JSON Schema（全部键与说明） |
+| `config naming-variables` | 列出命名规则可以用的变量与示例值；`--json` 另有适用的内容类型 |
 | `config path` | 配置文件与各目录的位置 |
 | `config export [-o 文件]` | 导出完整配置，**不含任何凭据** |
 | `config import <文件>` | 用导出的配置替换现有配置（`-` 表示标准输入）：先迁移、校验，再备份现有的 `config.toml`，出错时现有配置不变。代理用户名与密码、附加文件限定词在文件里没有时沿用现有的；自定义命名规则不在配置里，绑定到本机没有的规则时改回内置规则 |
