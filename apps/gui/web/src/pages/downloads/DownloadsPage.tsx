@@ -51,8 +51,7 @@ import {
   Info20Regular,
 } from "@fluentui/react-icons";
 import { useDefaultOutputDir, useDownloads, useUi, type DownloadSort } from "../../store";
-import { library } from "../../core/api";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { library, system } from "../../core/api";
 import { useNotify } from "../../components/notify";
 import { ConflictDialog } from "./ConflictDialog";
 import { errorText } from "../../core/errors";
@@ -66,6 +65,7 @@ import { EmptyHint } from "../../components/EmptyHint";
 import { VirtualRows } from "../../components/VirtualRows";
 import { useEffective, useSidebarLayout } from "../../theme/context";
 import { triState } from "../parse/rows";
+import { currentLang } from "../../i18n";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", height: "100%", containerType: "inline-size" },
@@ -446,7 +446,7 @@ export function DownloadsPage() {
         .sort((a, b) => {
           const d =
             sortKey === "title"
-              ? a.title.localeCompare(b.title, "zh-CN")
+              ? a.title.localeCompare(b.title, currentLang())
               : sortKey === "size"
                 ? a.size - b.size
                 : sortKey === "progress"
@@ -557,7 +557,7 @@ export function DownloadsPage() {
               label="打开下载文件夹"
               icon={<FolderOpen20Regular />}
               disabled={!defaultDir}
-              onClick={() => defaultDir && void openPath(defaultDir).catch((e: unknown) => notify.error(e, "无法打开下载文件夹"))}
+              onClick={() => void system.openFolder("downloads").catch((e: unknown) => notify.error(e, "无法打开下载文件夹"))}
             />
           </div>
         )}

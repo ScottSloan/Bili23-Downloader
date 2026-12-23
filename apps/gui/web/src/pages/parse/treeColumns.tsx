@@ -16,6 +16,7 @@ import { DEFAULT_TREE_COLUMNS, useUi, type SortState, type TreeColumnKey, type T
 import type { ParseItem } from "../../model/parse";
 import { zhDndA11y } from "../../components/dndA11y";
 import { PAGE_PAD } from "../../components/PageTitle";
+import { currentLang } from "../../i18n";
 
 export interface ColumnDef {
   key: TreeColumnKey;
@@ -258,7 +259,7 @@ export function sortItems(items: ParseItem[], sort: SortState): ParseItem[] {
   const out = [...items].sort((a, b) => {
     const x = get(a);
     const y = get(b);
-    const d = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "zh-CN");
+    const d = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), currentLang());
     return sort.dir === "asc" ? d : -d;
   });
   return out;

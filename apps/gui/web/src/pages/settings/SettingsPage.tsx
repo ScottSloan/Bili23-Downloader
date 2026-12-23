@@ -44,7 +44,7 @@ import {
   ChevronRight16Regular,
 } from "@fluentui/react-icons";
 import { save as saveFile } from "@tauri-apps/plugin-dialog";
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useApp, useLoggedIn, useUi } from "../../store";
 import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/extras";
 import { DEDUP_ACTION_LABEL, useDedupCases } from "../../model/dedup";
@@ -296,10 +296,7 @@ export function SettingsPage() {
     }
   };
   const openLogs = () =>
-    system
-      .paths()
-      .then((p) => openPath(p.logs))
-      .catch((e) => notify.error(e, "打不开日志文件夹"));
+    system.openFolder("logs").catch((e) => notify.error(e, "打不开日志文件夹"));
 
   // 点侧栏或从搜索跳过来时，左侧高亮直接定在目标分组上；滚动停下（150 毫秒没有滚动事件）之前不按位置重算，
   // 否则平滑滚动途中高亮会逐组跳过去，末尾几个滚不到顶部的分组也永远不会高亮
@@ -416,8 +413,8 @@ export function SettingsPage() {
         <Item label="减少动态效果">
           <RadioGroup layout="horizontal" value={motionPref} onChange={(_, d) => setMotion(d.value as typeof motionPref)}>
             <Radio value="system" label="跟随系统" />
-            <Radio value="reduce" label="开启" />
-            <Radio value="full" label="关闭" />
+            <Radio value="reduce" label="开" />
+            <Radio value="full" label="关" />
           </RadioGroup>
         </Item>
       </Section>
@@ -545,7 +542,7 @@ export function SettingsPage() {
                 {DANMAKU_FORMATS.map(([v, t]) => (
                   <Checkbox
                     key={v}
-                    label={t.replace(/（.*）/, "")}
+                    label={t}
                     checked={danmakuFormats.includes(v)}
                     onChange={(_, d) => {
                       const next = d.checked ? [...danmakuFormats, v] : danmakuFormats.filter((x) => x !== v);
@@ -743,7 +740,7 @@ export function SettingsPage() {
   );
 }
 
-const DOCTOR_STATUS: Record<CheckStatus, string> = { ok: "正常", warn: "注意", fail: "异常", skipped: "跳过" };
+const DOCTOR_STATUS: Record<CheckStatus, string> = { ok: "正常", warn: "注意", fail: "异常", skipped: "已跳过" };
 const DOCTOR_NAME: Record<string, string> = {
   secret_store: "系统凭据库",
   engine_lock: "数据目录",

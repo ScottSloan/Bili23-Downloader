@@ -82,6 +82,8 @@ export const system = {
   startTaskService: () => call<AppStatus>("task_service_start"),
   version: () => call<VersionInfo>("system_version"),
   paths: () => call<PathsView>("system_paths"),
+  /** 用系统的文件管理器打开默认保存位置或日志目录 */
+  openFolder: (folder: "downloads" | "logs") => call<void>("open_folder", { folder }),
   checkUpdate: (manual: boolean) => call<UpdateInfo>("system_check_update", { manual }),
   doctor: (offline: boolean) => call<DoctorReport>("system_doctor", { offline }),
   /** 导出脱敏诊断包（zip） */

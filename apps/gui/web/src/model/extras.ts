@@ -3,7 +3,7 @@
  * 设置页（全局默认）与下载选项（这一次的覆盖）共用。
  */
 export const DANMAKU_FORMATS = [
-  ["ass", "ASS（可在播放器中显示）"],
+  ["ass", "ASS"],
   ["xml", "XML"],
   ["json", "JSON"],
 ] as const;

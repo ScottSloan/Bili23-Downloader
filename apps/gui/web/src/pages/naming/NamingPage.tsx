@@ -1026,7 +1026,7 @@ function RuleEditor() {
       nameInput.current?.select();
     }, 0);
   };
-  const focusActiveRule = () => setTimeout(() => document.querySelector<HTMLElement>('nav[aria-label="规则库"] [aria-current="true"]')?.focus(), 0);
+  const focusActiveRule = () => setTimeout(() => document.querySelector<HTMLElement>('main nav [aria-current="true"]')?.focus(), 0);
   const run = async (what: string, f: () => Promise<void>) => {
     setBusy(true);
     try {

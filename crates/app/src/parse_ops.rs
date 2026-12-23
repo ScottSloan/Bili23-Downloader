@@ -908,22 +908,7 @@ impl App {
                 .into_iter()
                 .find(|n| n.node_id == node)
             {
-                let meta = n.item.as_ref().and_then(|it| {
-                    e.pages
-                        .get(&it.page)
-                        .and_then(|p| it.item.meta.and_then(|i| p.metas.get(i).cloned()))
-                });
-                let own = e
-                    .resolved_metas
-                    .get(&n.node_id)
-                    .or_else(|| e.resolved_metas.get(&n.parent_id?));
-                let meta = match (meta, own) {
-                    (Some(Value::Object(mut list)), Some(Value::Object(own))) => {
-                        list.extend(own.clone());
-                        Some(Value::Object(list))
-                    }
-                    (meta, own) => own.cloned().or(meta),
-                };
+                let meta = e.node_meta(&n);
                 return Ok((n, meta));
             }
         }

@@ -158,6 +158,26 @@ impl SourceEntry {
         self.pages.values().next()
     }
 
+    /// 节点的稿件级元数据：所在页列表里的，叠加展开后稿件自己的（分P取所属稿件的）。
+    pub fn node_meta(&self, n: &NodeView) -> Option<serde_json::Value> {
+        let listed = n.item.as_ref().and_then(|it| {
+            self.pages
+                .get(&it.page)
+                .and_then(|p| it.item.meta.and_then(|i| p.metas.get(i).cloned()))
+        });
+        let own = self
+            .resolved_metas
+            .get(&n.node_id)
+            .or_else(|| self.resolved_metas.get(&n.parent_id?));
+        match (listed, own) {
+            (Some(serde_json::Value::Object(mut list)), Some(serde_json::Value::Object(own))) => {
+                list.extend(own.clone());
+                Some(serde_json::Value::Object(list))
+            }
+            (listed, own) => own.cloned().or(listed),
+        }
+    }
+
     /// 分页信息（取最后加载的一页）。
     pub fn page_info(&self) -> Option<PageInfo> {
         self.pages.values().rev().find_map(|p| p.pagination)
