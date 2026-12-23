@@ -16,6 +16,7 @@ path = "src/main.rs"
 tauri-build.workspace = true
 
 [dependencies]
+arboard.workspace = true
 bili23-app.workspace = true
 bili23-domain.workspace = true
 qrcode = { workspace = true, features = ["svg"] }

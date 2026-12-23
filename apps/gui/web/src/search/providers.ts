@@ -7,7 +7,7 @@
  * 【未接入】账号的收藏夹列表（P5-08，见 docs/phases/P5-backend-gaps.md），所以没有"收藏"分组。
  */
 import { useApp, useDownloads, useParse, useUi, type Page } from "../store";
-import { library } from "../core/api";
+import { library, parse } from "../core/api";
 import { leaves, type ParseItem, type ParseSession } from "../model/parse";
 
 export type GroupId = "link" | "command" | "setting" | "tab" | "parseItem" | "task" | "favorite" | "library";
@@ -38,17 +38,6 @@ export interface Provider {
 export interface SearchCtx {
   /** 当前实际生效的明暗（"跟随系统"时由界面算出） */
   dark: boolean;
-}
-
-const URL_RE = /(?:https?:\/\/|(?:[\w-]+\.)?(?:bilibili\.com|b23\.tv)\/)[^\s，。、；！）】」”]+/gi;
-/** av 号至少三位："AV1"是编码，不是视频号 */
-const ID_RE = /^(?:BV[0-9A-Za-z]{10}|av\d{3,}|(?:ep|ss|md)\d+)$/i;
-
-/** 找出文字里的链接（可以是带标题的分享文字）；BV / av / ep / ss / md 号只在整段都是链接和编号时才算 */
-function extractLinks(text: string): string[] {
-  const words = text.trim().split(/\s+/);
-  const found = words.flatMap((w) => (ID_RE.test(w) ? [w] : (w.match(URL_RE) ?? [])));
-  return found.length === words.length ? found : (text.match(URL_RE) ?? []);
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, "");
@@ -188,6 +177,7 @@ const SETTINGS: { section: string; sectionTitle: string; label: string; desc?: s
   { section: "parse", sectionTitle: "解析", label: "列表视图的列", desc: "显示哪些列、按什么顺序", keys: ["表头", "列"] },
   { section: "parse", sectionTitle: "解析", label: "默认勾选", desc: "链接指向的条目、全部可用条目、不勾选" },
   { section: "parse", sectionTitle: "解析", label: "每次下载前弹出下载选项", desc: "关闭后直接按全局设置下载" },
+  { section: "parse", sectionTitle: "解析", label: "识别剪贴板中的链接", desc: "复制链接后回到窗口时自动解析", keys: ["粘贴", "监听", "监控", "clipboard"] },
   { section: "download", sectionTitle: "下载", label: "默认保存位置", keys: ["目录", "文件夹", "路径"] },
   { section: "download", sectionTitle: "下载", label: "同时下载的任务数", keys: ["并发"] },
   { section: "download", sectionTitle: "下载", label: "限速", keys: ["速度"] },
@@ -339,8 +329,10 @@ const libraryProvider: Provider = {
 /** 按"返回快慢"排列：先到的在上，后到的追加在下方 */
 export const PROVIDERS: Provider[] = [commandProvider, settingProvider, tabProvider, parseItemProvider, taskProvider, libraryProvider];
 
-export function linkResult(q: string): SearchResult | null {
-  const links = extractLinks(q);
+/** 输入里的链接与编号（可以是带标题的分享文案），由 core 识别 */
+export async function linkResult(q: string): Promise<SearchResult | null> {
+  if (!q) return null;
+  const links = await parse.findLinks(q);
   if (!links.length) return null;
   return {
     id: "link",

@@ -78,6 +78,8 @@ export type SourceState = "loaded" | "loading" | "partial" | "failed";
 
 export interface ParseSource {
   id: string;
+  /** 添加来源时的链接（已去掉分享文案里的其他文字） */
+  input: string;
   url: string;
   title: string;
   kindLabel: string;
@@ -333,6 +335,7 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
     const maxPage = src.loaded_pages.length ? Math.max(...src.loaded_pages) : 0;
     return {
       id: src.source_id,
+      input: src.input,
       url: src.url || src.input,
       title: src.title || src.input,
       kindLabel: kindLabelOf(src.link_kind),

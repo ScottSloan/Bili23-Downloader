@@ -65,6 +65,8 @@ interface UiState {
   recentParses: RecentParse[];
   /** 点"下载"时先弹出下载选项（2.x 的习惯；可以在对话框或设置里关掉） */
   askDownloadOptions: boolean;
+  /** 回到窗口时识别剪贴板中的链接并解析（2.x 的 monitor_clipboard，默认关闭） */
+  clipboardWatch: boolean;
   loginOpen: boolean;
   appearanceOpen: boolean;
   /** 下载按钮的"飞入"提示计数（每次建任务 +1，导航上的下载入口会弹跳一下） */
@@ -85,6 +87,7 @@ interface UiState {
   addRecentParse: (r: RecentParse) => void;
   clearRecentParses: () => void;
   setAskDownloadOptions: (v: boolean) => void;
+  setClipboardWatch: (v: boolean) => void;
   setLoginOpen: (v: boolean) => void;
   setAppearanceOpen: (v: boolean) => void;
   pulseDownload: () => void;
@@ -105,6 +108,7 @@ export const useUi = create<UiState>()(
       firstRunSeen: false,
       recentParses: [],
       askDownloadOptions: true,
+      clipboardWatch: false,
       loginOpen: false,
       appearanceOpen: false,
       downloadPulse: 0,
@@ -123,6 +127,7 @@ export const useUi = create<UiState>()(
       addRecentParse: (r) => set((s) => ({ recentParses: [r, ...s.recentParses.filter((x) => x.url !== r.url)].slice(0, RECENT_MAX) })),
       clearRecentParses: () => set({ recentParses: [] }),
       setAskDownloadOptions: (askDownloadOptions) => set({ askDownloadOptions }),
+      setClipboardWatch: (clipboardWatch) => set({ clipboardWatch }),
       setLoginOpen: (loginOpen) => set({ loginOpen }),
       setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
       pulseDownload: () => set((s) => ({ downloadPulse: s.downloadPulse + 1 })),
@@ -143,6 +148,7 @@ export const useUi = create<UiState>()(
         firstRunSeen: s.firstRunSeen,
         recentParses: s.recentParses,
         askDownloadOptions: s.askDownloadOptions,
+        clipboardWatch: s.clipboardWatch,
       }),
     },
   ),

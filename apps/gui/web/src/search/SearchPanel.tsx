@@ -183,7 +183,18 @@ export default function SearchPanel({ q, ctx, listId, onActive, onDone, ref }: P
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
-  const link = useMemo(() => linkResult(query), [query]);
+  const [link, setLink] = useState<SearchResult | null>(null);
+  useEffect(() => {
+    setLink(null);
+    let alive = true;
+    linkResult(query).then(
+      (r) => alive && setLink(r),
+      (e: unknown) => console.warn("识别链接失败", e),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [query]);
 
   // 展平成可用键盘移动的条目序列（分组顺序固定，后到的分组只会追加在后面）
   const sections = useMemo(() => {

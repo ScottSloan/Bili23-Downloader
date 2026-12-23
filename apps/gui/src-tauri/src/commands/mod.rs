@@ -11,6 +11,7 @@
 // Tauri 从 IPC 反序列化出参数后按值传给命令，`State` 也只能按值接收
 #![allow(clippy::needless_pass_by_value)]
 
+pub mod clipboard;
 pub mod config;
 pub mod library;
 pub mod login;
@@ -39,6 +40,8 @@ macro_rules! all_commands {
             $crate::commands::system::ui_prefs_load,
             $crate::commands::system::ui_prefs_save,
             $crate::commands::system::qr_svg,
+            $crate::commands::clipboard::clipboard_take_link,
+            $crate::commands::clipboard::clipboard_mark_seen,
             $crate::commands::config::config_get,
             $crate::commands::config::config_set,
             $crate::commands::config::config_reset,
@@ -58,6 +61,7 @@ macro_rules! all_commands {
             $crate::commands::parse::parse_list_sessions,
             $crate::commands::parse::parse_cancel_operation,
             $crate::commands::parse::parse_add_sources,
+            $crate::commands::parse::parse_find_links,
             $crate::commands::parse::parse_load_page,
             $crate::commands::parse::parse_load_more,
             $crate::commands::parse::parse_load_range,

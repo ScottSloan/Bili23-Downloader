@@ -104,6 +104,8 @@ tauri = { version = "2.13", features = [] }
 tauri-build = { version = "2.8", features = [] }
 tauri-plugin-dialog = "2.7"
 tauri-plugin-opener = "2.5"
+# 读剪贴板中的文字（只要文本，不要图片）
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 
 # xtask
 anyhow = "1"

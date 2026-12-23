@@ -56,7 +56,7 @@ import { ColumnEditor } from "../parse/treeColumns";
 import { AccentPicker, CardStylePicker, StylePicker } from "../../components/Appearance";
 import { DirPicker } from "../../components/DirPicker";
 import { useNotify } from "../../components/notify";
-import { library, system, task } from "../../core/api";
+import { clipboard, library, system, task } from "../../core/api";
 import { describeError, errorText } from "../../core/errors";
 import type { CheckStatus, DedupAction, DoctorReport, RootView, UpdateInfo } from "../../core/types.gen";
 import {
@@ -157,6 +157,13 @@ export function SettingsPage() {
   // 每次下载前弹出下载选项：纯界面行为，存在下载选项的界面状态里
   const askOptions = useUi((x) => x.askDownloadOptions);
   const setAskOptions = useUi((x) => x.setAskDownloadOptions);
+
+  const clipboardWatch = useUi((x) => x.clipboardWatch);
+  const toggleClipboardWatch = async (on: boolean) => {
+    // 打开时剪贴板里已有的内容不算，否则会立刻离开设置页去解析
+    if (on) await clipboard.markSeen().catch((e: unknown) => console.warn("读取剪贴板失败", e));
+    useUi.getState().setClipboardWatch(on);
+  };
 
   const loggedIn = useLoggedIn();
   const auth = useApp((x) => x.auth);
@@ -360,6 +367,9 @@ export function SettingsPage() {
         </Item>
         <Item label="每次下载前弹出下载选项" desc="关闭后直接按下面的默认设置下载">
           <Switch checked={askOptions} onChange={(_, d) => setAskOptions(d.checked)} />
+        </Item>
+        <Item label="识别剪贴板中的链接" desc="复制 B 站链接、分享文案或 BV 号后，回到窗口时在新标签页中解析">
+          <Switch checked={clipboardWatch} onChange={(_, d) => void toggleClipboardWatch(d.checked)} />
         </Item>
         <Item label="重新打开程序时恢复解析标签页" desc="只恢复链接与已加载的页，内容会重新解析">
           <Switch disabled={!configLoaded} checked={restoreSessions} onChange={(_, d) => save("parse.restore_sessions", d.checked)} />

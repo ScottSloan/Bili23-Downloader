@@ -56,6 +56,7 @@ fn main() {
             }
             let core_app = started.as_ref().ok().cloned();
             tauri_app.manage(Core::new(started));
+            tauri_app.manage(commands::clipboard::ClipboardSeen::default());
             if let Some(core_app) = core_app {
                 events::forward(&core_app, tauri_app.handle().clone());
                 spawn_startup(core_app, tauri_app.handle().clone());

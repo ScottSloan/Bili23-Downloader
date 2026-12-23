@@ -79,6 +79,14 @@ export const system = {
   qrSvg: (text: string) => call<string>("qr_svg", { text }),
 };
 
+/** 识别剪贴板中的链接：内容只在宿主里判断，前端只拿到链接 */
+export const clipboard = {
+  /** 内容变了、并且是要解析的链接时返回它；同一份内容只返回一次 */
+  takeLink: () => call<string | null>("clipboard_take_link"),
+  /** 把当前内容记为已看过（在本程序里复制的内容不算新链接） */
+  markSeen: () => call<void>("clipboard_mark_seen"),
+};
+
 export const uiPrefs = {
   load: () => call<Record<string, unknown> | null>("ui_prefs_load"),
   save: (prefs: Record<string, unknown>) => call<void>("ui_prefs_save", { prefs_value: prefs }),
@@ -138,6 +146,8 @@ export const parse = {
   cancelOperation: (operation_id: OperationId) => call<boolean>("parse_cancel_operation", { operation_id }),
   addSources: (session_id: SessionId, inputs: string[]) =>
     call<AddSourcesResult>("parse_add_sources", { session_id, inputs }),
+  /** 从文字中找出链接与编号 */
+  findLinks: (text: string) => call<string[]>("parse_find_links", { text }),
   loadPage: (session_id: SessionId, source_id: SourceId, page: number) =>
     call<OperationId>("parse_load_page", { session_id, source_id, page }),
   loadMore: (session_id: SessionId, source_id: SourceId) =>

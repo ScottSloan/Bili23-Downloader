@@ -76,6 +76,12 @@ pub async fn parse_add_sources(
     })
 }
 
+/// 从一段文字中找出链接与编号（全局搜索用；不发请求）。
+#[tauri::command(rename_all = "snake_case")]
+pub fn parse_find_links(text: String) -> Vec<String> {
+    bili23_app::links::find_links(&text)
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn parse_load_page(
     core: State<'_, Core>,
