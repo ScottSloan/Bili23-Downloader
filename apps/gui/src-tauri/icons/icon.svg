@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Bili23 Downloader</title>
+  <!-- 小写字母 b（一条竖线加一个圆环），环中是转向下方的播放键 -->
+  <rect width="64" height="64" rx="15" fill="#0F7FD6"/>
+  <g fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round">
+    <line x1="17" y1="11" x2="17" y2="37"/>
+    <circle cx="32" cy="37" r="15"/>
+  </g>
+  <polygon points="26,34 38,34 32,41" fill="#FFC233" stroke="#FFC233" stroke-width="4" stroke-linejoin="round"/>
+</svg>
