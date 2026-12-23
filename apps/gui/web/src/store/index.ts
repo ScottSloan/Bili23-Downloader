@@ -11,3 +11,4 @@ export * from "./naming";
 export * from "./library";
 export * from "./notices";
 export * from "./account";
+export * from "./desktop";

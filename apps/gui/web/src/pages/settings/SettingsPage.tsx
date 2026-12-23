@@ -33,6 +33,7 @@ import {
 } from "@fluentui/react-components";
 import {
   PaintBrush20Regular,
+  Desktop20Regular,
   Search20Regular,
   ArrowDownload20Regular,
   Attach20Regular,
@@ -46,7 +47,7 @@ import {
 } from "@fluentui/react-icons";
 import { save as saveFile } from "@tauri-apps/plugin-dialog";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { useApp, useLoggedIn, useUi } from "../../store";
+import { useApp, useLoggedIn, useMicaSupported, useUi } from "../../store";
 import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/extras";
 import { DEDUP_ACTION_LABEL, DEDUP_CASES } from "../../model/dedup";
 import { useConfig, useConfigOptional, useConfigValue } from "../../store/config";
@@ -59,6 +60,7 @@ import { useNotify } from "../../components/notify";
 import { clipboard, library, system, task } from "../../core/api";
 import { describeError, errorText } from "../../core/errors";
 import { ConfigTransfer } from "./ConfigTransfer";
+import { DesktopSection, MicaItem } from "./DesktopSection";
 import { ProxyFields } from "./ProxyFields";
 import { SubtitleLanguagesItem } from "./SubtitleLanguagesItem";
 import type { CheckStatus, DedupAction, DoctorReport, RootView, UpdateInfo } from "../../core/types.gen";
@@ -85,6 +87,7 @@ const useStyles = makeStyles({
 
 const SECTIONS = [
   { id: "appearance", title: "外观", icon: <PaintBrush20Regular /> },
+  { id: "desktop", title: "窗口与通知", icon: <Desktop20Regular /> },
   { id: "parse", title: "解析", icon: <Search20Regular /> },
   { id: "download", title: "下载", icon: <ArrowDownload20Regular /> },
   { id: "extras", title: "附加内容", icon: <Attach20Regular /> },
@@ -148,6 +151,7 @@ export function SettingsPage() {
   const setDefaultView = useUi((x) => x.setDefaultView);
   const motionPref = useUi((x) => x.motion);
   const setMotion = useUi((x) => x.setMotion);
+  const mica = useMicaSupported();
   const setPage = useUi((x) => x.setPage);
   const setLoginOpen = useUi((x) => x.setLoginOpen);
   const searchFocus = useUi((x) => x.searchFocus);
@@ -367,6 +371,7 @@ export function SettingsPage() {
             <Radio value="expanded" label="展开" />
           </RadioGroup>
         </Item>
+        {mica && <MicaItem />}
         <Item label="减少动态效果">
           <RadioGroup layout="horizontal" value={motionPref} onChange={(_, d) => setMotion(d.value as typeof motionPref)}>
             <Radio value="system" label="跟随系统" />
@@ -375,6 +380,7 @@ export function SettingsPage() {
           </RadioGroup>
         </Item>
       </Section>
+      <DesktopSection className={s.section} />
       <Section id="parse" title="解析">
         <Item label="默认视图" desc="新开的标签页使用">
           <RadioGroup layout="horizontal" value={defaultView} onChange={(_, d) => setDefaultView(d.value as typeof defaultView)}>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FluentProvider } from "@fluentui/react-components";
 import { MotionConfig } from "motion/react";
 import { buildTheme, extraVars, getDirection, type ColorMode } from "./theme/directions";
-import { useApp, useConfig, useDownloads, useNotices, useParse, useUi } from "./store";
+import { useApp, useConfig, useDownloads, useMicaSupported, useNotices, useParse, useUi } from "./store";
 import { AppShell } from "./shell/AppShell";
 import { EffectiveCtx } from "./theme/context";
 
@@ -47,7 +47,10 @@ export function App() {
   const reduce = motionPref === "system" ? sysReduce : motionPref === "reduce";
   const dir = getDirection(directionId);
   const theme = useMemo(() => buildTheme(dir, mode, accent), [dir, mode, accent]);
-  const vars = useMemo(() => extraVars(dir, mode, accent), [dir, mode, accent]);
+  // 启用云母效果时窗口底色透明，露出系统的窗口材质；内容区与卡片仍是实色
+  const micaOn = useUi((s) => s.desktop.mica);
+  const mica = useMicaSupported() && micaOn;
+  const vars = useMemo(() => ({ ...extraVars(dir, mode, accent), ...(mica && { "--b23-app": "transparent" }) }), [dir, mode, accent, mica]);
   // 对话框、抽屉、弹出层渲染在 Fluent 的 portal 里，不在下面这个 FluentProvider 的 DOM 子树中，
   // 所以扩展变量（--b23-*）、明暗与"减少动态效果"的标记都写到 <html> 上，portal 里也生效
   useEffect(() => {

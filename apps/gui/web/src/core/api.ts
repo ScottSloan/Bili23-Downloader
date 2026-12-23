@@ -14,15 +14,19 @@ import type {
   CheckScope,
   ConfigChange,
   ConfigImport,
+  CloseAction,
   ConflictDecision,
   CreateOptions,
   CreateReport,
+  DesktopPrefs,
+  DesktopStatus,
   DiagnosticsBundle,
   DoctorReport,
   ExpandPolicy,
   GeetestResult,
   ImportResult,
   ItemDetail,
+  LegacyInstall,
   LibraryListQuery,
   LibraryPage,
   LookupEntry,
@@ -86,6 +90,18 @@ export const system = {
   doctorBundle: (path: string) => call<DiagnosticsBundle>("system_doctor_bundle", { path }),
   /** 把文本画成二维码 SVG（扫码登录） */
   qrSvg: (text: string) => call<string>("qr_svg", { text }),
+  /** 已安装的旧版（macOS、Linux） */
+  legacyInstall: () => call<LegacyInstall | null>("system_legacy_install"),
+  /** 把旧版移到废纸篓（macOS） */
+  legacyTrash: () => call<void>("system_legacy_trash"),
+};
+
+/** 桌面行为：托盘、窗口、通知 */
+export const desktop = {
+  status: () => call<DesktopStatus>("desktop_status"),
+  apply: (prefs: DesktopPrefs, dark: boolean) => call<void>("desktop_apply", { prefs, dark }),
+  /** 关闭窗口的对话框里的选择 */
+  close: (action: CloseAction) => call<void>("desktop_close", { action }),
 };
 
 /** 识别剪贴板中的链接：内容只在宿主里判断，前端只拿到链接 */

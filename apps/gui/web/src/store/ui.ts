@@ -4,6 +4,7 @@
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import type { DesktopPrefs } from "../core/types.gen";
 import type { CardStyle, ColorMode, DirectionId } from "../theme/directions";
 import { uiPrefsStorage } from "./uiPrefsStorage";
 
@@ -33,6 +34,15 @@ export const DEFAULT_TREE_COLUMNS: TreeColumnPref[] = [
   { key: "time", show: true },
   { key: "up", show: false },
 ];
+/** 桌面行为（托盘、窗口、通知）的默认值，与宿主的 `DesktopPrefs::default` 相同 */
+const DEFAULT_DESKTOP: DesktopPrefs = {
+  close_action: "ask",
+  silent_start: false,
+  remember_window: false,
+  always_on_top: false,
+  notify: false,
+  mica: false,
+};
 /** 列表视图按哪一列排序；null 是原来的顺序 */
 /** 最近解析（新标签页里列出，点一下重新解析）：只是界面上的输入历史，不是解析结果 */
 export interface RecentParse {
@@ -69,6 +79,10 @@ interface UiState {
   clipboardWatch: boolean;
   /** 未登录时，下载音视频之前先确认（2.x #544） */
   confirmAnonymous: boolean;
+  /** 桌面行为：宿主启动时也直接从 `ui.json` 读（src-tauri/src/desktop），改字段名要两边一起改 */
+  desktop: DesktopPrefs;
+  /** 检测到旧版时不再提示卸载 */
+  legacyPromptOff: boolean;
   loginOpen: boolean;
   appearanceOpen: boolean;
   /** 下载按钮的"飞入"提示计数（每次建任务 +1，导航上的下载入口会弹跳一下） */
@@ -91,6 +105,8 @@ interface UiState {
   setAskDownloadOptions: (v: boolean) => void;
   setClipboardWatch: (v: boolean) => void;
   setConfirmAnonymous: (v: boolean) => void;
+  setDesktop: (patch: Partial<DesktopPrefs>) => void;
+  setLegacyPromptOff: () => void;
   setLoginOpen: (v: boolean) => void;
   setAppearanceOpen: (v: boolean) => void;
   pulseDownload: () => void;
@@ -113,6 +129,8 @@ export const useUi = create<UiState>()(
       askDownloadOptions: true,
       clipboardWatch: false,
       confirmAnonymous: true,
+      desktop: DEFAULT_DESKTOP,
+      legacyPromptOff: false,
       loginOpen: false,
       appearanceOpen: false,
       downloadPulse: 0,
@@ -133,6 +151,8 @@ export const useUi = create<UiState>()(
       setAskDownloadOptions: (askDownloadOptions) => set({ askDownloadOptions }),
       setClipboardWatch: (clipboardWatch) => set({ clipboardWatch }),
       setConfirmAnonymous: (confirmAnonymous) => set({ confirmAnonymous }),
+      setDesktop: (patch) => set((s) => ({ desktop: { ...s.desktop, ...patch } })),
+      setLegacyPromptOff: () => set({ legacyPromptOff: true }),
       setLoginOpen: (loginOpen) => set({ loginOpen }),
       setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
       pulseDownload: () => set((s) => ({ downloadPulse: s.downloadPulse + 1 })),
@@ -155,7 +175,14 @@ export const useUi = create<UiState>()(
         askDownloadOptions: s.askDownloadOptions,
         clipboardWatch: s.clipboardWatch,
         confirmAnonymous: s.confirmAnonymous,
+        desktop: s.desktop,
+        legacyPromptOff: s.legacyPromptOff,
       }),
+      // 默认只合并第一层：以后给 desktop 加字段时，旧文件里没有的要用默认值
+      merge: (saved, current) => {
+        const s = (saved ?? {}) as Partial<UiState>;
+        return { ...current, ...s, desktop: { ...current.desktop, ...s.desktop } };
+      },
     },
   ),
 );
