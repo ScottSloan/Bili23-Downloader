@@ -101,7 +101,7 @@ export function selectableIds(items: ParseItem[]): string[] {
 }
 
 /** 三态：全选 / 部分 / 未选 */
-export function triState(ids: string[], sel: Set<string>): boolean | "mixed" {
+export function triState(ids: string[], sel: ReadonlySet<string>): boolean | "mixed" {
   if (!ids.length) return false;
   let n = 0;
   for (const i of ids) if (sel.has(i)) n++;
