@@ -337,7 +337,7 @@ ParseSession（一个标签页）
 |---|---|---|---|
 | 1 | §3.4 第 2 条、§6：`task.create` 会展开未展开的条目；`selection` 可以是表达式，含 `all` 时 core 先加载剩余页 | `App::task_create(session, node_ids, opts)` 只接受**已展开**的 NodeId，未展开的报 `ARG_INVALID`（`crates/app/src/pipeline.rs` 的 `App::task_create`）；`resolve_selection` 只返回 `needs_loading` / `unresolved`，不替调用方加载或展开（`crates/app/src/selection.rs`）。目前由调用方编排"表达式 → 加载剩余页 → `resolve_nodes` → 建任务" | P4-10（W21-c）；**P4 已处理**：编排做成用例 `selection.prepare`（求值 → 加载剩余页 → 展开 → 再求值），CLI `download` 与 GUI 共用；`task.create` 仍只接受已展开的节点（ADR-006"P4 落地的细节"） |
 | 2 | §3.3：会话内重复的条目建任务时去重 | 节点上有 `duplicate_in_session` 标记，但 `task_create` 按 NodeId 逐个建任务，不去重；第二个任务会被预留为 `(1)` | P4-10（W21-c）；**P4 已处理**：`task.create` 同一批中来源键相同的只建第一个，其余在 `CreateReport.duplicates` 中 |
-| 3 | §3.2 节点字段 `library_state`、`task_state`；§10 `NodesUpdated` 带媒体库状态变化 | `ItemView` 没有这两个字段；没有订阅 `library.item_changed`，`NodesUpdated` 只在展开节点时发出。目前只有选择表达式 `not-in-library` 会查库 | P5-18 |
+| 3 | §3.2 节点字段 `library_state`、`task_state`；§10 `NodesUpdated` 带媒体库状态变化 | **P5 已实现**（`crates/app/src/item_states.rs`）：由宿主用 `App::track_item_states` 启用，CLI 不启用。两个字段没有值时省略，不设 NotInLibrary / None 取值；任务状态直接用 `TaskState`，只含没有结束的任务，没有 Done-this-session；还没有展开的稿件按分P汇总 | P5-18（已完成） |
 | 4 | §3.4 第 3 条：后台空闲时可选自动展开（`parse.background_resolve`） | 只有配置键，没有读取它的代码 | P5-20 |
 | 5 | §6 第 1 条：建议选择沿用 2.x 的 `auto_select_mode` | 有目标时取目标，没有目标时全选，目标待定或不可定位时为空（`crates/app/src/session.rs:407-411`） | P5-20 |
 | 6 | §6 选择表达式的语义 | 以 `crates/app/src/selection.rs` 文件头的表为准：非番剧条目一律算作 `main`；`not-in-library` 只排除 Complete，查不了库时不过滤并在结果中标记 `library_unavailable`；只有排除子句时从 `loaded` 开始排除；`!not-in-library` 表示只保留已入库的 | P4 的 `--select` 帮助文本照此写；**P4 已处理**：`bili23 parse --select` / `download --select` 的帮助照此写 |

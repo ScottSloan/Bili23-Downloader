@@ -318,7 +318,7 @@ MediaGroup  1 ─── * MediaItem 1 ─── * Variant 1 ─── * FileEntr
 | # | 正文 | 实现（源码） | 去向 |
 |---|---|---|---|
 | 1 | §6.2 默认策略"可配置"；"覆盖（先移入回收站再写入）""替换（……把旧变体移入回收站）"；CLI `--on-exists skip\|redownload\|new-variant\|replace`；`--non-interactive` 绝不询问 | 只有策略枚举与判定函数（`bili23_library::dedup`）。没有 `library.*` 配置键；流水线写死 `DedupPolicy::default()` 与 `interactive = true`，`CreateOptions` 没有策略与非交互开关；选择 `overwrite` / `replace` / `new_variant` / `download_anyway` 时一律继续下载，由产物组预留改名为 `(1)`，从不调用回收站（P3 时 `crates/app/src/pipeline.rs` 的查重第 2 检查点）。`DedupAction` 的代码是 `proceed / skip / ask / download_anyway / new_variant / replace / overwrite`，没有 `redownload` | P4-11；退出码与非交互见 P4-07（W21-a）；**P4 已处理**：配置 `[library.dedup]`、`CreateOptions.dedup / non_interactive`、覆盖与替换经回收站退役旧变体（失败只警告、不降级）、CLI `--on-exists`（`skip` / `download_anyway` / `new_variant` / `overwrite` / `replace`，ADR-006"P4 落地的细节"）。不给 `--on-exists` 时按配置（默认"询问"）：交互终端中按情形分组询问，非交互时按跳过处理、退出码 9（`docs/cli.md`），不是正文所说的"没有指定就跳过并退出 9" |
-| 2 | §6.3、§10：解析会话按 SourceKey 批量查库内状态并显示徽标，订阅 `LibraryItemChanged` 更新节点 | 没有接上；节点上也没有 `library_state` 字段（见草案 01 §13 第 3 项） | P5-18 |
+| 2 | §6.3、§10：解析会话按 SourceKey 批量查库内状态并显示徽标，订阅 `LibraryItemChanged` 更新节点 | **P5 已实现**（见草案 01 §13 第 3 项）。"已下载 3/5 个分P"只在分P总数已知时判定为完整；目前只有收藏夹给出总数，其他列表显示"已下载 N 个分P" | P5-18（已完成） |
 | 3 | §2 MediaGroup 的五种 `group_key` | P3 只登记番剧季 `bili:pgc:season:{id}`，合集、多P稿件、课程的组在 L2 补全（`crates/app/src/pipeline.rs` 的 `groups_of`）；课堂的 `tvshow.nfo` 目前以无组登记 | P6-07 |
 | 4 | §4 根目录超时或报错即 Unreachable | 实现更细：超时或报错后再看卷，卷还在且是登记时的那个卷，就判定根目录被删、其下文件为 Missing；卷不在或判断不了，才是 Unreachable（`crates/library/src/check.rs:3-5`） | P6 界面文案照此写 |
 | 5 | §7"保留原始文件，放弃合并"后以 `video_only` / `audio_only` 登记 | 没有找到对应的用例入口（待确认） | P6-07 |
