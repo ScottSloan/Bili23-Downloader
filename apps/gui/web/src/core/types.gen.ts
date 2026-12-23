@@ -792,6 +792,7 @@ CreateReport?: CreateReport
 DedupAction?: DedupAction
 DedupCase?: DedupCase
 Diagnostic?: Diagnostic
+DiagnosticsBundle?: DiagnosticsBundle
 DoctorReport?: DoctorReport
 ErrorCode?: ErrorCode
 EventKind?: EventKind
@@ -1237,6 +1238,26 @@ reused?: TaskId[]
  * 新任务，顺序与去重后的节点顺序相同
  */
 tasks: TaskId[]
+}
+/**
+ * 诊断包（`system.doctor_bundle`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "DiagnosticsBundle".
+ */
+export interface DiagnosticsBundle {
+/**
+ * 包里的文件
+ */
+files: string[]
+/**
+ * 生成的 zip 文件
+ */
+path: string
+/**
+ * zip 的大小（字节）
+ */
+size: number
 }
 /**
  * 诊断报告（`system.doctor`）。

@@ -123,6 +123,9 @@ pub enum Cmd {
         /// 跳过联网的诊断项（连通性、检查更新）
         #[arg(long)]
         offline: bool,
+        /// 把诊断结果、设置与最近的日志写成一个 zip（已去掉登录信息），反馈问题时附上
+        #[arg(long, value_name = "FILE")]
+        bundle: Option<PathBuf>,
     },
     /// 显示版本
     Version {

@@ -1,6 +1,8 @@
 //! `system.*`、宿主状态、界面偏好与二维码。
 
-use bili23_domain::{CoreError, DoctorReport, PathsView, UpdateInfo, VersionInfo};
+use bili23_domain::{
+    CoreError, DiagnosticsBundle, DoctorReport, PathsView, UpdateInfo, VersionInfo,
+};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
@@ -104,6 +106,15 @@ pub async fn system_check_update(core: State<'_, Core>, manual: bool) -> CmdResu
 #[tauri::command(rename_all = "snake_case")]
 pub async fn system_doctor(core: State<'_, Core>, offline: bool) -> CmdResult<DoctorReport> {
     Ok(core.app()?.system_doctor(offline).await)
+}
+
+/// 导出脱敏诊断包到 `path`（zip）；保存到哪里由前端经文件对话框决定。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn system_doctor_bundle(
+    core: State<'_, Core>,
+    path: std::path::PathBuf,
+) -> CmdResult<DiagnosticsBundle> {
+    core.app()?.system_doctor_bundle(path, false).await
 }
 
 #[tauri::command(rename_all = "snake_case")]

@@ -47,6 +47,7 @@ fn generate() -> Value {
         d::PathsView,
         d::UpdateInfo,
         d::DoctorReport,
+        d::DiagnosticsBundle,
         d::ConfigChange,
         d::ConfigImport,
         d::Notice,

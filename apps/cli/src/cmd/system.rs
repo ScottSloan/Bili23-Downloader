@@ -35,6 +35,20 @@ fn check_name(id: &str) -> &str {
     }
 }
 
+/// `doctor --bundle`：导出脱敏诊断包。
+pub async fn doctor_bundle(
+    ctx: &mut Ctx,
+    path: std::path::PathBuf,
+    offline: bool,
+) -> Result<u8, CoreError> {
+    let r = ctx.app()?.system_doctor_bundle(path, offline).await?;
+    ctx.result(&r, |c| {
+        c.out(&format!("诊断包已写到 {}", r.path));
+        c.out("登录信息已去掉；日志里可能有视频标题和链接，公开发送前请先看一遍");
+    });
+    Ok(exit::OK)
+}
+
 pub async fn doctor(ctx: &mut Ctx, offline: bool) -> Result<u8, CoreError> {
     let app = ctx.app()?;
     let r = app.system_doctor(offline).await;

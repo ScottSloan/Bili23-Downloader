@@ -44,7 +44,8 @@ import {
   Info20Regular,
   ChevronRight16Regular,
 } from "@fluentui/react-icons";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { save as saveFile } from "@tauri-apps/plugin-dialog";
+import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useApp, useLoggedIn, useUi } from "../../store";
 import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/extras";
 import { DEDUP_ACTION_LABEL, DEDUP_CASES } from "../../model/dedup";
@@ -234,6 +235,22 @@ export function SettingsPage() {
       .doctor(false)
       .then((report) => setDoctor({ open: true, report }))
       .catch((e) => setDoctor({ open: true, error: errorText(e) }));
+  };
+  const [bundling, setBundling] = useState(false);
+  const exportDiagnostics = async () => {
+    const day = new Date().toLocaleDateString("sv");
+    const path = await saveFile({ title: "导出诊断包", defaultPath: `bili23-diagnostics-${day}.zip`, filters: [{ name: "ZIP", extensions: ["zip"] }] });
+    if (!path) return;
+    setBundling(true);
+    try {
+      const r = await system.doctorBundle(path);
+      notify.info("诊断包已导出", "日志里可能有视频标题和链接，公开发送前请先看一遍", "success");
+      await revealItemInDir(r.path);
+    } catch (e) {
+      notify.error(e, "诊断包没有导出");
+    } finally {
+      setBundling(false);
+    }
   };
   const openLogs = () =>
     system
@@ -608,9 +625,12 @@ export function SettingsPage() {
           />
         </Item>
         <ConfigTransfer />
-        <Item label="诊断" desc="检查网络、凭据库、FFmpeg 与数据目录；日志不含登录凭据">
+        <Item label="诊断" desc="检查网络、凭据库、FFmpeg 与数据目录；诊断包和日志不含登录信息">
           <Button onClick={runDoctor}>运行自检</Button>
           <Button onClick={() => void openLogs()}>打开日志文件夹</Button>
+          <Button disabled={bundling} onClick={() => void exportDiagnostics()}>
+            {bundling ? "正在导出…" : "导出诊断包"}
+          </Button>
         </Item>
       </Section>
       <Section id="about" title="关于">

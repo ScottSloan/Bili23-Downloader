@@ -180,6 +180,7 @@ fn dto_schemas() {
         d::VersionInfo,
         d::UpdateInfo,
         d::DoctorReport,
+        d::DiagnosticsBundle,
         d::Notice,
     );
     insta::assert_json_snapshot!(sorted(serde_json::Value::Object(all)));

@@ -67,7 +67,14 @@ async fn dispatch(ctx: &mut Ctx, cmd: Cmd) -> u8 {
         Cmd::Task(c) => cmd::task::run(ctx, c).await,
         Cmd::Config(c) => cmd::config::run(ctx, c).await,
         Cmd::Library(c) => cmd::library::run(ctx, c).await,
-        Cmd::Doctor { offline } => cmd::system::doctor(ctx, offline).await,
+        Cmd::Doctor {
+            offline,
+            bundle: None,
+        } => cmd::system::doctor(ctx, offline).await,
+        Cmd::Doctor {
+            offline,
+            bundle: Some(path),
+        } => cmd::system::doctor_bundle(ctx, path, offline).await,
         Cmd::Version { check } => cmd::system::version(ctx, check).await,
         Cmd::Completions { shell } => cmd::system::completions(ctx, shell),
         #[cfg(feature = "dev")]

@@ -47,6 +47,17 @@ pub struct ConfigImport {
     pub backup: Option<String>,
 }
 
+/// 诊断包（`system.doctor_bundle`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DiagnosticsBundle {
+    /// 生成的 zip 文件
+    pub path: String,
+    /// 包里的文件
+    pub files: Vec<String>,
+    /// zip 的大小（字节）
+    pub size: u64,
+}
+
 /// 版本信息（`system.version`）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct VersionInfo {

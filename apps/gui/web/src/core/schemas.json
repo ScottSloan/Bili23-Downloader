@@ -1201,6 +1201,34 @@
       ],
       "type": "object"
     },
+    "DiagnosticsBundle": {
+      "description": "诊断包（`system.doctor_bundle`）。",
+      "properties": {
+        "files": {
+          "description": "包里的文件",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "path": {
+          "description": "生成的 zip 文件",
+          "type": "string"
+        },
+        "size": {
+          "description": "zip 的大小（字节）",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "files",
+        "size"
+      ],
+      "type": "object"
+    },
     "DispatchReason": {
       "description": "分派的原因。",
       "oneOf": [
@@ -6573,6 +6601,9 @@
     },
     "Diagnostic": {
       "$ref": "#/definitions/Diagnostic"
+    },
+    "DiagnosticsBundle": {
+      "$ref": "#/definitions/DiagnosticsBundle"
     },
     "DoctorReport": {
       "$ref": "#/definitions/DoctorReport"

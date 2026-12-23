@@ -15,6 +15,7 @@ import type {
   ConflictDecision,
   CreateOptions,
   CreateReport,
+  DiagnosticsBundle,
   DoctorReport,
   ExpandPolicy,
   GeetestResult,
@@ -78,6 +79,8 @@ export const system = {
   paths: () => call<PathsView>("system_paths"),
   checkUpdate: (manual: boolean) => call<UpdateInfo>("system_check_update", { manual }),
   doctor: (offline: boolean) => call<DoctorReport>("system_doctor", { offline }),
+  /** 导出脱敏诊断包（zip） */
+  doctorBundle: (path: string) => call<DiagnosticsBundle>("system_doctor_bundle", { path }),
   /** 把文本画成二维码 SVG（扫码登录） */
   qrSvg: (text: string) => call<string>("qr_svg", { text }),
 };

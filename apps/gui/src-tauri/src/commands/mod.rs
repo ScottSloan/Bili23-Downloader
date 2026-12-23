@@ -38,6 +38,7 @@ macro_rules! all_commands {
             $crate::commands::system::system_paths,
             $crate::commands::system::system_check_update,
             $crate::commands::system::system_doctor,
+            $crate::commands::system::system_doctor_bundle,
             $crate::commands::system::ui_prefs_load,
             $crate::commands::system::ui_prefs_save,
             $crate::commands::system::qr_svg,

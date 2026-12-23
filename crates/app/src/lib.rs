@@ -14,6 +14,7 @@
 // 有的方法眼下不需要等待，这是有意的
 #![allow(clippy::unused_async, clippy::unused_async_trait_impl)]
 
+pub mod bundle;
 pub mod config_ops;
 pub mod cover_cache;
 #[cfg(feature = "dev")]

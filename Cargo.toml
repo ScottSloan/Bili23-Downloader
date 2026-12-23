@@ -93,6 +93,9 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std", "ansi"] }
 tracing-appender = "0.2"
 
+# 诊断包（P5-17）：只写 deflate，不要加密与其他压缩算法
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
 # bili23-cli
 clap = { version = "4", features = ["derive"] }
 clap_complete = "4"

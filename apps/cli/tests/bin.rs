@@ -122,6 +122,23 @@ fn json_documents_and_config() {
 #[test]
 fn doctor_offline_and_completions() {
     let tmp = tempfile::tempdir().unwrap();
+    let zip = tmp.path().join("diag.zip");
+    let o = bin(
+        &[
+            "--json",
+            "doctor",
+            "--offline",
+            "--bundle",
+            zip.to_str().unwrap(),
+        ],
+        tmp.path(),
+    );
+    assert_eq!(o.code, 0);
+    let files = o.result()["files"].clone();
+    for f in ["README.txt", "doctor.json", "config.toml"] {
+        assert!(files.as_array().unwrap().iter().any(|x| x == f), "{files}");
+    }
+    assert!(std::fs::read(&zip).unwrap().starts_with(b"PK"));
     let o = bin(&["--json", "doctor", "--offline"], tmp.path());
     let r = o.result();
     let ids: Vec<&str> = r["checks"]

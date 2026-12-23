@@ -214,6 +214,7 @@ bili23 download <合集链接> --select all -j 3
 
 | 命令 | 说明 |
 |---|---|
+| `bili23 doctor [--offline] --bundle <文件>` | 导出诊断包（zip）：自检结果、设置（不含凭据）、最近 7 个日志与崩溃报告。日志再脱敏一遍，用户目录换成 `~`；日志里仍可能有视频标题与链接，公开发送前先看一遍。写成功就退出 0，不看自检结果 |
 | `bili23 doctor [--offline]` | FFmpeg 来源与版本、组件清单核对（缺组件时列出缺的是哪些）、ffprobe、四个目录是否可写、凭据库、数据目录是否被占用、代理、网络连通、检查更新；有"故障"项时退出 1。`--offline` 跳过最后两项 |
 | `bili23 version [--check]` | 版本；`--check` 检查更新（只发版本号与语言，不带 Cookie） |
 | `bili23 completions <shell>` | 生成补全脚本（`bash` / `zsh` / `fish` / `powershell` / `elvish`），例如 `bili23 completions powershell >> $PROFILE` |

@@ -1153,6 +1153,36 @@ expression: "sorted(serde_json::Value::Object(all))"
     "title": "DedupPolicy",
     "type": "object"
   },
+  "d::DiagnosticsBundle": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "诊断包（`system.doctor_bundle`）。",
+    "properties": {
+      "files": {
+        "description": "包里的文件",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "path": {
+        "description": "生成的 zip 文件",
+        "type": "string"
+      },
+      "size": {
+        "description": "zip 的大小（字节）",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "path",
+      "files",
+      "size"
+    ],
+    "title": "DiagnosticsBundle",
+    "type": "object"
+  },
   "d::DoctorReport": {
     "$defs": {
       "CheckStatus": {
