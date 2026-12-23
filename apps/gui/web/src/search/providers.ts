@@ -1,5 +1,5 @@
 /**
- * 全局搜索的数据源：功能、设置、已打开的标签页与解析结果、下载任务在前端已有的数据里找；媒体库调用 core 的 `library.list`。
+ * 全局搜索的数据源：功能、设置、已打开的标签页与解析结果、下载任务在前端已有的数据里找；媒体库调用 core 的 `library.works`。
  *
  * 分级返回：本地就有的内容立即返回；需要查询的内容（`async`）陆续返回，先到先显示，后到的分组追加在下方，
  * 不打乱已显示的结果（键盘高亮位置也不会跳）。
@@ -9,6 +9,7 @@
 import { useAccount, useApp, useDesktop, useDownloads, useParse, useUi, type Page } from "../store";
 import { library, parse } from "../core/api";
 import type { FolderKind } from "../core/types.gen";
+import { countLabel, STATE_LABEL, workLabel } from "../pages/library/labels";
 import { leaves, type ParseItem, type ParseSession } from "../model/parse";
 import { tr } from "../i18n";
 
@@ -216,6 +217,8 @@ const SETTINGS: { section: string; sectionTitle: string; label: string; desc?: s
   { section: "naming", sectionTitle: tr`命名`, label: tr`命名规则`, desc: tr`文件夹和文件名的格式，可以按内容类型分别设置` },
   { section: "naming", sectionTitle: tr`命名`, label: tr`兼容 260 字符的路径长度限制`, keys: [tr`长路径`, tr`截短`] },
   { section: "library", sectionTitle: tr`媒体库`, label: tr`媒体库文件夹` },
+  { section: "library", sectionTitle: tr`媒体库`, label: tr`文件变动时自动更新状态`, keys: [tr`监听`, tr`同步`] },
+  { section: "library", sectionTitle: tr`媒体库`, label: tr`在后台定期检查文件`, keys: [tr`移动硬盘`, tr`网络位置`] },
   { section: "library", sectionTitle: tr`媒体库`, label: tr`相同版本已在库中`, desc: tr`下载前检查`, keys: [tr`查重`, tr`重复`, tr`跳过`, tr`覆盖`] },
   { section: "library", sectionTitle: tr`媒体库`, label: tr`库中有其他画质或编码的版本`, desc: tr`下载前检查`, keys: [tr`查重`, tr`重复`, tr`跳过`, tr`覆盖`] },
   { section: "library", sectionTitle: tr`媒体库`, label: tr`库中有记录但文件缺失`, desc: tr`下载前检查`, keys: [tr`查重`, tr`重复`, tr`跳过`, tr`覆盖`] },
@@ -330,8 +333,6 @@ const taskProvider: Provider = {
       : [],
 };
 
-const CONTENT_LABEL: Record<string, string> = { ugc: tr`视频`, pgc: tr`番剧`, cheese: tr`课程`, lesson: tr`课程`, audio: tr`音频` };
-const STATUS_LABEL: Record<string, string> = { complete: tr`完整`, partial: tr`部分下载`, missing: tr`文件缺失`, unreachable: tr`磁盘未接入` };
 
 const FOLDER_LABEL: Record<FolderKind, string> = { favorites: tr`收藏夹`, collected_favorites: tr`订阅的收藏夹`, season: tr`订阅的合集` };
 
@@ -367,22 +368,23 @@ const favoriteProvider: Provider = {
   },
 };
 
-/** 媒体库：core 的 `library.list`（按标题搜索） */
+/** 媒体库：core 的 `library.works`，与媒体库页面同一套匹配（作品与分集的标题、UP 主） */
 const libraryProvider: Provider = {
   group: "library",
   label: tr`媒体库`,
   async: true,
   search: async (q) => {
     if (!q) return [];
-    const page = await library.list({ text: q, limit: 20 });
-    return page.items.map((w) => ({
-      id: `lib-${w.item_id}`,
+    const page = await library.works({ text: q, limit: 20 });
+    return page.works.map((w) => ({
+      id: `lib-${w.work_id}`,
       group: "library" as const,
       title: w.title,
-      sub: `${CONTENT_LABEL[w.content_kind] ?? w.content_kind} · ${STATUS_LABEL[w.status] ?? w.status}`,
-      icon: "library",
+      sub: [workLabel(w), countLabel(w), w.uploader, w.status === "complete" ? undefined : STATE_LABEL[w.status]].filter(Boolean).join(" · "),
+      cover: w.cover || undefined,
+      icon: w.cover ? undefined : "library",
       run: () => {
-        useUi.getState().setSearchFocus({ kind: "library", id: String(w.item_id) });
+        useUi.getState().setSearchFocus({ kind: "library", id: w.work_id });
         useUi.getState().setPage("library");
       },
     }));

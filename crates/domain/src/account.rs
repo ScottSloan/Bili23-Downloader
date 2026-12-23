@@ -67,6 +67,8 @@ code_enum! {
         Medium => "medium",
         /// 大图
         Large => "large",
+        /// 海报：放进 3:4 的框里，不裁剪（媒体库的海报墙；横版封面也完整显示）
+        Poster => "poster",
         /// 原图，不缩放、不裁剪（查看封面用）
         Original => "original",
     }

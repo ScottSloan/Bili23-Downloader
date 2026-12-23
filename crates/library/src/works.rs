@@ -175,9 +175,14 @@ struct Building {
     matched: bool,
 }
 
+/// 作品 ID：组为 `g:{组 ID}`，单个条目为 `i:{条目 ID}`。
+pub(crate) fn work_id(group: Option<i64>, item_id: &str) -> String {
+    group.map_or_else(|| format!("i:{item_id}"), |g| format!("g:{g}"))
+}
+
 fn single(it: &Light) -> LibraryWork {
     LibraryWork {
-        work_id: format!("i:{}", it.item_id),
+        work_id: work_id(None, &it.item_id),
         kind: WorkKind::Single,
         content_kind: it.content_kind,
         title: it.title.clone(),
@@ -198,7 +203,7 @@ fn single(it: &Light) -> LibraryWork {
 fn grouped(id: i64, g: &Group, first: &Light) -> LibraryWork {
     let or = |a: &String, b: &String| if a.is_empty() { b.clone() } else { a.clone() };
     LibraryWork {
-        work_id: format!("g:{id}"),
+        work_id: work_id(Some(id), &first.item_id),
         kind: WorkKind::of_group_key(&g.key).unwrap_or(WorkKind::Collection),
         title: or(&g.title, &first.title),
         cover: or(&g.cover, &first.cover),

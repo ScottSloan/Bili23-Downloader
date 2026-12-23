@@ -703,7 +703,7 @@ state: "unresolvable"
  * This interface was referenced by `CoreTypes`'s JSON-Schema
  * via the `definition` "SizeClass".
  */
-export type SizeClass = ("small" | "medium" | "large" | "original")
+export type SizeClass = ("small" | "medium" | "large" | "poster" | "original")
 /**
  * 音频编码。
  * 
@@ -1734,6 +1734,10 @@ title: string
  * 变体
  */
 variants: VariantView[]
+/**
+ * 所属作品的 ID（`library.work` 的参数）；不属于任何组时就是条目自己
+ */
+work_id?: string
 }
 /**
  * 一个文件。

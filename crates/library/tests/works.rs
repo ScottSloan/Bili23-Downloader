@@ -335,6 +335,10 @@ async fn works_group_filter_sort_and_page() {
         limit: 1,
         ..LibraryWorksQuery::default()
     };
+    // 条目详情写明所属的作品
+    let it = lib.item(&items[0].0.to_string()).await.unwrap();
+    let w = lib.work(&it.work_id).await.unwrap();
+    assert!(w.items.iter().any(|x| x.item_id == items[0].0));
     let ids = lib
         .select(bili23_domain::WorkSelection::Query { query: q })
         .await

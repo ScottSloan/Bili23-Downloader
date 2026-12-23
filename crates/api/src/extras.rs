@@ -265,11 +265,7 @@ pub async fn fetch_cover(api: &ApiClient, url: &str, ext: &str) -> Result<Vec<u8
 }
 
 async fn cover(api: &ApiClient, url: &str, ext: &str) -> Result<Vec<u8>, CoreError> {
-    let base = if url.starts_with("//") {
-        format!("https:{url}")
-    } else {
-        url.replacen("http://", "https://", 1)
-    };
+    let base = crate::cover::normalize_url(url);
     let req = ApiRequest::with_url(&endpoints::IMAGE, &format!("{base}@.{ext}"))
         .map_err(|e| schema("D04", &e))?
         .without_cookies();

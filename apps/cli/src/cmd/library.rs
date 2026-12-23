@@ -430,6 +430,12 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                 c.out(t!(c.lang, "已更新"));
             });
         }
+        LibraryCmd::RemoveRoot { root_id } => {
+            app.library_remove_root(root_id).await?;
+            ctx.result(&json!({"root_id": root_id}), |c| {
+                c.out(t!(c.lang, "已移除"));
+            });
+        }
         LibraryCmd::AcceptChanged { file_ids } => {
             app.library_accept_changed(file_ids.clone()).await?;
             ctx.result(&json!({"file_ids": file_ids}), |c| {

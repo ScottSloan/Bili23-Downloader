@@ -3187,6 +3187,11 @@
             "$ref": "#/definitions/VariantView"
           },
           "type": "array"
+        },
+        "work_id": {
+          "default": "",
+          "description": "所属作品的 ID（`library.work` 的参数）；不属于任何组时就是条目自己",
+          "type": "string"
         }
       },
       "required": [
@@ -5764,6 +5769,11 @@
         {
           "const": "large",
           "description": "大图",
+          "type": "string"
+        },
+        {
+          "const": "poster",
+          "description": "海报：放进 3:4 的框里，不裁剪（媒体库的海报墙；横版封面也完整显示）",
           "type": "string"
         },
         {

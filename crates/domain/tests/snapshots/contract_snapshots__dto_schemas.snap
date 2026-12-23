@@ -2829,6 +2829,11 @@ expression: "sorted(serde_json::Value::Object(all))"
           "$ref": "#/$defs/VariantView"
         },
         "type": "array"
+      },
+      "work_id": {
+        "default": "",
+        "description": "所属作品的 ID（`library.work` 的参数）；不属于任何组时就是条目自己",
+        "type": "string"
       }
     },
     "required": [

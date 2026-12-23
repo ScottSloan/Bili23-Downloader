@@ -438,6 +438,9 @@ pub struct VariantSummary {
 pub struct ItemDetail {
     /// 条目 ID
     pub item_id: MediaItemId,
+    /// 所属作品的 ID（`library.work` 的参数）；不属于任何组时就是条目自己
+    #[serde(default)]
+    pub work_id: String,
     /// 来源键
     pub source_key: String,
     /// 内容类型

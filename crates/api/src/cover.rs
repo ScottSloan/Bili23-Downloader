@@ -19,28 +19,43 @@ pub const fn size_short(size: SizeClass) -> &'static str {
         SizeClass::Small => "s",
         SizeClass::Medium => "m",
         SizeClass::Large => "l",
+        SizeClass::Poster => "p",
         SizeClass::Original => "o",
     }
 }
 
-/// BFS 的缩放后缀（宽 × 高，裁剪，webp）；原图没有后缀。
+/// BFS 的缩放后缀（宽 × 高，webp；`_1c` 表示裁剪到这个比例，不写则等比缩进去）；原图没有后缀。
 pub const fn size_suffix(size: SizeClass) -> &'static str {
     match size {
         SizeClass::Small => "@160w_100h_1c.webp",
         SizeClass::Medium => "@320w_200h_1c.webp",
         SizeClass::Large => "@640w_400h_1c.webp",
+        SizeClass::Poster => "@360w_480h.webp",
         SizeClass::Original => "",
     }
 }
 
-/// 加上缩放后缀的地址。只处理 BFS 图床（`*.hdslb.com/bfs/`）且尚未带后缀的地址；`http://` 改为 `https://`。
+/// 统一图床地址：补上协议、`http://` 改为 `https://`；部分稿件与课程的封面在 `*.biliimg.com/bfs/`，
+/// 同一路径在 `i0.hdslb.com` 上也有，换成后者，只认一个图床域名。
+pub(crate) fn normalize_url(url: &str) -> String {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .or_else(|| url.strip_prefix("//"));
+    let Some(rest) = rest else {
+        return url.to_owned();
+    };
+    match rest.split_once('/') {
+        Some((host, path)) if host.ends_with(".biliimg.com") && path.starts_with("bfs/") => {
+            format!("https://i0.hdslb.com/{path}")
+        }
+        _ => format!("https://{rest}"),
+    }
+}
+
+/// 加上缩放后缀的地址。只处理 BFS 图床（`*.hdslb.com/bfs/`）且尚未带后缀的地址。
 pub fn sized_url(url: &str, size: SizeClass) -> String {
-    let url = url
-        .strip_prefix("//")
-        .map_or_else(|| url.to_owned(), |rest| format!("https://{rest}"));
-    let url = url
-        .strip_prefix("http://")
-        .map_or(url.clone(), |rest| format!("https://{rest}"));
+    let url = normalize_url(url);
     match url::Url::parse(&url) {
         Ok(u) if endpoints::IMAGE.matches_url(&u) && !u.path().contains('@') => {
             format!("{url}{}", size_suffix(size))
@@ -133,6 +148,13 @@ mod tests {
         assert_eq!(
             sized_url(u, SizeClass::Original),
             "https://i0.hdslb.com/bfs/archive/a.jpg"
+        );
+        assert_eq!(
+            sized_url(
+                "https://archive.biliimg.com/bfs/archive/b.jpg",
+                SizeClass::Poster
+            ),
+            "https://i0.hdslb.com/bfs/archive/b.jpg@360w_480h.webp"
         );
         assert_eq!(size_short(SizeClass::Medium), "m");
     }

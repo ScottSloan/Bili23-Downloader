@@ -11,9 +11,10 @@ import { pickDirectory } from "../../components/DirPicker";
 import { useSurfaceMotion } from "../../theme/context";
 import { tr } from "../../i18n";
 
-export function RelocateDialog({ root, onClose, onDone }: { root: RootView; onClose: () => void; onDone: () => void }) {
+/** 已经核对过的报告（从"改用新位置"来、没有通过时）由 `initial` 传入 */
+export function RelocateDialog({ root, initial, onClose, onDone }: { root: RootView; initial?: RelocateReport; onClose: () => void; onDone: () => void }) {
   const surfaceMotion = useSurfaceMotion();
-  const [report, setReport] = useState<RelocateReport | null>(null);
+  const [report, setReport] = useState<RelocateReport | null>(initial ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,7 +64,7 @@ export function RelocateDialog({ root, onClose, onDone }: { root: RootView; onCl
             )}
             {error && <Text style={{ color: tokens.colorStatusDangerForeground1 }}>{error}</Text>}
           </DialogContent>
-          <DialogActions>
+          <DialogActions fluid>
             <Button onClick={onClose}>{tr`取消`}</Button>
             <Button disabled={busy} onClick={() => void choose()}>
               {report ? tr`换一个位置…` : tr`选择新位置…`}

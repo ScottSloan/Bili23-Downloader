@@ -567,6 +567,13 @@ async fn shared_group_files_and_safe_removal() {
             .await
             .is_err()
     );
+
+    // 条目都移除后，文件夹没有记录了，可以移除；磁盘上的文件夹不动
+    let roots = e.lib.roots().await.unwrap();
+    assert_eq!((roots.len(), roots[0].file_count), (1, 0));
+    e.lib.remove_root(roots[0].root_id).await.unwrap();
+    assert!(e.lib.roots().await.unwrap().is_empty());
+    assert!(std::path::Path::new(&roots[0].path).is_dir());
 }
 
 /// §12-6：改名或移动后 `find_moved` 按"大小 + 快速哈希"找回；替换内容 → Changed，接受后 → Present。
@@ -751,6 +758,10 @@ async fn relocate_root_and_undo() {
         Some("NAS")
     );
     assert!(e.lib.rename_root(999, None).await.is_err());
+    // 还有文件记录的文件夹不能移除
+    let refused = e.lib.remove_root(root_id).await.unwrap_err();
+    assert_eq!(refused.context["reason"], "root_not_empty");
+    assert!(e.lib.remove_root(999).await.is_err());
 
     // 撤销
     e.lib.undo_relocate(root_id).await.unwrap();

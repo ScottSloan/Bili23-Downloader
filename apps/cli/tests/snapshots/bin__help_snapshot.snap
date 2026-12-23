@@ -266,6 +266,7 @@ Commands:
   relocate        根目录整体搬家后重新指定位置（先抽样验证）
   undo-relocate   撤销上一次重新指定位置
   rename-root     给根目录起名
+  remove-root     移除没有文件记录的根目录（不删除磁盘上的文件夹）
   find-moved      在一个目录中查找移动过的文件
   accept-changed  接受"已变更"文件的新状态
   remove          删除条目记录；文件按 --files 处理（默认保留）

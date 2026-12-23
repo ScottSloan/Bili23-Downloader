@@ -274,6 +274,8 @@ export const library = {
   verifyFull: (scope: CheckScope) => call<OperationId>("library_verify_full", { scope }),
   roots: () => call<RootView[]>("library_roots"),
   renameRoot: (root_id: number, label: string | null) => call<void>("library_rename_root", { root_id, label }),
+  /** 只能移除没有文件记录的；不碰磁盘上的文件夹 */
+  removeRoot: (root_id: number) => call<void>("library_remove_root", { root_id }),
   relocatePreview: (root_id: number, new_path: string) =>
     call<RelocateReport>("library_relocate_preview", { root_id, new_path }),
   relocateCommit: (root_id: number, new_path: string, force = false) =>

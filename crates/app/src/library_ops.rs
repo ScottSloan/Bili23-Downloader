@@ -311,6 +311,19 @@ impl App {
         self.inner.library.rename_root(root_id, label).await
     }
 
+    /// 移除没有文件记录的根目录（`library.roots.remove`）。不碰磁盘上的文件夹。
+    ///
+    /// # Errors
+    ///
+    /// 见 `Library::remove_root`。
+    pub async fn library_remove_root(&self, root_id: i64) -> Result<(), CoreError> {
+        self.acquire_engine()?;
+        self.inner.library.remove_root(root_id).await?;
+        // 不再监听它
+        self.inner.library_wake.notify_one();
+        Ok(())
+    }
+
     /// 重定位第一阶段（`library.relocate_root`）：抽样验证报告，不修改记录。
     ///
     /// # Errors

@@ -108,6 +108,11 @@ pub async fn library_rename_root(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn library_remove_root(core: State<'_, Core>, root_id: i64) -> CmdResult<()> {
+    core.app()?.library_remove_root(root_id).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn library_relocate_preview(
     core: State<'_, Core>,
     root_id: i64,

@@ -593,6 +593,11 @@ pub enum LibraryCmd {
         /// 名字；省略时清除
         label: Option<String>,
     },
+    /// 移除没有文件记录的根目录（不删除磁盘上的文件夹）
+    RemoveRoot {
+        /// 根目录 ID
+        root_id: i64,
+    },
     /// 在一个目录中查找移动过的文件
     FindMoved {
         /// 在这个目录中查找

@@ -131,6 +131,7 @@ macro_rules! all_commands {
             $crate::commands::library::library_verify_full,
             $crate::commands::library::library_roots,
             $crate::commands::library::library_rename_root,
+            $crate::commands::library::library_remove_root,
             $crate::commands::library::library_relocate_preview,
             $crate::commands::library::library_relocate_commit,
             $crate::commands::library::library_undo_relocate,

@@ -224,6 +224,7 @@ bili23 download <合集链接> --select all -j 3
 | `library lookup <来源键…>` | 库内状态：`complete` / `partial` / `missing` / `unreachable` / 不在库中 |
 | `library item <条目 ID 或来源键>` | 条目详情：各版本与文件、文件状态 |
 | `library list [--limit N] [--after <游标>]` | 条目列表：ID、状态、首次登记日期、版本数、标题 |
+| `library remove-root <根目录 ID>` | 移除没有文件记录的根目录，不删除磁盘上的文件夹 |
 | `library works [--search <文字>] [--kind …] [--status …] [--sort added\|title\|uploader\|pubtime] [--reverse] [--offset N] [--limit N]` | 按作品列出：番剧的一季、合集、多P稿件、课程各为一项，其余条目单独成项 |
 | `library refresh [--root <ID> \| --item <ID>… \| --work <作品 ID>…]` | 刷新元数据（标题、封面、简介、UP 主、分组），默认全部。同一稿件、同一季只请求一次；触发风控或连不上网络时停下（退出码 1），已经更新的保留。磁盘上只重写本程序写出、之后没有改过的 NFO 与 JSON，跳过的会列出；不改视频和文件名，不新增文件。取不到的条目保留原有信息 |
 | `library probe <条目 ID 或来源键>` | 主文件的分辨率、编码、动态范围、帧率、码率、音轨、时长；内容不完整的标为可能损坏。需要 ffprobe（随包提供） |

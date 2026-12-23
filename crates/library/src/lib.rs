@@ -526,6 +526,7 @@ struct ItemRow {
     content_kind: String,
     title: String,
     first_added_at: i64,
+    group: Option<i64>,
 }
 
 /// 读出若干条目的完整明细（变体、文件、组级文件）。
@@ -562,7 +563,7 @@ pub(crate) fn load_details(
     let mut items: Vec<ItemRow> = {
         let mut stmt = conn
             .prepare(&format!(
-                "SELECT item_id, source_key, content_kind, title, first_added_at FROM items WHERE item_id IN ({marks})"
+                "SELECT item_id, source_key, content_kind, title, first_added_at, primary_group FROM items WHERE item_id IN ({marks})"
             ))
             .map_err(|e| err(&e))?;
         stmt.query_map(params_from_iter(item_ids.iter()), |r| {
@@ -572,6 +573,7 @@ pub(crate) fn load_details(
                 content_kind: r.get(2)?,
                 title: r.get(3)?,
                 first_added_at: r.get(4)?,
+                group: r.get(5)?,
             })
         })
         .map_err(|e| err(&e))?
@@ -657,6 +659,7 @@ pub(crate) fn load_details(
         }
         let statuses: Vec<ItemStatus> = vs.iter().map(|v| v.status).collect();
         out.push(ItemDetail {
+            work_id: works::work_id(it.group, &it.item_id),
             item_id: it
                 .item_id
                 .parse()
@@ -1100,6 +1103,41 @@ impl Library {
                         "UPDATE roots SET label = ?2 WHERE root_id = ?1",
                         params![root_id, label],
                     )
+                    .map_err(|e| err(&e))?;
+                if n == 0 {
+                    return Err(not_found("root", root_id));
+                }
+                Ok(())
+            })
+            .await
+    }
+
+    /// 移除没有文件记录的根目录。只删除媒体库里的登记，不碰磁盘上的文件夹；以后下载到那里时会重新登记。
+    ///
+    /// # Errors
+    ///
+    /// 没有这个根目录、其中还有文件记录（`ARG_INVALID`）、写库失败。
+    pub async fn remove_root(&self, root_id: i64) -> Result<(), CoreError> {
+        self.db
+            .write(move |c| {
+                let files: i64 = c
+                    .query_row(
+                        "SELECT COUNT(*) FROM files WHERE root_id = ?1",
+                        [root_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| err(&e))?;
+                if files > 0 {
+                    return Err(CoreError::new(
+                        ErrorCode::ArgInvalid,
+                        "the folder still has files in the library",
+                    )
+                    .with("field", "root_id")
+                    .with("reason", "root_not_empty")
+                    .with("files", files));
+                }
+                let n = c
+                    .execute("DELETE FROM roots WHERE root_id = ?1", [root_id])
                     .map_err(|e| err(&e))?;
                 if n == 0 {
                     return Err(not_found("root", root_id));

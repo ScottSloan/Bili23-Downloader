@@ -192,6 +192,8 @@ function fmtEta(sec: number): string {
   return min % 60 ? tr`${Math.floor(min / 60)} 小时 ${min % 60} 分` : tr`${min / 60} 小时`;
 }
 
+const KEEP_STREAMS_HINT = tr`存成两个单独的文件，不重新下载`;
+
 /** 一项操作的结果：core 拒绝的任务（状态不允许等）汇总成一条提示 */
 type Act = (ids: string[]) => Promise<TaskRejection[]>;
 
@@ -262,7 +264,7 @@ function RetryCountdown({ at, attempt }: { at: number; attempt: number }) {
  * 右侧状态区（2.x 的 getStatusText）：进行中的任务是"进度条 + 百分比"，下面一行是
  * "阶段 · 已下载 / 总大小 · 速度 · 剩余时间"，状态词总在最前；完成后是"大小 · 完成时间"；失败显示原因。
  */
-function StatusCell({ t, onResolve }: { t: Task; onResolve: () => void }) {
+function StatusCell({ t, run, onResolve }: { t: Task; run: (act: Act, ids: string[]) => void; onResolve: () => void }) {
   const s = useStyles();
   const setPage = useUi((x) => x.setPage);
   const reduce = useEffective().reduceMotion;
@@ -310,7 +312,11 @@ function StatusCell({ t, onResolve }: { t: Task; onResolve: () => void }) {
             {t.error ?? tr`下载失败`}
           </span>
         </span>
-        {t.autoRetry ? (
+        {t.canKeepStreams ? (
+          <Link as="button" inline className={mergeClasses(s.link, s.statusLine)} title={KEEP_STREAMS_HINT} onClick={() => run(useDownloads.getState().keepStreams, [t.id])}>
+            {tr`不合并，保留视频和音频`}
+          </Link>
+        ) : t.autoRetry ? (
           <RetryCountdown {...t.autoRetry} />
         ) : (
           kept && (
@@ -766,7 +772,7 @@ export function DownloadsPage() {
                     </div>
                     <TaskTags t={r.t} />
                   </div>
-                  <StatusCell t={r.t} onResolve={() => setConflicts(awaiting)} />
+                  <StatusCell t={r.t} run={run} onResolve={() => setConflicts(awaiting)} />
                   <div className={mergeClasses("b23-actions", s.actions, r.t.status === "failed" && s.actionsOn)}>
                     <TaskAction t={r.t} run={run} onResolve={() => setConflicts(awaiting)} onReveal={reveal} />
                     <Menu>
@@ -777,6 +783,11 @@ export function DownloadsPage() {
                         <MenuList>
                           {(r.t.status === "downloading" || r.t.status === "queued" || r.t.status === "paused" || r.t.status === "awaiting") && (
                             <MenuItem onClick={() => run(useDownloads.getState().cancel, [r.t.id])}>{tr`取消下载`}</MenuItem>
+                          )}
+                          {r.t.canKeepStreams && (
+                            <MenuItem subText={KEEP_STREAMS_HINT} onClick={() => run(useDownloads.getState().keepStreams, [r.t.id])}>
+                              {tr`不合并，保留视频和音频`}
+                            </MenuItem>
                           )}
                           {r.t.url && (
                             <>

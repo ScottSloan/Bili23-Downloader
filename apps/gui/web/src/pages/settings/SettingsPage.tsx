@@ -234,6 +234,8 @@ export function SettingsPage() {
   const restoreSessions = useConfigValue("parse.restore_sessions", false);
   const backgroundResolve = useConfigValue("parse.background_resolve", false);
   const dedupCases = useDedupCases();
+  const libraryWatch = useConfigValue("library.watch", true);
+  const backgroundCheck = useConfigValue("library.background_check", false);
   const dedup = useConfigValue<Record<string, DedupAction>>("library.dedup", {});
   const proxyMode = useConfigValue<"system" | "disabled" | "manual">("network.proxy.mode", "system");
   // 选了"自定义"但还没填地址时 core 不接受，先只在界面上展开填写的位置
@@ -641,7 +643,20 @@ export function SettingsPage() {
                 : tr`下载的文件会自动加入媒体库`
           }
         >
-          <Button onClick={() => setPage("library")}>{tr`管理文件夹`}</Button>
+          <Button
+            onClick={() => {
+              useUi.getState().setSearchFocus({ kind: "libraryRoots" });
+              setPage("library");
+            }}
+          >
+            {tr`管理文件夹`}
+          </Button>
+        </Item>
+        <Item label={tr`文件变动时自动更新状态`} desc={tr`在别处移动、改名、删除文件后，媒体库随即更新；只看本机固定磁盘上的文件夹`}>
+          <Switch disabled={!configLoaded} checked={libraryWatch} onChange={(_, d) => save("library.watch", d.checked)} />
+        </Item>
+        <Item label={tr`在后台定期检查文件`} desc={tr`移动硬盘、网络位置上的文件不会自动更新状态，打开后会在程序运行时慢慢检查`}>
+          <Switch disabled={!configLoaded} checked={backgroundCheck} onChange={(_, d) => save("library.background_check", d.checked)} />
         </Item>
         {dedupCases.map((c) => (
           <Item key={c.key} label={c.label} desc={tr`下载前检查`}>
