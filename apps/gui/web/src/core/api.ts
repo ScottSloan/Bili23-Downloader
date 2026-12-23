@@ -11,6 +11,7 @@ import type {
   CaptchaStart,
   CheckScope,
   ConfigChange,
+  ConfigImport,
   ConflictDecision,
   CreateOptions,
   CreateReport,
@@ -105,8 +106,14 @@ export const config = {
   set: (key: string, value: unknown) => call<ConfigChange>("config_set", { key, value }),
   reset: (key?: string) => call<ConfigChange>("config_reset", { key: key ?? null }),
   schema: () => call<Record<string, unknown>>("config_schema"),
-  /** 导出为 TOML 文本（不含凭据） */
-  export: () => call<string>("config_export"),
+  /** 导出为 TOML 文件（不含凭据） */
+  export: (path: string) => call<void>("config_export", { path }),
+  /** 用导出的 TOML 文本替换现有配置（core 先迁移、校验并备份） */
+  import: (text: string) => call<ConfigImport>("config_import", { text }),
+  /** 凭据库里有没有代理密码 */
+  proxyPasswordSaved: () => call<boolean>("proxy_password_saved"),
+  /** 存进系统凭据库；null 表示清除 */
+  setProxyPassword: (password: string | null) => call<void>("proxy_password_set", { password }),
 };
 
 /** 命名规则（草案 02 §10）：校验、预览、转换都在 core */

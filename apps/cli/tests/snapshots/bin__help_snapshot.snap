@@ -289,13 +289,15 @@ Options:
 Usage: config [OPTIONS] <COMMAND>
 
 Commands:
-  get     查看整份配置或一个键（点分键，例如 download.max_concurrent_tasks）
-  set     设置一个键。值按 JSON 解析（3、true、"x"、null），解析不了时当作字符串
-  reset   把一个键（或整份配置）恢复为默认值
-  schema  配置的 JSON Schema
-  path    配置文件与各目录的位置
-  export  导出配置（不含任何凭据）
-  help    Print this message or the help of the given subcommand(s)
+  get             查看整份配置或一个键（点分键，例如 download.max_concurrent_tasks）
+  set             设置一个键。值按 JSON 解析（3、true、"x"、null），解析不了时当作字符串
+  reset           把一个键（或整份配置）恢复为默认值
+  schema          配置的 JSON Schema
+  path            配置文件与各目录的位置
+  export          导出配置（不含任何凭据）
+  import          导入配置（替换现有配置，先备份；代理用户名与密码不受影响）
+  proxy-password  设置手动代理的密码：从标准输入读一行，存进系统凭据库
+  help            Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help

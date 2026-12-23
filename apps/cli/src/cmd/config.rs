@@ -1,5 +1,8 @@
 //! `config`（P4 清单 Q8）：查看、设置、重置、schema、路径、导出（不含凭据）。
 
+use std::path::Path;
+
+use bili23_app::App;
 use bili23_domain::{CoreError, ErrorCode};
 use serde_json::{Value, json};
 
@@ -75,8 +78,69 @@ pub async fn run(ctx: &mut Ctx, c: ConfigCmd) -> Result<u8, CoreError> {
                 ctx.result(&v, |c| c.out(text.trim_end()));
             }
         }
+        ConfigCmd::Import { file } => import(ctx, &app, &file).await?,
+        ConfigCmd::ProxyPassword { clear } => proxy_password(ctx, &app, clear).await?,
     }
     Ok(exit::OK)
+}
+
+async fn import(ctx: &mut Ctx, app: &App, file: &Path) -> Result<(), CoreError> {
+    let text = if file.as_os_str() == "-" {
+        ctx.stdin_text()
+    } else {
+        std::fs::read_to_string(file).map_err(|e| {
+            let code = if e.kind() == std::io::ErrorKind::NotFound {
+                ErrorCode::IoNotFound
+            } else {
+                ErrorCode::IoOther
+            };
+            CoreError::new(code, e.to_string()).with("path", file.to_string_lossy().into_owned())
+        })?
+    };
+    let r = app.config_import(&text).await?;
+    ctx.result(&r, |c| {
+        c.out("已导入配置");
+        if let Some(b) = &r.backup {
+            c.out(&format!("原来的配置备份在 {b}"));
+        }
+        if !r.unknown_keys.is_empty() {
+            c.out(&format!(
+                "没有导入不认识的键：{}",
+                r.unknown_keys.join("、")
+            ));
+        }
+        if !r.dropped_bindings.is_empty() {
+            c.out(&format!(
+                "本机没有对应的自定义命名规则，已改回内置规则：{}",
+                r.dropped_bindings.join("、")
+            ));
+        }
+    });
+    Ok(())
+}
+
+async fn proxy_password(ctx: &mut Ctx, app: &App, clear: bool) -> Result<(), CoreError> {
+    let password = if clear {
+        None
+    } else {
+        // 走标准输入，不接受命令行参数：参数会留在 shell 历史和进程列表里
+        let Some(p) = ctx.stdin_lines().into_iter().next() else {
+            return Err(CoreError::new(
+                ErrorCode::ArgInvalid,
+                "no password on standard input",
+            ));
+        };
+        Some(p)
+    };
+    app.set_proxy_password(password).await?;
+    ctx.result(&json!({"saved": !clear}), |c| {
+        c.out(if clear {
+            "已清除代理密码"
+        } else {
+            "代理密码已存进系统凭据库"
+        });
+    });
+    Ok(())
 }
 
 #[cfg(test)]

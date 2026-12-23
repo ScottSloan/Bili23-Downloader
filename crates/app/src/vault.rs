@@ -37,6 +37,18 @@ impl SecretVault {
         Ok(self.store.get(name)?)
     }
 
+    /// 直接写入一个条目；`None` 或空串表示删除。
+    ///
+    /// # Errors
+    ///
+    /// 凭据库不可用。
+    pub fn raw_set(&self, name: &str, secret: Option<&str>) -> Result<(), CoreError> {
+        match secret {
+            Some(s) if !s.is_empty() => Ok(self.store.set(name, s)?),
+            _ => Ok(self.store.delete(name)?),
+        }
+    }
+
     /// 同步读取登录凭据（启动时使用）。
     ///
     /// # Errors

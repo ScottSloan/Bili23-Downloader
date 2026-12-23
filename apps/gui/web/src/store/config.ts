@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { config, task } from "../core/api";
 import { onEvent } from "../core/events";
+import type { ConfigImport } from "../core/types.gen";
 
 type Json = unknown;
 
@@ -20,6 +21,10 @@ interface ConfigState {
   /** 写一个点分键；失败时抛出 core 的错误，界面上的值恢复原样 */
   set: (key: string, value: Json) => Promise<void>;
   reset: (key?: string) => Promise<void>;
+  /** 用导出的 TOML 文本替换整份配置；失败时抛出 core 的错误，现有配置不变 */
+  import: (text: string) => Promise<ConfigImport>;
+  /** 存或清除（null）代理密码 */
+  setProxyPassword: (password: string | null) => Promise<void>;
 }
 
 function getPath(obj: Json, key: string): Json {
@@ -64,6 +69,17 @@ export const useConfig = create<ConfigState>((set, get) => ({
     const change = await config.reset(key);
     set({ restartRequired: get().restartRequired || change.restart_required });
     await get().load();
+  },
+  import: async (text) => {
+    const result = await config.import(text);
+    set({ restartRequired: get().restartRequired || result.restart_required });
+    await get().load();
+    return result;
+  },
+  setProxyPassword: async (password) => {
+    await config.setProxyPassword(password);
+    // 代理密码在启动时读取
+    set({ restartRequired: true });
   },
 }));
 

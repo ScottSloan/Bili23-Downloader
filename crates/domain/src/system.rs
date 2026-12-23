@@ -32,6 +32,21 @@ pub struct ConfigChange {
     pub restart_required: bool,
 }
 
+/// 导入配置的结果（`config.import`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ConfigImport {
+    /// 要重启程序才全部生效
+    pub restart_required: bool,
+    /// 导入的配置来自更早的版本，已按迁移链升级；值是原来的版本号
+    pub migrated_from: Option<u32>,
+    /// 本程序不认识、没有导入的键（点分键）
+    pub unknown_keys: Vec<String>,
+    /// 绑定的命名规则在本机不存在、改回内置规则的命名上下文
+    pub dropped_bindings: Vec<String>,
+    /// 导入之前的配置的备份文件
+    pub backup: Option<String>,
+}
+
 /// 版本信息（`system.version`）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct VersionInfo {

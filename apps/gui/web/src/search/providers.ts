@@ -197,10 +197,11 @@ const SETTINGS: { section: string; sectionTitle: string; label: string; desc?: s
   { section: "library", sectionTitle: "媒体库", label: "下载已有的条目时", desc: "媒体库里已经有这一项", keys: ["查重", "重复", "已经下载过时", "跳过", "另存一份", "覆盖"] },
   { section: "library", sectionTitle: "媒体库", label: "启动时检查文件是否还在", desc: "在后台进行，会跳过网络盘" },
   { section: "network", sectionTitle: "网络", label: "代理", keys: ["proxy"] },
+  { section: "advanced", sectionTitle: "高级", label: "备份设置", desc: "导出、导入设置", keys: ["导入配置", "导出配置"] },
   { section: "network", sectionTitle: "网络", label: "下载节点", keys: ["CDN"] },
   { section: "account", sectionTitle: "账号", label: "登录账号", keys: ["登录", "退出", "账号"] },
   { section: "advanced", sectionTitle: "高级", label: "FFmpeg", desc: "用于合并视频和音频" },
-  { section: "advanced", sectionTitle: "高级", label: "日志", desc: "导出的诊断信息不含登录凭据", keys: ["诊断信息"] },
+  { section: "advanced", sectionTitle: "高级", label: "诊断", desc: "自检、日志、诊断包", keys: ["日志", "诊断信息"] },
   { section: "about", sectionTitle: "关于", label: "版本与开源许可", keys: ["about", "版本", "更新", "GPL"] },
 ];
 

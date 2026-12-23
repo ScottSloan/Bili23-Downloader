@@ -401,6 +401,17 @@ pub enum ConfigCmd {
         #[arg(short, long, value_name = "FILE")]
         output: Option<PathBuf>,
     },
+    /// 导入配置（替换现有配置，先备份；代理用户名与密码不受影响）
+    Import {
+        /// `config export` 导出的文件；`-` 表示标准输入
+        file: PathBuf,
+    },
+    /// 设置手动代理的密码：从标准输入读一行，存进系统凭据库
+    ProxyPassword {
+        /// 清除已保存的密码
+        #[arg(long)]
+        clear: bool,
+    },
 }
 
 /// 检查范围。

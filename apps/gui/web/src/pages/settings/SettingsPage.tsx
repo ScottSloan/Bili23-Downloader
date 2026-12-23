@@ -17,7 +17,6 @@ import {
   DialogSurface,
   DialogTitle,
   Dropdown,
-  Input,
   MessageBar,
   MessageBarBody,
   Option,
@@ -58,6 +57,8 @@ import { DirPicker } from "../../components/DirPicker";
 import { useNotify } from "../../components/notify";
 import { clipboard, library, system, task } from "../../core/api";
 import { describeError, errorText } from "../../core/errors";
+import { ConfigTransfer } from "./ConfigTransfer";
+import { ProxyFields } from "./ProxyFields";
 import type { CheckStatus, DedupAction, DoctorReport, RootView, UpdateInfo } from "../../core/types.gen";
 import {
   AUDIO_QUALITIES,
@@ -131,7 +132,6 @@ function useSave() {
   const notify = useNotify();
   return useCallback((key: string, value: unknown) => void set(key, value).catch((e) => notify.error(e, "设置没有保存")), [set, notify]);
 }
-
 
 
 export function SettingsPage() {
@@ -210,9 +210,6 @@ export function SettingsPage() {
   const backgroundResolve = useConfigValue("parse.background_resolve", false);
   const dedup = useConfigValue<Record<string, DedupAction>>("library.dedup", {});
   const proxyMode = useConfigValue<"system" | "disabled" | "manual">("network.proxy.mode", "system");
-  const proxyUrl = useConfigOptional<string>("network.proxy.url");
-  const proxyUser = useConfigOptional<string>("network.proxy.username");
-  const [proxyDraft, setProxyDraft] = useState<{ url: string; user: string } | null>(null);
   const ffmpegSource = useConfigValue<"bundled" | "system" | "custom">("postprocess.ffmpeg_source", "bundled");
   const ffmpegDir = useConfigOptional<string>("postprocess.ffmpeg_dir");
   const includePrerelease = useConfigValue("update.include_prerelease", false);
@@ -565,35 +562,7 @@ export function SettingsPage() {
           label="代理"
           desc="修改后重新打开程序生效"
           subOpen={proxyMode === "manual"}
-          subs={
-            <Item label="代理服务器" desc="HTTP 代理，例如 http://127.0.0.1:7890；需要密码的代理请使用命令行设置">
-              <div style={{ display: "flex", gap: 6 }}>
-                <Input
-                  placeholder="http://主机:端口"
-                  value={proxyDraft?.url ?? proxyUrl ?? ""}
-                  onChange={(_, d) => setProxyDraft({ url: d.value, user: proxyDraft?.user ?? proxyUser ?? "" })}
-                  style={{ width: 200 }}
-                />
-                <Input
-                  placeholder="用户名（可选）"
-                  value={proxyDraft?.user ?? proxyUser ?? ""}
-                  onChange={(_, d) => setProxyDraft({ url: proxyDraft?.url ?? proxyUrl ?? "", user: d.value })}
-                  style={{ width: 130 }}
-                />
-                <Button
-                  disabled={!proxyDraft}
-                  onClick={() => {
-                    if (!proxyDraft) return;
-                    save("network.proxy.url", proxyDraft.url.trim() || null);
-                    save("network.proxy.username", proxyDraft.user.trim() || null);
-                    setProxyDraft(null);
-                  }}
-                >
-                  保存
-                </Button>
-              </div>
-            </Item>
-          }
+          subs={<ProxyFields />}
         >
           <Dd
             disabled={!configLoaded}
@@ -638,6 +607,7 @@ export function SettingsPage() {
             onChange={(v) => save("postprocess.ffmpeg_source", v)}
           />
         </Item>
+        <ConfigTransfer />
         <Item label="诊断" desc="检查网络、凭据库、FFmpeg 与数据目录；日志不含登录凭据">
           <Button onClick={runDoctor}>运行自检</Button>
           <Button onClick={() => void openLogs()}>打开日志文件夹</Button>

@@ -784,6 +784,7 @@ Captcha?: Captcha
 CaptchaStart?: CaptchaStart
 CheckScope?: CheckScope
 ConfigChange?: ConfigChange
+ConfigImport?: ConfigImport
 ConflictDecision?: ConflictDecision
 CoreError?: CoreError
 CreateOptions?: CreateOptions
@@ -1030,6 +1031,34 @@ restart_required: boolean
 value: {
 [k: string]: unknown | undefined
 }
+}
+/**
+ * 导入配置的结果（`config.import`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ConfigImport".
+ */
+export interface ConfigImport {
+/**
+ * 导入之前的配置的备份文件
+ */
+backup?: (string | null)
+/**
+ * 绑定的命名规则在本机不存在、改回内置规则的命名上下文
+ */
+dropped_bindings: string[]
+/**
+ * 导入的配置来自更早的版本，已按迁移链升级；值是原来的版本号
+ */
+migrated_from?: (number | null)
+/**
+ * 要重启程序才全部生效
+ */
+restart_required: boolean
+/**
+ * 本程序不认识、没有导入的键（点分键）
+ */
+unknown_keys: string[]
 }
 /**
  * 对一个查重问题的回答（`task.resolve_conflicts` 的输入，草案 03 §6.2）。

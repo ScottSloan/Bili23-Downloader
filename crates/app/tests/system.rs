@@ -390,3 +390,87 @@ async fn notices_from_environment_check() {
         .unwrap();
     assert!(a.notices_pending().is_empty());
 }
+
+/// `config.import`（P5-23）：替换配置并备份原来的；出错时配置不变；不带走凭据，也不留下悬空的命名规则绑定。
+#[tokio::test]
+async fn config_import_replaces_and_validates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = app(tmp.path(), None);
+    a.config_set("network.proxy.username", json!("u"))
+        .await
+        .unwrap();
+    a.config_set("download.max_concurrent_tasks", json!(4))
+        .await
+        .unwrap();
+    let exported = a.config_export().await;
+    a.config_reset(None).await.unwrap();
+    a.config_set("network.proxy.username", json!("u"))
+        .await
+        .unwrap();
+    a.config_set("download.connections_per_task", json!(2))
+        .await
+        .unwrap();
+
+    let before = std::fs::read_to_string(a.config_path()).unwrap();
+    for (text, code) in [
+        ("not toml", ErrorCode::CfgInvalid),
+        (
+            "[download]\nmax_concurrent_tasks = 99",
+            ErrorCode::CfgInvalid,
+        ),
+        ("schema_version = 9999", ErrorCode::CfgVersionTooNew),
+    ] {
+        let e = a.config_import(text).await.unwrap_err();
+        assert_eq!(e.code, code, "{text}");
+        assert!(!e.context.contains_key("path"), "{e:?}");
+    }
+    assert_eq!(std::fs::read_to_string(a.config_path()).unwrap(), before);
+
+    let r = a.config_import(&exported).await.unwrap();
+    assert!(r.restart_required, "单任务连接数要重启才生效");
+    assert!(r.unknown_keys.is_empty() && r.dropped_bindings.is_empty());
+    assert_eq!(std::fs::read_to_string(r.backup.unwrap()).unwrap(), before);
+    assert_eq!(
+        a.config_get(Some("download.max_concurrent_tasks"))
+            .await
+            .unwrap(),
+        json!(4)
+    );
+    // 导出的文本里没有的代理用户名沿用现有的
+    assert_eq!(
+        a.config_get(Some("network.proxy.username")).await.unwrap(),
+        json!("u")
+    );
+
+    let q = a.config_get(Some("naming.qualifiers")).await.unwrap();
+    let r = a
+        .config_import("future_key = 1\n[naming.bindings]\nvideo = \"nope\"\n")
+        .await
+        .unwrap();
+    assert_eq!(r.unknown_keys, ["future_key"]);
+    assert_eq!(r.dropped_bindings, ["video"]);
+    assert_eq!(
+        a.config_get(Some("naming.bindings")).await.unwrap(),
+        json!({})
+    );
+    assert_eq!(a.config_get(Some("naming.qualifiers")).await.unwrap(), q);
+}
+
+/// 代理密码只进凭据库（G21）：能存、能清除，不出现在配置文件与导出里。
+#[tokio::test]
+async fn proxy_password_only_in_secret_store() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = app(tmp.path(), None);
+    assert!(!a.proxy_password_saved().await.unwrap());
+    a.set_proxy_password(Some("test-pw-1".into()))
+        .await
+        .unwrap();
+    assert!(a.proxy_password_saved().await.unwrap());
+    a.config_set("network.proxy.username", json!("u"))
+        .await
+        .unwrap();
+    let file = std::fs::read_to_string(a.config_path()).unwrap();
+    assert!(!file.contains("test-pw-1") && !a.config_export().await.contains("test-pw-1"));
+    a.set_proxy_password(None).await.unwrap();
+    assert!(!a.proxy_password_saved().await.unwrap());
+}

@@ -85,7 +85,8 @@ pub use stream::{
     StreamOptions, StreamSelection, StreamTarget, VideoQualityOption, VideoStream,
 };
 pub use system::{
-    CheckStatus, ConfigChange, DoctorCheck, DoctorReport, PathsView, UpdateInfo, VersionInfo,
+    CheckStatus, ConfigChange, ConfigImport, DoctorCheck, DoctorReport, PathsView, UpdateInfo,
+    VersionInfo,
 };
 pub use task::{
     ConflictDecision, CreateOptions, CreateReport, ExtrasOverride, TaskListQuery, TaskPage,

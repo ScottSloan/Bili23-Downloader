@@ -4,7 +4,7 @@
 //! 取值经 serde 与 `Config::validate` 校验后写回：写回只保存与默认值不同的键，保留用户的注释与排版（`bili23-store`）。
 //! 命名规则库不在这里（P5）。
 
-use bili23_domain::{ConfigChange, CoreError, ErrorCode};
+use bili23_domain::{ConfigChange, ConfigImport, CoreError, ErrorCode};
 use bili23_store::{Config, ConfigStore};
 use serde_json::{Map, Value};
 
@@ -16,6 +16,15 @@ fn needs_restart(old: &Config, new: &Config) -> bool {
         || old.download.connections_per_task != new.download.connections_per_task
         || old.download.fallback_other_codec != new.download.fallback_other_codec
         || old.download.auto_retry_max_attempts != new.download.auto_retry_max_attempts
+}
+
+/// 凭据库的操作可能阻塞（系统弹窗、D-Bus），放到阻塞线程上。
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, CoreError> + Send + 'static,
+) -> Result<T, CoreError> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .unwrap_or_else(|e| Err(CoreError::new(ErrorCode::Internal, e.to_string())))
 }
 
 fn unknown_key(key: &str) -> CoreError {
@@ -256,6 +265,79 @@ impl App {
     /// `config.export`：完整的 TOML 文本，不含任何凭据字段（P4 清单 Q8）。
     pub async fn config_export(&self) -> String {
         bili23_store::export_toml(&self.saved_config())
+    }
+
+    /// `config.import`：用一份导出的配置替换现有配置（P5-23）。先迁移、校验，全部通过才写入；写入之前备份现有的配置文件。
+    ///
+    /// 导出的配置不含凭据，所以代理用户名在文本里没有时沿用现有的；附加文件限定词同样。自定义命名规则不在配置里，
+    /// 绑定到本机没有的规则时改回内置规则。
+    ///
+    /// # Errors
+    ///
+    /// 不是合法的 TOML、取值不合法（`CFG_INVALID`）、版本高于本程序（`CFG_VERSION_TOO_NEW`）、迁移失败
+    /// （`CFG_MIGRATION_FAILED`）；读写文件失败（`IO_*`）。出错时现有配置不变。
+    pub async fn config_import(&self, text: &str) -> Result<ConfigImport, CoreError> {
+        let store = self.config_store();
+        let imported = store.parse_import(text)?;
+        let current = self.saved_config();
+        let mut new = imported.config;
+        if !imported.has_qualifiers {
+            new.naming.qualifiers = current.naming.qualifiers;
+        }
+        if new.network.proxy.username.is_none() {
+            new.network.proxy.username = current.network.proxy.username;
+        }
+        let known: std::collections::HashSet<String> = self
+            .naming_rules()
+            .await?
+            .rules
+            .into_iter()
+            .map(|r| r.rule.id)
+            .collect();
+        let dropped_bindings: Vec<String> = new
+            .naming
+            .bindings
+            .iter()
+            .filter(|(_, id)| !known.contains(*id))
+            .map(|(ctx, _)| ctx.clone())
+            .collect();
+        for ctx in &dropped_bindings {
+            new.naming.bindings.remove(ctx);
+        }
+        let backup = store.backup_before_import()?;
+        if let Some(p) = &backup {
+            bili23_platform::perm::harden_file(p);
+        }
+        let change = self.commit_config("", new)?;
+        self.recheck_environment(None).await;
+        Ok(ConfigImport {
+            restart_required: change.restart_required,
+            migrated_from: imported.migrated_from,
+            unknown_keys: imported.unknown_keys,
+            dropped_bindings,
+            backup: backup.map(|p| p.to_string_lossy().into_owned()),
+        })
+    }
+
+    /// `config.proxy_password.status`：凭据库里有没有代理密码（只说有没有，不返回内容）。
+    ///
+    /// # Errors
+    ///
+    /// 凭据库不可用（`IO_SECRET_UNAVAILABLE`）。
+    pub async fn proxy_password_saved(&self) -> Result<bool, CoreError> {
+        let vault = self.inner.vault.clone();
+        let v = blocking(move || vault.raw_get(crate::PROXY_SECRET)).await?;
+        Ok(v.is_some())
+    }
+
+    /// `config.proxy_password.set`：把手动代理的密码存进系统凭据库；`None` 或空串表示清除。重启后生效。
+    ///
+    /// # Errors
+    ///
+    /// 凭据库不可用（`IO_SECRET_UNAVAILABLE`）。
+    pub async fn set_proxy_password(&self, password: Option<String>) -> Result<(), CoreError> {
+        let vault = self.inner.vault.clone();
+        blocking(move || vault.raw_set(crate::PROXY_SECRET, password.as_deref())).await
     }
 
     /// 配置文件的路径。

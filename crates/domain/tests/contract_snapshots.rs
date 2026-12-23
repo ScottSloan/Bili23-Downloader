@@ -176,6 +176,7 @@ fn dto_schemas() {
         d::DedupPolicy,
         d::PathsView,
         d::ConfigChange,
+        d::ConfigImport,
         d::VersionInfo,
         d::UpdateInfo,
         d::DoctorReport,

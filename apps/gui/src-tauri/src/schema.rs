@@ -48,6 +48,7 @@ fn generate() -> Value {
         d::UpdateInfo,
         d::DoctorReport,
         d::ConfigChange,
+        d::ConfigImport,
         d::Notice,
         // 登录
         d::AuthStatus,

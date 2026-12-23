@@ -83,6 +83,21 @@ fn json_documents_and_config() {
         "{}",
         o.stdout
     );
+    // 导出再导入：值还在；文件不存在时报错
+    let file = tmp.path().join("exported.toml");
+    let file = file.to_str().unwrap();
+    assert_eq!(bin(&["config", "export", "-o", file], tmp.path()).code, 0);
+    bin(&["config", "reset"], tmp.path());
+    let o = bin(&["--json", "config", "import", file], tmp.path());
+    assert_eq!(o.code, 0);
+    assert!(o.result()["backup"].is_string());
+    let o = bin(
+        &["config", "get", "download.max_concurrent_tasks"],
+        tmp.path(),
+    );
+    assert_eq!(o.stdout.trim(), "4");
+    let o = bin(&["--json", "config", "import", "no-such.toml"], tmp.path());
+    assert_eq!(o.error().code, bili23_domain::ErrorCode::IoNotFound);
     let o = bin(&["--json", "config", "path"], tmp.path());
     assert!(
         o.result()["paths"]["data"]
