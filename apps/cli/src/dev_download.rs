@@ -90,6 +90,8 @@ fn config_text(a: &DownloadArgs) -> String {
 fn real_env(options: AppOptions, interrupt: CancellationToken) -> Env {
     Env {
         options,
+        // 开发命令只有中文
+        lang: bili23_domain::Lang::ZhCn,
         stdout: Env::shared(std::io::stdout()),
         stderr: Env::shared(std::io::stderr()),
         stdin: Arc::new(std::sync::Mutex::new(Box::new(std::io::BufReader::new(
@@ -171,10 +173,12 @@ pub async fn download(a: DownloadArgs) -> ExitCode {
         // 附加内容沿用临时配置（`dev download` 自己写入）
         danmaku: None,
         subtitles: None,
+        subtitle_langs: Vec::new(),
         cover: None,
         nfo: false,
         metadata: false,
         chapters: false,
+        no_merge: false,
     };
     let code = tokio::select! {
         r = crate::cmd::download::run(&mut ctx, formal) => match r {

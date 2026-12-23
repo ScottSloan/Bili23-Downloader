@@ -1,9 +1,9 @@
-//! 错误码 → 中文的一句话（ADR-006 §6 规则 2：core 只给错误码与结构化参数，文案由前端生成）。
-//!
-//! CLI alpha 只输出中文（P4 清单 Q9），英文与 i18n 方案随 P5（W11）。查不到的码显示"错误 CODE"。
+//! 错误码 → 界面语言的一句话（ADR-006 §6 规则 2：core 只给错误码与结构化参数，文案由前端生成）。
 
-use bili23_domain::{CoreError, ErrorCode};
+use bili23_domain::{CoreError, ErrorCode, Lang};
 use serde_json::Value;
+
+use crate::{i18n, t};
 
 fn ctx_str<'a>(e: &'a CoreError, key: &str) -> Option<&'a str> {
     e.context.get(key).and_then(Value::as_str)
@@ -11,12 +11,13 @@ fn ctx_str<'a>(e: &'a CoreError, key: &str) -> Option<&'a str> {
 
 /// 一句话的说明。
 #[allow(clippy::too_many_lines)] // 错误码逐个对应一句话，拆开反而难查
-pub fn message(e: &CoreError) -> String {
+pub fn message(l: Lang, e: &CoreError) -> String {
     use ErrorCode as C;
     let s = match e.code {
         C::ArgInvalidUrl if ctx_str(e, "reason") == Some("bad_bvid") => {
-            return format!(
-                "BV 号格式不对（应为 BV1 加 9 位字母或数字，共 12 位）：{}",
+            return t!(
+                l,
+                "BV 号格式不对（应为 BV1 加 9 位字母或数字，共 12 位）：{0}",
                 ctx_str(e, "bvid").unwrap_or_default()
             );
         }
@@ -25,7 +26,7 @@ pub fn message(e: &CoreError) -> String {
         C::ArgBadSelection if e.context.contains_key("select") => "没有选中任何条目",
         C::ArgBadSelection => "选择表达式无效",
         C::ArgInvalidNamingRule => "命名规则无效",
-        C::ArgInvalid => return arg_invalid(e),
+        C::ArgInvalid => return arg_invalid(l, e),
         C::NetTimeout => "网络超时",
         C::NetConnect => "连接失败",
         C::NetProxyTunnel => "代理隧道建立失败",
@@ -89,34 +90,34 @@ pub fn message(e: &CoreError) -> String {
         C::PolicyBlocked => "合规限制，不支持该操作",
         C::Internal => "内部错误",
     };
-    let mut out = s.to_owned();
+    let mut out = i18n::tr(l, s).to_owned();
     // 少量常用的结构化参数直接拼进去
     match e.code {
         C::IoEngineBusy => {
             if let (Some(p), Some(pid)) = (ctx_str(e, "program"), e.context.get("pid")) {
-                out.push_str(&format!("（{p}，PID {pid}）"));
+                out = t!(l, "{0}（{1}，PID {2}）", out, p, pid);
             }
         }
         C::ArgInvalidUrl => {
             if let Some(u) = ctx_str(e, "url") {
-                out.push_str(&format!("：{u}"));
+                out = t!(l, "{0}：{1}", out, u);
             }
         }
         C::ArgBadSelection => {
             if let Some(x) = ctx_str(e, "select").or_else(|| ctx_str(e, "expr")) {
-                out.push_str(&format!("：{x}"));
+                out = t!(l, "{0}：{1}", out, x);
             }
         }
         C::CfgInvalid => {
             if let Some(k) = ctx_str(e, "key") {
-                out.push_str(&format!("：{k}（取值见 bili23 config schema）"));
+                out = t!(l, "{0}：{1}（取值见 bili23 config schema）", out, k);
             } else if let Some(p) = ctx_str(e, "path") {
-                out.push_str(&format!("：{p}"));
+                out = t!(l, "{0}：{1}", out, p);
             }
         }
         C::NetHttpStatus => {
             if let Some(s) = e.context.get("http_status") {
-                out.push_str(&format!("（{s}）"));
+                out = t!(l, "{0}（{1}）", out, s);
             }
         }
         C::NetApiCode => {
@@ -124,15 +125,15 @@ pub fn message(e: &CoreError) -> String {
                 out.push_str(&format!(" {c}"));
             }
             if let Some(m) = ctx_str(e, "api_message").filter(|m| !m.is_empty()) {
-                out.push_str(&format!("：{m}"));
+                out = t!(l, "{0}：{1}", out, m);
             }
         }
         C::IoPermission | C::IoNotFound | C::IoOther | C::DlDiskFull => {
             if ctx_str(e, "field") == Some("output_dir") {
-                out = format!("输出目录不可用（{out}）");
+                out = t!(l, "输出目录不可用（{0}）", out);
             }
             if let Some(p) = ctx_str(e, "path") {
-                out.push_str(&format!("：{}", display_path(p)));
+                out = t!(l, "{0}：{1}", out, display_path(p));
             }
         }
         C::MediaComponentMissing => {
@@ -149,10 +150,14 @@ pub fn message(e: &CoreError) -> String {
                     })
                     .collect();
                 if !list.is_empty() {
-                    out.push_str(&format!("：{}", list.join("、")));
+                    out = t!(l, "{0}：{1}", out, list.join(t!(l, "、")));
                 }
             }
-            out.push_str("（改用随包 FFmpeg：放在 bili23 同一目录，或 bili23 config set postprocess.ffmpeg_source bundled）");
+            out = t!(
+                l,
+                "{0}（改用随包 FFmpeg：放在 bili23 同一目录，或 bili23 config set postprocess.ffmpeg_source bundled）",
+                out
+            );
         }
         _ => {}
     }
@@ -166,46 +171,48 @@ fn display_path(p: &str) -> &str {
 }
 
 /// `ARG_INVALID`：按结构化参数说明是哪个参数、什么值。
-fn arg_invalid(e: &CoreError) -> String {
+fn arg_invalid(l: Lang, e: &CoreError) -> String {
     let reason = ctx_str(e, "reason");
     // 引擎拒绝操作（任务当前状态不允许）；调用方在后面补上状态
     if ctx_str(e, "task_id").is_some() && ctx_str(e, "state").is_some() {
-        return "当前状态不允许此操作".to_owned();
+        return t!(l, "当前状态不允许此操作").to_owned();
     }
     if let Some(id) = ctx_str(e, "task_id") {
         return if reason == Some("not_found") {
-            format!("任务不存在：{id}")
+            t!(l, "任务不存在：{0}", id)
         } else {
-            format!("任务 ID 无效：{id}")
+            t!(l, "任务 ID 无效：{0}", id)
         };
     }
     if let Some(id) = ctx_str(e, "item_id") {
-        return format!("条目 ID 无效：{id}");
+        return t!(l, "条目 ID 无效：{0}", id);
     }
     if let Some(s) = ctx_str(e, "state") {
-        return format!("未知任务状态：{s}");
+        return t!(l, "未知任务状态：{0}", s);
     }
     if let Some(c) = ctx_str(e, "choice") {
         return if reason == Some("unknown") {
-            format!("未知回答：{c}（skip / keep_both / replace）")
+            t!(l, "未知回答：{0}（skip / keep_both / replace）", c)
         } else {
-            format!("不能作为回答：{c}")
+            t!(l, "不能作为回答：{0}", c)
         };
     }
     match reason {
-        Some("no_url") => return "没有链接（标准输入为空）".to_owned(),
-        Some("missing_url") => return "缺少链接：bili23 download <链接…>".to_owned(),
-        Some("permanent_delete") => return "永久删除需要 --yes".to_owned(),
-        Some("relocate") => return "非交互时重新指定位置需要 --yes".to_owned(),
+        Some("no_url") => return t!(l, "没有链接（标准输入为空）").to_owned(),
+        Some("missing_url") => return t!(l, "缺少链接：bili23 download <链接…>").to_owned(),
+        Some("permanent_delete") => return t!(l, "永久删除需要 --yes").to_owned(),
+        Some("relocate") => return t!(l, "非交互时重新指定位置需要 --yes").to_owned(),
         _ => {}
     }
     if let Some(k) = ctx_str(e, "key") {
-        return format!("未知配置键：{k}");
+        return t!(l, "未知配置键：{0}", k);
     }
     match (ctx_str(e, "field"), ctx_str(e, "value")) {
-        (Some("output_dir"), _) => {
-            "没有输出目录（-o 或 bili23 config set download.default_dir）".to_owned()
-        }
+        (Some("output_dir"), _) => t!(
+            l,
+            "没有输出目录（-o 或 bili23 config set download.default_dir）"
+        )
+        .to_owned(),
         // 命令行参数写成 `--参数 值`；其他（例如 `dedup.same_variant`）原样
         (
             Some(
@@ -214,16 +221,18 @@ fn arg_invalid(e: &CoreError) -> String {
             ),
             Some(v),
         ) => {
-            format!("参数无效：--{} {v}", f.replace('_', "-"))
+            t!(l, "参数无效：--{0} {1}", f.replace('_', "-"), v)
         }
-        (Some(f), Some(v)) => format!("参数无效：{f} {v}"),
-        (Some(f), None) => format!("参数无效：{f}"),
+        (Some(f), Some(v)) => t!(l, "参数无效：{0} {1}", f, v),
+        (Some(f), None) => t!(l, "参数无效：{0}", f),
         _ => match e.context.iter().next() {
-            Some((k, v)) => format!(
-                "参数无效：{k}={}",
+            Some((k, v)) => t!(
+                l,
+                "参数无效：{0}={1}",
+                k,
                 v.as_str().map_or_else(|| v.to_string(), ToOwned::to_owned)
             ),
-            None => "参数无效".to_owned(),
+            None => t!(l, "参数无效").to_owned(),
         },
     }
 }

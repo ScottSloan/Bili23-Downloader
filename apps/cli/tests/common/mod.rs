@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use bili23_app::AppOptions;
 use bili23_cli::Env;
 use bili23_cli::cli::Cli;
-use bili23_domain::CoreError;
+use bili23_domain::{CoreError, Lang};
 use clap::Parser;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -152,6 +152,7 @@ impl Harness {
         let err = Buf::default();
         let env = Env {
             options: self.options(),
+            lang: Lang::ZhCn,
             stdout: Env::shared(out.clone()),
             stderr: Env::shared(err.clone()),
             stdin: Arc::new(Mutex::new(Box::new(std::io::Cursor::new(
@@ -175,13 +176,19 @@ impl Harness {
     }
 }
 
-/// 黑盒运行可执行文件（不联网的命令）。
+/// 黑盒运行可执行文件（不联网的命令）。界面语言固定为中文，不随本机的系统语言变化。
 pub fn bin(args: &[&str], data_dir: &Path) -> Out {
+    bin_lang(args, data_dir, "zh-CN")
+}
+
+/// 同 [`bin`]，指定环境变量 `BILI23_LANG`。
+pub fn bin_lang(args: &[&str], data_dir: &Path, lang: &str) -> Out {
     let o = std::process::Command::new(env!("CARGO_BIN_EXE_bili23"))
         .arg("--data-dir")
         .arg(data_dir)
         .args(args)
         .env("NO_COLOR", "1")
+        .env("BILI23_LANG", lang)
         .stdin(std::process::Stdio::null())
         .output()
         .unwrap();
