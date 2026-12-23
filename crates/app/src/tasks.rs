@@ -465,6 +465,40 @@ impl App {
         Ok(r)
     }
 
+    /// `task.keep_streams`：合并失败的任务不再合并，把已经下载的视频流、音频流原样放到保存位置并登记
+    /// （草案 03 §7"保留原始文件，放弃合并"）。不运行 FFmpeg，所以 FFmpeg 不可用时也能做；
+    /// 会重新取一次播放地址，已经下载完的流不重新下载。
+    ///
+    /// 不是因为合并失败而结束的任务会被拒绝。
+    ///
+    /// # Errors
+    ///
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）、读库失败。
+    pub async fn task_keep_streams(
+        &self,
+        ids: Vec<TaskId>,
+    ) -> Result<Vec<TaskRejection>, CoreError> {
+        let svc = self.managed_service().await?;
+        let mut tasks = Vec::new();
+        let mut rejected = Vec::new();
+        for id in ids {
+            let spec = match svc.store.record(id).await? {
+                Some(r) => crate::pipeline::keep_streams_spec(&r),
+                None => Err(CoreError::new(ErrorCode::ArgInvalid, "no such task")
+                    .with("task_id", id.to_string())
+                    .with("reason", "not_found")),
+            };
+            match spec {
+                Ok(spec) => tasks.push((id, spec)),
+                Err(error) => rejected.push(TaskRejection { id, error }),
+            }
+        }
+        rejected.extend(rejections(svc.engine.retry_with(tasks).await?));
+        self.clear_risk();
+        self.apply_hold();
+        Ok(rejected)
+    }
+
     /// `task.remove`：只删记录，不删除任何文件（有意差异 D2）。
     ///
     /// # Errors

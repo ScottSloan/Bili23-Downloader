@@ -250,6 +250,7 @@ export const task = {
   resume: (ids: TaskId[]) => call<TaskRejection[]>("task_resume", { ids }),
   cancel: (ids: TaskId[]) => call<TaskRejection[]>("task_cancel", { ids }),
   retry: (ids: TaskId[]) => call<TaskRejection[]>("task_retry", { ids }),
+  keepStreams: (ids: TaskId[]) => call<TaskRejection[]>("task_keep_streams", { ids }),
   remove: (ids: TaskId[]) => call<TaskRejection[]>("task_remove", { ids }),
   resolveConflicts: (decisions: ConflictDecision[]) => call<TaskRejection[]>("task_resolve_conflicts", { decisions }),
   defaultOutputDir: () => call<string | null>("task_default_output_dir"),

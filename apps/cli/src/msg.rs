@@ -173,6 +173,9 @@ fn display_path(p: &str) -> &str {
 /// `ARG_INVALID`：按结构化参数说明是哪个参数、什么值。
 fn arg_invalid(l: Lang, e: &CoreError) -> String {
     let reason = ctx_str(e, "reason");
+    if reason == Some("not_merge_failure") {
+        return t!(l, "不是合并失败的任务").to_owned();
+    }
     // 引擎拒绝操作（任务当前状态不允许）；调用方在后面补上状态
     if ctx_str(e, "task_id").is_some() && ctx_str(e, "state").is_some() {
         return t!(l, "当前状态不允许此操作").to_owned();

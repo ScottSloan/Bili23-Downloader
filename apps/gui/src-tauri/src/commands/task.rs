@@ -63,6 +63,14 @@ pub async fn task_retry(core: State<'_, Core>, ids: Vec<TaskId>) -> CmdResult<Ve
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn task_keep_streams(
+    core: State<'_, Core>,
+    ids: Vec<TaskId>,
+) -> CmdResult<Vec<TaskRejection>> {
+    core.app()?.task_keep_streams(ids).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn task_remove(core: State<'_, Core>, ids: Vec<TaskId>) -> CmdResult<Vec<TaskRejection>> {
     core.app()?.task_remove(ids).await
 }

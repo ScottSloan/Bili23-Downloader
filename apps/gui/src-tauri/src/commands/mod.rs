@@ -114,6 +114,7 @@ macro_rules! all_commands {
             $crate::commands::task::task_resume,
             $crate::commands::task::task_cancel,
             $crate::commands::task::task_retry,
+            $crate::commands::task::task_keep_streams,
             $crate::commands::task::task_remove,
             $crate::commands::task::task_resolve_conflicts,
             $crate::commands::task::task_default_output_dir,

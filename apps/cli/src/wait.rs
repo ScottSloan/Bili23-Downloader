@@ -699,6 +699,23 @@ pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
             "处理失败的任务：重试 bili23 task retry {0}；放弃 bili23 task remove {0}；改了选项（例如 -o、--quality）时直接重新运行 download，会按新选项重新下载",
             ids
         ));
+        let keep: Vec<String> = failed
+            .iter()
+            .filter(|t| {
+                t.detail
+                    .as_ref()
+                    .and_then(|d| d.pointer("/error/context/can_keep_streams"))
+                    == Some(&Value::Bool(true))
+            })
+            .map(|t| t.id.to_string())
+            .collect();
+        if !keep.is_empty() {
+            ctx.note(&t!(
+                l,
+                "合并失败的任务可以不合并，直接保留视频和音频：bili23 task keep-streams {0}",
+                keep.join(" ")
+            ));
+        }
     }
     if r.risk_paused {
         ctx.note(t!(l, "风控暂停：其余任务保持排队（稍后 bili23 task run）"));

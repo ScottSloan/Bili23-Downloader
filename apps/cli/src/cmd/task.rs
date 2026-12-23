@@ -234,6 +234,19 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             }
             run_foreground(ctx, &app, Some(ids)).await
         }
+        TaskCmd::KeepStreams(a) => {
+            let mut ids = ids_of(&app, &a, &[TaskState::Failed]).await?;
+            let r = app.task_keep_streams(ids.clone()).await?;
+            if !r.is_empty() {
+                report_rejections(ctx, t!(ctx.lang, "保留原始文件"), ids.len(), &r);
+                ids.retain(|id| r.iter().all(|x| x.id != *id));
+                // 一个都不能保留时没有要运行的任务
+                if ids.is_empty() {
+                    return Ok(exit::ERROR);
+                }
+            }
+            run_foreground(ctx, &app, Some(ids)).await
+        }
         TaskCmd::Resolve { ids, choice } => {
             let unknown = || {
                 CoreError::new(ErrorCode::ArgInvalid, "unknown choice")

@@ -204,16 +204,17 @@ Options:
 Usage: task [OPTIONS] <COMMAND>
 
 Commands:
-  list     列出任务（ID、状态、创建时间、进度或大小、标题；路径见 task get）
-  get      查看任务详情
-  run      在前台运行全部排队的任务直到结束；解除风控暂停
-  pause    暂停
-  resume   继续（并在前台运行到结束）
-  cancel   取消
-  retry    重试失败的任务（并在前台运行到结束）
-  remove   删除任务记录（不删除任何文件）
-  resolve  回答查重问题（等待决定的任务）
-  help     Print this message or the help of the given subcommand(s)
+  list          列出任务（ID、状态、创建时间、进度或大小、标题；路径见 task get）
+  get           查看任务详情
+  run           在前台运行全部排队的任务直到结束；解除风控暂停
+  pause         暂停
+  resume        继续（并在前台运行到结束）
+  cancel        取消
+  retry         重试失败的任务（并在前台运行到结束）
+  keep-streams  合并失败的任务不再合并，直接保留已下载的视频和音频（并在前台运行到结束）
+  remove        删除任务记录（不删除任何文件）
+  resolve       回答查重问题（等待决定的任务）
+  help          Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help

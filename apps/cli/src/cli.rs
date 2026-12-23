@@ -397,6 +397,8 @@ pub enum TaskCmd {
     Cancel(TaskIds),
     /// 重试失败的任务（并在前台运行到结束）
     Retry(TaskIds),
+    /// 合并失败的任务不再合并，直接保留已下载的视频和音频（并在前台运行到结束）
+    KeepStreams(TaskIds),
     /// 删除任务记录（不删除任何文件）
     Remove(TaskIds),
     /// 回答查重问题（等待决定的任务）

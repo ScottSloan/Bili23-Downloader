@@ -175,6 +175,7 @@ bili23 download <合集链接> --select all -j 3
 | `task run [-j N]` | 运行库中全部排队的任务直到结束；同时解除风控暂停。`-j` 同 `download` |
 | `task resume <ID…> \| --all` | 继续已暂停的任务，并在前台运行到结束 |
 | `task retry <ID…> \| --all` | 重试失败的任务，并在前台运行到结束 |
+| `task keep-streams <ID…> \| --all` | 合并失败的任务不再合并：把已下载的视频流、音频流原样放到保存位置并登记到媒体库，不运行 FFmpeg、不重新下载（会重新取一次播放地址）。文件里没有来源标签，也没有嵌入封面、章节等。不是合并失败的任务会被拒绝 |
 | `task pause / cancel <ID…> \| --all` | 暂停 / 取消（只改状态） |
 | `task remove <ID…> \| --all` | 删除任务记录，**不删除任何文件** |
 | `task resolve <ID…> \| --all --choice <A>` | 回答查重问题：`skip` / `keep_both` / `replace`（按各任务的情形换成具体动作，同 `--on-exists`；也接受 `download_anyway` / `new_variant` / `overwrite`）；回答后用 `task run` 运行 |
