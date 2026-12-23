@@ -30,8 +30,24 @@ cargo build -p bili23-cli --release
 | `-q` | 标准错误不输出日志与提示 |
 | `--no-color` | 不用颜色（也认环境变量 `NO_COLOR`） |
 | `--proxy <URL>` | 本次运行使用的 HTTP 代理（只在内存中，不写配置；地址里不能带用户名密码）。同一次运行中的 `config get / set / export` 看到的仍是配置文件中的代理 |
+| `--lang <LANG>` | 界面语言：`zh-CN`、`zh-TW`、`en-US` 或 `auto`（不区分大小写），见下面"界面语言" |
 
 输出约定：**结果写标准输出**（`download` / `task run` 结束时各任务的结局与"共 N 个任务"的计数都在标准输出，按顺序出现），提示、出路、进度条与日志写标准错误。给了 `--json` / `--jsonl` / `--non-interactive`，或标准输入、标准错误有一个不是终端时，视为非交互；给了 `--json` / `--jsonl` / `-q`，或标准错误不是终端时，不画进度条（从管道读链接时仍会画进度条）。
+
+**界面语言**：简体中文、繁体中文、英文。按以下顺序取第一个给出的：
+
+1. `--lang <LANG>`；
+2. 环境变量 `BILI23_LANG`（取值同上，也接受 `zh_TW.UTF-8` 这样的系统写法；空值与 `auto` 等于没有设置）；
+3. 配置 `ui.language`（与 GUI 共用，默认 `auto`；用 `--data-dir` 时看那个目录里的配置）；
+4. 系统语言：台湾、香港、澳门的中文用繁体，其余中文用简体，别的语言一律用英文。
+
+`--lang auto` 跳过环境变量，按配置与系统语言决定。帮助、错误、提示、进度与表格都随语言变化；不随语言变化的有：`--json` / `--jsonl` 的结构、键名与错误码，写进文件的内容，日志，参数解析器自带的英文字样（`Usage`、`Options`、`error: …`），以及 `config schema` 中键的说明（中文）。首次运行时附加文件限定词的默认值（中文系统为 `弹幕`，其他为 `danmaku`）按系统语言决定，不看 `--lang`。
+
+```powershell
+bili23 --lang en-US download --help
+$env:BILI23_LANG = "en-US"; bili23 doctor
+bili23 config set ui.language en-US
+```
 
 ## 3. 命令
 
@@ -180,6 +196,7 @@ bili23 download <合集链接> --select all -j 3
 
 | 键 | 说明 |
 |---|---|
+| `ui.language` | 界面语言：`auto`（跟随系统，默认）/ `zh-CN` / `zh-TW` / `en-US`，GUI 与 CLI 共用 |
 | `download.default_dir` | 默认输出目录 |
 | `download.max_concurrent_tasks` | 同时下载的任务数（1～10，默认 1：单个任务通常已能跑满带宽，P3 实测；批量时可以调大，或者只对一次运行用 `-j`） |
 | `download.speed_limit_mib_s` | 限速（MiB/s；`null` 不限） |

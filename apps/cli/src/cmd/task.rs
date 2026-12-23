@@ -2,14 +2,14 @@
 
 use bili23_app::{App, Filter};
 use bili23_domain::{
-    ConflictDecision, CoreError, DedupAction, DedupCase, DedupPolicy, ErrorCode, TaskId,
+    ConflictDecision, CoreError, DedupAction, DedupCase, DedupPolicy, ErrorCode, Lang, TaskId,
     TaskListQuery, TaskRejection, TaskState,
 };
 use serde_json::json;
 
 use crate::cli::{TaskCmd, TaskIds};
 use crate::ctx::Ctx;
-use crate::{exit, msg, show, wait};
+use crate::{exit, msg, show, t, wait};
 
 fn parse_id(s: &str) -> Result<TaskId, CoreError> {
     s.parse().map_err(|e: bili23_domain::IdParseError| {
@@ -49,9 +49,15 @@ fn report_rejections(ctx: &Ctx, op: &str, ids: usize, r: &[TaskRejection]) -> u8
     let v = json!({"requested": ids, "rejected": r});
     ctx.result(&v, |c| {
         if r.is_empty() {
-            c.out(&format!("{op}：{ids} 个任务"));
+            c.out(&t!(c.lang, "{0}：{1} 个任务", op, ids));
         } else {
-            c.out(&format!("{op}：{ids} 个任务，拒绝 {} 个", r.len()));
+            c.out(&t!(
+                c.lang,
+                "{0}：{1} 个任务，拒绝 {2} 个",
+                op,
+                ids,
+                r.len()
+            ));
         }
         for x in r {
             let state = x
@@ -60,19 +66,18 @@ fn report_rejections(ctx: &Ctx, op: &str, ids: usize, r: &[TaskRejection]) -> u8
                 .get("state")
                 .and_then(|s| s.as_str())
                 .unwrap_or("");
-            let state = if state.is_empty() {
-                String::new()
-            } else {
-                format!("（{state}）")
-            };
-            c.note(&format!("  {}  {}{state}", x.id, msg::message(&x.error)));
+            let mut why = msg::message(c.lang, &x.error);
+            if !state.is_empty() {
+                why = t!(c.lang, "{0}（{1}）", why, state);
+            }
+            c.note(&format!("  {}  {why}", x.id));
         }
     });
     if r.is_empty() { exit::OK } else { exit::ERROR }
 }
 
 /// `task list` 的一行：ID、状态、创建日期、进度或大小、标题。
-fn list_line(app: &App, t: &bili23_domain::TaskSummary) -> String {
+fn list_line(l: Lang, app: &App, t: &bili23_domain::TaskSummary) -> String {
     let date = app.display_date(t.created_at_ms / 1000).unwrap_or_default();
     let size = match (t.state, t.total_bytes) {
         (TaskState::Completed | TaskState::CompletedWithWarnings, Some(n)) => show::bytes(n),
@@ -89,7 +94,7 @@ fn list_line(app: &App, t: &bili23_domain::TaskSummary) -> String {
         .as_ref()
         .is_some_and(|o| o.get("interrupted") == Some(&json!(true)));
     let state = if interrupted {
-        format!("{}（中断）", t.state.as_str())
+        t!(l, "{0}（中断）", t.state.as_str())
     } else {
         t.state.as_str().to_owned()
     };
@@ -142,10 +147,10 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             let page = app.task_list(q).await?;
             ctx.result(&page, |c| {
                 for t in &page.items {
-                    c.out(&list_line(&app, t));
+                    c.out(&list_line(c.lang, &app, t));
                 }
                 if let Some(n) = &page.next {
-                    c.note(&format!("还有更多：--after {n}"));
+                    c.note(&t!(c.lang, "还有更多：--after {0}", n));
                 }
             });
             Ok(exit::OK)
@@ -175,7 +180,7 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             )
             .await?;
             let r = app.task_pause(ids.clone()).await?;
-            Ok(report_rejections(ctx, "暂停", ids.len(), &r))
+            Ok(report_rejections(ctx, t!(ctx.lang, "暂停"), ids.len(), &r))
         }
         TaskCmd::Cancel(a) => {
             let ids = ids_of(
@@ -190,7 +195,7 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             )
             .await?;
             let r = app.task_cancel(ids.clone()).await?;
-            Ok(report_rejections(ctx, "取消", ids.len(), &r))
+            Ok(report_rejections(ctx, t!(ctx.lang, "取消"), ids.len(), &r))
         }
         TaskCmd::Remove(a) => {
             let ids = ids_of(
@@ -206,13 +211,18 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             )
             .await?;
             let r = app.task_remove(ids.clone()).await?;
-            Ok(report_rejections(ctx, "删除记录", ids.len(), &r))
+            Ok(report_rejections(
+                ctx,
+                t!(ctx.lang, "删除记录"),
+                ids.len(),
+                &r,
+            ))
         }
         TaskCmd::Resume(a) => {
             let ids = ids_of(&app, &a, &[TaskState::Paused]).await?;
             let r = app.task_resume(ids.clone()).await?;
             if !r.is_empty() {
-                report_rejections(ctx, "继续", ids.len(), &r);
+                report_rejections(ctx, t!(ctx.lang, "继续"), ids.len(), &r);
             }
             run_foreground(ctx, &app, Some(ids)).await
         }
@@ -220,7 +230,7 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             let ids = ids_of(&app, &a, &[TaskState::Failed]).await?;
             let r = app.task_retry(ids.clone()).await?;
             if !r.is_empty() {
-                report_rejections(ctx, "重试", ids.len(), &r);
+                report_rejections(ctx, t!(ctx.lang, "重试"), ids.len(), &r);
             }
             run_foreground(ctx, &app, Some(ids)).await
         }
@@ -263,7 +273,7 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
                 decisions.push(ConflictDecision { id: *id, choice });
             }
             let r = app.task_resolve_conflicts(decisions).await?;
-            Ok(report_rejections(ctx, "回答", ids.len(), &r))
+            Ok(report_rejections(ctx, t!(ctx.lang, "回答"), ids.len(), &r))
         }
     }
 }

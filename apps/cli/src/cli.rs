@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 
+use bili23_domain::Lang;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// Bili23 Downloader 3.x 命令行（预览版）
@@ -80,6 +81,46 @@ pub struct Global {
         hide_short_help = true
     )]
     pub proxy: Option<String>,
+    /// 界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
+    #[arg(
+        long,
+        global = true,
+        value_enum,
+        value_name = "LANG",
+        ignore_case = true,
+        hide_possible_values = true,
+        help_heading = "全局选项",
+        hide_short_help = true
+    )]
+    pub lang: Option<LangArg>,
+}
+
+/// `--lang` 的取值。解析参数之前就由 [`crate::i18n::detect`] 读出，这里只负责校验与帮助。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum LangArg {
+    /// 按配置与系统语言
+    Auto,
+    /// 简体中文
+    #[value(name = "zh-CN")]
+    ZhCn,
+    /// 繁体中文
+    #[value(name = "zh-TW")]
+    ZhTw,
+    /// English
+    #[value(name = "en-US")]
+    EnUs,
+}
+
+impl LangArg {
+    /// 指定的语言；`auto` 为 `None`。
+    pub fn chosen(self) -> Option<Lang> {
+        match self {
+            Self::Auto => None,
+            Self::ZhCn => Some(Lang::ZhCn),
+            Self::ZhTw => Some(Lang::ZhTw),
+            Self::EnUs => Some(Lang::EnUs),
+        }
+    }
 }
 
 impl Global {

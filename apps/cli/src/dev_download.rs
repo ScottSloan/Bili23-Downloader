@@ -90,6 +90,8 @@ fn config_text(a: &DownloadArgs) -> String {
 fn real_env(options: AppOptions, interrupt: CancellationToken) -> Env {
     Env {
         options,
+        // 开发命令只有中文
+        lang: bili23_domain::Lang::ZhCn,
         stdout: Env::shared(std::io::stdout()),
         stderr: Env::shared(std::io::stderr()),
         stdin: Arc::new(std::sync::Mutex::new(Box::new(std::io::BufReader::new(

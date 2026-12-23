@@ -7,15 +7,28 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bili23_app::AppOptions;
 use bili23_app::logging::{LogOptions, write_crash_report};
-use bili23_cli::cli::Cli;
 #[cfg(feature = "dev")]
 use bili23_cli::cli::Cmd;
-use bili23_cli::{Env, exit};
-use clap::Parser;
+use bili23_cli::{Env, cli::Cli, exit, help, i18n, t};
+use bili23_domain::Lang;
+use clap::FromArgMatches;
 use tokio_util::sync::CancellationToken;
 
+/// 先定下界面语言，再用这种语言的命令定义解析参数（`--help` 与参数错误在这里直接退出）。
+fn parse_args() -> (Lang, Cli) {
+    let lang = i18n::detect(
+        std::env::args_os().skip(1),
+        std::env::var(i18n::LANG_ENV).ok().as_deref(),
+        bili23_app::startup_language,
+    );
+    let mut cmd = help::command(lang);
+    let cli = Cli::from_arg_matches(&cmd.clone().get_matches())
+        .unwrap_or_else(|e| e.format(&mut cmd).exit());
+    (lang, cli)
+}
+
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let (lang, cli) = parse_args();
     #[cfg(feature = "dev")]
     if let Some(Cmd::Dev(c)) = cli.cmd {
         return bili23_cli::dev::run(c);
@@ -65,7 +78,7 @@ fn main() -> ExitCode {
             .as_deref()
             .and_then(|d| write_crash_report(d, "bili23", &message))
         {
-            Some(p) => eprintln!("错误：内部错误，崩溃报告：{}", p.display()),
+            Some(p) => eprintln!("{}", t!(lang, "错误：内部错误，崩溃报告：{0}", p.display())),
             None => default_hook(info),
         }
     }));
@@ -76,7 +89,7 @@ fn main() -> ExitCode {
     {
         Ok(rt) => rt,
         Err(e) => {
-            eprintln!("错误：无法启动运行时：{e}");
+            eprintln!("{}", t!(lang, "错误：无法启动运行时：{0}", e));
             return ExitCode::from(exit::ERROR);
         }
     };
@@ -85,10 +98,10 @@ fn main() -> ExitCode {
     let stderr_tty = std::io::stderr().is_terminal();
     let env = Env {
         options: AppOptions {
-            locale: "zh-CN".into(),
             program: "bili23".into(),
             ..AppOptions::default()
         },
+        lang,
         stdout: Env::shared(std::io::stdout()),
         stderr: Env::shared(std::io::stderr()),
         stdin: Arc::new(std::sync::Mutex::new(Box::new(std::io::BufReader::new(

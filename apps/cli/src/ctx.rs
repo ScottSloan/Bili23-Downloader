@@ -5,13 +5,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bili23_app::{App, AppOptions, Event};
-use bili23_domain::CoreError;
+use bili23_domain::{CoreError, Lang};
 use serde::Serialize;
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
 use crate::cli::Global;
-use crate::{CLI_SCHEMA_VERSION, msg};
+use crate::{CLI_SCHEMA_VERSION, msg, t};
 
 /// 共享的输出流。
 pub type Shared = Arc<Mutex<Box<dyn Write + Send>>>;
@@ -20,6 +20,8 @@ pub type Shared = Arc<Mutex<Box<dyn Write + Send>>>;
 pub struct Env {
     /// 启动 App 的选项（`--data-dir`、`--proxy` 会覆盖其中的对应项）
     pub options: AppOptions,
+    /// 界面语言（`main.rs` 由 [`crate::i18n::detect`] 定下）
+    pub lang: Lang,
     /// 标准输出
     pub stdout: Shared,
     /// 标准错误
@@ -47,13 +49,19 @@ fn lock<T: ?Sized>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 pub(crate) struct Ctx {
     pub g: Global,
+    pub lang: Lang,
     pub env: Env,
     app: Option<App>,
 }
 
 impl Ctx {
     pub fn new(g: Global, env: Env) -> Self {
-        Self { g, env, app: None }
+        Self {
+            g,
+            lang: env.lang,
+            env,
+            app: None,
+        }
     }
 
     /// 这次运行同时下载的任务数（`--jobs`）：只在内存中覆盖配置。要在第一次 [`Ctx::app`] 之前调用。
@@ -74,9 +82,6 @@ impl Ctx {
         }
         if let Some(p) = &self.g.proxy {
             opts.proxy_override = Some(p.clone());
-        }
-        if opts.locale.is_empty() {
-            opts.locale = "zh-CN".into();
         }
         if opts.program.is_empty() {
             opts.program = "bili23".into();
@@ -145,7 +150,7 @@ impl Ctx {
             let doc = json!({"schema_version": CLI_SCHEMA_VERSION, "error": e});
             let _ = writeln!(lock(&self.env.stdout), "{doc}");
         } else {
-            let mut line = format!("错误：{}", msg::message(e));
+            let mut line = t!(self.lang, "错误：{0}", msg::message(self.lang, e));
             if self.g.verbose > 0 {
                 line.push_str(&format!("\n  {}", msg::detail(e)));
             }

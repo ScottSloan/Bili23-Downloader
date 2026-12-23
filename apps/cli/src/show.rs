@@ -6,8 +6,10 @@ use bili23_domain::select::{
     StreamPreference, VideoChoice, estimate_bytes, select_audio, select_video,
 };
 use bili23_domain::{
-    AudioQuality, SelectedStreams, StreamInfo, StreamOptions, VideoCodec, VideoQuality,
+    AudioQuality, Lang, SelectedStreams, StreamInfo, StreamOptions, VideoCodec, VideoQuality,
 };
+
+use crate::t;
 
 /// 时长 `H:MM:SS` / `M:SS`；0 为空。
 pub fn duration(secs: u64) -> String {
@@ -34,26 +36,26 @@ pub fn bytes(n: u64) -> String {
     format!("{v:.1} {}", UNITS[i])
 }
 
-/// 来源类别的中文名（2.x 的键）；不认识的原样显示。
-pub fn category(key: &str) -> &str {
+/// 来源类别的名称（键与 2.x 相同）；不认识的原样显示。
+pub fn category(l: Lang, key: &str) -> &str {
     match key {
-        "USER_UPLOADS" => "投稿",
-        "INTERACTIVE_VIDEO" => "互动视频",
-        "ANIME" => "番剧",
-        "MOVIE" => "电影",
-        "DOCUMENTARY" => "纪录片",
-        "CHN_ANIME" => "国创",
-        "TV" => "电视剧",
-        "VARIETY" => "综艺",
-        "COURSE" => "课堂",
-        "MALL_COURSE" => "会员购课程",
-        "WEEKLY" => "每周必看",
-        "COLLECTION_LIST" => "合集",
-        "FAVORITES" => "收藏夹",
-        "PROFILE" => "个人空间",
-        "WATCH_LATER" => "稍后再看",
-        "HISTORY" => "历史记录",
-        "AUDIO" => "音频",
+        "USER_UPLOADS" => t!(l, "投稿"),
+        "INTERACTIVE_VIDEO" => t!(l, "互动视频"),
+        "ANIME" => t!(l, "番剧"),
+        "MOVIE" => t!(l, "电影"),
+        "DOCUMENTARY" => t!(l, "纪录片"),
+        "CHN_ANIME" => t!(l, "国创"),
+        "TV" => t!(l, "电视剧"),
+        "VARIETY" => t!(l, "综艺"),
+        "COURSE" => t!(l, "课堂"),
+        "MALL_COURSE" => t!(l, "会员购课程"),
+        "WEEKLY" => t!(l, "每周必看"),
+        "COLLECTION_LIST" => t!(l, "合集"),
+        "FAVORITES" => t!(l, "收藏夹"),
+        "PROFILE" => t!(l, "个人空间"),
+        "WATCH_LATER" => t!(l, "稍后再看"),
+        "HISTORY" => t!(l, "历史记录"),
+        "AUDIO" => t!(l, "音频"),
         other => other,
     }
 }
@@ -85,19 +87,19 @@ fn resolution(width: u32, height: u32, frame_rate: &str) -> String {
 }
 
 /// 选中的流一行：`1080P AVC 1920x1080@30 / 192K → mp4，约 312.4 MiB`。
-pub fn selected(s: &SelectedStreams) -> String {
-    let mut line = profile(s);
+pub fn selected(l: Lang, s: &SelectedStreams) -> String {
+    let mut line = profile(l, s);
     if let Some(c) = &s.container {
         line.push_str(&format!(" → {c}"));
     }
     if let Some(n) = s.estimated_bytes {
-        line.push_str(&format!("，约 {}", bytes(n)));
+        line = t!(l, "{0}，约 {1}", line, bytes(n));
     }
     line
 }
 
 /// 画质、编码、分辨率与音质：`1080P AVC 1920x1080@30 / 192K`。
-pub fn profile(s: &SelectedStreams) -> String {
+pub fn profile(l: Lang, s: &SelectedStreams) -> String {
     let mut parts = Vec::new();
     if let Some(q) = &s.video_quality {
         let mut v = q.clone();
@@ -116,45 +118,49 @@ pub fn profile(s: &SelectedStreams) -> String {
         parts.push(a.clone());
     }
     if parts.is_empty() {
-        "只下载附加内容".to_owned()
+        t!(l, "只下载附加内容").to_owned()
     } else {
         parts.join(" / ")
     }
 }
 
 /// 偏好没有被满足、只能试看等需要提醒的地方，每条一行。
-pub fn selected_warnings(s: &SelectedStreams) -> Vec<String> {
+pub fn selected_warnings(l: Lang, s: &SelectedStreams) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(w) = &s.wanted_video_quality {
-        out.push(format!(
-            "注意：没有 {w}，改为 {}",
+        out.push(t!(
+            l,
+            "注意：没有 {0}，改为 {1}",
+            w,
             s.video_quality.as_deref().unwrap_or("-")
         ));
     }
     if let Some(w) = &s.wanted_video_codec {
-        out.push(format!(
-            "注意：这一档没有 {w}，改为 {}",
+        out.push(t!(
+            l,
+            "注意：这一档没有 {0}，改为 {1}",
+            w,
             s.video_codec.as_deref().unwrap_or("-")
         ));
     }
     if let Some(w) = &s.wanted_audio_quality {
-        out.push(format!("注意：没有 {w} 音质，不下载音频"));
+        out.push(t!(l, "注意：没有 {0} 音质，不下载音频", w));
     }
     if s.preview_only {
-        out.push("注意：只能试看，下载到的只是试看片段".to_owned());
+        out.push(t!(l, "注意：只能试看，下载到的只是试看片段").to_owned());
     }
     out
 }
 
 /// 一个条目的可选流表格：每档画质一行（编码、分辨率、预计大小），标出按当前偏好会选中的一档；再列出音质。
-pub fn stream_table(o: &StreamOptions, pref: &StreamPreference) -> Vec<String> {
+pub fn stream_table(l: Lang, o: &StreamOptions, pref: &StreamPreference) -> Vec<String> {
     let Some(info) = &o.info else {
         let why = o
             .error
             .as_ref()
-            .map(crate::msg::message)
+            .map(|e| crate::msg::message(l, e))
             .unwrap_or_default();
-        return vec![format!("      取流失败：{why}")];
+        return vec![format!("      {}", t!(l, "取流失败：{0}", why))];
     };
     let mut out = Vec::new();
     let chosen = select_video(info, pref);
@@ -180,9 +186,9 @@ pub fn stream_table(o: &StreamOptions, pref: &StreamPreference) -> Vec<String> {
             .map(|v| resolution(v.width, v.height, &v.frame_rate))
             .unwrap_or_default();
         let mark = if chosen.is_some_and(|c| c.qn == q.qn) {
-            "  ← 默认"
+            format!("  {}", t!(l, "← 默认"))
         } else {
-            ""
+            String::new()
         };
         let codecs: Vec<String> = codecs.iter().map(|c| codec_name(*c)).collect();
         out.push(format!(
@@ -204,16 +210,16 @@ pub fn stream_table(o: &StreamOptions, pref: &StreamPreference) -> Vec<String> {
             .map(|a| {
                 let n = audio_name(a.id);
                 if audio == Some(a.id) {
-                    format!("{n}（默认）")
+                    t!(l, "{0}（默认）", n)
                 } else {
                     n
                 }
             })
             .collect();
-        out.push(format!("      音质：{}", names.join("  ")));
+        out.push(format!("      {}", t!(l, "音质：{0}", names.join("  "))));
     }
     if info.preview_only {
-        out.push("      注意：只能试看".to_owned());
+        out.push(format!("      {}", t!(l, "注意：只能试看")));
     }
     out
 }
@@ -247,8 +253,8 @@ mod tests {
         assert_eq!(duration(3725), "1:02:05");
         assert_eq!(bytes(512), "512 B");
         assert_eq!(bytes(327_565_312), "312.4 MiB");
-        assert_eq!(category("ANIME"), "番剧");
-        assert_eq!(category("NEW_KIND"), "NEW_KIND");
+        assert_eq!(category(Lang::ZhCn, "ANIME"), "番剧");
+        assert_eq!(category(Lang::EnUs, "NEW_KIND"), "NEW_KIND");
         assert_eq!(resolution(1920, 1080, "29.970"), "1920x1080@29.97");
         assert_eq!(resolution(0, 0, ""), "");
     }
@@ -268,17 +274,20 @@ mod tests {
             ..SelectedStreams::default()
         };
         assert_eq!(
-            selected(&s),
+            selected(Lang::ZhCn, &s),
             "1080P AVC 1920x1080@30 / 192K → mp4，约 312.4 MiB"
         );
-        assert_eq!(selected_warnings(&s), ["注意：没有 4K，改为 1080P"]);
+        assert_eq!(
+            selected_warnings(Lang::ZhCn, &s),
+            ["注意：没有 4K，改为 1080P"]
+        );
         let only = SelectedStreams {
             preview_only: true,
             ..SelectedStreams::default()
         };
-        assert_eq!(selected(&only), "只下载附加内容");
+        assert_eq!(selected(Lang::ZhCn, &only), "只下载附加内容");
         assert_eq!(
-            selected_warnings(&only),
+            selected_warnings(Lang::ZhCn, &only),
             ["注意：只能试看，下载到的只是试看片段"]
         );
     }

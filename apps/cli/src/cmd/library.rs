@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::cli::{LibraryCmd, RemoveFilesArg, ScopeArgs};
 use crate::ctx::Ctx;
-use crate::{exit, msg};
+use crate::{exit, msg, t};
 
 fn item_id(s: &str) -> Result<MediaItemId, CoreError> {
     s.parse().map_err(|e: bili23_domain::IdParseError| {
@@ -85,7 +85,7 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                     c.out(&format!(
                         "{}  {}{}",
                         e.source_key,
-                        e.status.map_or("不在库中", |s| s.as_str()),
+                        e.status.map_or(t!(c.lang, "不在库中"), |s| s.as_str()),
                         e.item_id.map(|i| format!("  {i}")).unwrap_or_default()
                     ));
                 }
@@ -102,8 +102,8 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                 ));
                 for v in &d.variants {
                     c.out(&format!(
-                        "  版本 {}  {}  [{}]",
-                        v.variant_id,
+                        "  {}  {}  [{}]",
+                        t!(c.lang, "版本 {0}", v.variant_id),
                         serde_json::to_string(&v.profile).unwrap_or_default(),
                         v.status.as_str()
                     ));
@@ -129,17 +129,17 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
             ctx.result(&p, |c| {
                 for i in &p.items {
                     c.out(&format!(
-                        "{}  {:<11}  {:<10}  {} 个版本  {}",
+                        "{}  {:<11}  {:<10}  {}  {}",
                         i.item_id,
                         i.status.as_str(),
                         app.display_date(i.first_added_at_ms / 1000)
                             .unwrap_or_default(),
-                        i.variant_count,
+                        t!(c.lang, "{0} 个版本", i.variant_count),
                         i.title
                     ));
                 }
                 if let Some(n) = &p.next {
-                    c.note(&format!("还有更多：--after {n}"));
+                    c.note(&t!(c.lang, "还有更多：--after {0}", n));
                 }
             });
         }
@@ -148,14 +148,13 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
             ctx.result(&r, |c| {
                 for x in &r {
                     c.out(&format!(
-                        "{}  {}{}  {} 个文件",
+                        "{}  {}  {}",
                         x.root_id,
-                        x.path,
-                        x.label
-                            .as_ref()
-                            .map(|l| format!("（{l}）"))
-                            .unwrap_or_default(),
-                        x.file_count
+                        match &x.label {
+                            Some(label) => t!(c.lang, "{0}（{1}）", x.path, label),
+                            None => x.path.clone(),
+                        },
+                        t!(c.lang, "{0} 个文件", x.file_count)
                     ));
                 }
             });
@@ -191,20 +190,21 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
             let report = app
                 .library_relocate_preview(root_id, new_path.clone())
                 .await?;
-            ctx.note(&format!(
-                "抽样 {} 个，一致 {} 个{}",
-                report.sampled,
-                report.matched,
-                if report.passed {
-                    ""
-                } else {
-                    "（未达阈值）"
-                }
-            ));
+            let (sampled, matched) = (report.sampled, report.matched);
+            ctx.note(&if report.passed {
+                t!(ctx.lang, "抽样 {0} 个，一致 {1} 个", sampled, matched)
+            } else {
+                t!(
+                    ctx.lang,
+                    "抽样 {0} 个，一致 {1} 个（未达阈值）",
+                    sampled,
+                    matched
+                )
+            });
             let go = if yes {
                 true
             } else if ctx.interactive() {
-                ctx.ask("提交重新指定位置？[y/N] ")
+                ctx.ask(t!(ctx.lang, "提交重新指定位置？[y/N] "))
                     .is_some_and(|a| a.eq_ignore_ascii_case("y"))
             } else {
                 return Err(CoreError::new(
@@ -216,29 +216,33 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
             };
             if !go {
                 ctx.result(&json!({"committed": false, "report": report}), |c| {
-                    c.out("未提交");
+                    c.out(t!(c.lang, "未提交"));
                 });
                 return Ok(exit::OK);
             }
             app.library_relocate_commit(root_id, new_path, force)
                 .await?;
             ctx.result(&json!({"committed": true, "report": report}), |c| {
-                c.out("已提交");
+                c.out(t!(c.lang, "已提交"));
             });
         }
         LibraryCmd::UndoRelocate { root_id } => {
             app.library_undo_relocate(root_id).await?;
-            ctx.result(&json!({"root_id": root_id}), |c| c.out("已撤销"));
+            ctx.result(&json!({"root_id": root_id}), |c| {
+                c.out(t!(c.lang, "已撤销"));
+            });
         }
         LibraryCmd::RenameRoot { root_id, label } => {
             app.library_rename_root(root_id, label.clone()).await?;
             ctx.result(&json!({"root_id": root_id, "label": label}), |c| {
-                c.out("已更新");
+                c.out(t!(c.lang, "已更新"));
             });
         }
         LibraryCmd::AcceptChanged { file_ids } => {
             app.library_accept_changed(file_ids.clone()).await?;
-            ctx.result(&json!({"file_ids": file_ids}), |c| c.out("已接受"));
+            ctx.result(&json!({"file_ids": file_ids}), |c| {
+                c.out(t!(c.lang, "已接受"));
+            });
         }
         LibraryCmd::Remove {
             item_ids,
@@ -257,29 +261,39 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                 .iter()
                 .map(|s| item_id(s))
                 .collect::<Result<_, _>>()?;
-            let verb = match files {
-                RemoveFilesArg::None => None,
-                RemoveFilesArg::Trash => Some("移入回收站"),
-                RemoveFilesArg::Permanent => Some("永久删除"),
-            };
-            let files = match files {
+            let how = match files {
                 RemoveFilesArg::None => RemoveFiles::None,
                 RemoveFilesArg::Trash => RemoveFiles::Trash,
                 RemoveFilesArg::Permanent => RemoveFiles::Permanent,
             };
-            let r = app.library_remove_records(ids, files).await?;
+            let r = app.library_remove_records(ids, how).await?;
             ctx.result(&r, |c| {
-                c.out(&match verb {
-                    None => format!("删除记录 {} 条（文件保留）", r.removed.len()),
-                    Some(v) => format!(
-                        "删除记录 {} 条，{v} {} 个文件，保留共享文件 {} 个",
-                        r.removed.len(),
-                        r.deleted_files.len(),
-                        r.kept_shared.len()
+                let (removed, deleted, kept) =
+                    (r.removed.len(), r.deleted_files.len(), r.kept_shared.len());
+                c.out(&match files {
+                    RemoveFilesArg::None => {
+                        t!(c.lang, "删除记录 {0} 条（文件保留）", removed)
+                    }
+                    RemoveFilesArg::Trash => t!(
+                        c.lang,
+                        "删除记录 {0} 条，移入回收站 {1} 个文件，保留共享文件 {2} 个",
+                        removed,
+                        deleted,
+                        kept
+                    ),
+                    RemoveFilesArg::Permanent => t!(
+                        c.lang,
+                        "删除记录 {0} 条，永久删除 {1} 个文件，保留共享文件 {2} 个",
+                        removed,
+                        deleted,
+                        kept
                     ),
                 });
                 for (id, e) in &r.failed {
-                    c.note(&format!("  {id}：{}", msg::message(e)));
+                    c.note(&format!(
+                        "  {}",
+                        t!(c.lang, "{0}：{1}", id, msg::message(c.lang, e))
+                    ));
                 }
             });
             if !r.failed.is_empty() {
