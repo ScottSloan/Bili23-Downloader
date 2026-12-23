@@ -24,7 +24,9 @@ use bili23_domain::{
 };
 
 use crate::App;
-use crate::session::{build_nodes, summary};
+use bili23_api::parse::bangumi::MAIN_SECTION;
+
+use crate::session::{build_nodes, locate};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Clause {
@@ -180,7 +182,7 @@ fn matches(c: &Clause, r: &Row<'_>) -> bool {
         Clause::Target => r.is_target,
         Clause::Main => {
             it.item.content != ContentKind::Pgc
-                || r.section.as_ref().is_some_and(|(_, t)| t == "正片")
+                || r.section.as_ref().is_some_and(|(_, t)| t == MAIN_SECTION)
         }
         Clause::Available => it.availability == Availability::Available,
         Clause::Orders(rs) => in_ranges(it.item.order, rs),
@@ -245,7 +247,7 @@ impl App {
             let mut pending = Vec::new();
             for (idx, e) in sources.iter().enumerate() {
                 let ns = build_nodes(session, e, &HashSet::new());
-                if let TargetState::Located { node_ids } = summary(e, &ns).target {
+                if let TargetState::Located { node_ids } = locate(e, &ns) {
                     targets.extend(node_ids);
                 }
                 if !e.exhausted() {

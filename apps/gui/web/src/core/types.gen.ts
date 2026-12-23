@@ -2426,6 +2426,10 @@ path: string
  */
 path_history: string[]
 /**
+ * 上次检查时能不能访问；还没有检查过时为空
+ */
+reachable?: (boolean | null)
+/**
  * 根目录 ID
  */
 root_id: number

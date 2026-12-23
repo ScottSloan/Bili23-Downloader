@@ -356,6 +356,8 @@ pub struct Parse {
     pub batch_interval_ms: u64,
     /// 目标在后续页时自动连续加载的页数上限（默认 20，W7-3）
     pub auto_locate_max_pages: u8,
+    /// 解析完成后默认勾选哪些条目（草案 01 §6，2.x 的 `auto_select_mode`）
+    pub default_selection: DefaultSelection,
     /// 重启后恢复解析会话（默认关闭，W6）：只恢复查询、已加载页码与标签顺序
     pub restore_sessions: bool,
     /// 后台空闲时自动展开未展开的条目（默认关闭，W7-6）
@@ -364,12 +366,27 @@ pub struct Parse {
     pub dormant_after_minutes: u32,
 }
 
+/// 解析完成后的默认勾选。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultSelection {
+    /// 链接指向的条目；链接没有指向某一项时（列表、合集）全部勾选
+    Target,
+    /// 全部条目，番剧只勾选正片
+    Main,
+    /// 全部条目
+    All,
+    /// 不勾选
+    None,
+}
+
 impl Default for Parse {
     fn default() -> Self {
         Self {
             page_interval_ms: 2000,
             batch_interval_ms: 500,
             auto_locate_max_pages: 20,
+            default_selection: DefaultSelection::Target,
             restore_sessions: false,
             background_resolve: false,
             dormant_after_minutes: 30,

@@ -97,6 +97,9 @@ fn episode_title(ep: &Value) -> String {
     }
 }
 
+/// 正片所在章节的标题；其余章节（花絮、PV 等）的标题由接口给出。
+pub const MAIN_SECTION: &str = "正片";
+
 /// 章节：（标题，剧集）。
 type Sections<'a> = Vec<(String, &'a [Value])>;
 
@@ -106,7 +109,7 @@ type Sections<'a> = Vec<(String, &'a [Value])>;
 /// - 集号：只按正片中角标不是"预告"的剧集编号，以 cid 为键（未登录时预告与正片混在一起）；
 /// - 含有缺少 `bvid` 或 `cid` 的剧集的章节（"UP主陪你看"）整个剔除。空章节保留（`all` 对空列表为真）。
 fn section_list(result: &Value) -> (Sections<'_>, HashMap<u64, u64>) {
-    let mut list: Sections<'_> = vec![("正片".to_owned(), arr(result, "episodes"))];
+    let mut list: Sections<'_> = vec![(MAIN_SECTION.to_owned(), arr(result, "episodes"))];
     if truthy(result.get("section")) {
         list.extend(
             arr(result, "section")

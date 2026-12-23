@@ -22,7 +22,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::persist::{SavedSession, SavedSource};
-use crate::session::{SourceEntry, build_nodes, summary};
+use crate::session::{SourceEntry, build_nodes, locate, summary};
 use crate::{App, ids};
 
 /// 一个解析会话（标签页）。
@@ -633,11 +633,12 @@ impl App {
                 EventKind::NodesAppended,
                 json!({"source_id": source, "page": page, "nodes": new}),
             );
+            let mode = self.config().parse.default_selection;
             let (sum, total_pages) = {
                 let sources = lock(&s.sources);
                 let e = sources.iter().find(|e| e.id == source);
                 (
-                    e.map(|e| summary(e, &nodes)),
+                    e.map(|e| summary(e, &nodes, mode)),
                     e.and_then(SourceEntry::total_pages),
                 )
             };
@@ -685,10 +686,7 @@ impl App {
                 let Some(e) = sources.iter().find(|e| e.id == source) else {
                     return;
                 };
-                (
-                    summary(e, &nodes).target == TargetState::Pending,
-                    e.next_page(),
-                )
+                (locate(e, &nodes) == TargetState::Pending, e.next_page())
             };
             let Some(page) = next.filter(|_| pending) else {
                 return;
@@ -705,12 +703,10 @@ impl App {
         let still = {
             let nodes = self.source_nodes(s, source);
             let sources = lock(&s.sources);
-            sources.iter().find(|e| e.id == source).map(|e| {
-                (
-                    summary(e, &nodes).target == TargetState::Pending,
-                    e.total_pages(),
-                )
-            })
+            sources
+                .iter()
+                .find(|e| e.id == source)
+                .map(|e| (locate(e, &nodes) == TargetState::Pending, e.total_pages()))
         };
         if let Some((true, total)) = still {
             self.emit_state_with(
@@ -734,10 +730,11 @@ impl App {
         hint: Option<Value>,
     ) {
         let nodes = self.source_nodes(s, source);
+        let mode = self.config().parse.default_selection;
         let sum = lock(&s.sources)
             .iter()
             .find(|e| e.id == source)
-            .map(|e| summary(e, &nodes));
+            .map(|e| summary(e, &nodes, mode));
         if let Some(sum) = sum {
             let hints: Vec<Value> = hint.into_iter().collect();
             self.publish(
@@ -803,6 +800,7 @@ impl App {
         range: Option<std::ops::Range<usize>>,
     ) -> Result<SessionSnapshot, CoreError> {
         let s = self.session(session)?;
+        let mode = self.config().parse.default_selection;
         let (mut all, sums, seq) = {
             let sources = lock(&s.sources);
             // seq 在持有来源锁时读取：之后的变化都会在快照之后发出对应的事件
@@ -812,7 +810,7 @@ impl App {
             for e in sources.iter() {
                 let others = Self::other_keys(&sources, session, e.id);
                 let nodes = build_nodes(session, e, &others);
-                sums.push(summary(e, &nodes));
+                sums.push(summary(e, &nodes, mode));
                 all.extend(nodes);
             }
             (all, sums, seq)

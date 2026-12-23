@@ -90,6 +90,31 @@ expression: config_schema()
       },
       "type": "object"
     },
+    "DefaultSelection": {
+      "description": "解析完成后的默认勾选。",
+      "oneOf": [
+        {
+          "const": "target",
+          "description": "链接指向的条目；链接没有指向某一项时（列表、合集）全部勾选",
+          "type": "string"
+        },
+        {
+          "const": "main",
+          "description": "全部条目，番剧只勾选正片",
+          "type": "string"
+        },
+        {
+          "const": "all",
+          "description": "全部条目",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "不勾选",
+          "type": "string"
+        }
+      ]
+    },
     "Download": {
       "description": "下载。",
       "properties": {
@@ -361,6 +386,11 @@ expression: config_schema()
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "default_selection": {
+          "$ref": "#/$defs/DefaultSelection",
+          "default": "target",
+          "description": "解析完成后默认勾选哪些条目（草案 01 §6，2.x 的 `auto_select_mode`）"
         },
         "dormant_after_minutes": {
           "default": 30,
@@ -667,6 +697,7 @@ expression: config_schema()
         "auto_locate_max_pages": 20,
         "background_resolve": false,
         "batch_interval_ms": 500,
+        "default_selection": "target",
         "dormant_after_minutes": 30,
         "page_interval_ms": 2000,
         "restore_sessions": false

@@ -51,7 +51,7 @@ import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/ex
 import { DEDUP_ACTION_LABEL, DEDUP_CASES } from "../../model/dedup";
 import { useConfig, useConfigOptional, useConfigValue } from "../../store/config";
 import { PaneItem, TwoPane } from "../../components/TwoPane";
-import { CONTROL_WIDTH, OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
+import { CONTROL_WIDTH, CONTROL_WIDTH_WIDE, OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
 import { ColumnEditor } from "../parse/treeColumns";
 import { AccentPicker, CardStylePicker, StylePicker } from "../../components/Appearance";
 import { DirPicker } from "../../components/DirPicker";
@@ -207,6 +207,7 @@ export function SettingsPage() {
   const nfo = useConfigValue("extras.nfo", false);
   const jsonMetadata = useConfigValue("extras.json_metadata", false);
   const compat260 = useConfigValue("naming.compat_260", true);
+  const defaultSelection = useConfigValue<"target" | "main" | "all" | "none">("parse.default_selection", "target");
   const restoreSessions = useConfigValue("parse.restore_sessions", false);
   const backgroundResolve = useConfigValue("parse.background_resolve", false);
   const dedup = useConfigValue<Record<string, DedupAction>>("library.dedup", {});
@@ -381,6 +382,15 @@ export function SettingsPage() {
         </Item>
         <Item label="列表视图的列" stacked>
           <ColumnEditor />
+        </Item>
+        <Item label="默认勾选" desc="解析完成后自动勾选哪些条目">
+          <Dd
+            disabled={!configLoaded}
+            width={CONTROL_WIDTH_WIDE}
+            options={[["target", "链接指向的条目"], ["main", "全部，番剧只选正片"], ["all", "全部"], ["none", "不勾选"]]}
+            value={defaultSelection}
+            onChange={(v) => save("parse.default_selection", v)}
+          />
         </Item>
         <Item label="每次下载前弹出下载选项" desc="关闭后直接按下面的默认设置下载">
           <Switch checked={askOptions} onChange={(_, d) => setAskOptions(d.checked)} />

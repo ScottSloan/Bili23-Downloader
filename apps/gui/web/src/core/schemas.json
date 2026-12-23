@@ -4360,6 +4360,13 @@
           },
           "type": "array"
         },
+        "reachable": {
+          "description": "上次检查时能不能访问；还没有检查过时为空",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "root_id": {
           "description": "根目录 ID",
           "format": "int64",

@@ -15,8 +15,6 @@ const PAGE = 500;
 interface LibraryState {
   items: LibraryListItem[];
   roots: RootView[];
-  /** 事件报告为不可达的根目录（RootView 里没有可达性，P5 缺口） */
-  unreachableRoots: Set<number>;
   loaded: boolean;
   loadError: unknown;
   /** 正在进行的文件检查 */
@@ -50,7 +48,6 @@ export const useLibrary = create<LibraryState>((set, get) => {
   return {
     items: [],
     roots: [],
-    unreachableRoots: new Set(),
     loaded: false,
     loadError: null,
     checking: false,
@@ -59,13 +56,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
       started = true;
       onEvent("library.item_changed", scheduleReload);
       onEvent("library.file_state_changed", scheduleReload);
-      onEvent("library.root_reachability_changed", ({ root_id, reachable }) => {
-        const next = new Set(get().unreachableRoots);
-        if (reachable) next.delete(root_id);
-        else next.add(root_id);
-        set({ unreachableRoots: next });
-        scheduleReload();
-      });
+      onEvent("library.root_reachability_changed", scheduleReload);
       // 任务完成后会登记到媒体库
       onEvent("task.queue_drained", scheduleReload);
       onEvent("system.resync", scheduleReload);

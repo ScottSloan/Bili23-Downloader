@@ -160,7 +160,6 @@ export function LibraryPage() {
   const s = useStyles();
   const items = useLibrary((x) => x.items);
   const roots = useLibrary((x) => x.roots);
-  const unreachableRoots = useLibrary((x) => x.unreachableRoots);
   const loadError = useLibrary((x) => x.loadError);
   const checking = useLibrary((x) => x.checking);
   const notify = useNotify();
@@ -222,7 +221,7 @@ export function LibraryPage() {
   }, [ql, filter, view]);
   const shown = useMemo(() => items.filter((w) => (filter === "all" || w.status === filter) && w.title.toLowerCase().includes(ql)), [items, filter, ql]);
   const count = (st: BadState) => items.filter((w) => w.status === st).length;
-  const offlineRoots = roots.filter((r) => unreachableRoots.has(r.root_id));
+  const offlineRoots = roots.filter((r) => r.reachable === false);
 
   const run = (p: Promise<unknown>, what: string) => void p.catch((e: unknown) => notify.error(e, what));
   const check = (scope: CheckScope = { scope: "all" }) => run(useLibrary.getState().check(scope), "检查文件失败");

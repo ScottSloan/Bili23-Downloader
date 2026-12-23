@@ -319,6 +319,9 @@ pub struct RootView {
     /// 用户给的名字
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// 上次检查时能不能访问；还没有检查过时为空
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reachable: Option<bool>,
     /// 上次确认可达的时间（Unix 毫秒）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_reachable_at_ms: Option<i64>,
