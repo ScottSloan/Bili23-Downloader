@@ -13,6 +13,7 @@
 
 pub mod clipboard;
 pub mod config;
+pub mod desktop;
 pub mod library;
 pub mod login;
 pub mod media;
@@ -42,6 +43,11 @@ macro_rules! all_commands {
             $crate::commands::system::ui_prefs_load,
             $crate::commands::system::ui_prefs_save,
             $crate::commands::system::qr_svg,
+            $crate::commands::desktop::desktop_status,
+            $crate::commands::desktop::desktop_apply,
+            $crate::commands::desktop::desktop_close,
+            $crate::commands::desktop::system_legacy_install,
+            $crate::commands::desktop::system_legacy_trash,
             $crate::commands::clipboard::clipboard_take_link,
             $crate::commands::clipboard::clipboard_mark_seen,
             $crate::commands::config::config_get,

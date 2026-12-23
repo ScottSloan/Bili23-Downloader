@@ -25,6 +25,7 @@ fn generate() -> Value {
     use bili23_domain as d;
 
     use crate::commands::{login, parse, system};
+    use crate::desktop;
 
     let mut generator = SchemaSettings::draft07().into_generator();
     let mut roots = Map::new();
@@ -52,6 +53,7 @@ fn generate() -> Value {
         d::ConfigChange,
         d::ConfigImport,
         d::Notice,
+        d::LegacyInstall,
         // 登录
         d::AuthStatus,
         d::QrStart,
@@ -118,6 +120,8 @@ fn generate() -> Value {
         nr::NodeNaming,
         // 宿主自己的结构
         system::AppStatus,
+        desktop::DesktopPrefs,
+        desktop::DesktopStatus,
         login::CaptchaStart,
         parse::AddSourcesResult,
         parse::NodeDetail,
