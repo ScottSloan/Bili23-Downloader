@@ -369,7 +369,7 @@ impl App {
             .await
     }
 
-    /// 连续加载一段页码（`parse.load_range`），页与页之间按配置的间隔节流；风控暂停时停止。
+    /// 连续加载一段页码（`parse.load_range`），已加载的页跳过；页与页之间按配置的间隔节流；风控暂停时停止。
     ///
     /// # Errors
     ///
@@ -381,8 +381,20 @@ impl App {
         from: u32,
         to: u32,
     ) -> Result<OperationId, CoreError> {
-        self.load_pages(session, source, (from.max(1)..=to).collect(), Trigger::Auto)
-            .await
+        let s = self.session(session)?;
+        let pages = {
+            let sources = lock(&s.sources);
+            let e = sources
+                .iter()
+                .find(|e| e.id == source)
+                .ok_or_else(|| not_found("source", source))?;
+            // 超出总页数的页没有内容，不必请求
+            let to = e.total_pages().map_or(to, |total| to.min(total));
+            (from.max(1)..=to)
+                .filter(|p| !e.pages.contains_key(p))
+                .collect()
+        };
+        self.load_pages(session, source, pages, Trigger::Auto).await
     }
 
     /// 加载全部页（`parse.load_all`），最多 `cap` 页（#489 的前置条件；R5 §6.2 第 6 项要求有上限）。
@@ -623,6 +635,12 @@ impl App {
                     let err = CoreError::new(ErrorCode::ParseUnsupported, "unexpected redirect")
                         .with("to", to);
                     e.error = Some(err.clone());
+                    Err(err)
+                }
+                // 取消翻页：已加载的内容还在，不算来源失败
+                Err(err) if cancel.is_cancelled() && !e.pages.is_empty() => {
+                    e.state = SourceState::Loaded;
+                    e.error = None;
                     Err(err)
                 }
                 Err(err) => {

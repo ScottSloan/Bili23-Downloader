@@ -1424,3 +1424,61 @@ async fn interactive_exploration_can_be_cancelled_and_reports_errors() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn load_range_skips_loaded_pages_and_can_be_cancelled() {
+    /// 第 3 页一直不返回，等着被取消
+    struct Stall(Arc<Fake>);
+    impl Transport for Stall {
+        fn execute<'a>(
+            &'a self,
+            req: &'a WireRequest,
+        ) -> BoxFuture<'a, Result<WireResponse, TransportError>> {
+            if req.endpoint == "P18" && q(req, "page_num") == Some("3") {
+                self.0.seen.lock().unwrap().push(req.clone());
+                return Box::pin(std::future::pending());
+            }
+            self.0.execute(req)
+        }
+    }
+    let t = Fake::new(list_route(Arc::new(AtomicUsize::new(0))));
+    let dir = temp_dir("range");
+    let app = start(
+        Arc::new(Stall(t.clone())),
+        &dir,
+        "",
+        Arc::new(MemoryStore::default()),
+    );
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, srcs) = app
+        .add_sources(s, vec!["https://www.bilibili.com/list/9?sid=7".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let first = t.count("P18");
+    // 第 1 页已加载，只请求第 2 页
+    let op = app.load_range(s, srcs[0], 1, 2).await.unwrap();
+    finish(&app, op).await;
+    assert_eq!(t.count("P18"), first + 1);
+    // 共 3 页，第 4 页以后不请求；第 3 页请求途中取消，已加载的两页还在
+    let op = app.load_range(s, srcs[0], 1, 9).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while t.count("P18") < first + 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("没有请求第 3 页");
+    assert!(app.cancel_operation(op).await);
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Items, None)
+        .await
+        .unwrap();
+    assert_eq!(snap.sources[0].loaded_pages, [1, 2]);
+    assert_eq!(snap.sources[0].state, SourceState::Loaded);
+    assert!(snap.sources[0].error.is_none());
+    assert_eq!(snap.total_nodes, 60);
+    assert_eq!(t.count("P18"), first + 2);
+    let _ = std::fs::remove_dir_all(dir);
+}
