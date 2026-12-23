@@ -48,6 +48,7 @@ pub struct AppStatus {
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn app_status(core: State<'_, Core>) -> AppStatus {
+    core.mark_frontend_ready();
     let (engine, engine_error) = match core.engine() {
         EngineState::Starting => (EngineStatus::Starting, None),
         EngineState::Running => (EngineStatus::Running, None),

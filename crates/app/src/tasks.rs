@@ -534,7 +534,10 @@ impl App {
     pub(crate) async fn shutdown_tasks(&self, budget: Duration) {
         if let Some(svc) = self.inner.task_service.get() {
             svc.engine.shutdown(budget).await;
-            let db = svc.store.db().clone();
+        }
+        // 只查询过任务、没有启动任务服务时，任务库也是打开的
+        if let Some(store) = self.inner.task_store.get() {
+            let db = store.db().clone();
             let _ = tokio::task::spawn_blocking(move || db.close()).await;
         }
     }

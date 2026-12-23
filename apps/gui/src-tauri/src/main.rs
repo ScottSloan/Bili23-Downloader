@@ -15,6 +15,7 @@ mod prefs;
 mod protocol;
 #[cfg(test)]
 mod schema;
+mod self_check;
 mod state;
 
 use std::time::Duration;
@@ -24,6 +25,7 @@ use bili23_app::tasks::TaskMode;
 use bili23_app::{App, AppOptions};
 use tauri::{Manager, RunEvent};
 
+use crate::self_check::SelfCheck;
 use crate::state::{Core, EngineState};
 
 /// 程序名：日志文件前缀、引擎持有者锁的诊断信息。
@@ -36,11 +38,30 @@ const BACKGROUND_RESOLVE_INTERVAL: Duration = Duration::from_secs(3);
 const DORMANT_SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 
 fn main() {
-    let log_dir = bili23_app::logging::default_dir(None);
+    let check = SelfCheck::from_args();
+    let data_dir = check.as_ref().map(|c| c.data_dir().to_path_buf());
+    // 自检不写日志文件：结果都在报告里，退出时还要删掉它的数据目录
+    let log_dir = match &check {
+        Some(_) => None,
+        None => bili23_app::logging::default_dir(None),
+    };
     let _log = init_logging(log_dir.clone());
     install_panic_hook(log_dir);
 
-    let app = tauri::Builder::default()
+    let mut context = tauri::generate_context!();
+    let mut builder = tauri::Builder::default();
+    if check.is_some() {
+        for w in &mut context.config_mut().app.windows {
+            w.visible = false;
+        }
+    } else {
+        // 要最先注册：再次启动时把已有的窗口带到前面，新进程随即退出（ADR-002 §1）。自检不受已打开的程序影响
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            focus_main_window(app);
+        }));
+    }
+    let running_check = check.clone();
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .register_asynchronous_uri_scheme_protocol(protocol::SCHEME, protocol::handle)
@@ -50,6 +71,7 @@ fn main() {
                 App::start(AppOptions {
                     locale: "zh-CN".into(),
                     program: PROGRAM.into(),
+                    data_dir,
                     ..AppOptions::default()
                 })
             });
@@ -59,13 +81,15 @@ fn main() {
             let core_app = started.as_ref().ok().cloned();
             tauri_app.manage(Core::new(started));
             tauri_app.manage(commands::clipboard::ClipboardSeen::default());
-            if let Some(core_app) = core_app {
+            if let Some(check) = running_check {
+                tauri::async_runtime::spawn(check.run(tauri_app.handle().clone()));
+            } else if let Some(core_app) = core_app {
                 events::forward(&core_app, tauri_app.handle().clone());
                 spawn_startup(core_app, tauri_app.handle().clone());
             }
             Ok(())
         })
-        .build(tauri::generate_context!());
+        .build(context);
 
     let app = match app {
         Ok(app) => app,
@@ -76,13 +100,28 @@ fn main() {
         }
     };
 
-    app.run(|handle, event| {
-        if let RunEvent::Exit = event
-            && let Ok(core_app) = handle.state::<Core>().app()
-        {
-            tauri::async_runtime::block_on(core_app.shutdown(SHUTDOWN_BUDGET));
+    app.run(move |handle, event| {
+        if let RunEvent::Exit = event {
+            if let Ok(core_app) = handle.state::<Core>().app() {
+                tauri::async_runtime::block_on(core_app.shutdown(SHUTDOWN_BUDGET));
+            }
+            if let Some(check) = &check {
+                check.clean_up();
+            }
         }
     });
+}
+
+/// 把主窗口带到前面（最小化时先还原）。
+fn focus_main_window(app: &tauri::AppHandle) {
+    let Some(w) = app.get_webview_window("main") else {
+        return;
+    };
+    for r in [w.unminimize(), w.show(), w.set_focus()] {
+        if let Err(e) = r {
+            tracing::warn!(error = %e, "cannot bring the window to front");
+        }
+    }
 }
 
 /// 启动后的后台工作：检查 FFmpeg 与保存位置、风控参数初始化、任务服务（取引擎锁）、恢复上次的会话、定时让闲置会话休眠。
