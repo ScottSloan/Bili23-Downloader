@@ -35,6 +35,7 @@ pub mod content;
 pub mod error;
 pub mod event;
 pub mod ids;
+pub mod lang;
 pub mod library;
 pub mod link;
 pub mod metadata;
@@ -61,6 +62,7 @@ pub use event::{EVENT_SCHEMA_VERSION, EventClass, EventEnvelope, EventKind, Scop
 pub use ids::{
     IdParseError, LoginId, MediaItemId, NodeId, NoticeId, OperationId, SessionId, SourceId, TaskId,
 };
+pub use lang::Lang;
 pub use library::{
     AdoptReport, CheckScope, DedupAction, DedupCase, DedupChoice, DedupPolicy, FileRole, FileState,
     FileView, FindMovedReport, ItemDetail, ItemStatus, LibraryListItem, LibraryListQuery,

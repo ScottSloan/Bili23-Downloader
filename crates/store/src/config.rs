@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use bili23_domain::Lang;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +39,8 @@ pub struct Config {
     pub update: Update,
     /// 媒体库（P4：查重策略）
     pub library: Library,
+    /// 界面（GUI 与 CLI 共用）
+    pub ui: Ui,
 }
 
 impl Default for Config {
@@ -53,6 +56,45 @@ impl Default for Config {
             parse: Parse::default(),
             update: Update::default(),
             library: Library::default(),
+            ui: Ui::default(),
+        }
+    }
+}
+
+/// 界面。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Ui {
+    /// 界面语言
+    pub language: Language,
+}
+
+/// 界面语言。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum Language {
+    /// 跟随系统
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    /// 简体中文
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    /// 繁体中文
+    #[serde(rename = "zh-TW")]
+    ZhTw,
+    /// English
+    #[serde(rename = "en-US")]
+    EnUs,
+}
+
+impl Language {
+    /// 选定的语言；跟随系统时为 `None`。
+    pub fn chosen(self) -> Option<Lang> {
+        match self {
+            Self::Auto => None,
+            Self::ZhCn => Some(Lang::ZhCn),
+            Self::ZhTw => Some(Lang::ZhTw),
+            Self::EnUs => Some(Lang::EnUs),
         }
     }
 }

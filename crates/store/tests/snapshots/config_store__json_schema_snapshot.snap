@@ -439,6 +439,31 @@ expression: config_schema()
         }
       ]
     },
+    "Language": {
+      "description": "界面语言。",
+      "oneOf": [
+        {
+          "const": "auto",
+          "description": "跟随系统",
+          "type": "string"
+        },
+        {
+          "const": "zh-CN",
+          "description": "简体中文",
+          "type": "string"
+        },
+        {
+          "const": "zh-TW",
+          "description": "繁体中文",
+          "type": "string"
+        },
+        {
+          "const": "en-US",
+          "description": "English",
+          "type": "string"
+        }
+      ]
+    },
     "Library": {
       "description": "媒体库（草案 03 §11）。",
       "properties": {
@@ -872,6 +897,17 @@ expression: config_schema()
       },
       "type": "object"
     },
+    "Ui": {
+      "description": "界面。",
+      "properties": {
+        "language": {
+          "$ref": "#/$defs/Language",
+          "default": "auto",
+          "description": "界面语言"
+        }
+      },
+      "type": "object"
+    },
     "Update": {
       "description": "更新检查（ADR-005：只检查，不自动更新）。",
       "properties": {
@@ -1061,6 +1097,13 @@ expression: config_schema()
         ]
       },
       "description": "画质 / 音质 / 编码优先级"
+    },
+    "ui": {
+      "$ref": "#/$defs/Ui",
+      "default": {
+        "language": "auto"
+      },
+      "description": "界面（GUI 与 CLI 共用）"
     },
     "update": {
       "$ref": "#/$defs/Update",

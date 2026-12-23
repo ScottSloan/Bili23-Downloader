@@ -6,6 +6,7 @@
 
 #[cfg(feature = "dev")]
 pub mod dev;
+pub mod locale;
 pub mod lock;
 pub mod paths;
 pub mod perm;

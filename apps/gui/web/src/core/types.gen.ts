@@ -922,6 +922,10 @@ engine_error?: (CoreError | null)
  */
 engine_holder?: (EngineHolder | null)
 /**
+ * 界面语言：`zh-CN`、`zh-TW` 或 `en-US`（core 没有启动时按系统语言）
+ */
+language: string
+/**
  * 风控暂停中（解析的自动加载与下载派发都已停止，`task_run` 解除）
  */
 risk_paused: boolean

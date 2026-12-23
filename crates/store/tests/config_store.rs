@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use bili23_domain::ErrorCode;
-use bili23_store::config::{Config, ProxyMode};
+use bili23_store::config::{Config, Language, ProxyMode};
 use bili23_store::{ConfigStore, Migration, config_schema};
 
 struct TempDir(PathBuf);
@@ -25,6 +25,23 @@ impl Drop for TempDir {
 
 fn read(store: &ConfigStore) -> String {
     std::fs::read_to_string(store.path()).unwrap()
+}
+
+#[test]
+fn ui_language_can_be_read_without_loading() {
+    let dir = TempDir::new("lang");
+    let store = ConfigStore::new(&dir.0);
+    assert_eq!(store.peek_language(), Language::Auto);
+    assert!(!store.path().exists(), "只读，不建文件");
+    for (text, want) in [
+        ("[ui]\nlanguage = \"zh-TW\"", Language::ZhTw),
+        ("[ui]\nlanguage = \"fr\"", Language::Auto),
+        ("schema_version = 1", Language::Auto),
+        ("not toml = = ", Language::Auto),
+    ] {
+        std::fs::write(store.path(), text).unwrap();
+        assert_eq!(store.peek_language(), want, "{text}");
+    }
 }
 
 #[test]
