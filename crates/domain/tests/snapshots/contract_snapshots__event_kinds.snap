@@ -18,6 +18,7 @@ TaskQueueDrained task.queue_drained state
 AuthStateChanged auth.state_changed state
 LoginQrStateChanged login.qr_state_changed state
 Notice notice notification
+NoticeDismissed notice.dismissed state
 UpdateAvailable system.update_available notification
 ConfigChanged config.changed aggregate
 TargetLocated parse.target_located state

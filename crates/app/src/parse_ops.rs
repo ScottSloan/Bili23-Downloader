@@ -615,7 +615,7 @@ impl App {
             }
         };
         if outcome.is_ok() && trigger == Trigger::Manual {
-            self.inner.risk_paused.store(false, Ordering::SeqCst);
+            self.clear_risk();
             self.apply_hold();
         }
         if outcome.is_ok() {

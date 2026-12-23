@@ -30,7 +30,7 @@ fn check(id: &str, status: CheckStatus, detail: Value, error: Option<CoreError>)
 }
 
 /// 目录可写：建目录，写入并删除一个探测文件。
-fn dir_writable(dir: &Path) -> Result<(), CoreError> {
+pub(crate) fn dir_writable(dir: &Path) -> Result<(), CoreError> {
     let io = |e: &std::io::Error, p: &Path| {
         let code = if e.kind() == std::io::ErrorKind::PermissionDenied {
             ErrorCode::IoPermission

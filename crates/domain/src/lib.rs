@@ -38,6 +38,7 @@ pub mod ids;
 pub mod library;
 pub mod link;
 pub mod metadata;
+pub mod notice;
 pub mod parse;
 pub mod quality;
 pub mod select;
@@ -56,7 +57,7 @@ pub use content::{
 pub use error::{CoreError, ErrorCategory, ErrorCode};
 pub use event::{EVENT_SCHEMA_VERSION, EventClass, EventEnvelope, EventKind, Scope};
 pub use ids::{
-    IdParseError, LoginId, MediaItemId, NodeId, OperationId, SessionId, SourceId, TaskId,
+    IdParseError, LoginId, MediaItemId, NodeId, NoticeId, OperationId, SessionId, SourceId, TaskId,
 };
 pub use library::{
     AdoptReport, CheckScope, DedupAction, DedupCase, DedupPolicy, FileRole, FileState, FileView,
@@ -68,6 +69,7 @@ pub use link::{
     AudioRef, BangumiRef, CheeseRef, LinkKind, LinkTarget, ListRef, RecognizedLink, VideoRef,
 };
 pub use metadata::{TagDetail, TagKind, Tags, TagsStatus};
+pub use notice::{Notice, NoticeSeverity};
 pub use parse::{
     LessonIds, PageInfo, ParsedGroup, ParsedItem, ParsedNode, ParsedSource, TargetKey, Uploader,
 };

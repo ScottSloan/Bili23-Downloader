@@ -552,6 +552,7 @@ async fn risk_control_pauses_automatic_loading_everywhere() {
             .iter()
             .any(|e| e.kind == EventKind::Notice && e.payload["code"] == "RISK_412")
     );
+    assert_eq!(app.notices_pending().len(), 1);
     // 会话 B 的连续加载也暂停：不发请求
     let before = t.count("P18");
     let op = app.load_range(b, b_srcs[0], 2, 3).await.unwrap();
@@ -569,6 +570,7 @@ async fn risk_control_pauses_automatic_loading_everywhere() {
     let op = app.load_page(a, srcs[0], 2).await.unwrap();
     finish(&app, op).await;
     assert!(!app.risk_paused());
+    assert!(app.notices_pending().is_empty(), "解除暂停后撤回通知");
     assert_eq!(
         app.session_snapshot(a, Projection::Tree, None)
             .await

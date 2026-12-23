@@ -1078,13 +1078,15 @@ impl TaskPipeline for AppPipeline {
             for w in &warnings {
                 let key = bili23_api::extras::WarningThrottle::key(w);
                 if self.throttle.allow(&key, Instant::now()) {
-                    app.inner.events.publish(
+                    app.inner.notify(
+                        bili23_domain::NoticeSeverity::Warning,
+                        w.code,
+                        w.context.clone(),
                         bili23_domain::Scope {
                             task_id: Some(ctx.record.id),
                             ..bili23_domain::Scope::default()
                         },
-                        bili23_domain::EventKind::Notice,
-                        json!({"code": w.code.as_str(), "context": w.context, "sticky": false}),
+                        None,
                     );
                 }
             }

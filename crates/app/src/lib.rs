@@ -27,6 +27,7 @@ pub mod login;
 pub mod media_ops;
 pub mod naming_ops;
 pub mod naming_rules;
+pub mod notices;
 pub mod parse_ops;
 pub mod persist;
 pub mod pipeline;
@@ -46,7 +47,7 @@ use bili23_api::net::{
     ApiClient, CookieStore, HttpConfig, HttpTransport, ProxyConfig, Purpose, RiskSignal, Transport,
 };
 use bili23_api::risk::RiskManager;
-use bili23_domain::{CoreError, ErrorCode, EventKind, Scope, SessionId};
+use bili23_domain::{CoreError, ErrorCode, NoticeSeverity, Scope, SessionId};
 use bili23_platform::paths::AppPaths;
 use bili23_platform::secret::SecretStore;
 use bili23_store::Config;
@@ -113,6 +114,10 @@ pub(crate) struct Inner {
     pub vault: Arc<vault::SecretVault>,
     /// 风控提示（P2 清单 Q5）：为真时所有会话的自动翻页、自动展开暂停，用户手动操作成功后清除
     pub risk_paused: AtomicBool,
+    /// 通知收件箱（[`notices`]）
+    pub notices: notices::Inbox,
+    /// 宿主启用了环境检查（[`App::check_environment`]）
+    pub environment_checked: AtomicBool,
     pub logins: Mutex<HashMap<bili23_domain::LoginId, login::LoginAttempt>>,
     pub covers: cover_cache::CoverCache,
     pub ops: parse_ops::Ops,
@@ -268,6 +273,8 @@ impl App {
             order: Mutex::new(Vec::new()),
             vault,
             risk_paused: AtomicBool::new(false),
+            notices: notices::Inbox::default(),
+            environment_checked: AtomicBool::new(false),
             logins: Mutex::new(HashMap::new()),
             covers,
             ops: Mutex::new(HashMap::new()),
@@ -291,10 +298,13 @@ impl App {
         let app = Self { inner };
         if let Some(e) = backup_err {
             // 媒体库的滚动备份失败不阻止启动，发一条 sticky 通知（W8-3）
-            app.inner.events.publish(
+            let e = e.with("what", "library_backup");
+            app.inner.notify(
+                NoticeSeverity::Warning,
+                e.code,
+                e.context,
                 Scope::default(),
-                EventKind::Notice,
-                serde_json::json!({"code": e.code.as_str(), "sticky": true, "context": {"what": "library_backup"}}),
+                Some(notices::GROUP_LIBRARY_BACKUP),
             );
         }
         app.install_risk_sink();
@@ -310,11 +320,13 @@ impl App {
                 RiskSignal::Blocked { endpoint, code } => {
                     tracing::warn!(endpoint, code = %code, "risk blocked: auto loading and task dispatch paused");
                     if !inner.risk_paused.swap(true, Ordering::SeqCst) {
-                        // sticky 通知（ADR-006 §4）。通知收件箱 `notice.pending` 还没有实现（P5），目前只能经事件流收到
-                        inner.events.publish(
+                        // sticky 通知（ADR-006 §4），解除暂停时撤回（`App::clear_risk`）
+                        inner.notify(
+                            NoticeSeverity::Warning,
+                            *code,
+                            serde_json::Map::from_iter([("endpoint".to_owned(), (*endpoint).into())]),
                             Scope::default(),
-                            EventKind::Notice,
-                            serde_json::json!({"code": code.as_str(), "sticky": true, "context": {"endpoint": endpoint}}),
+                            Some(notices::GROUP_RISK),
                         );
                     }
                     // 下载队列停止派发新的取流，运行中的任务照常完成（P4 清单 Q3）

@@ -234,7 +234,7 @@ impl App {
     ///
     /// 见 [`App::ensure_tasks_mode`]。
     pub async fn task_run(&self) -> Result<(), CoreError> {
-        self.inner.risk_paused.store(false, Ordering::SeqCst);
+        self.clear_risk();
         self.ensure_tasks_mode(TaskMode::Run).await?;
         self.apply_hold();
         Ok(())
@@ -435,7 +435,7 @@ impl App {
         let svc = self.managed_service().await?;
         let r = rejections(svc.engine.resume(ids).await?);
         // 用户的手动操作：清除风控暂停（P4 清单 Q3）；只管理的方式下仍然不派发
-        self.inner.risk_paused.store(false, Ordering::SeqCst);
+        self.clear_risk();
         self.apply_hold();
         Ok(r)
     }
@@ -460,7 +460,7 @@ impl App {
         let svc = self.managed_service().await?;
         let r = rejections(svc.engine.retry(ids).await?);
         // 用户的手动操作：清除风控暂停（P4 清单 Q3）；只管理的方式下仍然不派发
-        self.inner.risk_paused.store(false, Ordering::SeqCst);
+        self.clear_risk();
         self.apply_hold();
         Ok(r)
     }

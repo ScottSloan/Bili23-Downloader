@@ -1692,6 +1692,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "type": "string"
           },
           {
+            "const": "notice.dismissed",
+            "description": "通知已从收件箱移除：用户关闭，或原因已经消除（负载 `{\"notice_ids\": […]}`）。P5 新增",
+            "type": "string"
+          },
+          {
             "const": "system.update_available",
             "description": "有新版本可用",
             "type": "string"
@@ -2784,6 +2789,453 @@ expression: "sorted(serde_json::Value::Object(all))"
       "variants"
     ],
     "title": "LookupEntry",
+    "type": "object"
+  },
+  "d::Notice": {
+    "$defs": {
+      "ErrorCode": {
+        "description": "稳定的错误码。字符串形式是对外契约（CLI `--json`、Tauri、RPC）。",
+        "oneOf": [
+          {
+            "const": "ARG_INVALID_URL",
+            "description": "无法识别的链接",
+            "type": "string"
+          },
+          {
+            "const": "ARG_BAD_SELECTION",
+            "description": "选择表达式无效",
+            "type": "string"
+          },
+          {
+            "const": "ARG_INVALID_NAMING_RULE",
+            "description": "命名规则无效（保存时的严格校验失败，诊断在 context 中）",
+            "type": "string"
+          },
+          {
+            "const": "ARG_INVALID",
+            "description": "其他参数错误",
+            "type": "string"
+          },
+          {
+            "const": "NET_TIMEOUT",
+            "description": "超时",
+            "type": "string"
+          },
+          {
+            "const": "NET_CONNECT",
+            "description": "连接失败",
+            "type": "string"
+          },
+          {
+            "const": "NET_PROXY_TUNNEL",
+            "description": "代理隧道建立失败",
+            "type": "string"
+          },
+          {
+            "const": "NET_TLS",
+            "description": "TLS 失败",
+            "type": "string"
+          },
+          {
+            "const": "NET_HTTP_STATUS",
+            "description": "意外的 HTTP 状态码",
+            "type": "string"
+          },
+          {
+            "const": "NET_PROXY_CONNECT",
+            "description": "连不上代理本身（拒绝连接、超时）。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "NET_PROXY_AUTH",
+            "description": "代理要求认证或认证失败（407）。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "NET_DNS",
+            "description": "域名解析失败。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "NET_REDIRECT_BLOCKED",
+            "description": "跳转目标不在允许的域名内（R5 §6.2 第 5 项）。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "NET_SIGNING_KEYS_UNAVAILABLE",
+            "description": "取不到 wbi 签名密钥（R2 §3.4）。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "NET_API_CODE",
+            "description": "接口返回了未归类的业务错误码（`context.api_code`、`context.api_message`）。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "AUTH_REQUIRED",
+            "description": "需要登录",
+            "type": "string"
+          },
+          {
+            "const": "AUTH_EXPIRED",
+            "description": "登录已过期",
+            "type": "string"
+          },
+          {
+            "const": "AUTH_PERMISSION",
+            "description": "当前账号无权访问",
+            "type": "string"
+          },
+          {
+            "const": "RISK_412",
+            "description": "请求被拦截（HTTP 412 / 业务码 -412），不重试（ADR-003 §2）",
+            "type": "string"
+          },
+          {
+            "const": "RISK_352",
+            "description": "风控校验失败（-352）",
+            "type": "string"
+          },
+          {
+            "const": "RISK_509",
+            "description": "请求过于频繁（-509）",
+            "type": "string"
+          },
+          {
+            "const": "RISK_CAPTCHA_REQUIRED",
+            "description": "需要人机验证",
+            "type": "string"
+          },
+          {
+            "const": "RES_NOT_FOUND",
+            "description": "资源不存在",
+            "type": "string"
+          },
+          {
+            "const": "RES_REGION_LOCKED",
+            "description": "地区限制",
+            "type": "string"
+          },
+          {
+            "const": "RES_PAID_ONLY",
+            "description": "付费内容",
+            "type": "string"
+          },
+          {
+            "const": "RES_VIP_ONLY",
+            "description": "大会员专享",
+            "type": "string"
+          },
+          {
+            "const": "RES_DRM_PROTECTED",
+            "description": "受 DRM 保护，按 ADR-000 R3 拒绝",
+            "type": "string"
+          },
+          {
+            "const": "PARSE_UNSUPPORTED",
+            "description": "不支持的内容",
+            "type": "string"
+          },
+          {
+            "const": "PARSE_SCHEMA_CHANGED",
+            "description": "接口返回的结构与预期不符",
+            "type": "string"
+          },
+          {
+            "const": "PARSE_SHORT_LINK_INVALID",
+            "description": "短链已失效",
+            "type": "string"
+          },
+          {
+            "const": "DL_ALL_CDN_FAILED",
+            "description": "全部 CDN 都失败",
+            "type": "string"
+          },
+          {
+            "const": "DL_INTEGRITY",
+            "description": "完整性校验失败",
+            "type": "string"
+          },
+          {
+            "const": "DL_DISK_FULL",
+            "description": "磁盘已满",
+            "type": "string"
+          },
+          {
+            "const": "DL_PARTIAL_FAILURE",
+            "description": "批量中部分任务失败",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_FFMPEG_MISSING",
+            "description": "找不到 FFmpeg",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_FFMPEG_FAILED",
+            "description": "FFmpeg 执行失败",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_WATCHDOG",
+            "description": "FFmpeg 被看门狗终止",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_COMPONENT_MISSING",
+            "description": "FFmpeg 缺少组件需求清单中的组件（`docs/ffmpeg-components.md`）",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_DANMAKU_DECODE",
+            "description": "弹幕数据无法解码",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_SUBTITLE_FORMAT",
+            "description": "字幕数据格式不符",
+            "type": "string"
+          },
+          {
+            "const": "LIB_ROOT_UNREACHABLE",
+            "description": "媒体库根目录不可达",
+            "type": "string"
+          },
+          {
+            "const": "LIB_DUPLICATE",
+            "description": "去重命中且未指定处理方式",
+            "type": "string"
+          },
+          {
+            "const": "LIB_RELOCATE_MISMATCH",
+            "description": "重定位的抽样验证没有达到阈值（`context.matched`、`context.sampled`）。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "LIB_NOT_FOUND",
+            "description": "媒体库中没有这个条目、文件或根目录。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "CFG_INVALID",
+            "description": "配置无效",
+            "type": "string"
+          },
+          {
+            "const": "CFG_VERSION_TOO_NEW",
+            "description": "配置版本高于本程序支持的版本",
+            "type": "string"
+          },
+          {
+            "const": "CFG_MIGRATION_FAILED",
+            "description": "配置迁移失败",
+            "type": "string"
+          },
+          {
+            "const": "IO_PERMISSION",
+            "description": "没有权限",
+            "type": "string"
+          },
+          {
+            "const": "IO_NOT_FOUND",
+            "description": "文件或目录不存在",
+            "type": "string"
+          },
+          {
+            "const": "IO_SECRET_UNAVAILABLE",
+            "description": "系统凭据库不可用（例如 Linux 上没有 Secret Service）",
+            "type": "string"
+          },
+          {
+            "const": "IO_OTHER",
+            "description": "其他 IO 错误",
+            "type": "string"
+          },
+          {
+            "const": "IO_TRASH_UNSUPPORTED",
+            "description": "这个位置不支持回收站（多数网络盘、无权限的挂载点）；不会自动改为永久删除。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "IO_DATABASE",
+            "description": "数据库错误（SQLite 打开、读写、迁移失败；`context.db` 为库名）。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "IO_DB_VERSION_TOO_NEW",
+            "description": "数据库的 schema 版本高于本程序支持的版本，不做任何改动（ADR-002 §5）。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "IO_ENGINE_BUSY",
+            "description": "数据目录的引擎持有者锁被另一个进程持有（`context.pid`、`context.program`、`context.since_ms`；Plan 9.2）。P4 新增",
+            "type": "string"
+          },
+          {
+            "const": "POLICY_BLOCKED",
+            "description": "被合规检查点拦截（ADR-000）",
+            "type": "string"
+          },
+          {
+            "const": "INTERNAL",
+            "description": "内部错误",
+            "type": "string"
+          }
+        ]
+      },
+      "LoginId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^lgn_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "NoticeId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^ntc_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "NoticeSeverity": {
+        "description": "通知的级别。",
+        "oneOf": [
+          {
+            "const": "info",
+            "description": "告知",
+            "type": "string"
+          },
+          {
+            "const": "warning",
+            "description": "需要注意，功能受影响但还能用",
+            "type": "string"
+          },
+          {
+            "const": "error",
+            "description": "有问题，某项功能不能用",
+            "type": "string"
+          }
+        ]
+      },
+      "OperationId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^opr_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "Scope": {
+        "description": "事件的作用域；订阅时可以按它过滤（例如 GUI 的一个标签页只订阅自己的 `session_id`）。",
+        "properties": {
+          "login_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LoginId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "登录尝试"
+          },
+          "operation_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OperationId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "长操作"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SessionId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "解析会话"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TaskId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "任务"
+          }
+        },
+        "type": "object"
+      },
+      "SessionId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^ses_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "TaskId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^tsk_[0-9a-f]{32}$",
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "一条通知（`notice` 事件的负载，也是 `notice.pending` 的条目）。",
+    "properties": {
+      "at_ms": {
+        "description": "最近一次发生的时间（UTC 毫秒）",
+        "format": "int64",
+        "type": "integer"
+      },
+      "code": {
+        "$ref": "#/$defs/ErrorCode",
+        "description": "代码"
+      },
+      "context": {
+        "additionalProperties": true,
+        "description": "结构化参数（脱敏规则与 `CoreError.context` 相同）",
+        "type": "object"
+      },
+      "count": {
+        "description": "发生的次数",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "group_key": {
+        "description": "同类通知的键：收件箱中已有同键的通知时合并成一条，累加 `count`",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "notice_id": {
+        "$ref": "#/$defs/NoticeId",
+        "description": "ID；同类通知合并时不变"
+      },
+      "scope": {
+        "$ref": "#/$defs/Scope",
+        "default": {},
+        "description": "作用域"
+      },
+      "severity": {
+        "$ref": "#/$defs/NoticeSeverity",
+        "description": "级别"
+      },
+      "sticky": {
+        "description": "保留在收件箱中，直到用户关闭或原因消除；为假时是瞬时提示，不进收件箱",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "notice_id",
+      "severity",
+      "code",
+      "count",
+      "at_ms",
+      "sticky"
+    ],
+    "title": "Notice",
     "type": "object"
   },
   "d::PathsView": {

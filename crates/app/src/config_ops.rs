@@ -190,7 +190,9 @@ impl App {
                 .with("key", i.key)
                 .with("requested_key", key.to_owned())
         })?;
-        self.commit_config(key, new)
+        let change = self.commit_config(key, new)?;
+        self.recheck_environment(Some(key)).await;
+        Ok(change)
     }
 
     /// `config.reset`：把一个键（或整份配置）恢复为默认值。附加文件限定词（W4：首次运行时按语言写入）不随整份重置改变。
@@ -220,7 +222,9 @@ impl App {
                 })?
             }
         };
-        self.commit_config(key.unwrap_or_default(), new)
+        let change = self.commit_config(key.unwrap_or_default(), new)?;
+        self.recheck_environment(key).await;
+        Ok(change)
     }
 
     /// `config.schema`：配置的 JSON Schema（GUI 设置页、CLI 的说明）。

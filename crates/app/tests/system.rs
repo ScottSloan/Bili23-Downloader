@@ -312,3 +312,69 @@ async fn doctor_offline() {
     assert!(!a.system_version().os.is_empty());
     assert_eq!(a.paths().mode, "override");
 }
+
+/// 通知收件箱：环境检查发现问题时放入，修好设置后撤回；用户关闭；CLI 不启用环境检查时改设置不会产生通知。
+#[tokio::test]
+async fn notices_from_environment_check() {
+    use bili23_domain::{EventKind, NoticeSeverity};
+    let tmp = tempfile::tempdir().unwrap();
+    let a = app(tmp.path(), None);
+    let bad = tmp.path().join("no-ffmpeg-here");
+    std::fs::create_dir_all(&bad).unwrap();
+    a.config_set("postprocess.ffmpeg_dir", json!(bad.to_string_lossy()))
+        .await
+        .unwrap();
+    a.config_set("postprocess.ffmpeg_source", json!("custom"))
+        .await
+        .unwrap();
+    assert!(a.notices_pending().is_empty(), "没有启用检查");
+    if a.ffmpeg().is_ok() {
+        eprintln!("跳过：环境变量指定了 FFmpeg");
+        return;
+    }
+
+    let mut sub = a.subscribe(bili23_app::Filter::default(), None);
+    a.check_environment().await;
+    let n = a.notices_pending();
+    assert_eq!(n.len(), 1, "{n:?}");
+    assert_eq!(n[0].code, ErrorCode::MediaFfmpegMissing);
+    assert_eq!((n[0].severity, n[0].count), (NoticeSeverity::Error, 1));
+    // 再查一次，问题没有变：不重复通知，次数不变
+    a.check_environment().await;
+    let again = a.notices_pending();
+    assert_eq!(again, n);
+    let events = sub.drain();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, EventKind::Notice);
+    assert_eq!(events[0].payload, serde_json::to_value(&n[0]).unwrap());
+
+    a.notices_dismiss(&[n[0].notice_id]);
+    assert!(a.notices_pending().is_empty());
+    let events = sub.drain();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, EventKind::NoticeDismissed);
+    assert_eq!(events[0].payload, json!({"notice_ids": [n[0].notice_id]}));
+
+    // 关闭之后，改别的设置不会让它再出现
+    a.config_set("download.default_dir", json!(tmp.path().to_string_lossy()))
+        .await
+        .unwrap();
+    assert!(a.notices_pending().is_empty());
+
+    // 保存位置不可用（上级是普通文件），改回来后撤回
+    let file = tmp.path().join("file");
+    std::fs::write(&file, "x").unwrap();
+    a.config_set(
+        "download.default_dir",
+        json!(file.join("out").to_string_lossy()),
+    )
+    .await
+    .unwrap();
+    let n = a.notices_pending();
+    assert_eq!(n.len(), 1, "{n:?}");
+    assert_eq!(n[0].context.get("field"), Some(&json!("output_dir")));
+    a.config_set("download.default_dir", json!(tmp.path().to_string_lossy()))
+        .await
+        .unwrap();
+    assert!(a.notices_pending().is_empty());
+}
