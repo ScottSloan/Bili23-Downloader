@@ -13,9 +13,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use bili23_api::parse::ParseOptions;
 use bili23_api::parse::bangumi::MAIN_SECTION;
 use bili23_domain::{
-    Availability, ContentKind, CoreError, ItemAccess, ItemView, LinkKind, NodeId, NodeKind,
-    NodeView, PageInfo, ParsedGroup, ParsedItem, ParsedNode, ParsedSource, SessionId, SourceId,
-    SourceKey, SourceState, SourceSummary, TargetKey, TargetState,
+    Availability, ContentKind, CoreError, ExploreStatus, InteractiveState, ItemAccess, ItemView,
+    LinkKind, NodeId, NodeKind, NodeView, OperationId, PageInfo, ParsedGroup, ParsedItem,
+    ParsedNode, ParsedSource, SessionId, SourceId, SourceKey, SourceState, SourceSummary,
+    TargetKey, TargetState,
 };
 
 use bili23_store::config::DefaultSelection;
@@ -119,6 +120,10 @@ pub struct SourceEntry {
     pub dormant_pages: Vec<u32>,
     /// 互动视频：可以探查（`parse.explore_interactive`）
     pub interactive: Option<bili23_api::parse::video::Interactive>,
+    /// 正在进行的剧情图探查
+    pub exploring: Option<OperationId>,
+    /// 剧情图已探查完
+    pub explored: bool,
 }
 
 impl SourceEntry {
@@ -141,6 +146,8 @@ impl SourceEntry {
             resolved: HashMap::new(),
             dormant_pages: Vec::new(),
             interactive: None,
+            exploring: None,
+            explored: false,
         }
     }
 
@@ -487,6 +494,27 @@ fn suggest(target: &TargetState, nodes: &[NodeView], mode: DefaultSelection) -> 
     }
 }
 
+/// 互动视频的探查情况。没有加载（休眠）时不知道根分组，为 `None`。
+fn interactive_state(src: &SourceEntry, nodes: &[NodeView]) -> Option<InteractiveState> {
+    let root = nodes
+        .first()
+        .filter(|n| n.kind == NodeKind::InteractiveGraph)?;
+    let status = if src.exploring.is_some() {
+        ExploreStatus::Exploring
+    } else if src.explored {
+        ExploreStatus::Complete
+    } else if root.item_count > 0 {
+        ExploreStatus::Partial
+    } else {
+        ExploreStatus::Unexplored
+    };
+    Some(InteractiveState {
+        node_id: root.node_id,
+        status,
+        operation_id: src.exploring,
+    })
+}
+
 /// 来源摘要。
 pub fn summary(src: &SourceEntry, nodes: &[NodeView], mode: DefaultSelection) -> SourceSummary {
     let first = src.first();
@@ -514,6 +542,7 @@ pub fn summary(src: &SourceEntry, nodes: &[NodeView], mode: DefaultSelection) ->
         target,
         suggested,
         redirects: first.map(|p| p.redirects.clone()).unwrap_or_default(),
+        interactive: interactive_state(src, nodes),
     }
 }
 

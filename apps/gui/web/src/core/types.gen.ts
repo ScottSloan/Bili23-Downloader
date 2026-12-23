@@ -623,6 +623,13 @@ target: "file"
  */
 export type NumberAlias = ("order" | "index_in_group" | "episode_number" | "batch_index")
 /**
+ * 互动视频剧情图的探查状态（草案 01 §8）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ExploreStatus".
+ */
+export type ExploreStatus = ("unexplored" | "exploring" | "partial" | "complete")
+/**
  * 13 类链接。代码与 2.x 的解析类型标识一致（`util/common/data/url_pattern.py:4-24`）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -2648,6 +2655,10 @@ exhausted: boolean
  */
 input: string
 /**
+ * 互动视频的探查情况；其他来源省略
+ */
+interactive?: (InteractiveState | null)
+/**
  * 已加载的条目数
  */
 item_count: number
@@ -2695,6 +2706,26 @@ total_items?: (number | null)
  * 展开短链、活动页后的链接
  */
 url: string
+}
+/**
+ * 互动视频来源的探查情况。刷新界面、恢复会话之后也能看出来源需要探查。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "InteractiveState".
+ */
+export interface InteractiveState {
+/**
+ * 剧情图根分组的节点 ID，探查时传入
+ */
+node_id: NodeId
+/**
+ * 正在进行的探查，可以取消
+ */
+operation_id?: (OperationId | null)
+/**
+ * 状态
+ */
+status: ExploreStatus
 }
 /**
  * 会话的摘要（`parse.list_sessions`）。

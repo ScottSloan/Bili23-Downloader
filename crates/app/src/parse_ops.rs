@@ -609,6 +609,7 @@ impl App {
                             page,
                             bili23_api::interactive::placeholder(&info, Vec::new()),
                         );
+                        e.explored = false;
                     }
                     s.adopt_title(&e.input, &info.title);
                     e.interactive = Some(info.clone());

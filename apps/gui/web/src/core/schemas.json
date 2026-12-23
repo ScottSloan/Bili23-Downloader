@@ -1972,6 +1972,31 @@
         }
       ]
     },
+    "ExploreStatus": {
+      "description": "互动视频剧情图的探查状态（草案 01 §8）。",
+      "oneOf": [
+        {
+          "const": "unexplored",
+          "description": "还没有探查",
+          "type": "string"
+        },
+        {
+          "const": "exploring",
+          "description": "正在探查",
+          "type": "string"
+        },
+        {
+          "const": "partial",
+          "description": "只探查了一部分（取消、出错或到达节点上限）",
+          "type": "string"
+        },
+        {
+          "const": "complete",
+          "description": "已探查完",
+          "type": "string"
+        }
+      ]
+    },
     "ExtrasOverride": {
       "description": "`task.create` 对附加内容配置（`extras.*`）的覆盖：`None` 表示沿用配置。",
       "properties": {
@@ -2828,6 +2853,43 @@
       },
       "required": [
         "issues"
+      ],
+      "type": "object"
+    },
+    "InteractiveState": {
+      "description": "互动视频来源的探查情况。刷新界面、恢复会话之后也能看出来源需要探查。",
+      "properties": {
+        "node_id": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NodeId"
+            }
+          ],
+          "description": "剧情图根分组的节点 ID，探查时传入"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OperationId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "正在进行的探查，可以取消"
+        },
+        "status": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ExploreStatus"
+            }
+          ],
+          "description": "状态"
+        }
+      },
+      "required": [
+        "node_id",
+        "status"
       ],
       "type": "object"
     },
@@ -4982,6 +5044,17 @@
         "input": {
           "description": "用户输入的原始链接",
           "type": "string"
+        },
+        "interactive": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/InteractiveState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "互动视频的探查情况；其他来源省略"
         },
         "item_count": {
           "description": "已加载的条目数",

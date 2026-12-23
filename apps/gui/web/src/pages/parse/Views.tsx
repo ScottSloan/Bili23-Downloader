@@ -22,6 +22,7 @@ import { VirtualRows } from "../../components/VirtualRows";
 import { useMarquee, type MarqueePhase } from "../../components/marquee";
 import { useParse, useUi, type TreeColumnKey } from "../../store";
 import { Pager, isPaged } from "./Pager";
+import { InteractiveBar } from "./InteractiveBranch";
 import { useNotify } from "../../components/notify";
 import { COLUMN_GAP, TreeHeader, durationOf, gridTemplate, sortItems } from "./treeColumns";
 import { cardRows, rowIndexOf, selectableIds, treeRows, triState, type Row } from "./rows";
@@ -372,7 +373,8 @@ const ItemCard = memo(function ItemCard({
           </div>
         )}
         {/* 时长固定在封面右下角（叠加样式下与徽标同一行） */}
-        <CoverPill style={{ bottom: overlay ? 9 : 6, right: overlay ? 8 : 6, zIndex: 2 }}>{fmtDuration(it.duration)}</CoverPill>
+        {/* 剧情节点等没有时长信息的不显示 */}
+        {it.duration > 0 && <CoverPill style={{ bottom: overlay ? 9 : 6, right: overlay ? 8 : 6, zIndex: 2 }}>{fmtDuration(it.duration)}</CoverPill>}
       </div>
       {!overlay && (
         <div className={mergeClasses(s.cardText, flat && s.cardTextFlat)}>
@@ -429,12 +431,14 @@ function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onC
               {src.kindLabel}
               {src.upName && ` · ${src.upName}`}
               {!empty && ` · ${leaves.length} 项`}
+              {src.interactive && !src.interactive.count && " · 互动视频，要先读取剧情分支"}
               {!empty && src.state !== "loaded" && ` · 已加载 ${src.pagesLoaded}/${src.pagesTotal} 页`}
             </>
           )}
         </div>
       </div>
       {isPaged(src) && <Pager src={src} sessionId={sessionId} compact />}
+      {src.state !== "failed" && <InteractiveBar src={src} sessionId={sessionId} compact />}
       {src.state === "failed" && (
         <Button size="small" icon={<ArrowClockwise16Regular />} onClick={() => void retrySource(sessionId, src.id).catch((e: unknown) => notify.error(e, "重新解析失败"))}>
           重试
@@ -673,7 +677,7 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, focus, m
         case "duration":
           return (
             <span key={k} className={s.num}>
-              {fmtDuration(durationOf(it))}
+              {durationOf(it) > 0 ? fmtDuration(durationOf(it)) : "—"}
             </span>
           );
         case "time":

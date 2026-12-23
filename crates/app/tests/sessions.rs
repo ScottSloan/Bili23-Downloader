@@ -1213,3 +1213,178 @@ async fn background_resolve_is_opt_in_and_does_not_retry() {
     assert_eq!(t.count("P01"), after);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// 互动视频：cid 10 → 11、12（12 回到 10），`graph_version` 为 7。
+fn interactive_route(req: &WireRequest) -> Option<Value> {
+    let choice = |id: u64, cid: u64| json!({"id": id, "option": format!("选{id}"), "cid": cid});
+    match req.endpoint {
+        "L01" => Some(nav()),
+        "P01" => {
+            let mut v = view(q(req, "bvid")?);
+            let data = v["data"].as_object_mut().unwrap();
+            data.remove("ugc_season");
+            data["rights"]["is_stein_gate"] = json!(1);
+            data["cid"] = json!(10);
+            Some(v)
+        }
+        "D02" => Some(json!({"code": 0, "data": {"interaction": {"graph_version": 7}}})),
+        "P02" => {
+            let (title, choices) = match q(req, "edge_id")? {
+                "0" => ("起点", vec![choice(1, 11), choice(2, 12)]),
+                "1" => ("左", vec![]),
+                "2" => ("右", vec![choice(3, 10)]),
+                _ => ("起点", vec![]),
+            };
+            Some(
+                json!({"code": 0, "data": {"title": title, "edges": {"questions": [{"choices": choices}]}}}),
+            )
+        }
+        _ => None,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn interactive_state_is_visible_in_snapshots() {
+    use bili23_domain::ExploreStatus;
+    let t = Fake::new(interactive_route);
+    let dir = temp_dir("interactive");
+    let app = start(t.clone(), &dir, "", Arc::new(MemoryStore::default()));
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, srcs) = app
+        .add_sources(
+            s,
+            vec![format!("https://www.bilibili.com/video/{}", bv("BVb"))],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = || async {
+        app.session_snapshot(s, Projection::Tree, None)
+            .await
+            .unwrap()
+    };
+    let state =
+        |x: &bili23_domain::SessionSnapshot| x.sources[0].interactive.clone().expect("互动视频");
+    // 解析后只有根分组；快照里能看出还没有探查，不会自动发探查请求
+    let before = snap().await;
+    assert_eq!(state(&before).status, ExploreStatus::Unexplored);
+    assert_eq!(state(&before).node_id, before.nodes[0].node_id);
+    assert!(items(&before).is_empty());
+    assert_eq!(t.count("P02"), 0);
+
+    // 上限 1：只探查了一部分
+    let root = state(&before).node_id;
+    let op = app.explore_interactive(s, root, Some(1)).await.unwrap();
+    finish(&app, op).await;
+    let part = snap().await;
+    assert_eq!(state(&part).status, ExploreStatus::Partial);
+    assert_eq!(state(&part).operation_id, None);
+    assert_eq!(items(&part).len(), 1);
+
+    // 继续：探查完，已有的节点 ID 不变
+    let op = app.explore_interactive(s, root, None).await.unwrap();
+    finish(&app, op).await;
+    let full = snap().await;
+    assert_eq!(state(&full).status, ExploreStatus::Complete);
+    assert_eq!(items(&full).len(), 3);
+    assert_eq!(items(&full)[0].node_id, items(&part)[0].node_id);
+
+    // 刷新后保留；休眠再恢复后要重新探查
+    let op = app.refresh(s, Some(srcs[0])).await.unwrap();
+    finish(&app, op).await;
+    assert_eq!(state(&snap().await).status, ExploreStatus::Complete);
+    app.make_dormant(s).await.unwrap();
+    assert!(snap().await.sources[0].interactive.is_none());
+    let op = app.refresh(s, None).await.unwrap();
+    finish(&app, op).await;
+    assert_eq!(state(&snap().await).status, ExploreStatus::Unexplored);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn interactive_exploration_can_be_cancelled_and_reports_errors() {
+    use bili23_domain::ExploreStatus;
+    let fail = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let broken = fail.clone();
+    let t = Fake::new(move |req| {
+        if req.endpoint == "D02" && broken.load(Ordering::SeqCst) {
+            return Some(json!({"code": 0, "data": {}}));
+        }
+        interactive_route(req)
+    });
+    let dir = temp_dir("interactive-cancel");
+    std::fs::write(
+        dir.join("config").join("config.toml"),
+        "schema_version = 1\n[parse]\npage_interval_ms = 0\nbatch_interval_ms = 5000\n",
+    )
+    .unwrap();
+    let app = App::start(AppOptions {
+        data_dir: Some(dir.clone()),
+        locale: "zh-CN".into(),
+        secrets: Some(Arc::new(MemoryStore::default())),
+        transport: Some(t),
+        ..AppOptions::default()
+    })
+    .unwrap();
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(
+            s,
+            vec![format!("https://www.bilibili.com/video/{}", bv("BVb"))],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let state = || async {
+        app.session_snapshot(s, Projection::Tree, None)
+            .await
+            .unwrap()
+            .sources[0]
+            .interactive
+            .clone()
+            .unwrap()
+    };
+    let root = state().await.node_id;
+    let mut sub = app.subscribe(Filter::session(s), Some(0));
+    let op = app.explore_interactive(s, root, None).await.unwrap();
+    // 进行中：快照给出操作，重复调用返回同一个操作
+    let running = state().await;
+    assert_eq!(running.status, ExploreStatus::Exploring);
+    assert_eq!(running.operation_id, Some(op));
+    assert_eq!(app.explore_interactive(s, root, None).await.unwrap(), op);
+    // 第一个节点出现后取消，已探查到的保留
+    tokio::time::timeout(Duration::from_secs(4), async {
+        while app
+            .session_snapshot(s, Projection::Items, None)
+            .await
+            .unwrap()
+            .total_nodes
+            == 0
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("没有探查到节点");
+    assert!(app.cancel_operation(op).await);
+    finish(&app, op).await;
+    let after = state().await;
+    assert_eq!(after.status, ExploreStatus::Partial);
+    assert_eq!(after.operation_id, None);
+    assert!(sub.drain().iter().any(|e| {
+        e.kind == EventKind::SourceStateChanged
+            && e.payload["hints"][0]["interactive_explored"]["cancelled"] == true
+    }));
+
+    // 接口出错：操作以错误结束，状态不会停在"探查中"
+    fail.store(true, Ordering::SeqCst);
+    let op = app.explore_interactive(s, root, None).await.unwrap();
+    finish(&app, op).await;
+    assert_eq!(state().await.status, ExploreStatus::Partial);
+    assert!(
+        sub.drain()
+            .iter()
+            .any(|e| { e.kind == EventKind::OperationFinished && e.payload["ok"] == false })
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

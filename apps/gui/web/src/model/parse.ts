@@ -8,6 +8,7 @@
 import { describeError } from "../core/errors";
 import type {
   Availability,
+  ExploreStatus,
   ItemAccess, ItemView,
   LinkKind,
   NodeView,
@@ -93,6 +94,8 @@ export interface ParseSource {
   nextPage?: number;
   /** core 建议勾选的条目（目标定位结果 + 默认策略） */
   suggested: string[];
+  /** 互动视频剧情分支的读取情况；count 是已找到的节点数 */
+  interactive?: { nodeId: string; status: ExploreStatus; operationId?: string; count: number };
   groups: ParseGroup[];
 }
 
@@ -304,6 +307,9 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
       loadedPages: [...src.loaded_pages].sort((a, b) => a - b),
       nextPage: src.exhausted ? undefined : maxPage + 1,
       suggested: src.suggested,
+      interactive: src.interactive
+        ? { nodeId: src.interactive.node_id, status: src.interactive.status, operationId: src.interactive.operation_id ?? undefined, count: src.item_count }
+        : undefined,
       groups,
     };
   });

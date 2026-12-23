@@ -65,6 +65,10 @@ interface ParseState {
   loadAll: (sessionId: string, sourceId: string) => Promise<void>;
   /** 重新解析一个来源（失败或风控暂停后） */
   retrySource: (sessionId: string, sourceId: string) => Promise<void>;
+  /** 读取互动视频的剧情分支，读完（或取消）才返回；读到的节点随时出现 */
+  exploreInteractive: (sessionId: string, sourceId: string) => Promise<void>;
+  /** 取消进行中的操作；已经结束的不算错误 */
+  cancelOperation: (operationId: string) => Promise<void>;
   /**
    * 建任务前的准备：还没展开的条目（收藏夹里的稿件等）先让 core 二次解析（`parse.resolve_nodes`），
    * 展开成多P的换成它的分P。返回最终要建任务的节点（W21-c：展开由调用方编排）。
@@ -81,6 +85,8 @@ const pendingOps = new Map<string, string>();
 const freshSources = new Set<string>();
 /** 已经按 core 的建议设过默认勾选的会话 */
 const selInit = new Set<string>();
+/** 正在读取剧情分支的来源：读完后按 core 的建议勾选读到的节点 */
+const exploreInit = new Set<string>();
 const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let progress = new Map<string, number>();
 let started = false;
@@ -119,9 +125,16 @@ export const useParse = create<ParseState>((set, get) => {
       loadingIds,
     };
     // 第一次有结果时，按 core 的建议设默认勾选（目标条目；没有目标时是 core 的默认策略）
-    if (!selInit.has(sessionId) && view.sources.some((src) => src.suggested.length)) {
+    // 剧情分支要等读完，否则只勾选到先出现的几个节点
+    const ready = view.sources.filter((src) => src.suggested.length && src.interactive?.status !== "exploring");
+    if (!selInit.has(sessionId) && ready.length) {
       selInit.add(sessionId);
-      patch.selection = { ...s.selection, [sessionId]: new Set(view.sources.flatMap((src) => src.suggested)) };
+      patch.selection = { ...s.selection, [sessionId]: new Set(ready.flatMap((src) => src.suggested)) };
+    }
+    const explored = ready.filter((src) => exploreInit.delete(src.id));
+    if (explored.length) {
+      const cur = patch.selection?.[sessionId] ?? s.selection[sessionId] ?? [];
+      patch.selection = { ...s.selection, [sessionId]: new Set([...cur, ...explored.flatMap((src) => src.suggested)]) };
     }
     set(patch);
   };
@@ -325,6 +338,18 @@ export const useParse = create<ParseState>((set, get) => {
       const op = await parseApi.refresh(sessionId, sourceId);
       pendingOps.set(op, sessionId);
       scheduleRefresh(sessionId, 0);
+    },
+    exploreInteractive: async (sessionId, sourceId) => {
+      const it = get().sessions.find((x) => x.id === sessionId)?.sources.find((x) => x.id === sourceId)?.interactive;
+      if (!it) return;
+      const op = await parseApi.exploreInteractive(sessionId, it.nodeId);
+      exploreInit.add(sourceId);
+      pendingOps.set(op, sessionId);
+      scheduleRefresh(sessionId, 0);
+      await waitOperation(op);
+    },
+    cancelOperation: async (operationId) => {
+      await parseApi.cancelOperation(operationId);
     },
     prepareDownload: async (sessionId, ids) => {
       const view = get().sessions.find((x) => x.id === sessionId);

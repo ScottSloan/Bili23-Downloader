@@ -72,6 +72,7 @@ import { enter, exit, layoutSpring } from "../../theme/motion";
 import { CardView, TreeView, type PickMods } from "./Views";
 import { hasMatch, locate, orderedSelectable } from "./rows";
 import { Pager, isPaged, pageView } from "./Pager";
+import { InteractiveBar, InteractiveHint } from "./InteractiveBranch";
 import type { MarqueePhase } from "../../components/marquee";
 import { DEFAULT_CREATE_OPTIONS, DownloadOptionsDialog, useOptionChips } from "./DownloadOptionsDialog";
 import { task as taskApi } from "../../core/api";
@@ -767,6 +768,8 @@ export function ParsePage() {
   // 批量解析时每个来源各有一行，失败原因与重试按钮在那一行里；只有一个来源时没有那一行，单独提示
   const onlySource = session?.sources.length === 1 ? session.sources[0] : undefined;
   const onlyFailed = onlySource?.state === "failed" ? onlySource : undefined;
+  // 互动视频要先读取剧情分支才有条目
+  const onlyBranch = onlySource?.interactive && !onlySource.interactive.count ? onlySource : undefined;
 
   return (
     <div className={s.root}>
@@ -980,6 +983,10 @@ export function ParsePage() {
                   }
                 />
               </div>
+            ) : onlyBranch ? (
+              <div className={s.viewLayer}>
+                <InteractiveHint src={onlyBranch} sessionId={session.id} />
+              </div>
             ) : noHit ? (
               <div className={s.viewLayer}>
                 <EmptyHint
@@ -1015,6 +1022,11 @@ export function ParsePage() {
           {session.sources.length === 1 && isPaged(session.sources[0]) && (
             <div className={s.pagerBar}>
               <Pager key={session.sources[0].id} src={session.sources[0]} sessionId={session.id} />
+            </div>
+          )}
+          {onlySource?.interactive && !onlyFailed && !onlyBranch && onlySource.interactive.status !== "complete" && (
+            <div className={s.pagerBar}>
+              <InteractiveBar src={onlySource} sessionId={session.id} />
             </div>
           )}
           <div className={s.dock}>
