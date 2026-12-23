@@ -7,7 +7,8 @@
  */
 import { useEffect, useState } from "react";
 import { create } from "zustand";
-import { config, task } from "../core/api";
+import { config, system, task } from "../core/api";
+import { currentLang } from "../i18n";
 import { onEvent } from "../core/events";
 import type { ConfigImport } from "../core/types.gen";
 
@@ -25,6 +26,13 @@ interface ConfigState {
   import: (text: string) => Promise<ConfigImport>;
   /** 存或清除（null）代理密码 */
   setProxyPassword: (password: string | null) => Promise<void>;
+}
+
+/** 整份配置换掉之后，界面语言可能也变了：重新载入界面 */
+async function languageChanged(): Promise<boolean> {
+  if ((await system.status()).language === currentLang()) return false;
+  location.reload();
+  return true;
 }
 
 function getPath(obj: Json, key: string): Json {
@@ -67,11 +75,13 @@ export const useConfig = create<ConfigState>((set, get) => ({
   },
   reset: async (key) => {
     const change = await config.reset(key);
+    if (!key && (await languageChanged())) return;
     set({ restartRequired: get().restartRequired || change.restart_required });
     await get().load();
   },
   import: async (text) => {
     const result = await config.import(text);
+    await languageChanged();
     set({ restartRequired: get().restartRequired || result.restart_required });
     await get().load();
     return result;

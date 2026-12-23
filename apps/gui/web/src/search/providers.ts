@@ -6,7 +6,7 @@
  *
  * "收藏"分组搜登录账号的收藏夹、订阅，以及起始页上已经取到的追番追剧（追番要翻很多页，不为搜索去逐页取）。
  */
-import { useAccount, useApp, useDownloads, useParse, useUi, type Page } from "../store";
+import { useAccount, useApp, useDesktop, useDownloads, useParse, useUi, type Page } from "../store";
 import { library, parse } from "../core/api";
 import type { FolderKind } from "../core/types.gen";
 import { leaves, type ParseItem, type ParseSession } from "../model/parse";
@@ -165,7 +165,7 @@ const commandProvider: Provider = {
 // ---------------------------------------------------------------- 设置
 
 /** 设置项索引：label 与 SettingsPage 的条目相同；账号、关于两项定位到整节。keys 里保留旧叫法（P5 由 config.schema 生成） */
-const SETTINGS: { section: string; sectionTitle: string; label: string; desc?: string; keys?: string[] }[] = [
+const SETTINGS: { section: string; sectionTitle: string; label: string; desc?: string; keys?: string[]; when?: () => boolean }[] = [
   { section: "appearance", sectionTitle: "外观", label: "主题风格", desc: "晴空、放映厅、简约", keys: ["theme"] },
   { section: "appearance", sectionTitle: "外观", label: "明暗", desc: "跟随系统、浅色、深色", keys: ["dark", "light", "深色", "浅色"] },
   { section: "appearance", sectionTitle: "外观", label: "强调色", desc: "用于按钮、选中状态和进度条", keys: ["accent", "颜色", "配色"] },
@@ -173,9 +173,15 @@ const SETTINGS: { section: string; sectionTitle: string; label: string; desc?: s
   { section: "appearance", sectionTitle: "外观", label: "导航栏", desc: "窗口较窄时自动收成窄栏", keys: ["侧栏", "展开"] },
   { section: "appearance", sectionTitle: "外观", label: "语言", desc: "简体中文、繁体中文、英文", keys: ["language", "English", "多语言"] },
   { section: "appearance", sectionTitle: "外观", label: "界面缩放", keys: ["字体大小", "放大", "DPI", "zoom"] },
-  { section: "appearance", sectionTitle: "外观", label: "云母效果", desc: "让窗口背景透出桌面壁纸的颜色，仅 Windows 11", keys: ["Mica", "窗口材质"] },
+  { section: "appearance", sectionTitle: "外观", label: "云母效果", desc: "让窗口背景透出桌面壁纸的颜色", keys: ["Mica", "窗口材质"], when: () => useDesktop.getState().status?.mica ?? false },
   { section: "appearance", sectionTitle: "外观", label: "减少动态效果", keys: ["动画", "动效", "motion"] },
+  { section: "desktop", sectionTitle: "窗口与通知", label: "关闭窗口时", desc: "每次询问、最小化到托盘、退出程序", keys: ["托盘", "退出", "tray"] },
+  { section: "desktop", sectionTitle: "窗口与通知", label: "启动时隐藏到托盘", desc: "打开程序时不显示窗口", keys: ["静默启动", "后台启动"] },
+  { section: "desktop", sectionTitle: "窗口与通知", label: "记住窗口的位置和大小", keys: ["最大化"] },
+  { section: "desktop", sectionTitle: "窗口与通知", label: "窗口置顶", keys: ["always on top", "最前"] },
+  { section: "desktop", sectionTitle: "窗口与通知", label: "下载结束时发送系统通知", desc: "任务全部完成或有任务失败时通知", keys: ["提醒", "notification"] },
   { section: "parse", sectionTitle: "解析", label: "默认视图", desc: "卡片、列表" },
+  { section: "parse", sectionTitle: "解析", label: "剪贴板中的链接解析后弹出下载选项", keys: ["粘贴", "clipboard"] },
   { section: "parse", sectionTitle: "解析", label: "列表视图的列", desc: "显示哪些列、按什么顺序", keys: ["表头", "列"] },
   { section: "parse", sectionTitle: "解析", label: "默认勾选", desc: "链接指向的条目、全部、不勾选" },
   { section: "parse", sectionTitle: "解析", label: "每次下载前弹出下载选项", desc: "关闭后直接按全局设置下载" },
@@ -217,7 +223,7 @@ const SETTINGS: { section: string; sectionTitle: string; label: string; desc?: s
   { section: "network", sectionTitle: "网络", label: "备用下载节点", desc: "B 站给出的地址都连不上时使用", keys: ["CDN", "镜像"] },
   { section: "network", sectionTitle: "网络", label: "User-Agent", keys: ["UA", "浏览器标识"] },
   { section: "network", sectionTitle: "网络", label: "同时进行的接口请求数", keys: ["并发", "风控"] },
-  { section: "advanced", sectionTitle: "高级", label: "备份设置", desc: "导出、导入设置", keys: ["导入配置", "导出配置"] },
+  { section: "advanced", sectionTitle: "高级", label: "配置文件", desc: "导出、导入、恢复默认设置，打开配置文件夹", keys: ["备份设置", "导入配置", "导出配置", "重置"] },
   { section: "account", sectionTitle: "账号", label: "登录账号", keys: ["登录", "退出", "账号"] },
   { section: "advanced", sectionTitle: "高级", label: "FFmpeg", desc: "用于合并视频和音频" },
   { section: "advanced", sectionTitle: "高级", label: "同时进行的合并数", keys: ["并行合并", "FFmpeg"] },
@@ -230,7 +236,7 @@ const settingProvider: Provider = {
   label: "设置",
   search: (q) =>
     q
-      ? rank(SETTINGS, q, (x) => [x.label, x.desc ?? "", ...(x.keys ?? []), x.sectionTitle]).map((x) => ({
+      ? rank(SETTINGS.filter((x) => x.when?.() ?? true), q, (x) => [x.label, x.desc ?? "", ...(x.keys ?? []), x.sectionTitle]).map((x) => ({
           id: `set-${x.section}-${x.label}`,
           group: "setting" as const,
           title: x.label,

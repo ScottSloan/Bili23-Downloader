@@ -91,7 +91,7 @@ pub use stream::{
 };
 pub use system::{
     CheckStatus, ConfigChange, ConfigImport, DiagnosticsBundle, DoctorCheck, DoctorReport,
-    PathsView, UpdateInfo, VersionInfo,
+    LegacyInstall, PathsView, UpdateInfo, VersionInfo,
 };
 pub use task::{
     ConflictDecision, CreateOptions, CreateReport, ExtrasOverride, TaskListQuery, TaskPage,

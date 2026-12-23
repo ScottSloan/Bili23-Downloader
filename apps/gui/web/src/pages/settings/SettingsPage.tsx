@@ -32,6 +32,7 @@ import {
 } from "@fluentui/react-components";
 import {
   PaintBrush20Regular,
+  Desktop20Regular,
   Search20Regular,
   ArrowDownload20Regular,
   Attach20Regular,
@@ -45,7 +46,7 @@ import {
 } from "@fluentui/react-icons";
 import { save as saveFile } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { useApp, useLoggedIn, useUi } from "../../store";
+import { useApp, useLoggedIn, useMicaSupported, useUi } from "../../store";
 import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/extras";
 import { DEDUP_ACTION_LABEL, useDedupCases } from "../../model/dedup";
 import { useConfig, useConfigOptional, useConfigValue } from "../../store/config";
@@ -59,6 +60,7 @@ import { clipboard, library, system, task } from "../../core/api";
 import { describeError, errorText } from "../../core/errors";
 import { checkUpdate } from "../../dialogs/UpdateDialog";
 import { ConfigTransfer } from "./ConfigTransfer";
+import { DesktopSection, MicaItem } from "./DesktopSection";
 import { ProxyFields } from "./ProxyFields";
 import { AssStyleButton } from "./AssStyleDialog";
 import { ListItem, NumberBox, NumberItem, TextItem } from "./ConfigItems";
@@ -96,6 +98,7 @@ const ZOOMS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2].map((z) => [String(z), `${M
 
 const SECTIONS = [
   { id: "appearance", title: "外观", icon: <PaintBrush20Regular /> },
+  { id: "desktop", title: "窗口与通知", icon: <Desktop20Regular /> },
   { id: "parse", title: "解析", icon: <Search20Regular /> },
   { id: "download", title: "下载", icon: <ArrowDownload20Regular /> },
   { id: "extras", title: "附加内容", icon: <Attach20Regular /> },
@@ -159,6 +162,7 @@ export function SettingsPage() {
   const setDefaultView = useUi((x) => x.setDefaultView);
   const motionPref = useUi((x) => x.motion);
   const setMotion = useUi((x) => x.setMotion);
+  const mica = useMicaSupported();
   const setPage = useUi((x) => x.setPage);
   const setLoginOpen = useUi((x) => x.setLoginOpen);
   const searchFocus = useUi((x) => x.searchFocus);
@@ -175,6 +179,7 @@ export function SettingsPage() {
   const setConfirmAnonymous = useUi((x) => x.setConfirmAnonymous);
 
   const clipboardWatch = useUi((x) => x.clipboardWatch);
+  const { clipboardOptions, setClipboardOptions } = useUi();
   const toggleClipboardWatch = async (on: boolean) => {
     // 打开时剪贴板里已有的内容不算，否则会立刻离开设置页去解析
     if (on) await clipboard.markSeen().catch((e: unknown) => console.warn("读取剪贴板失败", e));
@@ -410,6 +415,7 @@ export function SettingsPage() {
         <Item label="界面缩放">
           <Dd options={ZOOMS} value={String(zoom)} onChange={(v) => setZoom(Number(v))} />
         </Item>
+        {mica && <MicaItem />}
         <Item label="减少动态效果">
           <RadioGroup layout="horizontal" value={motionPref} onChange={(_, d) => setMotion(d.value as typeof motionPref)}>
             <Radio value="system" label="跟随系统" />
@@ -418,6 +424,7 @@ export function SettingsPage() {
           </RadioGroup>
         </Item>
       </Section>
+      <DesktopSection className={s.section} />
       <Section id="parse" title="解析">
         <Item label="默认视图" desc="新开的标签页使用">
           <RadioGroup layout="horizontal" value={defaultView} onChange={(_, d) => setDefaultView(d.value as typeof defaultView)}>
@@ -445,6 +452,9 @@ export function SettingsPage() {
         </Item>
         <Item label="识别剪贴板中的链接" desc="复制 B 站链接、分享文案或 BV 号后，回到窗口时在新标签页中解析">
           <Switch checked={clipboardWatch} onChange={(_, d) => void toggleClipboardWatch(d.checked)} />
+        </Item>
+        <Item label="剪贴板中的链接解析后弹出下载选项">
+          <Switch disabled={!clipboardWatch} checked={clipboardWatch && clipboardOptions} onChange={(_, d) => setClipboardOptions(d.checked)} />
         </Item>
         <Item label="保留解析记录" desc="在新标签页里列出解析过的链接；关闭时清除已有的记录">
           <Switch checked={keepHistory} onChange={(_, d) => setKeepHistory(d.checked)} />

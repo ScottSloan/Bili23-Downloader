@@ -106,6 +106,13 @@ export type NodeId = string
  */
 export type DedupCase = ("not_in_library" | "same_variant_present" | "other_variant" | "missing" | "unreachable")
 /**
+ * 关闭窗口时做什么。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "CloseAction".
+ */
+export type CloseAction = ("ask" | "tray" | "exit")
+/**
  * 一条诊断。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -820,6 +827,8 @@ CreateReport?: CreateReport
 DedupAction?: DedupAction
 DedupCase?: DedupCase
 DedupChoice?: DedupChoice
+DesktopPrefs?: DesktopPrefs
+DesktopStatus?: DesktopStatus
 Diagnostic?: Diagnostic
 DiagnosticsBundle?: DiagnosticsBundle
 DoctorReport?: DoctorReport
@@ -837,6 +846,7 @@ GeetestResult?: GeetestResult
 ImportIssue?: ImportIssue
 ImportResult?: ImportResult
 ItemDetail?: ItemDetail
+LegacyInstall?: LegacyInstall
 LibraryListQuery?: LibraryListQuery
 LibraryPage?: LibraryPage
 LookupEntry?: LookupEntry
@@ -1304,6 +1314,54 @@ case: DedupCase
 key: string
 }
 /**
+ * 桌面偏好。默认值与 2.x 相同：除"每次询问"外全部关闭。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "DesktopPrefs".
+ */
+export interface DesktopPrefs {
+/**
+ * 窗口置顶
+ */
+always_on_top: boolean
+/**
+ * 关闭窗口时
+ */
+close_action: CloseAction
+/**
+ * 云母效果（Windows 11）
+ */
+mica: boolean
+/**
+ * 下载完成或失败时发系统通知
+ */
+notify: boolean
+/**
+ * 记住窗口的位置、大小与最大化状态
+ */
+remember_window: boolean
+/**
+ * 启动时不显示窗口，只留托盘图标
+ */
+silent_start: boolean
+}
+/**
+ * 桌面环境支持什么，界面据此显示或停用设置项。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "DesktopStatus".
+ */
+export interface DesktopStatus {
+/**
+ * 支持云母效果
+ */
+mica: boolean
+/**
+ * 托盘图标可用；不可用时关闭窗口就是退出
+ */
+tray: boolean
+}
+/**
  * 诊断包（`system.doctor_bundle`）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -1727,6 +1785,30 @@ video_codec?: (string | null)
  * 画质代码
  */
 video_quality?: (string | null)
+}
+/**
+ * 检测到的 1.x / 2.x 安装（`system.legacy_install`，ADR-002 第 4 节）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "LegacyInstall".
+ */
+export interface LegacyInstall {
+/**
+ * 可以由 `system.legacy_trash` 移到废纸篓（macOS）
+ */
+can_trash: boolean
+/**
+ * 安装位置
+ */
+path?: (string | null)
+/**
+ * 卸载命令，由用户自己在终端中运行（Linux）
+ */
+uninstall_command?: (string | null)
+/**
+ * 版本号；读不到时为空
+ */
+version?: (string | null)
 }
 /**
  * `library.list` 的查询。

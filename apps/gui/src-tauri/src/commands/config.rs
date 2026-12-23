@@ -2,9 +2,10 @@
 
 use bili23_domain::{ConfigChange, ConfigImport, CoreError, ErrorCode};
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use super::CmdResult;
+use crate::desktop;
 use crate::state::Core;
 
 #[tauri::command(rename_all = "snake_case")]
@@ -14,16 +15,27 @@ pub async fn config_get(core: State<'_, Core>, key: Option<String>) -> CmdResult
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn config_set(
+    app: AppHandle,
     core: State<'_, Core>,
     key: String,
     value: Value,
 ) -> CmdResult<ConfigChange> {
-    core.app()?.config_set(&key, value).await
+    let change = core.app()?.config_set(&key, value).await?;
+    if key == "ui.language" {
+        desktop::language_changed(&app);
+    }
+    Ok(change)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn config_reset(core: State<'_, Core>, key: Option<String>) -> CmdResult<ConfigChange> {
-    core.app()?.config_reset(key.as_deref()).await
+pub async fn config_reset(
+    app: AppHandle,
+    core: State<'_, Core>,
+    key: Option<String>,
+) -> CmdResult<ConfigChange> {
+    let change = core.app()?.config_reset(key.as_deref()).await?;
+    desktop::language_changed(&app);
+    Ok(change)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -43,8 +55,14 @@ pub async fn config_export(core: State<'_, Core>, path: std::path::PathBuf) -> C
 
 /// 导入配置：`text` 是前端经文件选择框读到的 TOML 文本。
 #[tauri::command(rename_all = "snake_case")]
-pub async fn config_import(core: State<'_, Core>, text: String) -> CmdResult<ConfigImport> {
-    core.app()?.config_import(&text).await
+pub async fn config_import(
+    app: AppHandle,
+    core: State<'_, Core>,
+    text: String,
+) -> CmdResult<ConfigImport> {
+    let imported = core.app()?.config_import(&text).await?;
+    desktop::language_changed(&app);
+    Ok(imported)
 }
 
 /// 凭据库里有没有代理密码。

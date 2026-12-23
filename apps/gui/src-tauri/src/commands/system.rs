@@ -115,6 +115,8 @@ pub enum Folder {
     Downloads,
     /// 日志目录
     Logs,
+    /// 配置目录
+    Config,
 }
 
 /// 用系统的文件管理器打开文件夹。路径由 core 给出，不接受前端传来的路径，
@@ -127,6 +129,7 @@ pub fn open_folder(app: AppHandle, core: State<'_, Core>, folder: Folder) -> Cmd
             .default_output_dir()
             .ok_or_else(|| internal("no default output directory"))?,
         Folder::Logs => app_core.paths().logs.into(),
+        Folder::Config => app_core.paths().config.into(),
     };
     app.opener()
         .open_path(path.to_string_lossy(), None::<&str>)

@@ -4,7 +4,7 @@ import { Button } from "@fluentui/react-components";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { OptionRow } from "../../components/OptionList";
 import { useNotify } from "../../components/notify";
-import { config } from "../../core/api";
+import { config, system } from "../../core/api";
 import { useConfig } from "../../store/config";
 
 /** 配置文件只有几 KB；选错了大文件时不读 */
@@ -12,6 +12,7 @@ const MAX_BYTES = 1024 * 1024;
 
 export function ConfigTransfer() {
   const importConfig = useConfig((s) => s.import);
+  const resetConfig = useConfig((s) => s.reset);
   const notify = useNotify();
   const input = useRef<HTMLInputElement>(null);
 
@@ -52,15 +53,34 @@ export function ConfigTransfer() {
     }
   };
 
+  const onReset = async () => {
+    try {
+      const ok = await ask("下载、附加内容、网络等设置都会改回默认值。登录信息、代理密码、自定义命名规则和外观不受影响。", {
+        title: "恢复默认设置",
+        kind: "warning",
+        okLabel: "恢复默认",
+        cancelLabel: "取消",
+      });
+      if (!ok) return;
+      await resetConfig();
+      notify.info("已恢复默认设置", undefined, "success");
+    } catch (e) {
+      notify.error(e, "设置没有恢复");
+    }
+  };
+  const onOpenDir = () => void system.openFolder("config").catch((e: unknown) => notify.error(e, "打不开配置文件夹"));
+
   return (
     <OptionRow
-      label="备份设置"
+      label="配置文件"
       desc="导出的文件不含登录信息和密码"
-      anchor="备份设置"
+      anchor="配置文件"
       control={
         <>
           <Button onClick={() => void onExport()}>导出</Button>
           <Button onClick={() => input.current?.click()}>导入</Button>
+          <Button onClick={() => void onReset()}>恢复默认</Button>
+          <Button onClick={onOpenDir}>打开文件夹</Button>
           <input
             ref={input}
             type="file"

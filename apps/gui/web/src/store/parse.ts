@@ -58,13 +58,18 @@ interface ParseState {
   /** 关掉新标签页，回到之前看的标签页 */
   closeNewTab: () => void;
   /** 解析链接：text 可以是多行，一行一个链接，放在同一个新标签页里；target_only 只要链接指向的稿件，不展开所在的合集 */
-  openUrl: (text: string, policy?: ExpandPolicy) => Promise<void>;
+  openUrl: (text: string, policy?: ExpandPolicy) => Promise<{ sessionId: string; op: string } | undefined>;
+  /** 等操作结束，并把结果读进视图；操作失败或被取消时抛出 core 的错误 */
+  settle: (sessionId: string, op: string) => Promise<ParseSession | undefined>;
+  /** 解析完成后要弹出下载选项的标签页（剪贴板识别用） */
+  optionsFor: string | null;
+  setOptionsFor: (sessionId: string | null) => void;
   /** 翻到分页来源的第 n 页（还没加载时让 core 加载它）；0 = 连起来看已加载的全部页 */
   goPage: (sessionId: string, sourceId: string, n: number) => Promise<void>;
   /** 加载分页来源的全部页（上限 LOAD_ALL_CAP 页） */
   loadAll: (sessionId: string, sourceId: string) => Promise<void>;
-  /** 加载分页来源的第 from 到 to 页（一次最多 LOAD_ALL_CAP 页），已加载的页跳过 */
-  loadRange: (sessionId: string, sourceId: string, from: number, to: number) => Promise<void>;
+  /** 加载分页来源的第 from 到 to 页（一次最多 LOAD_ALL_CAP 页），已加载的页跳过；返回操作 ID */
+  loadRange: (sessionId: string, sourceId: string, from: number, to: number) => Promise<string>;
   /** 正在连续加载的来源 → 操作 ID（取消用） */
   loadOps: Record<string, string>;
   /** 重新解析一个来源（失败或风控暂停后） */
@@ -220,6 +225,14 @@ export const useParse = create<ParseState>((set, get) => {
     loadOps: {},
     loadingIds: new Set(),
     lastError: null,
+    optionsFor: null,
+    setOptionsFor: (optionsFor) => set({ optionsFor }),
+    settle: async (sessionId, op) => {
+      // 结束事件可能已经到了
+      if (!finishedOps.has(op)) await waitOperation(op);
+      await refresh(sessionId);
+      return get().sessions.find((x) => x.id === sessionId);
+    },
     init: () => {
       if (started) return;
       started = true;
@@ -328,7 +341,7 @@ export const useParse = create<ParseState>((set, get) => {
         .split(/\r?\n/)
         .map((x) => x.trim())
         .filter(Boolean);
-      if (!inputs.length) return;
+      if (!inputs.length) return undefined;
       try {
         const sid = await parseApi.openSession(null, policy);
         addTab(sid, true);
@@ -336,6 +349,7 @@ export const useParse = create<ParseState>((set, get) => {
         pendingOps.set(res.operation_id, sid);
         res.source_ids.forEach((x) => freshSources.add(x));
         scheduleRefresh(sid, 0);
+        return { sessionId: sid, op: res.operation_id };
       } catch (e) {
         set({ lastError: errorText(e) });
         throw e;
@@ -357,7 +371,9 @@ export const useParse = create<ParseState>((set, get) => {
     loadRange: async (sessionId, sourceId, from, to) => {
       // 加载的几页连在一起看
       set((s) => ({ page: { ...s.page, [sourceId]: 0 } }));
-      trackLoad(sessionId, sourceId, await parseApi.loadRange(sessionId, sourceId, from, Math.min(to, from + LOAD_ALL_CAP - 1)));
+      const op = await parseApi.loadRange(sessionId, sourceId, from, Math.min(to, from + LOAD_ALL_CAP - 1));
+      trackLoad(sessionId, sourceId, op);
+      return op;
     },
     retrySource: async (sessionId, sourceId) => {
       const op = await parseApi.refresh(sessionId, sourceId);

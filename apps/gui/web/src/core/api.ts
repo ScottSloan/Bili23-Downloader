@@ -15,9 +15,12 @@ import type {
   CheckScope,
   ConfigChange,
   ConfigImport,
+  CloseAction,
   ConflictDecision,
   CreateOptions,
   CreateReport,
+  DesktopPrefs,
+  DesktopStatus,
   DiagnosticsBundle,
   DoctorReport,
   ExpandPolicy,
@@ -25,6 +28,7 @@ import type {
   ImportResult,
   DedupChoice,
   ItemDetail,
+  LegacyInstall,
   LibraryListQuery,
   LibraryPage,
   LookupEntry,
@@ -82,14 +86,26 @@ export const system = {
   startTaskService: () => call<AppStatus>("task_service_start"),
   version: () => call<VersionInfo>("system_version"),
   paths: () => call<PathsView>("system_paths"),
-  /** 用系统的文件管理器打开默认保存位置或日志目录 */
-  openFolder: (folder: "downloads" | "logs") => call<void>("open_folder", { folder }),
+  /** 用系统的文件管理器打开默认保存位置、日志目录或配置目录 */
+  openFolder: (folder: "downloads" | "logs" | "config") => call<void>("open_folder", { folder }),
   checkUpdate: (manual: boolean) => call<UpdateInfo>("system_check_update", { manual }),
   doctor: (offline: boolean) => call<DoctorReport>("system_doctor", { offline }),
   /** 导出脱敏诊断包（zip） */
   doctorBundle: (path: string) => call<DiagnosticsBundle>("system_doctor_bundle", { path }),
   /** 把文本画成二维码 SVG（扫码登录） */
   qrSvg: (text: string) => call<string>("qr_svg", { text }),
+  /** 已安装的旧版（macOS、Linux） */
+  legacyInstall: () => call<LegacyInstall | null>("system_legacy_install"),
+  /** 把旧版移到废纸篓（macOS） */
+  legacyTrash: () => call<void>("system_legacy_trash"),
+};
+
+/** 桌面行为：托盘、窗口、通知 */
+export const desktop = {
+  status: () => call<DesktopStatus>("desktop_status"),
+  apply: (prefs: DesktopPrefs, dark: boolean) => call<void>("desktop_apply", { prefs, dark }),
+  /** 关闭窗口的对话框里的选择 */
+  close: (action: CloseAction) => call<void>("desktop_close", { action }),
 };
 
 /** 识别剪贴板中的链接：内容只在宿主里判断，前端只拿到链接 */

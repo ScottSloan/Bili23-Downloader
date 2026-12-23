@@ -10,6 +10,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod desktop;
 mod events;
 mod prefs;
 mod protocol;
@@ -18,6 +19,7 @@ mod schema;
 mod self_check;
 mod state;
 
+use std::path::Path;
 use std::time::Duration;
 
 use bili23_app::logging::{LogOptions, write_crash_report};
@@ -50,22 +52,26 @@ fn main() {
 
     let mut context = tauri::generate_context!();
     let mut builder = tauri::Builder::default();
-    if check.is_some() {
-        for w in &mut context.config_mut().app.windows {
-            w.visible = false;
-        }
-    } else {
+    for w in &mut context.config_mut().app.windows {
+        // 位置、置顶等设好之后再由 `desktop::setup` 显示；自检时一直不显示
+        w.visible = false;
+        // 能不能透明在创建窗口时就定下了，所以只要系统支持云母就打开；没有启用云母时网页的底色不透明
+        w.transparent = bili23_app::desktop::mica_supported();
+    }
+    if check.is_none() {
         // 要最先注册：再次启动时把已有的窗口带到前面，新进程随即退出（ADR-002 §1）。自检不受已打开的程序影响
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            focus_main_window(app);
+            desktop::show_main_window(app);
         }));
     }
     let running_check = check.clone();
     let app = builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .register_asynchronous_uri_scheme_protocol(protocol::SCHEME, protocol::handle)
         .invoke_handler(all_commands!())
+        .on_window_event(desktop::on_window_event)
         .setup(|tauri_app| {
             let started = tauri::async_runtime::block_on(async {
                 App::start(AppOptions {
@@ -80,11 +86,20 @@ fn main() {
             let core_app = started.as_ref().ok().cloned();
             tauri_app.manage(Core::new(started));
             tauri_app.manage(commands::clipboard::ClipboardSeen::default());
+            let handle = tauri_app.handle().clone();
             if let Some(check) = running_check {
-                tauri::async_runtime::spawn(check.run(tauri_app.handle().clone()));
-            } else if let Some(core_app) = core_app {
-                events::forward(&core_app, tauri_app.handle().clone());
-                spawn_startup(core_app, tauri_app.handle().clone());
+                desktop::disable(&handle);
+                tauri::async_runtime::spawn(check.run(handle));
+                return Ok(());
+            }
+            let ui_file = core_app
+                .as_ref()
+                .map(|a| prefs::path(Path::new(&a.paths().data)));
+            desktop::setup(&handle, ui_file);
+            if let Some(core_app) = core_app {
+                events::forward(&core_app, handle.clone());
+                desktop::notify::watch(&core_app, handle.clone());
+                spawn_startup(core_app, handle);
             }
             Ok(())
         })
@@ -99,8 +114,9 @@ fn main() {
         }
     };
 
-    app.run(move |handle, event| {
-        if let RunEvent::Exit = event {
+    app.run(move |handle, event| match event {
+        RunEvent::Exit => {
+            desktop::save_window(handle);
             if let Ok(core_app) = handle.state::<Core>().app() {
                 tauri::async_runtime::block_on(core_app.shutdown(SHUTDOWN_BUDGET));
             }
@@ -108,19 +124,11 @@ fn main() {
                 check.clean_up();
             }
         }
+        // 窗口隐藏在托盘时点 Dock 图标
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => desktop::show_main_window(handle),
+        _ => {}
     });
-}
-
-/// 把主窗口带到前面（最小化时先还原）。
-fn focus_main_window(app: &tauri::AppHandle) {
-    let Some(w) = app.get_webview_window("main") else {
-        return;
-    };
-    for r in [w.unminimize(), w.show(), w.set_focus()] {
-        if let Err(e) = r {
-            tracing::warn!(error = %e, "cannot bring the window to front");
-        }
-    }
 }
 
 /// 启动后的后台工作：检查 FFmpeg 与保存位置、风控参数初始化、任务服务（取引擎锁）、恢复上次的会话、定时让闲置会话休眠。

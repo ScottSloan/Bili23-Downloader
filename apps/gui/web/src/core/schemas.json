@@ -474,6 +474,26 @@
         }
       ]
     },
+    "CloseAction": {
+      "description": "关闭窗口时做什么。",
+      "oneOf": [
+        {
+          "const": "ask",
+          "description": "每次询问",
+          "type": "string"
+        },
+        {
+          "const": "tray",
+          "description": "最小化到托盘",
+          "type": "string"
+        },
+        {
+          "const": "exit",
+          "description": "退出程序",
+          "type": "string"
+        }
+      ]
+    },
     "ConfigChange": {
       "description": "修改配置的结果（`config.set` / `config.reset`）。",
       "properties": {
@@ -933,6 +953,66 @@
           "description": "文件位于不可达根目录时"
         }
       },
+      "type": "object"
+    },
+    "DesktopPrefs": {
+      "description": "桌面偏好。默认值与 2.x 相同：除\"每次询问\"外全部关闭。",
+      "properties": {
+        "always_on_top": {
+          "description": "窗口置顶",
+          "type": "boolean"
+        },
+        "close_action": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/CloseAction"
+            }
+          ],
+          "description": "关闭窗口时"
+        },
+        "mica": {
+          "description": "云母效果（Windows 11）",
+          "type": "boolean"
+        },
+        "notify": {
+          "description": "下载完成或失败时发系统通知",
+          "type": "boolean"
+        },
+        "remember_window": {
+          "description": "记住窗口的位置、大小与最大化状态",
+          "type": "boolean"
+        },
+        "silent_start": {
+          "description": "启动时不显示窗口，只留托盘图标",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "close_action",
+        "silent_start",
+        "remember_window",
+        "always_on_top",
+        "notify",
+        "mica"
+      ],
+      "type": "object"
+    },
+    "DesktopStatus": {
+      "description": "桌面环境支持什么，界面据此显示或停用设置项。",
+      "properties": {
+        "mica": {
+          "description": "支持云母效果",
+          "type": "boolean"
+        },
+        "tray": {
+          "description": "托盘图标可用；不可用时关闭窗口就是退出",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tray",
+        "mica"
+      ],
       "type": "object"
     },
     "Diagnostic": {
@@ -3388,6 +3468,40 @@
         "access",
         "page",
         "duplicate_in_session"
+      ],
+      "type": "object"
+    },
+    "LegacyInstall": {
+      "description": "检测到的 1.x / 2.x 安装（`system.legacy_install`，ADR-002 第 4 节）。",
+      "properties": {
+        "can_trash": {
+          "description": "可以由 `system.legacy_trash` 移到废纸篓（macOS）",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "安装位置",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uninstall_command": {
+          "description": "卸载命令，由用户自己在终端中运行（Linux）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "description": "版本号；读不到时为空",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "can_trash"
       ],
       "type": "object"
     },
@@ -6928,6 +7042,12 @@
     "DedupChoice": {
       "$ref": "#/definitions/DedupChoice"
     },
+    "DesktopPrefs": {
+      "$ref": "#/definitions/DesktopPrefs"
+    },
+    "DesktopStatus": {
+      "$ref": "#/definitions/DesktopStatus"
+    },
     "Diagnostic": {
       "$ref": "#/definitions/Diagnostic"
     },
@@ -6978,6 +7098,9 @@
     },
     "ItemDetail": {
       "$ref": "#/definitions/ItemDetail"
+    },
+    "LegacyInstall": {
+      "$ref": "#/definitions/LegacyInstall"
     },
     "LibraryListQuery": {
       "$ref": "#/definitions/LibraryListQuery"

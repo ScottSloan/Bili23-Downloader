@@ -31,8 +31,11 @@ export function useClipboardWatch() {
       const parsed = startup && useUi.getState().recentParses.some((r) => r.url === link);
       if (opened || parsed) return;
       useUi.getState().setPage("parse");
-      await useParse.getState().openUrl(link);
+      const r = await useParse.getState().openUrl(link);
       notify.info("已解析剪贴板中的链接", link);
+      if (!r || !useUi.getState().clipboardOptions) return;
+      await useParse.getState().settle(r.sessionId, r.op);
+      useParse.getState().setOptionsFor(r.sessionId);
     };
 
     check(true).catch(warn);

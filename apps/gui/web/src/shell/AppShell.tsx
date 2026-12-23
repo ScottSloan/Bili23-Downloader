@@ -45,6 +45,9 @@ import { AppearanceDrawer } from "./AppearanceDrawer";
 import { StatusBanner } from "./StatusBanner";
 import { NoticeCenter } from "./NoticeCenter";
 import { useClipboardWatch } from "./useClipboardWatch";
+import { useDesktopSync } from "./useDesktopSync";
+import { CloseDialog } from "../dialogs/CloseDialog";
+import { LegacyDialog } from "../dialogs/LegacyDialog";
 import { LoginDialog } from "../dialogs/LoginDialog";
 import { UpdateDialog } from "../dialogs/UpdateDialog";
 import { FirstRunDialog } from "../dialogs/FirstRunDialog";
@@ -183,6 +186,7 @@ export function AppShell() {
   const s = useStyles();
   const hydrated = useHydrated();
   useClipboardWatch();
+  useDesktopSync(hydrated);
   const page = useUi((x) => x.page);
   const setPage = useUi((x) => x.setPage);
   const navStyle = useUi((x) => x.navStyle);
@@ -354,6 +358,8 @@ export function AppShell() {
       <LoginDialog />
       <FirstRunDialog hydrated={hydrated} />
       <UpdateDialog />
+      <LegacyDialog hydrated={hydrated} />
+      <CloseDialog />
     </div>
   );
 }

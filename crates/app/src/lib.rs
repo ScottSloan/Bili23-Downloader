@@ -69,6 +69,8 @@ pub mod links {
 pub use bili23_naming as naming;
 /// 内存中的凭据库（测试与 `bili23 dev` 用，不写系统凭据库；不属于契约）。
 #[doc(hidden)]
+/// 桌面环境的能力（宿主不能直接依赖 platform，ADR-004 D4）
+pub use bili23_platform::desktop;
 pub use bili23_platform::secret::MemoryStore as MemorySecrets;
 pub use events::{Event, EventHub, Filter, Subscription};
 

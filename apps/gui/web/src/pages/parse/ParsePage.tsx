@@ -29,6 +29,7 @@ import {
   tokens,
   useRestoreFocusTarget,
   useToastController,
+  Checkbox,
 } from "@fluentui/react-components";
 import {
   Add16Regular,
@@ -77,6 +78,7 @@ import { ItemMenu, type MenuTarget } from "./ItemMenu";
 import { SINGLE_VIDEO_RULE } from "../naming/rules";
 import type { MarqueePhase } from "../../components/marquee";
 import { DEFAULT_CREATE_OPTIONS, DownloadOptionsDialog, useOptionChips } from "./DownloadOptionsDialog";
+import { useDownloadAfter } from "./useDownloadAfter";
 import { task as taskApi } from "../../core/api";
 import type { CreateOptions } from "../../core/types.gen";
 import { useNotify } from "../../components/notify";
@@ -253,6 +255,8 @@ function EmptyState() {
   const s = useStyles();
   const openUrl = useParse((x) => x.openUrl);
   const notify = useNotify();
+  const downloadAfter = useDownloadAfter();
+  const { autoDownload, setAutoDownload } = useUi();
   const [v, setV] = useState("");
   const ta = useRef<HTMLTextAreaElement>(null);
   const lines = v.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -270,11 +274,15 @@ function EmptyState() {
     if (!lines.length) return;
     const text = lines.join("\n");
     setV("");
-    // 失败时把输入放回去，方便改
-    void openUrl(text).catch((e: unknown) => {
-      setV(text);
-      notify.error(e, "无法开始解析");
-    });
+    const batch = lines.length > 1 && autoDownload;
+    void openUrl(text)
+      // 批量解析后直接下载：每个链接只要它指向的稿件，不带上所在合集的其他视频（2.x #497）
+      .then((r) => r && batch && void downloadAfter(r.sessionId, r.op, (view) => view.sources.flatMap((x) => x.suggested)))
+      // 失败时把输入放回去，方便改
+      .catch((e: unknown) => {
+        setV(text);
+        notify.error(e, "无法开始解析");
+      });
   };
 
   return (
@@ -304,6 +312,7 @@ function EmptyState() {
             </button>
           </Tooltip>
         </div>
+        {lines.length > 1 && <Checkbox checked={autoDownload} onChange={(_, d) => setAutoDownload(d.checked === true)} label="解析后按默认设置直接加入下载" />}
       </motion.div>
       <motion.div style={{ width: "100%", display: "grid", justifyItems: "center" }} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: { ...enter, delay: 0.06 } }}>
         <StartSections />
@@ -748,6 +757,14 @@ export function ParsePage() {
     if (askOptions) setOptsOpen(true);
     else confirmThenCommit(selectedItems, DEFAULT_CREATE_OPTIONS);
   };
+  // 剪贴板里的链接解析完，直接弹出下载选项
+  const optionsFor = useParse((x) => x.optionsFor);
+  const setOptionsFor = useParse((x) => x.setOptionsFor);
+  useEffect(() => {
+    if (!optionsFor || optionsFor !== session?.id || loading) return;
+    setOptionsFor(null);
+    if (selectedItems.length) setOptsOpen(true);
+  }, [optionsFor, session, loading, selectedItems, setOptionsFor]);
   const afterOptions = (o: CreateOptions) => {
     setOptsOpen(false);
     confirmThenCommit(selectedItems, o);

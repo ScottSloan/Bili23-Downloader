@@ -6,11 +6,12 @@
  * 勾选跨页保留。"加载指定页"连续加载其中一段（`parse.load_range`），连续加载时可以取消。不知道总页数的来源（接口不给总数）只有上一页 / 下一页。
  */
 import { useState, type KeyboardEvent } from "react";
-import { Button, Input, Popover, PopoverSurface, PopoverTrigger, Spinner, Text, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { Button, Checkbox, Input, Popover, PopoverSurface, PopoverTrigger, Spinner, Text, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { ChevronLeft16Regular, ChevronRight16Regular } from "@fluentui/react-icons";
-import type { ParseSession, ParseSource } from "../../model/parse";
-import { LOAD_ALL_CAP, useParse } from "../../store";
+import { leaves, selectable, type ParseSession, type ParseSource } from "../../model/parse";
+import { LOAD_ALL_CAP, useParse, useUi } from "../../store";
 import { useNotify } from "../../components/notify";
+import { useDownloadAfter } from "./useDownloadAfter";
 
 const useStyles = makeStyles({
   bar: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", rowGap: "6px" },
@@ -54,6 +55,7 @@ function RangeButton({ src, onLoad }: { src: ParseSource; onLoad: (from: number,
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const { autoDownload, setAutoDownload } = useUi();
   const total = src.pagesTotal;
   const a = Number(from);
   const b = Number(to);
@@ -104,6 +106,7 @@ function RangeButton({ src, onLoad }: { src: ParseSource; onLoad: (from: number,
               加载
             </Button>
           </div>
+          <Checkbox size="medium" checked={autoDownload} onChange={(_, d) => setAutoDownload(d.checked === true)} label="加载后直接加入下载" />
           <Text size={200} className={s.muted} role="status">
             {problem ?? "已加载的页会跳过"}
           </Text>
@@ -128,7 +131,18 @@ export function Pager({ src, sessionId, compact = false }: { src: ParseSource; s
   const all = cur === 0;
   // 连续加载时，两页之间的间隔里来源不是"加载中"，同样不能翻页
   const loading = src.state === "loading" || !!loadOp;
-  const run = (p: Promise<void>) => void p.catch((e: unknown) => notify.error(e, "加载失败"));
+  const downloadAfter = useDownloadAfter();
+  const run = (p: Promise<unknown>) => void p.catch((e: unknown) => notify.error(e, "加载失败"));
+  const onRange = async (from: number, to: number) => {
+    const before = new Set(src.loadedPages);
+    const op = await loadRange(sessionId, src.id, from, to);
+    if (!useUi.getState().autoDownload) return;
+    // 只加入这次新加载的页：之前加载过的可能已经挑选过了
+    void downloadAfter(sessionId, op, (view) => {
+      const only = view.sources.filter((x) => x.id === src.id);
+      return [...leaves({ ...view, sources: only })].filter((it) => it.page !== undefined && it.page >= from && it.page <= to && !before.has(it.page) && selectable(it)).map((it) => it.id);
+    });
+  };
   const go = (n: number) => {
     if (loading || n < 1 || (total !== undefined && n > total)) return;
     run(goPage(sessionId, src.id, n));
@@ -209,7 +223,7 @@ export function Pager({ src, sessionId, compact = false }: { src: ParseSource; s
               {left !== undefined && left <= LOAD_ALL_CAP ? `加载全部（剩 ${left} 页）` : `连续加载（最多 ${LOAD_ALL_CAP} 页）`}
             </Button>
           )}
-          {src.state === "partial" && <RangeButton src={src} onLoad={(from, to) => run(loadRange(sessionId, src.id, from, to))} />}
+          {src.state === "partial" && <RangeButton src={src} onLoad={(from, to) => run(onRange(from, to))} />}
         </>
       )}
     </nav>
