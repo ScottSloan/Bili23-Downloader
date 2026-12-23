@@ -75,6 +75,9 @@ interface UiState {
   /** 列表视图显示哪些列、按什么顺序（2.x 的 parse_list_column）；标题列不能隐藏 */
   treeColumns: TreeColumnPref[];
   /** 首次启动告知已经看过 */
+  /** 同意过的使用条款版本（dialogs/Policies.tsx 的 TERMS_VERSION），0 表示还没有同意 */
+  acceptedTerms: number;
+  setAcceptedTerms: (v: number) => void;
   firstRunSeen: boolean;
   /** 解析记录（新的在前），起始页列出最近几条 */
   recentParses: RecentParse[];
@@ -144,6 +147,7 @@ export const useUi = create<UiState>()(
       navStyle: "auto",
       defaultView: "cards",
       treeColumns: DEFAULT_TREE_COLUMNS,
+      acceptedTerms: 0,
       firstRunSeen: false,
       recentParses: [],
       keepHistory: true,
@@ -170,6 +174,7 @@ export const useUi = create<UiState>()(
       setNavStyle: (navStyle) => set({ navStyle }),
       setDefaultView: (defaultView) => set({ defaultView }),
       setTreeColumns: (treeColumns) => set({ treeColumns }),
+      setAcceptedTerms: (acceptedTerms) => set({ acceptedTerms }),
       setFirstRunSeen: () => set({ firstRunSeen: true }),
       addRecentParse: (r) =>
         set((s) => (s.keepHistory ? { recentParses: [r, ...s.recentParses.filter((x) => x.url !== r.url)].slice(0, HISTORY_MAX) } : s)),
@@ -202,6 +207,7 @@ export const useUi = create<UiState>()(
         navStyle: s.navStyle,
         defaultView: s.defaultView,
         treeColumns: s.treeColumns,
+        acceptedTerms: s.acceptedTerms,
         firstRunSeen: s.firstRunSeen,
         recentParses: s.recentParses,
         keepHistory: s.keepHistory,

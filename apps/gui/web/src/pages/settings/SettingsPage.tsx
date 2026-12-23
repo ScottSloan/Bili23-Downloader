@@ -58,6 +58,7 @@ import { DirPicker, pickDirectory } from "../../components/DirPicker";
 import { useNotify } from "../../components/notify";
 import { clipboard, library, system, task } from "../../core/api";
 import { describeError, errorText } from "../../core/errors";
+import { PolicyLinks } from "../../dialogs/Policies";
 import { checkUpdate } from "../../dialogs/UpdateDialog";
 import { ConfigTransfer } from "./ConfigTransfer";
 import { DesktopSection, MicaItem } from "./DesktopSection";
@@ -744,6 +745,9 @@ export function SettingsPage() {
           <Button disabled={update.busy} onClick={runUpdateCheck}>
             {tr`检查更新`}
           </Button>
+        </Item>
+        <Item label={tr`使用条款与隐私政策`}>
+          <PolicyLinks />
         </Item>
       </Section>
       <DoctorDialog state={doctor} onClose={() => setDoctor({ open: false })} />

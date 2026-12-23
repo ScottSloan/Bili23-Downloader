@@ -559,6 +559,10 @@ pub fn summary(src: &SourceEntry, nodes: &[NodeView], mode: DefaultSelection) ->
             .and_then(|k| bili23_api::parse::flat::search_keyword(k, &src.input)),
         title: first.map(|p| p.title.clone()).unwrap_or_default(),
         category: first.map(|p| p.category.clone()).unwrap_or_default(),
+        uploader: first
+            .and_then(|p| p.metas.first()?.get("uploader")?.as_str())
+            .filter(|u| !u.is_empty())
+            .map(str::to_owned),
         state: src.state,
         error: src.error.clone(),
         loaded_pages,

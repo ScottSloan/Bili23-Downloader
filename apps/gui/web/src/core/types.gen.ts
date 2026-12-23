@@ -2826,6 +2826,10 @@ title: string
  */
 total_items?: (number | null)
 /**
+ * 来源的 UP 主（投稿、番剧等由来源的元数据给出；条目自己带有 UP 主时以条目的为准）
+ */
+uploader?: (string | null)
+/**
  * 展开短链、活动页后的链接
  */
 url: string
@@ -3253,6 +3257,10 @@ total_bytes?: (number | null)
  * UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）
  */
 uploader?: (string | null)
+/**
+ * 条目的页面地址（建任务时的快照；用来重新解析、在浏览器中打开）
+ */
+url?: (string | null)
 }
 /**
  * 一个任务的进度（`task.progress` 的载荷，按 tick 合并后批量推送）。

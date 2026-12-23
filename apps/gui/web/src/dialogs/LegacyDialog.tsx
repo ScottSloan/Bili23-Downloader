@@ -10,10 +10,11 @@ import { inTauri } from "../core/invoke";
 import type { LegacyInstall } from "../core/types.gen";
 import { useApp, useUi } from "../store";
 import { useSurfaceMotion } from "../theme/context";
+import { TERMS_VERSION } from "./Policies";
 import { tr } from "../i18n";
 
 export function LegacyDialog({ hydrated }: { hydrated: boolean }) {
-  const wanted = useUi((x) => hydrated && x.firstRunSeen && !x.legacyPromptOff);
+  const wanted = useUi((x) => hydrated && x.acceptedTerms >= TERMS_VERSION && x.firstRunSeen && !x.legacyPromptOff);
   const loginOpen = useUi((x) => x.loginOpen);
   const ready = useApp((x) => !!x.status && !x.status.start_error);
   const [found, setFound] = useState<LegacyInstall | null>(null);

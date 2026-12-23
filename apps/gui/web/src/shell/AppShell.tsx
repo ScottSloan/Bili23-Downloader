@@ -51,6 +51,7 @@ import { LegacyDialog } from "../dialogs/LegacyDialog";
 import { LoginDialog } from "../dialogs/LoginDialog";
 import { UpdateDialog } from "../dialogs/UpdateDialog";
 import { FirstRunDialog } from "../dialogs/FirstRunDialog";
+import { TermsDialog } from "../dialogs/Policies";
 import { AppMark } from "../components/AppMark";
 import { PAGE_PAD } from "../components/PageTitle";
 import { TOASTER_ID } from "../components/toaster";
@@ -357,6 +358,7 @@ export function AppShell() {
       <Toaster toasterId={TOASTER_ID} position="bottom-end" offset={{ vertical: 72 }} />
       <AppearanceDrawer />
       <LoginDialog />
+      <TermsDialog hydrated={hydrated} />
       <FirstRunDialog hydrated={hydrated} />
       <UpdateDialog />
       <LegacyDialog hydrated={hydrated} />

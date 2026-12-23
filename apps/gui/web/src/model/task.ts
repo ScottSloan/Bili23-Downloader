@@ -90,6 +90,8 @@ export interface Task {
   uploader?: string;
   /** 时长（秒） */
   duration?: number;
+  /** 页面地址（含 BV 号） */
+  url?: string;
   createdAt: number;
   completedAt?: number;
 }
@@ -154,6 +156,7 @@ export function taskOf(t: TaskSummary): Task {
     cover: t.cover ?? undefined,
     uploader: t.uploader ?? undefined,
     duration: t.duration ?? undefined,
+    url: t.url?.replace(/^http:/, "https:"),
     createdAt: t.created_at_ms,
     completedAt: t.completed_at_ms ?? undefined,
   };

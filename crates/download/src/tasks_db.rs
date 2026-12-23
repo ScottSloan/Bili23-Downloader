@@ -129,11 +129,13 @@ fn like_pattern(text: &str) -> String {
     p
 }
 
-/// 摘要中的封面、UP 主与时长：取自 app 写入的任务规格（`bili23-app` 的 `TaskSpec`）。
+/// 摘要中的封面、UP 主、时长与页面地址：取自 app 写入的任务规格（`bili23-app` 的 `TaskSpec`）。
+/// 直接解析的投稿、番剧，UP 主只在来源的元数据快照里（`meta.uploader`）。
 /// 规格对本 crate 是不透明的 JSON，这里只读这几个约定的键。
 const SPEC_COLS: &str = "json_extract(spec, '$.cover') AS cover, \
-     json_extract(spec, '$.item.uploader.name') AS uploader, \
-     json_extract(spec, '$.item.duration') AS duration";
+     COALESCE(NULLIF(json_extract(spec, '$.item.uploader.name'), ''), json_extract(spec, '$.meta.uploader')) AS uploader, \
+     json_extract(spec, '$.item.duration') AS duration, \
+     json_extract(spec, '$.item.url') AS url";
 
 fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<(TaskSummary, i64, Value)> {
     let id: String = row.get("task_id")?;
@@ -171,6 +173,9 @@ fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<(TaskSummary, i64
             .get::<_, Option<i64>>("duration")?
             .and_then(|d| u64::try_from(d).ok())
             .filter(|d| *d > 0),
+        url: row
+            .get::<_, Option<String>>("url")?
+            .filter(|u| !u.is_empty()),
     };
     let rid: i64 = row.get("rid")?;
     let key = match row.get_ref("sort_key")? {

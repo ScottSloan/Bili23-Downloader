@@ -11,6 +11,7 @@ import {
 } from "@fluentui/react-components";
 import { useLoggedIn, useUi } from "../store";
 import { useSurfaceMotion } from "../theme/context";
+import { TERMS_VERSION } from "./Policies";
 import { AppMark } from "../components/AppMark";
 import { tr } from "../i18n";
 
@@ -20,7 +21,8 @@ export function FirstRunDialog({ hydrated }: { hydrated: boolean }) {
   const setLoginOpen = useUi((s) => s.setLoginOpen);
   const loggedIn = useLoggedIn();
   const surfaceMotion = useSurfaceMotion();
-  const open = hydrated && !seen;
+  const accepted = useUi((s) => s.acceptedTerms >= TERMS_VERSION);
+  const open = hydrated && accepted && !seen;
   return (
     <Dialog open={open} onOpenChange={(_, d) => !d.open && setSeen()} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 480 }}>

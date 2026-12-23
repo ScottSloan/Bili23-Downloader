@@ -150,6 +150,9 @@ pub struct TaskSummary {
     /// 时长（秒；未知时省略）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration: Option<u64>,
+    /// 条目的页面地址（建任务时的快照；用来重新解析、在浏览器中打开）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// `task.list` 的一页结果。

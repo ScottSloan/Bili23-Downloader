@@ -266,3 +266,40 @@ async fn first_page_scaling() {
     assert!(small.as_micros() <= 5_000);
     assert!(large.as_micros() <= 5_000);
 }
+
+/// 摘要中的 UP 主与页面地址取自任务规格：条目自己的 UP 主优先，没有时用来源元数据里的。
+#[tokio::test]
+async fn summary_reads_spec() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _) = TaskStore::open(&dir.path().join("tasks.db")).unwrap();
+    let specs = [
+        json!({"item": {"uploader": {"name": "条目作者", "uid": 1}, "url": "https://www.bilibili.com/video/BV1"},
+               "meta": {"uploader": "来源作者"}}),
+        json!({"item": {"uploader": null, "url": ""}, "meta": {"uploader": "来源作者"}}),
+        json!({"item": {"uploader": {"name": "", "uid": 0}}, "meta": {"uploader": null}}),
+    ];
+    let tasks = (0..)
+        .zip(specs)
+        .map(|(i, spec)| NewTask { spec, ..task(i) });
+    store.insert_many(tasks.collect()).await.unwrap();
+    let page = store
+        .list(TaskListQuery {
+            descending: false,
+            ..TaskListQuery::default()
+        })
+        .await
+        .unwrap();
+    let got: Vec<_> = page
+        .items
+        .iter()
+        .map(|t| (t.uploader.as_deref(), t.url.as_deref()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (Some("条目作者"), Some("https://www.bilibili.com/video/BV1")),
+            (Some("来源作者"), None),
+            (None, None),
+        ]
+    );
+}

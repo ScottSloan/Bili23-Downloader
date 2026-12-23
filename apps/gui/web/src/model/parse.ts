@@ -212,7 +212,7 @@ function itemOf(n: NodeView, src: SourceSummary, targets: Set<string>, hints: Hi
     isTarget: targets.has(n.node_id) || undefined,
     unresolved: it.unresolved || undefined,
     time: timeOf(n, src.link_kind),
-    up: it.uploader?.name || undefined,
+    up: it.uploader?.name || src.uploader || undefined,
     page: it.page,
     ...libStatus(it, hints),
   };

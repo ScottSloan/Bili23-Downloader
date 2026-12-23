@@ -50,7 +50,8 @@ import {
   ErrorCircle20Filled,
   Info20Regular,
 } from "@fluentui/react-icons";
-import { useDefaultOutputDir, useDownloads, useUi, type DownloadSort } from "../../store";
+import { useDefaultOutputDir, useDownloads, useParse, useUi, type DownloadSort } from "../../store";
+import { openUrl as openInBrowser } from "@tauri-apps/plugin-opener";
 import { library, system } from "../../core/api";
 import { useNotify } from "../../components/notify";
 import { ConflictDialog } from "./ConflictDialog";
@@ -175,6 +176,13 @@ type SortKey = DownloadSort["key"];
 const SORT_LABEL: Record<SortKey, string> = { created: tr`加入时间`, title: tr`标题`, size: tr`文件大小`, progress: tr`下载进度` };
 
 type Row = { kind: "section"; key: string; title: string; ids: string[] } | { kind: "task"; key: string; t: Task };
+
+/** 可以搜的有：标题、保存路径（含文件名与合集文件夹）、UP 主、页面地址（含 BV 号）与来源键（av 号、cid） */
+const hasWords = (t: Task, words: string[]) => {
+  if (!words.length) return true;
+  const text = `${t.title}\n${t.finalPath ?? ""}\n${t.uploader ?? ""}\n${t.url ?? ""}\n${t.sourceKey}`.toLowerCase();
+  return words.every((w) => text.includes(w));
+};
 
 /** 剩余时间：一分钟以上只精确到分钟，数字不会随速度波动一直跳，窄窗口里也放得下 */
 function fmtEta(sec: number): string {
@@ -431,14 +439,15 @@ export function DownloadsPage() {
 
   const rows = useMemo(() => {
     const out: Row[] = [];
-    const ql = q.trim().toLowerCase();
+    // 空格分开的几个词要同时命中，和 2.x 一样
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     for (const sec of SECTIONS) {
       if (filter !== "all" && filter !== sec.key) continue;
       const items = tasks
         .filter(
           (t) =>
             sec.match(t) &&
-            (!ql || t.title.toLowerCase().includes(ql)) &&
+            hasWords(t, words) &&
             (!kinds.length || kinds.includes(t.kind)) &&
             (!quals.length || quals.some((qq) => t.quality.startsWith(qq))),
         )
@@ -476,6 +485,13 @@ export function DownloadsPage() {
       ids.forEach((id) => (on ? n.add(id) : n.delete(id)));
       return n;
     });
+  const reparse = (url: string) => {
+    setPage("parse");
+    void useParse
+      .getState()
+      .openUrl(url, "target_only")
+      .catch((e: unknown) => notify.error(e, tr`解析失败`));
+  };
   const removeTasks = (ids: string[]) => {
     run(remove, ids);
     mark(ids, false);
@@ -627,7 +643,7 @@ export function DownloadsPage() {
           className={s.search}
           value={q}
           onChange={(_, d) => setQ(d.value)}
-          placeholder={tr`搜索任务`}
+          placeholder={tr`搜索标题、UP 主、文件名、BV 号`}
           aria-label={tr`搜索任务`}
           dismiss={{ "aria-label": tr`清空` }}
         />
@@ -761,6 +777,16 @@ export function DownloadsPage() {
                         <MenuList>
                           {(r.t.status === "downloading" || r.t.status === "queued" || r.t.status === "paused" || r.t.status === "awaiting") && (
                             <MenuItem onClick={() => run(useDownloads.getState().cancel, [r.t.id])}>{tr`取消下载`}</MenuItem>
+                          )}
+                          {r.t.url && (
+                            <>
+                              <MenuItem subText={tr`在解析页打开，可以换个设置再下载`} onClick={() => reparse(r.t.url!)}>
+                                {tr`重新解析`}
+                              </MenuItem>
+                              <MenuItem onClick={() => void openInBrowser(r.t.url!).catch((e: unknown) => notify.error(e, tr`没有打开浏览器`))}>
+                                {tr`在浏览器中打开`}
+                              </MenuItem>
+                            </>
                           )}
                           <MenuItem onClick={() => void navigator.clipboard.writeText(r.t.title)}>{tr`复制标题`}</MenuItem>
                           <MenuDivider />

@@ -5316,6 +5316,13 @@
             "null"
           ]
         },
+        "uploader": {
+          "description": "来源的 UP 主（投稿、番剧等由来源的元数据给出；条目自己带有 UP 主时以条目的为准）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "url": {
           "description": "展开短链、活动页后的链接",
           "type": "string"
@@ -6089,6 +6096,13 @@
         },
         "uploader": {
           "description": "UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "条目的页面地址（建任务时的快照；用来重新解析、在浏览器中打开）",
           "type": [
             "string",
             "null"

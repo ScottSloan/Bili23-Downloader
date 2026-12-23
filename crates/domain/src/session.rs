@@ -113,6 +113,9 @@ pub struct SourceSummary {
     pub title: String,
     /// 来源类别（2.x 的键，例如 `USER_UPLOADS`）
     pub category: String,
+    /// 来源的 UP 主（投稿、番剧等由来源的元数据给出；条目自己带有 UP 主时以条目的为准）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploader: Option<String>,
     /// 状态
     pub state: SourceState,
     /// 失败的原因
