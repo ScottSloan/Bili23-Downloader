@@ -22,6 +22,7 @@ import type {
   VarType,
   VariableView,
 } from "../../core/types.gen";
+import { currentLang } from "../../i18n";
 
 // ---------- 视图模型 ----------
 
@@ -197,7 +198,7 @@ export const NUMBER_ALIASES: [NumberAlias, string][] = [
 
 /** 示例值的显示文字 */
 export function sampleText(v: VariableView): string {
-  return v.sample.type === "time" ? new Date(v.sample.value).toLocaleDateString("zh-CN") : String(v.sample.value);
+  return v.sample.type === "time" ? new Date(v.sample.value).toLocaleDateString(currentLang()) : String(v.sample.value);
 }
 
 /** 变量在某个上下文里不可用的原因；可用时返回 undefined */

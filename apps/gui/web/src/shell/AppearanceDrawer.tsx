@@ -69,8 +69,8 @@ export function AppearanceDrawer() {
           <Text weight="semibold">减少动态效果</Text>
           <RadioGroup className={s.radios} layout="horizontal" aria-label="减少动态效果" value={motionPref} onChange={(_, d) => setMotion(d.value as typeof motionPref)}>
             <Radio value="system" label="跟随系统" />
-            <Radio value="reduce" label="开启" />
-            <Radio value="full" label="关闭" />
+            <Radio value="reduce" label="开" />
+            <Radio value="full" label="关" />
           </RadioGroup>
         </div>
       </DrawerBody>

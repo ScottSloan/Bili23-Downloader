@@ -1,11 +1,12 @@
 //! `system.*`、宿主状态、界面偏好与二维码。
 
 use bili23_domain::{
-    CoreError, DiagnosticsBundle, DoctorReport, PathsView, UpdateInfo, VersionInfo,
+    CoreError, DiagnosticsBundle, DoctorReport, ErrorCode, PathsView, UpdateInfo, VersionInfo,
 };
 use serde::Serialize;
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt as _;
 
 use super::CmdResult;
 use crate::prefs;
@@ -104,6 +105,35 @@ pub fn system_version(core: State<'_, Core>) -> CmdResult<VersionInfo> {
 #[tauri::command(rename_all = "snake_case")]
 pub fn system_paths(core: State<'_, Core>) -> CmdResult<PathsView> {
     Ok(core.app()?.paths())
+}
+
+/// 可以从界面打开的文件夹。
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Folder {
+    /// 默认保存位置
+    Downloads,
+    /// 日志目录
+    Logs,
+}
+
+/// 用系统的文件管理器打开文件夹。路径由 core 给出，不接受前端传来的路径，
+/// 因此不必给网页放开 `opener:allow-open-path`（它按路径范围放行，放开就等于能运行任意文件）。
+#[tauri::command(rename_all = "snake_case")]
+pub fn open_folder(app: AppHandle, core: State<'_, Core>, folder: Folder) -> CmdResult<()> {
+    let app_core = core.app()?;
+    let path = match folder {
+        Folder::Downloads => app_core
+            .default_output_dir()
+            .ok_or_else(|| internal("no default output directory"))?,
+        Folder::Logs => app_core.paths().logs.into(),
+    };
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| {
+            CoreError::new(ErrorCode::IoNotFound, e.to_string())
+                .with("path", path.display().to_string())
+        })
 }
 
 #[tauri::command(rename_all = "snake_case")]

@@ -52,6 +52,9 @@ Options:
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
+
 退出码：
   0    成功
   1    未分类错误（数据目录被另一个 bili23 占用、配置无效等）
@@ -179,6 +182,9 @@ Options:
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
+
 示例：
   bili23 download https://www.bilibili.com/video/BV1GJ411x7h7
   bili23 download <番剧链接> --select "1-12 main" --quality 1080p --codec hevc
@@ -238,6 +244,9 @@ Options:
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
+
 ===== library
 管理媒体库
 
@@ -289,6 +298,9 @@ Options:
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
+
 ===== config
 查看与修改配置
 
@@ -335,6 +347,9 @@ Options:
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
+
 ===== login
 登录与登录状态
 
@@ -374,3 +389,6 @@ Options:
 
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
+
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language

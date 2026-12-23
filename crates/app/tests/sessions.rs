@@ -703,6 +703,11 @@ async fn resolve_unresolved_items_keeps_node_ids() {
     let meta = app.node_detail(s, part).await.unwrap().1.unwrap();
     assert_eq!(meta["description"], "简介 BVa");
     assert_eq!(meta["uploader"], "UP BVa");
+    // 命名用的是同一份元数据：列表里展开的条目也有 UP 主
+    assert_eq!(
+        app.naming_input(s, part).unwrap().vars.get("uploader"),
+        bili23_naming::Value::text("UP BVa").as_ref()
+    );
     assert_eq!(app.node_tags(s, part).await.unwrap(), ["标签甲", "标签乙"]);
     assert!(app.node_tags(s, first).await.unwrap().is_empty());
     let _ = std::fs::remove_dir_all(dir);

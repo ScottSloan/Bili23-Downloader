@@ -484,7 +484,7 @@ export function DownloadOptionsDialog({
               {DANMAKU_FORMATS.map(([v, t]) => (
                 <Checkbox
                   key={v}
-                  label={t.replace(/（.*）/, "")}
+                  label={t}
                   checked={d.extras.danmaku_formats.includes(v)}
                   onChange={(_, x) => {
                     const next = x.checked ? [...d.extras.danmaku_formats, v] : d.extras.danmaku_formats.filter((f) => f !== v);

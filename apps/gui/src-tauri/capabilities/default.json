@@ -15,7 +15,6 @@
     "dialog:allow-save",
     "dialog:allow-message",
     "dialog:allow-ask",
-    "opener:allow-open-path",
     "opener:allow-reveal-item-in-dir",
     { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://*" }] }
   ]

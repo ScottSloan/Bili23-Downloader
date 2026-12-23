@@ -1061,7 +1061,7 @@ export function ParsePage() {
               </button>
             </Tooltip>
             <Button ref={dlBtn} appearance="primary" size="large" icon={<ArrowDownload20Filled />} disabled={!selectedItems.length || creating} onClick={download} style={{ flexShrink: 0 }} {...returnFocus}>
-              {selectedItems.length ? `下载 ${selectedItems.length} 项` : "下载"}<span className={s.kbd}>{mac ? "⌘↩" : "Ctrl+Enter"}</span>
+              {selectedItems.length ? `下载 ${selectedItems.length} 项` : "开始下载"}<span className={s.kbd}>{mac ? "⌘↩" : "Ctrl+Enter"}</span>
             </Button>
           </div>
           <ItemMenu key={`menu-${session.id}`} session={session} target={menu} onClose={() => setMenu(null)} onDownloadSingle={downloadSingle} />

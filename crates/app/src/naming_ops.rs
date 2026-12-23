@@ -251,11 +251,7 @@ impl App {
             let Some(n) = nodes.iter().find(|n| n.node_id == node) else {
                 continue;
             };
-            let meta = n.item.as_ref().and_then(|it| {
-                e.pages
-                    .get(&it.page)
-                    .and_then(|p| it.item.meta.and_then(|i| p.metas.get(i).cloned()))
-            });
+            let meta = e.node_meta(n);
             let title = e
                 .pages
                 .values()

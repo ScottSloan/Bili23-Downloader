@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::cli::ConfigCmd;
 use crate::ctx::Ctx;
-use crate::exit;
+use crate::{exit, t};
 
 /// 命令行上的值：能按 JSON 解析就按 JSON（`3`、`true`、`null`、`"x"`、`[…]`），否则当作字符串。
 pub(crate) fn parse_value(s: &str) -> Value {
@@ -34,7 +34,7 @@ pub async fn run(ctx: &mut Ctx, c: ConfigCmd) -> Result<u8, CoreError> {
             ctx.result(&ch, |c| {
                 c.out(&format!("{} = {}", ch.key, pretty(&ch.value)));
                 if ch.restart_required {
-                    c.note("重启后生效");
+                    c.note(t!(c.lang, "重启后生效"));
                 }
             });
         }
@@ -42,7 +42,7 @@ pub async fn run(ctx: &mut Ctx, c: ConfigCmd) -> Result<u8, CoreError> {
             let ch = app.config_reset(key.as_deref()).await?;
             ctx.result(&ch, |c| {
                 if ch.key.is_empty() {
-                    c.out("已恢复全部默认值（附加文件限定词保留）");
+                    c.out(t!(c.lang, "已恢复全部默认值（附加文件限定词保留）"));
                 } else {
                     c.out(&format!("{} = {}", ch.key, pretty(&ch.value)));
                 }
@@ -57,11 +57,11 @@ pub async fn run(ctx: &mut Ctx, c: ConfigCmd) -> Result<u8, CoreError> {
             let file = app.config_path().to_string_lossy().into_owned();
             let v = json!({"config_file": file, "paths": p});
             ctx.result(&v, |c| {
-                c.out(&format!("配置文件  {file}"));
-                c.out(&format!("配置目录  {}", p.config));
-                c.out(&format!("数据目录  {}", p.data));
-                c.out(&format!("缓存目录  {}", p.cache));
-                c.out(&format!("日志目录  {}", p.logs));
+                c.out(&t!(c.lang, "配置文件  {0}", file));
+                c.out(&t!(c.lang, "配置目录  {0}", p.config));
+                c.out(&t!(c.lang, "数据目录  {0}", p.data));
+                c.out(&t!(c.lang, "缓存目录  {0}", p.cache));
+                c.out(&t!(c.lang, "日志目录  {0}", p.logs));
             });
         }
         ConfigCmd::NamingVariables => {
@@ -81,7 +81,7 @@ pub async fn run(ctx: &mut Ctx, c: ConfigCmd) -> Result<u8, CoreError> {
                         .with("path", path.to_string_lossy().into_owned())
                 })?;
                 let v = json!({"path": path.to_string_lossy()});
-                ctx.result(&v, |c| c.out(&format!("已导出到 {}", path.display())));
+                ctx.result(&v, |c| c.out(&t!(c.lang, "已导出到 {0}", path.display())));
             } else {
                 let v = json!({"toml": text});
                 ctx.result(&v, |c| c.out(text.trim_end()));
@@ -108,20 +108,22 @@ async fn import(ctx: &mut Ctx, app: &App, file: &Path) -> Result<(), CoreError> 
     };
     let r = app.config_import(&text).await?;
     ctx.result(&r, |c| {
-        c.out("已导入配置");
+        c.out(t!(c.lang, "已导入配置"));
         if let Some(b) = &r.backup {
-            c.out(&format!("原来的配置备份在 {b}"));
+            c.out(&t!(c.lang, "原来的配置备份在 {0}", b));
         }
         if !r.unknown_keys.is_empty() {
-            c.out(&format!(
-                "没有导入不认识的键：{}",
-                r.unknown_keys.join("、")
+            c.out(&t!(
+                c.lang,
+                "没有导入不认识的键：{0}",
+                r.unknown_keys.join(t!(c.lang, "、"))
             ));
         }
         if !r.dropped_bindings.is_empty() {
-            c.out(&format!(
-                "本机没有对应的自定义命名规则，已改回内置规则：{}",
-                r.dropped_bindings.join("、")
+            c.out(&t!(
+                c.lang,
+                "本机没有对应的自定义命名规则，已改回内置规则：{0}",
+                r.dropped_bindings.join(t!(c.lang, "、"))
             ));
         }
     });
@@ -144,9 +146,9 @@ async fn proxy_password(ctx: &mut Ctx, app: &App, clear: bool) -> Result<(), Cor
     app.set_proxy_password(password).await?;
     ctx.result(&json!({"saved": !clear}), |c| {
         c.out(if clear {
-            "已清除代理密码"
+            t!(c.lang, "已清除代理密码")
         } else {
-            "代理密码已存进系统凭据库"
+            t!(c.lang, "代理密码已存进系统凭据库")
         });
     });
     Ok(())

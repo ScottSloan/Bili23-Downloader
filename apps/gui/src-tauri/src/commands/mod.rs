@@ -37,6 +37,7 @@ macro_rules! all_commands {
             $crate::commands::system::task_service_start,
             $crate::commands::system::system_version,
             $crate::commands::system::system_paths,
+            $crate::commands::system::open_folder,
             $crate::commands::system::system_check_update,
             $crate::commands::system::system_doctor,
             $crate::commands::system::system_doctor_bundle,
