@@ -33,7 +33,7 @@ use bili23_download::fallback::{FallbackOutcome, ResolveStep, StreamResolver};
 use bili23_download::{
     Candidate, FileSpec, NewTask, ResolveOutcome, TaskContext, TaskPipeline, TaskRecord, Tier,
 };
-use bili23_library::{GroupRef, RegFile, Registration};
+use bili23_library::{RegFile, Registration};
 use bili23_naming::{
     Catalog, DispatchReason, LimitOptions, NamingRule, RenderContext, Value as NValue,
 };
@@ -43,6 +43,7 @@ use serde_json::{Value as Json, json};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
+use crate::library_meta::{Source, groups_of, item_meta};
 use crate::{App, Inner};
 
 /// 任务参数的格式版本（固化在 `tasks.db` 的 `spec` 中；只增不改，ADR-002 §5）。
@@ -218,7 +219,7 @@ impl AppPipeline {
     }
 }
 
-fn spec_of(record: &TaskRecord) -> Result<TaskSpec, CoreError> {
+pub(crate) fn spec_of(record: &TaskRecord) -> Result<TaskSpec, CoreError> {
     serde_json::from_value(record.spec.clone()).map_err(|e| {
         CoreError::new(ErrorCode::Internal, format!("bad task spec: {e}"))
             .with("task_id", record.id.to_string())
@@ -330,23 +331,6 @@ fn group_suffixes(
     arts.iter()
         .map(|a| file_name("x", a, &q).trim_start_matches('x').to_owned())
         .collect()
-}
-
-/// 条目所属的组（草案 03 §2）：番剧按季。其余的组（合集、课程）在 L2 补全。
-fn groups_of(spec: &TaskSpec) -> Vec<GroupRef> {
-    let v = &spec.naming.vars;
-    let mut out = Vec::new();
-    if let Some(NValue::Int(id)) = v.get("season_id") {
-        let title = match v.get("season_title").or_else(|| v.get("source_title")) {
-            Some(NValue::Text(t)) => t.clone(),
-            _ => String::new(),
-        };
-        out.push(GroupRef {
-            group_key: format!("bili:pgc:season:{id}"),
-            title,
-        });
-    }
-    out
 }
 
 /// 建任务时按偏好得到的变体（第 1 检查点用）：没有指定的字段为 `None`，与任何值都匹配。
@@ -1293,7 +1277,8 @@ impl TaskPipeline for AppPipeline {
                 source_key: ctx.record.source_key.clone(),
                 content_kind: ctx.record.content_kind,
                 title: ctx.record.title.clone(),
-                groups: groups_of(&spec),
+                groups: groups_of(ctx.record.content_kind, Source::of(&spec)),
+                meta: item_meta(ctx.record.content_kind, Source::of(&spec)),
                 profile: plan.profile.clone(),
                 embedded: plan.embedded.clone(),
                 completed_at_ms: jiff::Timestamp::now().as_millisecond(),
@@ -1474,7 +1459,9 @@ async fn write_extras(
             tz: &tz,
         };
         if spec.extras.nfo {
-            let group = groups_of(spec).first().map(|g| g.group_key.clone());
+            let group = groups_of(ctx.record.content_kind, Source::of(spec))
+                .first()
+                .map(|g| g.group_key.clone());
             for f in bili23_media::metadata::to_nfo(&input) {
                 match f.kind {
                     bili23_media::metadata::NfoKind::Item => {

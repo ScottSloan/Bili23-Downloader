@@ -2509,10 +2509,118 @@ expression: "sorted(serde_json::Value::Object(all))"
           }
         ]
       },
+      "LessonIds": {
+        "description": "会员购课程的定位信息（该类课程没有 aid / cid / `ep_id`）。",
+        "properties": {
+          "course_id": {
+            "description": "`courseId`",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "item_id": {
+            "description": "`itemId`",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lesson_id": {
+            "description": "`lessonId`",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "section_id": {
+            "description": "`sectionId`",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "course_id",
+          "lesson_id",
+          "item_id",
+          "section_id"
+        ],
+        "type": "object"
+      },
       "MediaItemId": {
         "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
         "pattern": "^med_[0-9a-f]{32}$",
         "type": "string"
+      },
+      "MediaMeta": {
+        "description": "条目与作品共用的元数据快照（草案 03 §2 `meta_ref`，L2）。文字为空、数字为 0 都表示未知。",
+        "properties": {
+          "cover": {
+            "default": "",
+            "description": "封面地址（番剧、课程的作品级为竖版海报，其余为横版封面）",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "description": "简介",
+            "type": "string"
+          },
+          "duration": {
+            "default": 0,
+            "description": "时长（秒）",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lesson": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LessonIds"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "会员购课程的定位信息（来源键里没有 `lesson_id`、`item_id`，刷新元数据时要用）"
+          },
+          "pubtime": {
+            "default": 0,
+            "description": "发布时间（Unix 秒）",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sort_no": {
+            "default": 0,
+            "description": "作品内的序号：番剧、课程的集号，多P稿件的分P号",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tags": {
+            "default": [],
+            "description": "标签、番剧的风格",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "uploader": {
+            "default": "",
+            "description": "UP 主",
+            "type": "string"
+          },
+          "uploader_uid": {
+            "default": 0,
+            "description": "UP 主 uid",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "url": {
+            "default": "",
+            "description": "页面地址",
+            "type": "string"
+          }
+        },
+        "type": "object"
       },
       "TaskId": {
         "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
@@ -2670,6 +2778,21 @@ expression: "sorted(serde_json::Value::Object(all))"
       "item_id": {
         "$ref": "#/$defs/MediaItemId",
         "description": "条目 ID"
+      },
+      "meta": {
+        "$ref": "#/$defs/MediaMeta",
+        "default": {
+          "cover": "",
+          "description": "",
+          "duration": 0,
+          "pubtime": 0,
+          "sort_no": 0,
+          "tags": [],
+          "uploader": "",
+          "uploader_uid": 0,
+          "url": ""
+        },
+        "description": "元数据快照；没有记录时各字段都是未知"
       },
       "source_key": {
         "description": "来源键",
@@ -2836,9 +2959,28 @@ expression: "sorted(serde_json::Value::Object(all))"
       "LibraryListItem": {
         "description": "`library.list` 的一项。",
         "properties": {
+          "archive_title": {
+            "description": "所属的多P稿件的标题（条目是其中一个分P时）",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "content_kind": {
             "$ref": "#/$defs/ContentKind",
             "description": "内容类型"
+          },
+          "cover": {
+            "default": "",
+            "description": "封面地址，未知时为空",
+            "type": "string"
+          },
+          "duration": {
+            "default": 0,
+            "description": "时长（秒），未知时为 0",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           },
           "first_added_at_ms": {
             "description": "首次登记时间",
@@ -2848,6 +2990,19 @@ expression: "sorted(serde_json::Value::Object(all))"
           "item_id": {
             "$ref": "#/$defs/MediaItemId",
             "description": "条目 ID"
+          },
+          "pubtime": {
+            "default": 0,
+            "description": "发布时间（Unix 秒），未知时为 0",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sort_no": {
+            "default": 0,
+            "description": "作品内的序号，未知时为 0",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           },
           "source_key": {
             "description": "来源键",
@@ -2859,6 +3014,11 @@ expression: "sorted(serde_json::Value::Object(all))"
           },
           "title": {
             "description": "标题",
+            "type": "string"
+          },
+          "uploader": {
+            "default": "",
+            "description": "UP 主，未知时为空",
             "type": "string"
           },
           "variant_count": {

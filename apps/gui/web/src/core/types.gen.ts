@@ -456,6 +456,20 @@ export type ItemStatus = ("complete" | "partial" | "missing" | "unreachable")
  */
 export type VariantKind = ("av" | "audio_only" | "video_only" | "attachments_only")
 /**
+ * 作品的种类：媒体库的海报墙一部作品显示为一张海报。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "WorkKind".
+ */
+export type WorkKind = ("season" | "collection" | "archive" | "course" | "single")
+/**
+ * 作品的排序依据。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "WorkSort".
+ */
+export type WorkSort = ("added" | "title" | "uploader" | "pubtime")
+/**
  * 命名上下文：沿用 2.x 的 11 类，加上音频共 12 个（草案 02 §4.3）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -849,6 +863,9 @@ ItemDetail?: ItemDetail
 LegacyInstall?: LegacyInstall
 LibraryListQuery?: LibraryListQuery
 LibraryPage?: LibraryPage
+LibraryWorkDetail?: LibraryWorkDetail
+LibraryWorksPage?: LibraryWorksPage
+LibraryWorksQuery?: LibraryWorksQuery
 LookupEntry?: LookupEntry
 NamingContext?: NamingContext
 NamingPreview?: NamingPreview
@@ -1661,6 +1678,10 @@ group_files: FileView[]
  */
 item_id: MediaItemId
 /**
+ * 元数据快照；没有记录时各字段都是未知
+ */
+meta?: MediaMeta
+/**
  * 来源键
  */
 source_key: string
@@ -1716,6 +1737,78 @@ size: number
  * 状态
  */
 state: FileState
+}
+/**
+ * 条目与作品共用的元数据快照（草案 03 §2 `meta_ref`，L2）。文字为空、数字为 0 都表示未知。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "MediaMeta".
+ */
+export interface MediaMeta {
+/**
+ * 封面地址（番剧、课程的作品级为竖版海报，其余为横版封面）
+ */
+cover?: string
+/**
+ * 简介
+ */
+description?: string
+/**
+ * 时长（秒）
+ */
+duration?: number
+/**
+ * 会员购课程的定位信息（来源键里没有 `lesson_id`、`item_id`，刷新元数据时要用）
+ */
+lesson?: (LessonIds | null)
+/**
+ * 发布时间（Unix 秒）
+ */
+pubtime?: number
+/**
+ * 作品内的序号：番剧、课程的集号，多P稿件的分P号
+ */
+sort_no?: number
+/**
+ * 标签、番剧的风格
+ */
+tags?: string[]
+/**
+ * UP 主
+ */
+uploader?: string
+/**
+ * UP 主 uid
+ */
+uploader_uid?: number
+/**
+ * 页面地址
+ */
+url?: string
+}
+/**
+ * 会员购课程的定位信息（该类课程没有 aid / cid / `ep_id`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "LessonIds".
+ */
+export interface LessonIds {
+/**
+ * `courseId`
+ */
+course_id: number
+/**
+ * `itemId`
+ */
+item_id: number
+/**
+ * `lessonId`
+ */
+lesson_id: number
+/**
+ * `sectionId`
+ */
+section_id: number
 }
 /**
  * 一个变体。
@@ -1858,9 +1951,21 @@ next?: (string | null)
  */
 export interface LibraryListItem {
 /**
+ * 所属的多P稿件的标题（条目是其中一个分P时）
+ */
+archive_title?: (string | null)
+/**
  * 内容类型
  */
 content_kind: ContentKind
+/**
+ * 封面地址，未知时为空
+ */
+cover?: string
+/**
+ * 时长（秒），未知时为 0
+ */
+duration?: number
 /**
  * 首次登记时间
  */
@@ -1869,6 +1974,14 @@ first_added_at_ms: number
  * 条目 ID
  */
 item_id: MediaItemId
+/**
+ * 发布时间（Unix 秒），未知时为 0
+ */
+pubtime?: number
+/**
+ * 作品内的序号，未知时为 0
+ */
+sort_no?: number
 /**
  * 来源键
  */
@@ -1882,9 +1995,197 @@ status: ItemStatus
  */
 title: string
 /**
+ * UP 主，未知时为空
+ */
+uploader?: string
+/**
  * 变体数
  */
 variant_count: number
+}
+/**
+ * 作品详情（`library.work`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "LibraryWorkDetail".
+ */
+export interface LibraryWorkDetail {
+/**
+ * 作品共用的文件（`tvshow.nfo`、海报）
+ */
+files: FileView[]
+/**
+ * 条目，按作品内的顺序
+ */
+items: LibraryListItem[]
+/**
+ * 作品级的元数据
+ */
+meta: MediaMeta
+/**
+ * 作品
+ */
+work: LibraryWork
+}
+/**
+ * 一部作品。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "LibraryWork".
+ */
+export interface LibraryWork {
+/**
+ * 内容类型
+ */
+content_kind: ContentKind
+/**
+ * 封面地址，未知时为空
+ */
+cover: string
+/**
+ * 库中的条目数
+ */
+item_count: number
+/**
+ * 单个条目时，条目的 ID
+ */
+item_id?: (MediaItemId | null)
+/**
+ * 种类
+ */
+kind: WorkKind
+/**
+ * 最近一个条目加入的时间
+ */
+last_added_at_ms: number
+/**
+ * 其中文件缺失的条目数
+ */
+missing_count: number
+/**
+ * 其中部分下载的条目数
+ */
+partial_count: number
+/**
+ * 发布时间（Unix 秒），未知时为 0
+ */
+pubtime: number
+/**
+ * 汇总状态：各条目状态相同时就是它，否则为 `partial`
+ */
+status: ItemStatus
+/**
+ * 标题
+ */
+title: string
+/**
+ * 其中无法访问的条目数
+ */
+unreachable_count: number
+/**
+ * UP 主，未知时为空
+ */
+uploader: string
+/**
+ * UP 主 uid，未知时为 0
+ */
+uploader_uid: number
+/**
+ * 作品 ID：组为 `g:{组 ID}`，单个条目为 `i:{条目 ID}`；只用于后续操作，不长期承诺
+ */
+work_id: string
+}
+/**
+ * `library.works` 的一页。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "LibraryWorksPage".
+ */
+export interface LibraryWorksPage {
+/**
+ * 各状态的作品数
+ */
+counts: WorkCounts
+/**
+ * 库中的条目总数（不受条件影响）
+ */
+library_items: number
+/**
+ * 符合条件的作品总数
+ */
+total: number
+/**
+ * 作品
+ */
+works: LibraryWork[]
+}
+/**
+ * 各状态的作品数（按当前的文字、类型条件，不受状态条件影响），筛选菜单用。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "WorkCounts".
+ */
+export interface WorkCounts {
+/**
+ * 全部
+ */
+all: number
+/**
+ * 全部条目都完整的
+ */
+complete: number
+/**
+ * 含有文件缺失的条目的
+ */
+missing: number
+/**
+ * 含有部分下载的条目的
+ */
+partial: number
+/**
+ * 含有无法访问的条目的
+ */
+unreachable: number
+}
+/**
+ * `library.works` 的查询。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "LibraryWorksQuery".
+ */
+export interface LibraryWorksQuery {
+/**
+ * 内容类型
+ */
+content_kind?: (ContentKind | null)
+/**
+ * 不归并为作品，每个条目各成一项
+ */
+flat?: boolean
+/**
+ * 最多返回几项（1～1000）
+ */
+limit?: number
+/**
+ * 跳过前几项
+ */
+offset?: number
+/**
+ * 反向排序。默认方向：时间从新到旧，文字按字典序
+ */
+reverse?: boolean
+/**
+ * 排序依据
+ */
+sort?: (WorkSort & string)
+/**
+ * 只要含有这种状态的条目的作品；`complete` 表示全部条目都完整
+ */
+status?: (ItemStatus | null)
+/**
+ * 作品标题、条目标题或 UP 主包含的文字，不区分大小写
+ */
+text?: (string | null)
 }
 /**
  * `library.lookup` 的一项。
@@ -2254,30 +2555,6 @@ url: string
  * 观看时间
  */
 viewtime: number
-}
-/**
- * 会员购课程的定位信息（该类课程没有 aid / cid / `ep_id`）。
- * 
- * This interface was referenced by `CoreTypes`'s JSON-Schema
- * via the `definition` "LessonIds".
- */
-export interface LessonIds {
-/**
- * `courseId`
- */
-course_id: number
-/**
- * `itemId`
- */
-item_id: number
-/**
- * `lessonId`
- */
-lesson_id: number
-/**
- * `sectionId`
- */
-section_id: number
 }
 /**
  * 条目的库内状态（草案 03 §6.3）。

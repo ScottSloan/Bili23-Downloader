@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::content::{ContentKind, code_enum};
 use crate::error::CoreError;
 use crate::ids::{MediaItemId, TaskId};
+use crate::parse::LessonIds;
 
 code_enum! {
     /// 变体的种类（草案 03 §2 `Variant.profile.kind`）。
@@ -309,6 +310,9 @@ pub struct ItemDetail {
     pub variants: Vec<VariantView>,
     /// 关联到条目所在组的共享文件（`tvshow.nfo`、海报）
     pub group_files: Vec<FileView>,
+    /// 元数据快照；没有记录时各字段都是未知
+    #[serde(default)]
+    pub meta: MediaMeta,
 }
 
 /// 根目录。
@@ -378,6 +382,24 @@ pub struct LibraryListItem {
     pub status: ItemStatus,
     /// 变体数
     pub variant_count: u32,
+    /// 封面地址，未知时为空
+    #[serde(default)]
+    pub cover: String,
+    /// UP 主，未知时为空
+    #[serde(default)]
+    pub uploader: String,
+    /// 发布时间（Unix 秒），未知时为 0
+    #[serde(default)]
+    pub pubtime: i64,
+    /// 时长（秒），未知时为 0
+    #[serde(default)]
+    pub duration: u64,
+    /// 作品内的序号，未知时为 0
+    #[serde(default)]
+    pub sort_no: u64,
+    /// 所属的多P稿件的标题（条目是其中一个分P时）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_title: Option<String>,
 }
 
 /// `library.list` 的一页。
@@ -388,6 +410,230 @@ pub struct LibraryPage {
     /// 下一页的游标
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
+}
+
+/// 条目与作品共用的元数据快照（草案 03 §2 `meta_ref`，L2）。文字为空、数字为 0 都表示未知。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct MediaMeta {
+    /// 封面地址（番剧、课程的作品级为竖版海报，其余为横版封面）
+    pub cover: String,
+    /// UP 主
+    pub uploader: String,
+    /// UP 主 uid
+    pub uploader_uid: u64,
+    /// 简介
+    pub description: String,
+    /// 发布时间（Unix 秒）
+    pub pubtime: i64,
+    /// 时长（秒）
+    pub duration: u64,
+    /// 作品内的序号：番剧、课程的集号，多P稿件的分P号
+    pub sort_no: u64,
+    /// 页面地址
+    pub url: String,
+    /// 标签、番剧的风格
+    pub tags: Vec<String>,
+    /// 会员购课程的定位信息（来源键里没有 `lesson_id`、`item_id`，刷新元数据时要用）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lesson: Option<LessonIds>,
+}
+
+impl MediaMeta {
+    /// 用较新的快照补充：新快照中已知的字段覆盖旧值，未知的保留旧值。
+    #[must_use]
+    pub fn updated_with(mut self, newer: Self) -> Self {
+        fn text(old: &mut String, new: String) {
+            if !new.is_empty() {
+                *old = new;
+            }
+        }
+        text(&mut self.cover, newer.cover);
+        text(&mut self.uploader, newer.uploader);
+        text(&mut self.description, newer.description);
+        text(&mut self.url, newer.url);
+        for (old, new) in [
+            (&mut self.uploader_uid, newer.uploader_uid),
+            (&mut self.duration, newer.duration),
+            (&mut self.sort_no, newer.sort_no),
+        ] {
+            if new != 0 {
+                *old = new;
+            }
+        }
+        if newer.pubtime != 0 {
+            self.pubtime = newer.pubtime;
+        }
+        if !newer.tags.is_empty() {
+            self.tags = newer.tags;
+        }
+        self.lesson = newer.lesson.or(self.lesson);
+        self
+    }
+}
+
+code_enum! {
+    /// 作品的种类：媒体库的海报墙一部作品显示为一张海报。
+    WorkKind {
+        /// 番剧的一季
+        Season => "season",
+        /// 投稿的合集
+        Collection => "collection",
+        /// 多P稿件
+        Archive => "archive",
+        /// 课程（课堂、会员购）
+        Course => "course",
+        /// 不属于任何组的单个条目
+        Single => "single",
+    }
+}
+
+impl WorkKind {
+    /// 由组键（草案 03 §2）判断。
+    pub fn of_group_key(key: &str) -> Option<Self> {
+        [
+            ("bili:pgc:season:", Self::Season),
+            ("bili:ugc:collection:", Self::Collection),
+            ("bili:ugc:archive:", Self::Archive),
+            ("bili:cheese:season:", Self::Course),
+            ("bili:lesson:course:", Self::Course),
+        ]
+        .into_iter()
+        .find_map(|(prefix, kind)| key.starts_with(prefix).then_some(kind))
+    }
+}
+
+code_enum! {
+    /// 作品的排序依据。
+    WorkSort {
+        /// 最近加入的时间
+        Added => "added",
+        /// 标题
+        Title => "title",
+        /// UP 主（同一 UP 主的按最近加入排）
+        Uploader => "uploader",
+        /// 发布时间
+        Pubtime => "pubtime",
+    }
+}
+
+/// `library.works` 的查询。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct LibraryWorksQuery {
+    /// 作品标题、条目标题或 UP 主包含的文字，不区分大小写
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// 内容类型
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_kind: Option<ContentKind>,
+    /// 只要含有这种状态的条目的作品；`complete` 表示全部条目都完整
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<ItemStatus>,
+    /// 不归并为作品，每个条目各成一项
+    pub flat: bool,
+    /// 排序依据
+    pub sort: WorkSort,
+    /// 反向排序。默认方向：时间从新到旧，文字按字典序
+    pub reverse: bool,
+    /// 跳过前几项
+    pub offset: u32,
+    /// 最多返回几项（1～1000）
+    pub limit: u32,
+}
+
+impl Default for LibraryWorksQuery {
+    fn default() -> Self {
+        Self {
+            text: None,
+            content_kind: None,
+            status: None,
+            flat: false,
+            sort: WorkSort::Added,
+            reverse: false,
+            offset: 0,
+            limit: 100,
+        }
+    }
+}
+
+/// 一部作品。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct LibraryWork {
+    /// 作品 ID：组为 `g:{组 ID}`，单个条目为 `i:{条目 ID}`；只用于后续操作，不长期承诺
+    pub work_id: String,
+    /// 种类
+    pub kind: WorkKind,
+    /// 内容类型
+    pub content_kind: ContentKind,
+    /// 标题
+    pub title: String,
+    /// 封面地址，未知时为空
+    pub cover: String,
+    /// UP 主，未知时为空
+    pub uploader: String,
+    /// UP 主 uid，未知时为 0
+    pub uploader_uid: u64,
+    /// 发布时间（Unix 秒），未知时为 0
+    pub pubtime: i64,
+    /// 库中的条目数
+    pub item_count: u32,
+    /// 其中部分下载的条目数
+    pub partial_count: u32,
+    /// 其中文件缺失的条目数
+    pub missing_count: u32,
+    /// 其中无法访问的条目数
+    pub unreachable_count: u32,
+    /// 汇总状态：各条目状态相同时就是它，否则为 `partial`
+    pub status: ItemStatus,
+    /// 最近一个条目加入的时间
+    pub last_added_at_ms: i64,
+    /// 单个条目时，条目的 ID
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<MediaItemId>,
+}
+
+/// 各状态的作品数（按当前的文字、类型条件，不受状态条件影响），筛选菜单用。
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+pub struct WorkCounts {
+    /// 全部
+    pub all: u32,
+    /// 全部条目都完整的
+    pub complete: u32,
+    /// 含有部分下载的条目的
+    pub partial: u32,
+    /// 含有文件缺失的条目的
+    pub missing: u32,
+    /// 含有无法访问的条目的
+    pub unreachable: u32,
+}
+
+/// `library.works` 的一页。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct LibraryWorksPage {
+    /// 作品
+    pub works: Vec<LibraryWork>,
+    /// 符合条件的作品总数
+    pub total: u32,
+    /// 库中的条目总数（不受条件影响）
+    pub library_items: u32,
+    /// 各状态的作品数
+    pub counts: WorkCounts,
+}
+
+/// 作品详情（`library.work`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct LibraryWorkDetail {
+    /// 作品
+    pub work: LibraryWork,
+    /// 作品级的元数据
+    pub meta: MediaMeta,
+    /// 条目，按作品内的顺序
+    pub items: Vec<LibraryListItem>,
+    /// 作品共用的文件（`tvshow.nfo`、海报）
+    pub files: Vec<FileView>,
 }
 
 /// 检查的范围。

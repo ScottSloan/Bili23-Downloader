@@ -24,6 +24,7 @@ pub mod events;
 pub mod ids;
 pub mod interactive_ops;
 pub mod item_states;
+pub mod library_meta;
 pub mod library_ops;
 pub mod logging;
 pub mod login;

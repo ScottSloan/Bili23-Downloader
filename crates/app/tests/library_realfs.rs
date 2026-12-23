@@ -190,6 +190,7 @@ async fn realfs_present_missing_changed_unreachable() {
         content_kind: ContentKind::Ugc,
         title: "t".into(),
         groups: vec![],
+        meta: bili23_domain::MediaMeta::default(),
         profile: VariantProfile::of_kind(VariantKind::Av),
         embedded: vec![],
         completed_at_ms: 1,

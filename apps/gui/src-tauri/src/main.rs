@@ -158,7 +158,18 @@ fn spawn_startup(core_app: App, handle: tauri::AppHandle) {
                     EngineState::Failed(e)
                 }
             };
+            let running = matches!(state, EngineState::Running);
             handle.state::<Core>().set_engine(state);
+            // 从旧版本升级上来的媒体库：用任务记录补上封面、分组等
+            if running {
+                match core_app.library_backfill().await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(count = n, "library metadata backfilled"),
+                    Err(e) => {
+                        tracing::warn!(code = %e.code, dev_message = %e.dev_message, "library backfill failed");
+                    }
+                }
+            }
         }
     });
     tauri::async_runtime::spawn({

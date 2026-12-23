@@ -451,9 +451,10 @@ impl Library {
                     tx.execute("DELETE FROM items WHERE item_id = ?1", [&id])
                         .map_err(|e| err(&e))?;
                     // 没有任何关联的文件记录一并删除（共享文件仍有其他关联，保留）
-                    tx.execute(
-                        "DELETE FROM files WHERE file_id NOT IN (SELECT file_id FROM file_links)",
-                        [],
+                    // 空了的组也不留：否则最后一个条目删除后，组级文件的记录会一直挂在它名下
+                    tx.execute_batch(
+                        "DELETE FROM groups WHERE group_id NOT IN (SELECT group_id FROM item_groups);
+                         DELETE FROM files WHERE file_id NOT IN (SELECT file_id FROM file_links);",
                     )
                     .map_err(|e| err(&e))?;
                     Ok(())

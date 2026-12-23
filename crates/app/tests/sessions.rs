@@ -1037,6 +1037,7 @@ async fn item_states_follow_library_and_tasks() {
             content_kind: ContentKind::Ugc,
             title: "v".into(),
             groups: vec![],
+            meta: bili23_domain::MediaMeta::default(),
             profile: VariantProfile::of_kind(VariantKind::Av),
             embedded: vec![],
             completed_at_ms: 1,

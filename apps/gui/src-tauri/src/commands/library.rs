@@ -4,9 +4,9 @@
 use std::path::PathBuf;
 
 use bili23_domain::{
-    CheckScope, DedupCase, DedupChoice, ItemDetail, LibraryListQuery, LibraryPage, LookupEntry,
-    MediaItemId, OperationId, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome,
-    RevealTarget, RootView,
+    CheckScope, DedupCase, DedupChoice, ItemDetail, LibraryListQuery, LibraryPage,
+    LibraryWorkDetail, LibraryWorksPage, LibraryWorksQuery, LookupEntry, MediaItemId, OperationId,
+    RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView,
 };
 use tauri::State;
 
@@ -38,6 +38,19 @@ pub async fn library_list(
     query: LibraryListQuery,
 ) -> CmdResult<LibraryPage> {
     core.app()?.library_list(query).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn library_works(
+    core: State<'_, Core>,
+    query: LibraryWorksQuery,
+) -> CmdResult<LibraryWorksPage> {
+    core.app()?.library_works(query).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn library_work(core: State<'_, Core>, work_id: String) -> CmdResult<LibraryWorkDetail> {
+    core.app()?.library_work(&work_id).await
 }
 
 #[tauri::command(rename_all = "snake_case")]

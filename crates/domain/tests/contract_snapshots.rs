@@ -88,7 +88,9 @@ fn task_codes() {
 /// 媒体库相关的稳定代码（P3 新增，单独一份快照）。
 #[test]
 fn library_codes() {
-    use bili23_domain::{DedupAction, DedupCase, FileState, ItemStatus, RemoveFiles, VariantKind};
+    use bili23_domain::{
+        DedupAction, DedupCase, FileState, ItemStatus, RemoveFiles, VariantKind, WorkKind, WorkSort,
+    };
     fn line<T: std::fmt::Display>(name: &str, all: &[T]) -> String {
         let codes: Vec<String> = all.iter().map(ToString::to_string).collect();
         format!("{name}: {}", codes.join(" "))
@@ -101,6 +103,8 @@ fn library_codes() {
             line("RemoveFiles", RemoveFiles::ALL),
             line("DedupCase", DedupCase::ALL),
             line("DedupAction", DedupAction::ALL),
+            line("WorkKind", WorkKind::ALL),
+            line("WorkSort", WorkSort::ALL),
         ]
         .join(
             "

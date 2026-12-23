@@ -13,9 +13,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bili23_domain::{
-    CheckScope, CoreError, EventKind, ItemDetail, LibraryListQuery, LibraryPage, LookupEntry,
-    OperationId, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView,
-    Scope,
+    CheckScope, CoreError, EventKind, ItemDetail, LibraryListQuery, LibraryPage, LibraryWorkDetail,
+    LibraryWorksPage, LibraryWorksQuery, LookupEntry, OperationId, RelocateReport, RemoveFiles,
+    RemoveReport, RevealOutcome, RevealTarget, RootView, Scope,
 };
 use bili23_library::{Changes, Library, Ports, VolumeId};
 use serde_json::{Value, json};
@@ -196,6 +196,27 @@ impl App {
     /// 参数无效、读库失败。
     pub async fn library_list(&self, query: LibraryListQuery) -> Result<LibraryPage, CoreError> {
         self.inner.library.list(query).await
+    }
+
+    /// 按作品查询（`library.works`）：归并、搜索、筛选、排序与分页都在这里完成。
+    ///
+    /// # Errors
+    ///
+    /// 参数无效、读写库失败。
+    pub async fn library_works(
+        &self,
+        query: LibraryWorksQuery,
+    ) -> Result<LibraryWorksPage, CoreError> {
+        self.inner.library.works(query).await
+    }
+
+    /// 作品详情（`library.work`）。
+    ///
+    /// # Errors
+    ///
+    /// 没有这部作品（`LIB_NOT_FOUND`）、作品 ID 无效、读写库失败。
+    pub async fn library_work(&self, work_id: &str) -> Result<LibraryWorkDetail, CoreError> {
+        self.inner.library.work(work_id).await
     }
 
     /// 检查文件状态（`library.check`，长操作）。`force` 时忽略按需检查的有效期。

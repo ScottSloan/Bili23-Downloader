@@ -66,8 +66,9 @@ pub use lang::Lang;
 pub use library::{
     AdoptReport, CheckScope, DedupAction, DedupCase, DedupChoice, DedupPolicy, FileRole, FileState,
     FileView, FindMovedReport, ItemDetail, ItemStatus, LibraryListItem, LibraryListQuery,
-    LibraryPage, LookupEntry, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome,
-    RevealTarget, RootView, VariantKind, VariantProfile, VariantSummary, VariantView,
+    LibraryPage, LibraryWork, LibraryWorkDetail, LibraryWorksPage, LibraryWorksQuery, LookupEntry,
+    MediaMeta, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView,
+    VariantKind, VariantProfile, VariantSummary, VariantView, WorkCounts, WorkKind, WorkSort,
 };
 pub use link::{
     AudioRef, BangumiRef, CheeseRef, LinkKind, LinkTarget, ListRef, RecognizedLink, VideoRef,

@@ -15,6 +15,7 @@ use bili23_app::tasks::ConflictDecision;
 use bili23_app::{App, AppOptions, Filter};
 use bili23_domain::{EventKind, ExpandPolicy, ItemStatus, Projection, TaskState};
 use bili23_platform::secret::MemoryStore;
+use bili23_store::sqlite::rusqlite;
 use bili23_testkit::fake_cdn::FakeCdn;
 use serde_json::Value;
 
@@ -537,5 +538,24 @@ cover = true
     let detail = app.library_item(&task.source_key).await.unwrap();
     let files = &detail.variants[0].files;
     assert!(files.len() >= 5, "{files:?}");
+    // 元数据快照随登记写入
+    let m = detail.meta.clone();
+    assert!(
+        !m.cover.is_empty() && !m.uploader.is_empty() && m.uploader_uid > 0 && m.pubtime > 0,
+        "{m:?}"
+    );
+    // v1 时登记的条目没有快照：从任务记录补录，结果相同；补过之后不再重复
+    assert_eq!(app.library_backfill().await.unwrap(), 0);
+    rusqlite::Connection::open(Path::new(&app.paths().data).join("library.db"))
+        .unwrap()
+        .execute_batch("DELETE FROM item_meta; UPDATE items SET cover = '', uploader = '';")
+        .unwrap();
+    assert_eq!(app.library_backfill().await.unwrap(), 1);
+    assert_eq!(app.library_item(&task.source_key).await.unwrap().meta, m);
+    let page = app
+        .library_works(bili23_domain::LibraryWorksQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(page.works[0].cover, m.cover);
     app.shutdown(Duration::from_secs(2)).await;
 }

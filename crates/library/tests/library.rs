@@ -183,6 +183,7 @@ fn reg(
         content_kind: ContentKind::Ugc,
         title: format!("title {key}"),
         groups: vec![],
+        meta: bili23_domain::MediaMeta::default(),
         profile: p,
         embedded: vec![],
         completed_at_ms: i64::try_from(task).unwrap(),
@@ -465,6 +466,7 @@ async fn shared_group_files_and_safe_removal() {
     let group = GroupRef {
         group_key: "bili:pgc:season:1".into(),
         title: "S".into(),
+        ..GroupRef::default()
     };
     let mut ids = Vec::new();
     for (n, ep) in [(10u128, 101u64), (11, 102), (12, 103)] {

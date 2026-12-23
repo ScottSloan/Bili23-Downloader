@@ -20,6 +20,7 @@ pub mod hash;
 pub mod ops;
 pub mod ports;
 pub mod schema;
+pub mod works;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -28,7 +29,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bili23_domain::{
     ContentKind, CoreError, ErrorCode, FileRole, FileState, FileView, ItemDetail, ItemStatus,
-    LibraryListItem, LibraryListQuery, LibraryPage, LookupEntry, MediaItemId, RootView, TaskId,
+    LibraryListQuery, LibraryPage, LookupEntry, MediaItemId, MediaMeta, RootView, TaskId,
     VariantProfile, VariantSummary, VariantView,
 };
 use bili23_store::sqlite::rusqlite::{self, OptionalExtension, params, params_from_iter};
@@ -117,12 +118,15 @@ impl Changes {
 }
 
 /// 条目所属的组（草案 03 §2 `MediaGroup`）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupRef {
     /// 组键，例如 `bili:pgc:season:{id}`
     pub group_key: String,
     /// 标题快照
     pub title: String,
+    /// 作品级的元数据快照
+    #[serde(default)]
+    pub meta: MediaMeta,
 }
 
 /// 要登记的一个文件。
@@ -149,6 +153,8 @@ pub struct Registration {
     pub title: String,
     /// 所属的组
     pub groups: Vec<GroupRef>,
+    /// 元数据快照
+    pub meta: MediaMeta,
     /// 实际变体
     pub profile: VariantProfile,
     /// 已嵌入主文件的内容（不作为独立文件登记）
@@ -343,16 +349,116 @@ pub(crate) fn ensure_item(
 pub(crate) fn ensure_group(conn: &rusqlite::Connection, g: &GroupRef) -> Result<i64, CoreError> {
     conn.execute(
         "INSERT INTO groups (group_key, title) VALUES (?1, ?2)
-         ON CONFLICT (group_key) DO UPDATE SET title = excluded.title",
+         ON CONFLICT (group_key) DO UPDATE SET title = excluded.title WHERE excluded.title <> ''",
         params![g.group_key, g.title],
     )
     .map_err(|e| err(&e))?;
-    conn.query_row(
-        "SELECT group_id FROM groups WHERE group_key = ?1",
-        [&g.group_key],
-        |r| r.get(0),
+    let (id, old): (i64, Option<String>) = conn
+        .query_row(
+            "SELECT group_id, meta FROM groups WHERE group_key = ?1",
+            [&g.group_key],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(|e| err(&e))?;
+    let meta = parse_meta(old.as_deref()).updated_with(g.meta.clone());
+    conn.execute(
+        "UPDATE groups SET cover = ?2, uploader = ?3, uploader_uid = ?4, pubtime = ?5, meta = ?6
+         WHERE group_id = ?1",
+        params![
+            id,
+            meta.cover,
+            meta.uploader,
+            i64_of(meta.uploader_uid),
+            meta.pubtime,
+            serde_json::to_string(&meta).unwrap_or_default()
+        ],
     )
-    .map_err(|e| err(&e))
+    .map_err(|e| err(&e))?;
+    Ok(id)
+}
+
+pub(crate) fn parse_meta(s: Option<&str>) -> MediaMeta {
+    s.and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default()
+}
+
+/// 条目的元数据快照，没有记录时为 `None`。
+pub(crate) fn load_meta(
+    conn: &rusqlite::Connection,
+    item_id: &str,
+) -> Result<Option<MediaMeta>, CoreError> {
+    let s: Option<String> = conn
+        .prepare_cached("SELECT meta FROM item_meta WHERE item_id = ?1")
+        .and_then(|mut st| st.query_row([item_id], |r| r.get(0)).optional())
+        .map_err(|e| err(&e))?;
+    Ok(s.map(|s| parse_meta(Some(&s))))
+}
+
+/// 写入条目的元数据快照：`newer` 中已知的字段覆盖旧值。
+pub(crate) fn save_meta(
+    conn: &rusqlite::Connection,
+    item_id: &str,
+    newer: MediaMeta,
+    now: i64,
+) -> Result<(), CoreError> {
+    let meta = load_meta(conn, item_id)?
+        .unwrap_or_default()
+        .updated_with(newer);
+    conn.execute(
+        "INSERT INTO item_meta (item_id, meta, updated_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT (item_id) DO UPDATE SET meta = excluded.meta, updated_at = excluded.updated_at",
+        params![
+            item_id,
+            serde_json::to_string(&meta).unwrap_or_default(),
+            now
+        ],
+    )
+    .map_err(|e| err(&e))?;
+    conn.execute(
+        "UPDATE items SET cover = ?2, uploader = ?3, uploader_uid = ?4, pubtime = ?5, duration = ?6,
+             sort_no = ?7 WHERE item_id = ?1",
+        params![
+            item_id,
+            meta.cover,
+            meta.uploader,
+            i64_of(meta.uploader_uid),
+            meta.pubtime,
+            i64_of(meta.duration),
+            i64_of(meta.sort_no)
+        ],
+    )
+    .map_err(|e| err(&e))?;
+    Ok(())
+}
+
+/// 把条目加入各组，并重新选定海报墙上归入的组：合集优先于多P稿件，其余按登记的先后。返回组键 → 组 ID。
+pub(crate) fn join_groups(
+    conn: &rusqlite::Connection,
+    item_id: &str,
+    groups: &[GroupRef],
+) -> Result<HashMap<String, i64>, CoreError> {
+    let mut ids = HashMap::new();
+    for g in groups {
+        let gid = ensure_group(conn, g)?;
+        conn.execute(
+            "INSERT OR IGNORE INTO item_groups (item_id, group_id) VALUES (?1, ?2)",
+            params![item_id, gid],
+        )
+        .map_err(|e| err(&e))?;
+        ids.insert(g.group_key.clone(), gid);
+    }
+    if !ids.is_empty() {
+        conn.execute(
+            "UPDATE items SET primary_group = (
+                 SELECT g.group_id FROM item_groups ig JOIN groups g ON g.group_id = ig.group_id
+                 WHERE ig.item_id = ?1
+                 ORDER BY g.group_key NOT LIKE 'bili:ugc:collection:%', g.group_id LIMIT 1)
+             WHERE item_id = ?1",
+            [item_id],
+        )
+        .map_err(|e| err(&e))?;
+    }
+    Ok(ids)
 }
 
 /// 登记或刷新一个文件，返回文件 ID。
@@ -523,6 +629,7 @@ pub(crate) fn load_details(
     }
     let mut out = Vec::with_capacity(items.len());
     for it in items {
+        let meta = load_meta(conn, &it.item_id)?.unwrap_or_default();
         let mut vs = variants.remove(&it.item_id).unwrap_or_default();
         for v in &mut vs {
             let files: Vec<(FileRole, FileState)> =
@@ -544,6 +651,7 @@ pub(crate) fn load_details(
             status: dedup::item_status(&statuses),
             variants: vs,
             group_files: group_files.remove(&it.item_id).unwrap_or_default(),
+            meta,
         });
     }
     Ok(out)
@@ -763,16 +871,8 @@ impl Library {
                     ));
                 }
                 let item_id = ensure_item(tx, &reg.source_key, reg.content_kind, &reg.title, now)?;
-                let mut group_ids = HashMap::new();
-                for g in &reg.groups {
-                    let gid = ensure_group(tx, g)?;
-                    tx.execute(
-                        "INSERT OR IGNORE INTO item_groups (item_id, group_id) VALUES (?1, ?2)",
-                        params![item_id.to_string(), gid],
-                    )
-                    .map_err(|e| err(&e))?;
-                    group_ids.insert(g.group_key.clone(), gid);
-                }
+                let group_ids = join_groups(tx, &item_id.to_string(), &reg.groups)?;
+                save_meta(tx, &item_id.to_string(), reg.meta.clone(), now)?;
                 tx.execute(
                     "INSERT INTO variants (item_id, profile, task_id, completed_at, embedded) VALUES (?1, ?2, ?3, ?4, ?5)",
                     params![
@@ -886,6 +986,7 @@ impl Library {
     ///
     /// 参数无效（`ARG_INVALID`）、读库失败。
     pub async fn list(&self, q: LibraryListQuery) -> Result<LibraryPage, CoreError> {
+        self.fresh_statuses().await?;
         self.db.read(move |conn| list_blocking(conn, &q)).await
     }
 
@@ -1129,7 +1230,6 @@ fn list_blocking(
     let more = rows.len() > q.limit as usize;
     let page: Vec<(i64, String)> = rows.into_iter().take(q.limit as usize).collect();
     let ids: Vec<String> = page.iter().map(|(_, id)| id.clone()).collect();
-    let details = load_details(conn, &ids)?;
     let next = if more {
         page.last().map(|(rid, _)| {
             serde_json::to_string(&ListCursor { v: 1, r: *rid }).unwrap_or_default()
@@ -1138,18 +1238,7 @@ fn list_blocking(
         None
     };
     Ok(LibraryPage {
-        items: details
-            .into_iter()
-            .map(|d| LibraryListItem {
-                item_id: d.item_id,
-                source_key: d.source_key,
-                content_kind: d.content_kind,
-                title: d.title,
-                first_added_at_ms: d.first_added_at_ms,
-                status: d.status,
-                variant_count: u32::try_from(d.variants.len()).unwrap_or(u32::MAX),
-            })
-            .collect(),
+        items: works::list_items(conn, &ids)?,
         next,
     })
 }

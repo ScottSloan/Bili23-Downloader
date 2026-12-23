@@ -121,6 +121,8 @@ macro_rules! all_commands {
             $crate::commands::library::library_dedup_cases,
             $crate::commands::library::library_item,
             $crate::commands::library::library_list,
+            $crate::commands::library::library_works,
+            $crate::commands::library::library_work,
             $crate::commands::library::library_check,
             $crate::commands::library::library_verify_full,
             $crate::commands::library::library_roots,
