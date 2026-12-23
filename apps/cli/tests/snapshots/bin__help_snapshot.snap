@@ -133,6 +133,9 @@ Options:
           
           [alias: --subtitle]
 
+      --subtitle-langs <LANGS>
+          只要这些语言的字幕，逗号分隔，例如 zh-CN,ai-zh（同时打开 --subtitles）；不给时按配置 extras.subtitle_languages
+
       --cover [<FORMAT>]
           另存封面：jpg、png、webp、avif；不写格式时按配置 extras.cover_format
 
@@ -144,6 +147,9 @@ Options:
 
       --chapters
           嵌入章节
+
+      --no-merge
+          不合并视频与音频，各存一个文件；不给时按配置 postprocess.merge
 
   -h, --help
           Print help (see a summary with '-h')

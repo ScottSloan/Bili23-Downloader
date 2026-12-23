@@ -83,6 +83,7 @@ macro_rules! all_commands {
             $crate::commands::parse::selection_resolve,
             $crate::commands::media::media_stream_options,
             $crate::commands::media::media_stream_preference,
+            $crate::commands::media::media_subtitle_options,
             $crate::commands::naming::naming_variables,
             $crate::commands::naming::naming_rules,
             $crate::commands::naming::naming_rule_save,

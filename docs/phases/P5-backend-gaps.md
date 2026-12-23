@@ -32,7 +32,7 @@
 | G5 | 设置页"备份设置" | **已接入（2026-12-23）**：导出、导入都有，导入由 core 迁移、校验并先备份 | — | P5-23（已完成） |
 | G6 | 设置页"启动时检查文件"、"全部下载完成后（关机 / 睡眠）" | 去掉 | 没有对应的配置项与功能 | 新 |
 | G7 | 设置页"界面语言"、窗口"云母 / 亚克力"效果 | 去掉 | GUI 的多语言（core 的错误文案已按错误码在前端翻译）；云母效果需要宿主接 `window-vibrancy`，不属于 core | 新（多语言参见 P5-29 的 CLI 部分） |
-| G8 | 下载选项里的"字幕语言"、这一次"不合并音视频" | 去掉 | `CreateOptions` / `ExtrasOverride` 没有字幕语言与合并开关的覆盖项（合并只有全局配置 `postprocess.merge`） | 新 |
+| G8 | 下载选项里的"字幕语言"、这一次"不合并音视频" | **已接入（2026-12-23）**：`ExtrasOverride.subtitle_languages`、`CreateOptions.merge`；`media.subtitle_options` 列出预览条目有哪些字幕。接入时发现 `postprocess.merge` 与 `keep_original_streams` 此前只有配置键、流水线没有读取，一并实现 | — | 已完成 |
 
 ### 2.2 前端做了近似实现（core 补上后应改为直接使用）
 

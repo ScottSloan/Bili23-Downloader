@@ -139,8 +139,9 @@ pub(crate) fn extras_override(
     let on = |b: bool| b.then_some(true);
     let o = ExtrasOverride {
         danmaku_formats: danmaku,
-        subtitles: on(a.subtitles.is_some()),
+        subtitles: on(a.subtitles.is_some() || !a.subtitle_langs.is_empty()),
         subtitle_format,
+        subtitle_languages: (!a.subtitle_langs.is_empty()).then(|| a.subtitle_langs.clone()),
         cover: on(a.cover.is_some()),
         cover_format,
         nfo: on(a.nfo),
@@ -354,6 +355,7 @@ pub async fn run(ctx: &mut Ctx, mut a: DownloadArgs) -> Result<u8, CoreError> {
         preference,
         streams,
         dedup,
+        merge: a.no_merge.then_some(false),
         non_interactive: !ctx.interactive(),
         ..CreateOptions::default()
     };
@@ -488,6 +490,15 @@ mod tests {
         assert_eq!(o.danmaku_formats, Some(vec!["xml".into()]));
         assert_eq!((o.subtitles, o.subtitle_format), (Some(true), None));
         assert_eq!((o.cover, o.cover_format), (Some(true), None));
+        // 只写语言也会打开字幕
+        let o = parse(&["--subtitle-langs", "zh-CN,ai-zh"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(o.subtitles, Some(true));
+        assert_eq!(
+            o.subtitle_languages,
+            Some(vec!["zh-CN".into(), "ai-zh".into()])
+        );
         for (flag, v) in [
             ("--danmaku", "srt"),
             ("--subtitles", "vtt"),

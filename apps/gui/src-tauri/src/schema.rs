@@ -73,6 +73,7 @@ fn generate() -> Value {
         d::SelectionResult,
         // 取流与任务
         d::StreamOptions,
+        d::SubtitleOption,
         d::StreamPreference,
         d::CreateOptions,
         d::CreateReport,

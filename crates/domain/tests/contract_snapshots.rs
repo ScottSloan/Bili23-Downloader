@@ -152,6 +152,7 @@ fn dto_schemas() {
         d::SessionSnapshot,
         d::SelectionResult,
         d::StreamOptions,
+        d::SubtitleOption,
         d::CreateOptions,
         d::CreateReport,
         d::ExtrasOverride,

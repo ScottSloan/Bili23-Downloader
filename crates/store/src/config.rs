@@ -139,9 +139,9 @@ impl Default for Stream {
 pub struct Postprocess {
     /// 合并容器
     pub container: Container,
-    /// 是否合并音视频
+    /// 是否合并音视频。关闭后视频流与音频流各存一个文件（只对分开提供的流有效）
     pub merge: bool,
-    /// 合并后保留哪些原始流
+    /// 合并后另外保留哪些原始流（`stem.video.m4s` / `stem.audio.m4s`）；不合并时无效
     pub keep_original_streams: KeepOriginal,
     /// 纯音频是否转码为 MP3
     pub m4a_to_mp3: bool,
@@ -191,6 +191,8 @@ pub struct Extras {
     pub subtitles: bool,
     /// 字幕文件格式：`srt` / `ass` / `lrc` / `txt` / `json`
     pub subtitle_format: String,
+    /// 只要这些语言的字幕（接口的语言代码，例如 `zh-CN`、`ai-zh`，不区分大小写）；空表示全部
+    pub subtitle_languages: Vec<String>,
     /// 输出 MKV 时把字幕嵌入为字幕轨（另存的字幕文件照常生成）
     pub embed_subtitles: bool,
     /// 章节：嵌入主文件（视频有章节时）
@@ -213,6 +215,7 @@ impl Default for Extras {
             danmaku_formats: Vec::new(),
             subtitles: false,
             subtitle_format: "srt".into(),
+            subtitle_languages: Vec::new(),
             embed_subtitles: false,
             chapters: false,
             cover: false,
@@ -229,6 +232,7 @@ impl Extras {
     pub fn any(&self) -> bool {
         !self.danmaku_formats.is_empty()
             || self.subtitles
+            || self.embed_subtitles
             || self.chapters
             || self.cover
             || self.embed_cover
@@ -540,6 +544,17 @@ impl Config {
             return Err(Invalid {
                 key: "extras.subtitle_format",
                 reason: "must be srt, ass, lrc, txt or json",
+            });
+        }
+        if self
+            .extras
+            .subtitle_languages
+            .iter()
+            .any(|l| l.trim().is_empty())
+        {
+            return Err(Invalid {
+                key: "extras.subtitle_languages",
+                reason: "language code must not be empty",
             });
         }
         if self.postprocess.ffmpeg_source == FfmpegSource::Custom

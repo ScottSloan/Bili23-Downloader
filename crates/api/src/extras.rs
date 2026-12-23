@@ -14,7 +14,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use bili23_domain::{ContentKind, CoreError, ErrorCode, ParsedItem, TagDetail, TagKind, Tags};
+use bili23_domain::{
+    ContentKind, CoreError, ErrorCode, ParsedItem, SubtitleOption, TagDetail, TagKind, Tags,
+};
 use serde_json::Value;
 
 use crate::endpoints;
@@ -73,7 +75,7 @@ pub struct ExtrasPlan {
     pub danmaku: bool,
     /// 字幕
     pub subtitles: bool,
-    /// 只要这些语言（`lan`）；`None` 表示全部
+    /// 只要这些语言（`lan`，不区分大小写）；`None` 表示全部
     pub subtitle_languages: Option<Vec<String>>,
     /// 章节
     pub chapters: bool,
@@ -103,6 +105,8 @@ pub struct Extras {
     pub danmaku_segments: Option<Vec<Vec<u8>>>,
     /// 字幕
     pub subtitles: Vec<SubtitleData>,
+    /// 有字幕因为不在 [`ExtrasPlan::subtitle_languages`] 中而没有取
+    pub subtitles_filtered: bool,
     /// 章节（`view_points`；没有章节时为空数组）
     pub view_points: Option<Vec<Value>>,
     /// 封面字节
@@ -193,6 +197,46 @@ pub fn player_request(target: &ExtrasTarget) -> ApiRequest {
     }
 }
 
+/// 播放器信息（`data`）中的字幕轨，附带接口的原始条目。
+fn subtitle_tracks(data: &Value) -> Vec<(SubtitleOption, &Value)> {
+    data.get("subtitle")
+        .map(|x| arr(x, "subtitles"))
+        .unwrap_or_default()
+        .iter()
+        .map(|entry| {
+            let language = s(entry, "lan");
+            let name = s(entry, "lan_doc");
+            let track = SubtitleOption {
+                ai: language.to_ascii_lowercase().starts_with("ai-"),
+                name: if name.is_empty() {
+                    language.clone()
+                } else {
+                    name
+                },
+                language,
+            };
+            (track, entry)
+        })
+        .collect()
+}
+
+/// 条目有哪些字幕（只查列表，不下载）。没有 `cid` 的条目（音频）没有字幕。
+///
+/// # Errors
+///
+/// 网络、风控与接口错误。
+pub async fn subtitle_options(
+    api: &ApiClient,
+    target: &ExtrasTarget,
+) -> Result<Vec<SubtitleOption>, CoreError> {
+    if target.cid == 0 {
+        return Ok(Vec::new());
+    }
+    let v = api.json(&player_request(target)).await?;
+    let data = v.get("data").unwrap_or(&Value::Null);
+    Ok(subtitle_tracks(data).into_iter().map(|(t, _)| t).collect())
+}
+
 async fn subtitle(api: &ApiClient, url: &str) -> Result<Value, CoreError> {
     let full = if url.starts_with("//") {
         format!("https:{url}")
@@ -280,30 +324,27 @@ pub async fn fetch(
                     out.view_points = Some(arr(data, "view_points").to_vec());
                 }
                 if plan.subtitles {
-                    let list = data
-                        .get("subtitle")
-                        .map(|s| arr(s, "subtitles"))
-                        .unwrap_or_default();
-                    for entry in list {
-                        let lan = s(entry, "lan");
-                        if plan
-                            .subtitle_languages
-                            .as_ref()
-                            .is_some_and(|only| !only.contains(&lan))
-                        {
+                    for (track, entry) in subtitle_tracks(data) {
+                        if plan.subtitle_languages.as_ref().is_some_and(|only| {
+                            !only.iter().any(|l| l.eq_ignore_ascii_case(&track.language))
+                        }) {
+                            out.subtitles_filtered = true;
                             continue;
                         }
                         match subtitle(api, &s(entry, "subtitle_url")).await {
                             Ok(data) => {
-                                let doc = s(entry, "lan_doc");
                                 out.subtitles.push(SubtitleData {
-                                    ai: lan.to_ascii_lowercase().starts_with("ai-"),
-                                    lan_doc: if doc.is_empty() { lan.clone() } else { doc },
-                                    lan,
+                                    ai: track.ai,
+                                    lan_doc: track.name,
+                                    lan: track.language,
                                     data,
                                 });
                             }
-                            Err(e) => degrade(&mut out.warnings, "subtitle", e.with("lan", lan))?,
+                            Err(e) => degrade(
+                                &mut out.warnings,
+                                "subtitle",
+                                e.with("lan", track.language),
+                            )?,
                         }
                     }
                 }
@@ -458,7 +499,7 @@ mod tests {
             bytes(b"jpeg"),
         ]);
         let plan = ExtrasPlan {
-            subtitle_languages: Some(vec!["zh-CN".into(), "ai-en".into()]),
+            subtitle_languages: Some(vec!["zh-cn".into(), "ai-en".into()]),
             ..full()
         };
         let x = fetch(&api, &target(), &plan).await.unwrap();

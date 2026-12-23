@@ -56,6 +56,7 @@ import type {
   SmsSent,
   SourceId,
   StreamOptions,
+  SubtitleOption,
   StreamPreference,
   TaskListQuery,
   TaskPage,
@@ -204,6 +205,9 @@ export const media = {
   streamOptions: (session_id: SessionId, node_ids: NodeId[], force = false) =>
     call<StreamOptions[]>("media_stream_options", { session_id, node_ids, force }),
   streamPreference: () => call<StreamPreference>("media_stream_preference"),
+  /** 条目有哪些字幕；条目要先展开 */
+  subtitleOptions: (session_id: SessionId, node_id: NodeId) =>
+    call<SubtitleOption[]>("media_subtitle_options", { session_id, node_id }),
 };
 
 export const task = {

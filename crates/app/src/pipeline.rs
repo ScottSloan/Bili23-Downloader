@@ -108,6 +108,49 @@ pub struct TaskSpec {
 
 pub use bili23_domain::{CreateOptions, CreateReport};
 
+/// 除成品主文件外还要留下哪些流文件。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Streams {
+    /// 只有主文件
+    Merged,
+    /// 主文件之外另存原始流：(视频, 音频)
+    MergedKeeping(bool, bool),
+    /// 不合并：主文件只有视频，音频另存
+    Separate,
+}
+
+/// 合并与保留原始流只在视频、音频是分开的两路流时有意义。
+fn stream_layout(p: &Postprocess, form: MediaForm, both: bool) -> Streams {
+    if !both || form != MediaForm::Dash {
+        return Streams::Merged;
+    }
+    match (p.merge, p.keep_original_streams) {
+        (false, _) => Streams::Separate,
+        (true, KeepOriginal::None) => Streams::Merged,
+        (true, KeepOriginal::Video) => Streams::MergedKeeping(true, false),
+        (true, KeepOriginal::Audio) => Streams::MergedKeeping(false, true),
+        (true, KeepOriginal::Both) => Streams::MergedKeeping(true, true),
+    }
+}
+
+/// 原始流的扩展名（`stem.video.m4s`）。
+const ORIGINAL_VIDEO_EXT: &str = "video.m4s";
+const ORIGINAL_AUDIO_EXT: &str = "audio.m4s";
+
+impl Streams {
+    /// 另存的流文件的扩展名，预留文件名时用。
+    fn extensions(self, audio_ext: &'static str) -> Vec<&'static str> {
+        match self {
+            Self::Merged => Vec::new(),
+            Self::MergedKeeping(v, a) => [(v, ORIGINAL_VIDEO_EXT), (a, ORIGINAL_AUDIO_EXT)]
+                .into_iter()
+                .filter_map(|(keep, ext)| keep.then_some(ext))
+                .collect(),
+            Self::Separate => vec![audio_ext],
+        }
+    }
+}
+
 /// 取流阶段定下的计划，留给后处理使用（进程内；重启后取流阶段会重新生成）。
 #[derive(Debug, Clone)]
 struct Plan {
@@ -121,8 +164,10 @@ struct Plan {
     has_video: bool,
     /// 视频是否 HEVC（MKV 要打 `hvc1` 标签）
     hevc: bool,
-    /// 纯音频时的扩展名
+    /// 音频单独成文件时的扩展名（纯音频，或不合并）
     audio_ext: &'static str,
+    /// 流文件怎么留
+    streams: Streams,
     /// 实际变体（媒体库登记与查重使用）
     profile: VariantProfile,
     /// 成品主文件（后处理完成后填入）
@@ -255,7 +300,13 @@ fn container_ext(c: Container) -> &'static str {
 }
 
 /// 产物组中各产物相对基名的后缀（草案 02 §6），预留时据此判断冲突。字幕的语言要下载时才知道，不在其中。
-fn group_suffixes(ext: &str, cover: &str, q: &bili23_store::config::Qualifiers) -> Vec<String> {
+/// `originals` 是另存的流文件的扩展名。
+fn group_suffixes(
+    ext: &str,
+    originals: &[&str],
+    cover: &str,
+    q: &bili23_store::config::Qualifiers,
+) -> Vec<String> {
     use bili23_naming::group::{Artifact, Qualifiers, file_name};
     let q = Qualifiers {
         danmaku: q.danmaku.clone(),
@@ -273,6 +324,9 @@ fn group_suffixes(ext: &str, cover: &str, q: &bili23_store::config::Qualifiers) 
     if !ext.is_empty() {
         arts.push(Artifact::Main { ext: ext.into() });
     }
+    arts.extend(originals.iter().map(|e| Artifact::Original {
+        ext: (*e).to_owned(),
+    }));
     arts.iter()
         .map(|a| file_name("x", a, &q).trim_start_matches('x').to_owned())
         .collect()
@@ -319,6 +373,12 @@ fn preference_profile(spec: &TaskSpec) -> VariantProfile {
         .audio_quality
         .and_then(AudioQuality::from_id)
         .map(|q| q.as_str().to_owned());
+    // 合并方式也是偏好：没有合并的版本不能当成"已有合并的版本"，反过来也一样
+    if kind == VariantKind::Av {
+        let pp = &spec.postprocess;
+        p.container = pp.merge.then(|| container_ext(pp.container).to_owned());
+        p.original_files = !pp.merge || pp.keep_original_streams != KeepOriginal::None;
+    }
     p
 }
 
@@ -670,6 +730,14 @@ impl TaskPipeline for AppPipeline {
             } else {
                 ""
             };
+            let audio_file_ext = audio.map_or("m4a", |id| {
+                audio_ext(&info, id, spec.postprocess.m4a_to_mp3)
+            });
+            let layout = stream_layout(
+                &spec.postprocess,
+                info.form,
+                video.is_some() && audio.is_some(),
+            );
             let profile = VariantProfile {
                 kind: match (video.is_some(), audio.is_some()) {
                     (true, true) => VariantKind::Av,
@@ -686,8 +754,9 @@ impl TaskPipeline for AppPipeline {
                 audio_quality: audio
                     .and_then(AudioQuality::from_id)
                     .map(|q| q.as_str().to_owned()),
-                container: (!ext.is_empty()).then(|| ext.to_owned()),
-                original_files: spec.postprocess.keep_original_streams != KeepOriginal::None,
+                // 没有合并的两个文件不算某个容器的成品：以后要合并的版本时不当成"已有"
+                container: (!ext.is_empty() && layout != Streams::Separate).then(|| ext.to_owned()),
+                original_files: layout != Streams::Merged,
             };
             // 查重第 2 检查点：按实际变体判定（草案 03 §6.1）。用户回答过时按回答执行
             let source_key = ctx.record.source_key.clone();
@@ -753,7 +822,12 @@ impl TaskPipeline for AppPipeline {
                     &source_key,
                     &dir,
                     &base,
-                    group_suffixes(ext, &spec.extras.cover_format, &cfg.naming.qualifiers),
+                    group_suffixes(
+                        ext,
+                        &layout.extensions(audio_file_ext),
+                        &spec.extras.cover_format,
+                        &cfg.naming.qualifiers,
+                    ),
                 )
                 .await?;
             let stem = dir.join(reserved);
@@ -769,9 +843,8 @@ impl TaskPipeline for AppPipeline {
                 form: info.form,
                 has_video: video.is_some(),
                 hevc,
-                audio_ext: audio.map_or("m4a", |id| {
-                    audio_ext(&info, id, spec.postprocess.m4a_to_mp3)
-                }),
+                audio_ext: audio_file_ext,
+                streams: layout,
                 profile,
                 main: None,
                 extra_files: Vec::new(),
@@ -850,7 +923,8 @@ impl TaskPipeline for AppPipeline {
                     let xplan = bili23_api::extras::ExtrasPlan {
                         danmaku: !spec.extras.danmaku_formats.is_empty(),
                         subtitles: want_subs,
-                        subtitle_languages: None,
+                        subtitle_languages: (!spec.extras.subtitle_languages.is_empty())
+                            .then(|| spec.extras.subtitle_languages.clone()),
                         chapters: spec.extras.chapters && plan.has_video,
                         cover: (spec.extras.cover || spec.extras.embed_cover)
                             .then(|| fetched_cover_ext(&spec.extras).to_owned()),
@@ -974,7 +1048,9 @@ impl TaskPipeline for AppPipeline {
                     }
                 }
             }
-            let argv = match plan.form {
+            let mut jobs: Vec<Vec<std::ffi::OsString>> = Vec::with_capacity(2);
+            let mut separate_audio: Option<PathBuf> = None;
+            let main_job = match plan.form {
                 MediaForm::Flv | MediaForm::Mp4 => {
                     let parts: Vec<PathBuf> = files
                         .files
@@ -987,50 +1063,59 @@ impl TaskPipeline for AppPipeline {
                         .map_err(|e| bili23_download::fetch::io_error(&e, &list))?;
                     bili23_media::ffmpeg::merge_video_parts(&list, &out_tmp, &extras)
                 }
-                MediaForm::Dash | MediaForm::M4a => match (part("video"), part("audio")) {
-                    (Some(v), Some(a)) => bili23_media::ffmpeg::merge_video_audio(
-                        &v, &a, &out_tmp, &extras, plan.hevc,
-                    ),
-                    (Some(v), None) => {
-                        let list = plan.temp.join("concat.txt");
-                        tokio::fs::write(
-                            &list,
-                            bili23_media::ffmpeg::concat_list(std::slice::from_ref(&v)),
-                        )
-                        .await
-                        .map_err(|e| bili23_download::fetch::io_error(&e, &list))?;
-                        bili23_media::ffmpeg::merge_video_parts(&list, &out_tmp, &extras)
+                MediaForm::Dash | MediaForm::M4a => {
+                    let audio_job = |a: &Path, out: &Path| {
+                        let key = extras.source_key.as_deref();
+                        if spec.postprocess.m4a_to_mp3 {
+                            bili23_media::ffmpeg::convert_m4a_to_mp3_tagged(a, out, key)
+                        } else {
+                            bili23_media::ffmpeg::remux_audio_tagged(a, out, key)
+                        }
+                    };
+                    match (part("video"), part("audio")) {
+                        (Some(v), Some(a)) if plan.streams != Streams::Separate => {
+                            bili23_media::ffmpeg::merge_video_audio(
+                                &v, &a, &out_tmp, &extras, plan.hevc,
+                            )
+                        }
+                        (Some(v), audio) => {
+                            if let Some(a) = audio {
+                                let out = plan.temp.join(format!("out.audio.{}", plan.audio_ext));
+                                jobs.push(audio_job(&a, &out));
+                                separate_audio = Some(out);
+                            }
+                            let list = plan.temp.join("concat.txt");
+                            tokio::fs::write(
+                                &list,
+                                bili23_media::ffmpeg::concat_list(std::slice::from_ref(&v)),
+                            )
+                            .await
+                            .map_err(|e| bili23_download::fetch::io_error(&e, &list))?;
+                            bili23_media::ffmpeg::merge_video_parts(&list, &out_tmp, &extras)
+                        }
+                        (None, Some(a)) => audio_job(&a, &out_tmp),
+                        (None, None) => return Ok(Vec::new()),
                     }
-                    (None, Some(a)) if spec.postprocess.m4a_to_mp3 => {
-                        bili23_media::ffmpeg::convert_m4a_to_mp3_tagged(
-                            &a,
-                            &out_tmp,
-                            extras.source_key.as_deref(),
-                        )
-                    }
-                    (None, Some(a)) => bili23_media::ffmpeg::remux_audio_tagged(
-                        &a,
-                        &out_tmp,
-                        extras.source_key.as_deref(),
-                    ),
-                    (None, None) => return Ok(Vec::new()),
-                },
+                }
             };
+            jobs.insert(0, main_job);
             let ffmpeg = app.ffmpeg()?;
-            match bili23_media::runner::run(
-                &ffmpeg,
-                &argv,
-                &bili23_media::runner::RunOptions::default(),
-                cancel,
-                |_| {},
-            )
-            .await
-            {
-                Ok(_) => {}
-                Err(bili23_media::runner::RunError::Cancelled) => return Ok(Vec::new()),
-                Err(bili23_media::runner::RunError::Failed(e)) => {
-                    tracing::info!(task_id = %ctx.record.id, code = %e.code, context = ?e.context, "ffmpeg failed");
-                    return Err(e);
+            for argv in &jobs {
+                match bili23_media::runner::run(
+                    &ffmpeg,
+                    argv,
+                    &bili23_media::runner::RunOptions::default(),
+                    cancel,
+                    |_| {},
+                )
+                .await
+                {
+                    Ok(_) => {}
+                    Err(bili23_media::runner::RunError::Cancelled) => return Ok(Vec::new()),
+                    Err(bili23_media::runner::RunError::Failed(e)) => {
+                        tracing::info!(task_id = %ctx.record.id, code = %e.code, context = ?e.context, "ffmpeg failed");
+                        return Err(e);
+                    }
                 }
             }
             // 覆盖：旧变体移入回收站后改用它原来的基名；回收站失败只警告，新产物按预留的基名另存，旧文件保留（W8-2）
@@ -1062,10 +1147,29 @@ impl TaskPipeline for AppPipeline {
             tokio::fs::rename(&out_tmp, &dest)
                 .await
                 .map_err(|e| bili23_download::fetch::io_error(&e, &dest))?;
-            let extra_files = match &fetched {
-                Some(ex) => write_extras(&app, &spec, ctx, &dest, ex, &mut warnings).await,
-                None => Vec::new(),
-            };
+            let mut extra_files = Vec::new();
+            if let Some(from) = &separate_audio {
+                // 视频文件已经就位：音频放不好就是任务失败，不能只当警告
+                let to = move_beside(from, &dest, plan.audio_ext).await?;
+                extra_files.push((to, FileRole::OriginalAudio, None));
+            }
+            if let Streams::MergedKeeping(video, audio) = plan.streams {
+                for (keep, key, ext, role) in [
+                    (video, "video", ORIGINAL_VIDEO_EXT, FileRole::OriginalVideo),
+                    (audio, "audio", ORIGINAL_AUDIO_EXT, FileRole::OriginalAudio),
+                ] {
+                    let Some(from) = part(key).filter(|_| keep) else {
+                        continue;
+                    };
+                    match move_beside(&from, &dest, ext).await {
+                        Ok(to) => extra_files.push((to, role, None)),
+                        Err(e) => warnings.push(e.with("extra", "original_streams")),
+                    }
+                }
+            }
+            if let Some(ex) = &fetched {
+                extra_files.extend(write_extras(&app, &spec, ctx, &dest, ex, &mut warnings).await);
+            }
             if let Some(p) = self
                 .plans
                 .lock()
@@ -1407,7 +1511,11 @@ fn absent_extras(spec: &TaskSpec, ex: &bili23_api::extras::Extras, has_video: bo
     };
     let mut out = Vec::new();
     if spec.extras.subtitles && ex.subtitles.is_empty() && !degraded(&["subtitle", "player_info"]) {
-        out.push("no_subtitles".to_owned());
+        out.push(if ex.subtitles_filtered {
+            "no_matching_subtitles".to_owned()
+        } else {
+            "no_subtitles".to_owned()
+        });
     }
     if spec.extras.chapters
         && has_video
@@ -1425,6 +1533,15 @@ async fn remove_temp(task_temp: &Path) {
     if let Some(parent) = task_temp.parent() {
         let _ = tokio::fs::remove_dir(parent).await;
     }
+}
+
+/// 把临时目录中的流文件移到主文件旁边，基名相同；同名文件已存在时另取名字。返回最终路径。
+async fn move_beside(from: &Path, main: &Path, ext: &str) -> Result<PathBuf, CoreError> {
+    let to = free_name(&main.with_extension(""), ext).await;
+    tokio::fs::rename(from, &to)
+        .await
+        .map_err(|e| bili23_download::fetch::io_error(&e, &to))?;
+    Ok(to)
 }
 
 /// 不覆盖已有文件：同名时改用 `stem (1)`、`stem (2)`……（D4：不同条目之间不覆盖）。
@@ -1590,7 +1707,10 @@ impl App {
                 target,
                 preference: preference.clone(),
                 streams,
-                postprocess: cfg.postprocess.clone(),
+                postprocess: Postprocess {
+                    merge: opts.merge.unwrap_or(cfg.postprocess.merge),
+                    ..cfg.postprocess.clone()
+                },
                 output_dir: output_dir.clone(),
                 naming,
                 meta: input.meta.clone(),
@@ -1782,6 +1902,9 @@ fn apply_extras(
     if let Some(f) = &o.subtitle_format {
         e.subtitle_format.clone_from(f);
     }
+    if let Some(l) = &o.subtitle_languages {
+        e.subtitle_languages.clone_from(l);
+    }
     if let Some(f) = &o.cover_format {
         e.cover_format.clone_from(f);
     }
@@ -1794,6 +1917,7 @@ fn apply_extras(
         let value = match i.key {
             "extras.cover_format" => e.cover_format.clone(),
             "extras.subtitle_format" => e.subtitle_format.clone(),
+            "extras.subtitle_languages" => e.subtitle_languages.join(","),
             _ => e.danmaku_formats.join(","),
         };
         CoreError::new(ErrorCode::ArgInvalid, i.reason)

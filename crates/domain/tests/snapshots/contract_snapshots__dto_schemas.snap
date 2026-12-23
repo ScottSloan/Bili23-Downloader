@@ -844,6 +844,16 @@ expression: "sorted(serde_json::Value::Object(all))"
               "null"
             ]
           },
+          "subtitle_languages": {
+            "description": "只要这些语言的字幕（接口的语言代码）；空表示全部",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "subtitles": {
             "description": "字幕",
             "type": [
@@ -978,6 +988,13 @@ expression: "sorted(serde_json::Value::Object(all))"
           }
         ],
         "description": "附加内容：只覆盖给出的项，其余沿用配置 `extras.*`"
+      },
+      "merge": {
+        "description": "是否合并音视频；不设置时用配置 `postprocess.merge`",
+        "type": [
+          "boolean",
+          "null"
+        ]
       },
       "naming_rule": {
         "description": "这一次临时改用的命名规则 ID，对所有条目生效；不设置时按命名上下文取配置 `naming.bindings`（P5-04）",
@@ -1996,6 +2013,16 @@ expression: "sorted(serde_json::Value::Object(all))"
         "description": "字幕文件格式（`srt` / `ass` / `lrc` / `txt` / `json`）",
         "type": [
           "string",
+          "null"
+        ]
+      },
+      "subtitle_languages": {
+        "description": "只要这些语言的字幕（接口的语言代码）；空表示全部",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
           "null"
         ]
       },
@@ -6981,6 +7008,31 @@ expression: "sorted(serde_json::Value::Object(all))"
       "node_id"
     ],
     "title": "StreamOptions",
+    "type": "object"
+  },
+  "d::SubtitleOption": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "条目有哪些字幕（`media.subtitle_options`）。",
+    "properties": {
+      "ai": {
+        "description": "自动生成的字幕",
+        "type": "boolean"
+      },
+      "language": {
+        "description": "语言代码（`extras.subtitle_languages` 用它），例如 `zh-CN`、`ai-zh`",
+        "type": "string"
+      },
+      "name": {
+        "description": "可读名称，例如\"中文（简体）\"",
+        "type": "string"
+      }
+    },
+    "required": [
+      "language",
+      "name",
+      "ai"
+    ],
+    "title": "SubtitleOption",
     "type": "object"
   },
   "d::TaskListQuery": {

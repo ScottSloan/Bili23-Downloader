@@ -43,6 +43,7 @@ import { savedRuleName, useConfig, useConfigValue, useDefaultOutputDir, useNamin
 import { useSurfaceMotion } from "../../theme/context";
 import { SINGLE_VIDEO_RULE, localizePlaceholders, ruleName } from "../naming/rules";
 import { Cover } from "../../components/Cover";
+import { SubtitleLanguages } from "./SubtitleLanguages";
 import { DirPicker } from "../../components/DirPicker";
 import { useNotify } from "../../components/notify";
 import { CONTROL_WIDTH, CONTROL_WIDTH_WIDE, OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
@@ -50,7 +51,7 @@ import { CONTROL_WIDTH, CONTROL_WIDTH_WIDE, OptionGroup, OptionRow, fitListbox }
 // ---------- 这一次下载的选项 ----------
 
 /** 附加内容（与配置 `extras.*` 同名的字段，全部给出） */
-type Extras = { [K in "danmaku_formats" | "subtitles" | "subtitle_format" | "cover" | "cover_format" | "chapters" | "nfo" | "json_metadata"]-?: NonNullable<ExtrasOverride[K]> };
+type Extras = { [K in "danmaku_formats" | "subtitles" | "subtitle_format" | "subtitle_languages" | "cover" | "cover_format" | "chapters" | "nfo" | "json_metadata"]-?: NonNullable<ExtrasOverride[K]> };
 
 interface Draft {
   streams: StreamSelection;
@@ -61,6 +62,8 @@ interface Draft {
   /** 指定的音质（id）；null = 按优先级 */
   audioId: number | null;
   extras: Extras;
+  /** 合并视频与音频 */
+  merge: boolean;
   /** 保存位置；null = 设置里的默认保存位置 */
   outputDir: string | null;
   /** 这一次改用的命名规则；null = 按内容类型用设置里的规则 */
@@ -80,6 +83,7 @@ function useExtrasDefaults(): Extras {
     danmaku_formats: useConfigValue<string[]>("extras.danmaku_formats", []),
     subtitles: useConfigValue("extras.subtitles", false),
     subtitle_format: useConfigValue("extras.subtitle_format", "srt"),
+    subtitle_languages: useConfigValue<string[]>("extras.subtitle_languages", []),
     cover: useConfigValue("extras.cover", false),
     cover_format: useConfigValue("extras.cover_format", "jpg"),
     chapters: useConfigValue("extras.chapters", false),
@@ -193,6 +197,7 @@ export function DownloadOptionsDialog({
   const surfaceMotion = useSurfaceMotion();
   const notify = useNotify();
   const extrasDefault = useExtrasDefaults();
+  const mergeDefault = useConfigValue("postprocess.merge", true);
   const configuredDir = useConfigValue<string | null>("download.default_dir", null);
   // 没有设置默认保存位置时，core 用系统的"下载"文件夹
   const defaultDir = useDefaultOutputDir();
@@ -200,7 +205,7 @@ export function DownloadOptionsDialog({
   const setAsk = useUi((x) => x.setAskDownloadOptions);
   const setConfig = useConfig((x) => x.set);
   const prepareDownload = useParse((x) => x.prepareDownload);
-  const fresh = (): Draft => ({ streams: "av", qn: null, codecid: null, audioId: null, extras: extrasDefault, outputDir: null, namingRule: null });
+  const fresh = (): Draft => ({ streams: "av", qn: null, codecid: null, audioId: null, extras: extrasDefault, merge: mergeDefault, outputDir: null, namingRule: null });
   const [d, setD] = useState<Draft>(fresh);
   const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   const patchExtras = (p: Partial<Extras>) => setD((x) => ({ ...x, extras: { ...x.extras, ...p } }));
@@ -284,6 +289,7 @@ export function DownloadOptionsDialog({
     return {
       streams: d.streams,
       extras: d.extras,
+      merge: d.merge,
       output_dir: d.outputDir,
       naming_rule: d.namingRule,
       preference: chosen && pref ? { ...pref, video_quality: d.qn, video_codec: d.codecid, audio_quality: d.audioId } : null,
@@ -293,6 +299,7 @@ export function DownloadOptionsDialog({
   /** "保存为全局设置"：把这一次的选项写回配置（逐项经 core 校验） */
   const saveAsDefault = async () => {
     const writes: [string, unknown][] = Object.entries(d.extras).map(([k, v]) => [`extras.${k}`, v]);
+    if (d.streams === "av") writes.push(["postprocess.merge", d.merge]);
     if (d.outputDir) writes.push(["download.default_dir", d.outputDir]);
     const vq = si?.video_qualities.find((v) => v.qn === d.qn)?.quality;
     if (vq) writes.push(["stream.video_quality_priority", priorityFrom(VIDEO_QUALITIES, vq as (typeof VIDEO_QUALITIES)[number])]);
@@ -369,6 +376,7 @@ export function DownloadOptionsDialog({
             )
           }
         />
+        {d.streams === "av" && <OptionRow label="合并视频与音频" desc="关闭后分别保存视频文件和音频文件" control={<Switch checked={d.merge} onChange={(_, x) => patch({ merge: x.checked })} />} />}
         <OptionRow
           label={
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
@@ -490,6 +498,7 @@ export function DownloadOptionsDialog({
       </OptionRow>
       <OptionRow label="字幕" desc="UP 主上传的字幕与自动生成的字幕" control={<Switch checked={d.extras.subtitles} onChange={(_, x) => patchExtras({ subtitles: x.checked })} />} subOpen={d.extras.subtitles}>
         <OptionRow label="格式" control={<FormatDropdown options={SUBTITLE_FORMATS} value={d.extras.subtitle_format} onChange={(v) => patchExtras({ subtitle_format: v })} />} />
+        <SubtitleLanguages sessionId={session.id} nodeId={previewNode} value={d.extras.subtitle_languages} onChange={(v) => patchExtras({ subtitle_languages: v })} />
       </OptionRow>
       <OptionRow label="封面图片" desc="与视频同名保存" control={<Switch checked={d.extras.cover} onChange={(_, x) => patchExtras({ cover: x.checked })} />} subOpen={d.extras.cover}>
         <OptionRow label="格式" control={<FormatDropdown options={COVER_FORMATS} value={d.extras.cover_format} onChange={(v) => patchExtras({ cover_format: v })} />} />

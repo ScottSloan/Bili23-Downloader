@@ -247,6 +247,7 @@ fn describe(t: &TaskOutcome) -> String {
 /// 完成时的附带说明（`detail.notes`）。
 fn note_text(code: &str) -> String {
     match code {
+        "no_matching_subtitles" => "这个条目没有所选语言的字幕，没有写出字幕文件".to_owned(),
         "no_subtitles" => "这个条目没有字幕，没有写出字幕文件".to_owned(),
         "no_chapters" => "这个条目没有章节，没有嵌入章节".to_owned(),
         other => other.to_owned(),

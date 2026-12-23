@@ -302,6 +302,9 @@ pub struct DownloadArgs {
     /// 下载字幕：srt、ass、lrc、txt、json；不写格式时按配置 extras.subtitle_format
     #[arg(long, visible_alias = "subtitle", value_name = "FORMAT", num_args = 0..=1, default_missing_value = "")]
     pub subtitles: Option<String>,
+    /// 只要这些语言的字幕，逗号分隔，例如 zh-CN,ai-zh（同时打开 --subtitles）；不给时按配置 extras.subtitle_languages
+    #[arg(long, value_name = "LANGS", value_delimiter = ',')]
+    pub subtitle_langs: Vec<String>,
     /// 另存封面：jpg、png、webp、avif；不写格式时按配置 extras.cover_format
     #[arg(long, value_name = "FORMAT", num_args = 0..=1, default_missing_value = "")]
     pub cover: Option<String>,
@@ -314,6 +317,9 @@ pub struct DownloadArgs {
     /// 嵌入章节
     #[arg(long)]
     pub chapters: bool,
+    /// 不合并视频与音频，各存一个文件；不给时按配置 postprocess.merge
+    #[arg(long)]
+    pub no_merge: bool,
 }
 
 /// `task` 子命令。

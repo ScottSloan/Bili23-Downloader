@@ -854,6 +854,7 @@ SmsSent?: SmsSent
 SourceSummary?: SourceSummary
 StreamOptions?: StreamOptions
 StreamPreference?: StreamPreference
+SubtitleOption?: SubtitleOption
 TaskListQuery?: TaskListQuery
 TaskPage?: TaskPage
 TaskProgress?: TaskProgress
@@ -1113,6 +1114,10 @@ dedup?: (DedupPolicy | null)
  */
 extras?: (ExtrasOverride | null)
 /**
+ * 是否合并音视频；不设置时用配置 `postprocess.merge`
+ */
+merge?: (boolean | null)
+/**
  * 这一次临时改用的命名规则 ID，对所有条目生效；不设置时按命名上下文取配置 `naming.bindings`（P5-04）
  */
 naming_rule?: (string | null)
@@ -1192,6 +1197,10 @@ nfo?: (boolean | null)
  * 字幕文件格式（`srt` / `ass` / `lrc` / `txt` / `json`）
  */
 subtitle_format?: (string | null)
+/**
+ * 只要这些语言的字幕（接口的语言代码）；空表示全部
+ */
+subtitle_languages?: (string[] | null)
 /**
  * 字幕
  */
@@ -2954,6 +2963,26 @@ qn: number
  * 码表中的画质（码表中没有的 `qn` 为 `None`）
  */
 quality?: (VideoQuality | null)
+}
+/**
+ * 条目有哪些字幕（`media.subtitle_options`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "SubtitleOption".
+ */
+export interface SubtitleOption {
+/**
+ * 自动生成的字幕
+ */
+ai: boolean
+/**
+ * 语言代码（`extras.subtitle_languages` 用它），例如 `zh-CN`、`ai-zh`
+ */
+language: string
+/**
+ * 可读名称，例如"中文（简体）"
+ */
+name: string
 }
 /**
  * `task.list` 的查询（ADR-006 §2；ledger 第 4、5 行：排序、筛选与分页都在库中完成）。

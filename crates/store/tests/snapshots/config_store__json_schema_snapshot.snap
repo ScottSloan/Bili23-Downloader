@@ -231,6 +231,14 @@ expression: config_schema()
           "description": "字幕文件格式：`srt` / `ass` / `lrc` / `txt` / `json`",
           "type": "string"
         },
+        "subtitle_languages": {
+          "default": [],
+          "description": "只要这些语言的字幕（接口的语言代码，例如 `zh-CN`、`ai-zh`，不区分大小写）；空表示全部",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "subtitles": {
           "default": false,
           "description": "字幕",
@@ -437,7 +445,7 @@ expression: config_schema()
         "keep_original_streams": {
           "$ref": "#/$defs/KeepOriginal",
           "default": "none",
-          "description": "合并后保留哪些原始流"
+          "description": "合并后另外保留哪些原始流（`stem.video.m4s` / `stem.audio.m4s`）；不合并时无效"
         },
         "m4a_to_mp3": {
           "default": false,
@@ -454,7 +462,7 @@ expression: config_schema()
         },
         "merge": {
           "default": true,
-          "description": "是否合并音视频",
+          "description": "是否合并音视频。关闭后视频流与音频流各存一个文件（只对分开提供的流有效）",
           "type": "boolean"
         }
       },
@@ -649,6 +657,7 @@ expression: config_schema()
         "json_metadata": false,
         "nfo": false,
         "subtitle_format": "srt",
+        "subtitle_languages": [],
         "subtitles": false
       },
       "description": "附加内容（弹幕、字幕、章节、封面、NFO、JSON 元数据）"

@@ -230,6 +230,9 @@ pub struct CreateOptions {
     /// 附加内容：只覆盖给出的项，其余沿用配置 `extras.*`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extras: Option<ExtrasOverride>,
+    /// 是否合并音视频；不设置时用配置 `postprocess.merge`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merge: Option<bool>,
 }
 
 /// `task.create` 对附加内容配置（`extras.*`）的覆盖：`None` 表示沿用配置。
@@ -245,6 +248,9 @@ pub struct ExtrasOverride {
     /// 字幕文件格式（`srt` / `ass` / `lrc` / `txt` / `json`）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitle_format: Option<String>,
+    /// 只要这些语言的字幕（接口的语言代码）；空表示全部
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle_languages: Option<Vec<String>>,
     /// 封面（另存为图片）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover: Option<bool>,

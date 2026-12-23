@@ -62,7 +62,8 @@ impl VariantProfile {
     }
 
     /// 本变体是否满足 `wanted`：种类必须相同；`wanted` 中为 `None` 的字段不限；
-    /// 本变体中为 `None`（未知，例如接管的文件）而 `wanted` 有值时，视为不满足。
+    /// 本变体中为 `None`（未知，例如接管的文件；没有合并的变体没有容器）而 `wanted` 有值时，视为不满足；
+    /// `wanted` 要原始流时，本变体也要有。
     pub fn satisfies(&self, wanted: &Self) -> bool {
         fn field(have: Option<&String>, want: Option<&String>) -> bool {
             want.is_none_or(|w| have == Some(w))
@@ -72,6 +73,7 @@ impl VariantProfile {
             && field(self.video_codec.as_ref(), wanted.video_codec.as_ref())
             && field(self.audio_quality.as_ref(), wanted.audio_quality.as_ref())
             && field(self.container.as_ref(), wanted.container.as_ref())
+            && (self.original_files || !wanted.original_files)
     }
 }
 

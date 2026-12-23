@@ -111,8 +111,10 @@ bili23 parse https://space.bilibili.com/<mid> --load-all 5 --json
 | `--dry-run` | 只列出将要下载的条目（来源内的序号），不建任务 |
 | `--danmaku [FORMATS]` | 下载弹幕：`xml` / `json` / `ass`，逗号分隔；不写格式时按配置 `extras.danmaku_formats`（没有设置时为 `ass`） |
 | `--subtitles [FORMAT]`（别名 `--subtitle`） | 下载字幕：`srt` / `ass` / `lrc` / `txt` / `json`；不写格式时按配置 `extras.subtitle_format`（默认 `srt`） |
+| `--subtitle-langs <LANGS>` | 只要这些语言的字幕，逗号分隔（接口的语言代码，不区分大小写），例如 `zh-CN,ai-zh`；写了它就会下载字幕；不给时按配置 `extras.subtitle_languages`（默认全部） |
 | `--cover [FORMAT]` | 另存封面：`jpg` / `png` / `webp` / `avif`（由图片服务器转换）；不写格式时按配置 `extras.cover_format`（默认 `jpg`） |
 | `--nfo`、`--metadata`、`--chapters` | NFO、JSON 元数据、嵌入章节 |
+| `--no-merge` | 不合并，视频与音频各存一个文件（`标题.mp4` 与 `标题.m4a`）；不给时按配置 `postprocess.merge` |
 
 附加内容参数只对这一次生效，覆盖配置 `extras.*` 中的对应项，没给的沿用配置（默认都不下载）。**只要附加内容、不要音视频**时加 `--streams none`，例如只下载 ASS 弹幕：`bili23 download <链接> --streams none --danmaku ass`。
 
@@ -182,8 +184,10 @@ bili23 download <合集链接> --select all -j 3
 | `download.max_concurrent_tasks` | 同时下载的任务数（1～10，默认 1：单个任务通常已能跑满带宽，P3 实测；批量时可以调大，或者只对一次运行用 `-j`） |
 | `download.speed_limit_mib_s` | 限速（MiB/s；`null` 不限） |
 | `postprocess.container` | `mp4` / `mkv` |
+| `postprocess.merge` | 是否合并视频与音频（默认 `true`） |
+| `postprocess.keep_original_streams` | 合并后另外保留原始流：`none` / `video` / `audio` / `both`，文件名为 `标题.video.m4s`、`标题.audio.m4s` |
 | `postprocess.ffmpeg_source` / `postprocess.ffmpeg_dir` | `bundled` / `system` / `custom`（custom 时给目录） |
-| `extras.danmaku_formats`、`extras.subtitles`、`extras.subtitle_format`、`extras.cover`、`extras.cover_format`、`extras.nfo`、`extras.json_metadata` | 附加内容与默认格式 |
+| `extras.danmaku_formats`、`extras.subtitles`、`extras.subtitle_format`、`extras.subtitle_languages`、`extras.cover`、`extras.cover_format`、`extras.nfo`、`extras.json_metadata` | 附加内容与默认格式 |
 | `network.proxy.mode` / `network.proxy.url` | `system` / `disabled` / `manual`；manual 时先设 url 再设 mode |
 | `library.dedup.same_variant` / `other_variant` / `missing` / `unreachable` | 查重的默认策略 |
 

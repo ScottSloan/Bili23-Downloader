@@ -60,6 +60,7 @@ import { clipboard, library, system, task } from "../../core/api";
 import { describeError, errorText } from "../../core/errors";
 import { ConfigTransfer } from "./ConfigTransfer";
 import { ProxyFields } from "./ProxyFields";
+import { SubtitleLanguagesItem } from "./SubtitleLanguagesItem";
 import type { CheckStatus, DedupAction, DoctorReport, RootView, UpdateInfo } from "../../core/types.gen";
 import {
   AUDIO_QUALITIES,
@@ -196,6 +197,7 @@ export function SettingsPage() {
   const fallbackCodec = useConfigValue("download.fallback_other_codec", true);
   const container = useConfigValue<"mp4" | "mkv">("postprocess.container", "mp4");
   const merge = useConfigValue("postprocess.merge", true);
+  const keepOriginal = useConfigValue<"none" | "video" | "audio" | "both">("postprocess.keep_original_streams", "none");
   const danmakuFormats = useConfigValue<string[]>("extras.danmaku_formats", []);
   const subtitles = useConfigValue("extras.subtitles", false);
   const subtitleFormat = useConfigValue("extras.subtitle_format", "srt");
@@ -477,11 +479,14 @@ export function SettingsPage() {
             onChange={(v) => save("stream.video_codec_priority", [v, ...VIDEO_CODECS.filter((c) => c !== v)])}
           />
         </Item>
-        <Item label="合并视频与音频" desc="关闭后分别保存视频流和音频流" subOpen={merge} subs={
-          <Item label="容器格式">
+        <Item label="合并视频与音频" desc="关闭后分别保存视频文件和音频文件" subOpen={merge} subs={[
+          <Item key="container" label="容器格式">
             <Dd options={[["mp4", "MP4"], ["mkv", "MKV"]]} value={container} onChange={(v) => save("postprocess.container", v)} />
-          </Item>
-        }>
+          </Item>,
+          <Item key="original" label="另外保留原始文件" desc="合并后把下载到的视频流、音频流（M4S）也放在旁边">
+            <Dd options={[["none", "不保留"], ["video", "视频流"], ["audio", "音频流"], ["both", "视频流和音频流"]]} value={keepOriginal} onChange={(v) => save("postprocess.keep_original_streams", v)} />
+          </Item>,
+        ]}>
           <Switch disabled={!configLoaded} checked={merge} onChange={(_, d) => save("postprocess.merge", d.checked)} />
         </Item>
       </Section>
@@ -518,6 +523,7 @@ export function SettingsPage() {
             <Item key="fmt" label="格式">
               <Dd options={SUBTITLE_FORMATS} value={subtitleFormat as (typeof SUBTITLE_FORMATS)[number][0]} onChange={(v) => save("extras.subtitle_format", v)} />
             </Item>,
+            <SubtitleLanguagesItem key="lang" onSave={(v) => save("extras.subtitle_languages", v)} />,
             <Item key="embed" label="嵌入视频文件" desc="只在输出 MKV 时生效">
               <Switch checked={embedSubtitles} onChange={(_, d) => save("extras.embed_subtitles", d.checked)} />
             </Item>,

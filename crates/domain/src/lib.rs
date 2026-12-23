@@ -84,7 +84,7 @@ pub use session::{
 pub use source_key::{SourceKey, SourceKeyParseError};
 pub use stream::{
     AudioQualityOption, AudioStream, DeclaredQuality, MediaForm, SelectedStreams, StreamInfo,
-    StreamOptions, StreamSelection, StreamTarget, VideoQualityOption, VideoStream,
+    StreamOptions, StreamSelection, StreamTarget, SubtitleOption, VideoQualityOption, VideoStream,
 };
 pub use system::{
     CheckStatus, ConfigChange, ConfigImport, DiagnosticsBundle, DoctorCheck, DoctorReport,
