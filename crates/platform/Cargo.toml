@@ -25,8 +25,9 @@ trash.workspace = true
 # 凭据库的各平台实现（P1 执行清单 Q7）：Linux 用纯 Rust 的 Secret Service（zbus），保证静态 musl 构建
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store.workspace = true
-# 卷识别（GetVolumePathNameW / GetVolumeNameForVolumeMountPointW / GetVolumeInformationW）
-windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem"] }
+# 卷识别（GetVolumePathNameW / GetVolumeNameForVolumeMountPointW / GetVolumeInformationW）；
+# 在资源管理器中选中文件（SHOpenFolderAndSelectItems，见 reveal.rs）
+windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store.workspace = true

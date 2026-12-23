@@ -1,0 +1,40 @@
+{
+  "name": "bili23-gui-web",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Bili23 Downloader 3.x 图形界面的前端（React + Fluent UI v9，经 Tauri 调用 core）",
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . --noEmit && vite build",
+    "typecheck": "tsc -p . --noEmit",
+    "preview": "vite preview",
+    "tauri": "cd ../src-tauri && tauri",
+    "gen:types": "node scripts/gen-types.mjs"
+  },
+  "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@fluentui/react-components": "^9.75.3",
+    "@fluentui/react-icons": "^2.0.347",
+    "@tanstack/react-virtual": "^3.14.31",
+    "@tauri-apps/api": "~2.13.0",
+    "@tauri-apps/plugin-dialog": "~2.9.0",
+    "@tauri-apps/plugin-opener": "~2.7.3",
+    "motion": "^14.14.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "~2.13.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "json-schema-to-typescript": "^16.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

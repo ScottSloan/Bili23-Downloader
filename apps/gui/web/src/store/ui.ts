@@ -1,0 +1,149 @@
+/**
+ * 界面状态（ADR-008：前端只持有视图状态、选中状态、表单草稿和动画状态）。
+ * 纯界面偏好（主题风格、明暗、强调色、卡片样式、导航栏、动效、默认视图、列配置）持久化到 `ui.json`。
+ */
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import type { CardStyle, ColorMode, DirectionId } from "../theme/directions";
+import { uiPrefsStorage } from "./uiPrefsStorage";
+
+export type Page = "parse" | "downloads" | "library" | "naming" | "settings";
+export type ViewMode = "cards" | "tree";
+export type MotionPref = "system" | "reduce" | "full";
+/** 全局搜索选中某一项后，目标页面要定位的对象（页面挂载后读取并清空） */
+export type SearchFocus =
+  | { kind: "setting"; section: string; label: string }
+  | { kind: "library"; id: string }
+  | { kind: "task"; id: string }
+  | { kind: "parseItem"; sessionId: string; itemId: string };
+/** auto = 跟随主题风格（晴空展开、放映厅窄栏） */
+export type NavStyle = "auto" | "rail" | "expanded";
+
+export type TreeColumnKey = "order" | "title" | "flags" | "lib" | "duration" | "time" | "up";
+export interface TreeColumnPref {
+  key: TreeColumnKey;
+  show: boolean;
+}
+export const DEFAULT_TREE_COLUMNS: TreeColumnPref[] = [
+  { key: "order", show: true },
+  { key: "title", show: true },
+  { key: "flags", show: true },
+  { key: "lib", show: true },
+  { key: "duration", show: true },
+  { key: "time", show: true },
+  { key: "up", show: false },
+];
+/** 列表视图按哪一列排序；null 是原来的顺序 */
+/** 最近解析（新标签页里列出，点一下重新解析）：只是界面上的输入历史，不是解析结果 */
+export interface RecentParse {
+  title: string;
+  kind: string;
+  url: string;
+  time: number;
+}
+
+const RECENT_MAX = 8;
+
+export type SortState = { key: TreeColumnKey; dir: "asc" | "desc" } | null;
+
+interface UiState {
+  page: Page;
+  direction: DirectionId;
+  mode: ColorMode | "system";
+  motion: MotionPref;
+  /** 自定义强调色（#RRGGBB）；null 表示用主题风格的默认色 */
+  accent: string | null;
+  /** auto = 跟随主题风格 */
+  cardStyle: CardStyle | "auto";
+  navStyle: NavStyle;
+  /** 解析结果的默认视图（设置 → 解析）；新开的标签用它，页面上临时切换不影响默认值 */
+  defaultView: ViewMode;
+  /** 列表视图显示哪些列、按什么顺序（2.x 的 parse_list_column）；标题列不能隐藏 */
+  treeColumns: TreeColumnPref[];
+  /** 首次启动告知已经看过 */
+  firstRunSeen: boolean;
+  recentParses: RecentParse[];
+  /** 点"下载"时先弹出下载选项（2.x 的习惯；可以在对话框或设置里关掉） */
+  askDownloadOptions: boolean;
+  loginOpen: boolean;
+  appearanceOpen: boolean;
+  /** 下载按钮的"飞入"提示计数（每次建任务 +1，导航上的下载入口会弹跳一下） */
+  downloadPulse: number;
+  searchFocus: SearchFocus | null;
+  setSearchFocus: (f: SearchFocus | null) => void;
+  setPage: (p: Page) => void;
+  setDirection: (d: DirectionId) => void;
+  setMode: (m: ColorMode | "system") => void;
+  setMotion: (m: MotionPref) => void;
+  setAccent: (a: string | null) => void;
+  setCardStyle: (c: CardStyle | "auto") => void;
+  setNavStyle: (n: NavStyle) => void;
+  setDefaultView: (v: ViewMode) => void;
+  setTreeColumns: (c: TreeColumnPref[]) => void;
+  setFirstRunSeen: () => void;
+  /** 记一条最近解析（同一个链接只留最新的一条） */
+  addRecentParse: (r: RecentParse) => void;
+  clearRecentParses: () => void;
+  setAskDownloadOptions: (v: boolean) => void;
+  setLoginOpen: (v: boolean) => void;
+  setAppearanceOpen: (v: boolean) => void;
+  pulseDownload: () => void;
+}
+
+export const useUi = create<UiState>()(
+  persist(
+    (set) => ({
+      page: "parse",
+      direction: "cinema",
+      mode: "system",
+      motion: "system",
+      accent: null,
+      cardStyle: "auto",
+      navStyle: "auto",
+      defaultView: "cards",
+      treeColumns: DEFAULT_TREE_COLUMNS,
+      firstRunSeen: false,
+      recentParses: [],
+      askDownloadOptions: true,
+      loginOpen: false,
+      appearanceOpen: false,
+      downloadPulse: 0,
+      searchFocus: null,
+      setSearchFocus: (searchFocus) => set({ searchFocus }),
+      setPage: (page) => set({ page }),
+      setDirection: (direction) => set({ direction }),
+      setMode: (mode) => set({ mode }),
+      setMotion: (motion) => set({ motion }),
+      setAccent: (accent) => set({ accent }),
+      setCardStyle: (cardStyle) => set({ cardStyle }),
+      setNavStyle: (navStyle) => set({ navStyle }),
+      setDefaultView: (defaultView) => set({ defaultView }),
+      setTreeColumns: (treeColumns) => set({ treeColumns }),
+      setFirstRunSeen: () => set({ firstRunSeen: true }),
+      addRecentParse: (r) => set((s) => ({ recentParses: [r, ...s.recentParses.filter((x) => x.url !== r.url)].slice(0, RECENT_MAX) })),
+      clearRecentParses: () => set({ recentParses: [] }),
+      setAskDownloadOptions: (askDownloadOptions) => set({ askDownloadOptions }),
+      setLoginOpen: (loginOpen) => set({ loginOpen }),
+      setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
+      pulseDownload: () => set((s) => ({ downloadPulse: s.downloadPulse + 1 })),
+    }),
+    {
+      name: "ui",
+      version: 1,
+      storage: createJSONStorage(() => uiPrefsStorage),
+      partialize: (s) => ({
+        direction: s.direction,
+        mode: s.mode,
+        motion: s.motion,
+        accent: s.accent,
+        cardStyle: s.cardStyle,
+        navStyle: s.navStyle,
+        defaultView: s.defaultView,
+        treeColumns: s.treeColumns,
+        firstRunSeen: s.firstRunSeen,
+        recentParses: s.recentParses,
+        askDownloadOptions: s.askDownloadOptions,
+      }),
+    },
+  ),
+);

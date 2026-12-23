@@ -1,6 +1,6 @@
 [package]
 name = "bili23-gui"
-description = "Bili23 Downloader Next 的图形界面（P0 空壳）"
+description = "Bili23 Downloader Next 的图形界面（Tauri 宿主）"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,7 +16,17 @@ path = "src/main.rs"
 tauri-build.workspace = true
 
 [dependencies]
+bili23-app.workspace = true
+bili23-domain.workspace = true
+qrcode = { workspace = true, features = ["svg"] }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+tauri-plugin-opener.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 
 [lints]
 workspace = true

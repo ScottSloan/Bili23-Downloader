@@ -145,6 +145,7 @@ fn dto_schemas() {
         d::SmsSent,
         d::Captcha,
         d::GeetestResult,
+        d::FolderEntry,
         d::SessionSummary,
         d::SessionSnapshot,
         d::SelectionResult,

@@ -1,0 +1,184 @@
+/**
+ * core 用例的前端入口：一个函数对应宿主的一个命令（apps/gui/src-tauri/src/commands），按用例分组。
+ * 类型全部来自 types.gen.ts（ADR-008：不手写 DTO 类型）。这里不写业务逻辑。
+ */
+import { call } from "./invoke";
+import type {
+  FolderEntry,
+  AddSourcesResult,
+  AppStatus,
+  AuthStatus,
+  CaptchaStart,
+  CheckScope,
+  ConfigChange,
+  ConflictDecision,
+  CreateOptions,
+  CreateReport,
+  DoctorReport,
+  ExpandPolicy,
+  GeetestResult,
+  ItemDetail,
+  LibraryListQuery,
+  LibraryPage,
+  LookupEntry,
+  MediaItemId,
+  NodeDetail,
+  NodeId,
+  NodeRange,
+  OperationId,
+  PathsView,
+  Projection,
+  QrStart,
+  RelocateReport,
+  RemoveFiles,
+  RemoveReport,
+  RevealOutcome,
+  RevealTarget,
+  RootView,
+  SelectionResult,
+  SessionId,
+  SessionSnapshot,
+  SessionSummary,
+  SmsSent,
+  SourceId,
+  StreamOptions,
+  StreamPreference,
+  TaskListQuery,
+  TaskPage,
+  TaskRejection,
+  TaskState,
+  TaskSummary,
+  UpdateInfo,
+  VersionInfo,
+} from "./types.gen";
+
+/** 任务 ID（`tsk_…`）。 */
+export type TaskId = string;
+/** 登录尝试 ID（`lgn_…`）。 */
+export type LoginId = string;
+
+export const system = {
+  status: () => call<AppStatus>("app_status"),
+  /** 任务服务启动失败后重试（取引擎锁） */
+  startTaskService: () => call<AppStatus>("task_service_start"),
+  version: () => call<VersionInfo>("system_version"),
+  paths: () => call<PathsView>("system_paths"),
+  checkUpdate: (manual: boolean) => call<UpdateInfo>("system_check_update", { manual }),
+  doctor: (offline: boolean) => call<DoctorReport>("system_doctor", { offline }),
+  /** 把文本画成二维码 SVG（扫码登录） */
+  qrSvg: (text: string) => call<string>("qr_svg", { text }),
+};
+
+export const uiPrefs = {
+  load: () => call<Record<string, unknown> | null>("ui_prefs_load"),
+  save: (prefs: Record<string, unknown>) => call<void>("ui_prefs_save", { prefs_value: prefs }),
+};
+
+export const config = {
+  get: <T = unknown>(key?: string) => call<T>("config_get", { key: key ?? null }),
+  set: (key: string, value: unknown) => call<ConfigChange>("config_set", { key, value }),
+  reset: (key?: string) => call<ConfigChange>("config_reset", { key: key ?? null }),
+  schema: () => call<Record<string, unknown>>("config_schema"),
+  /** 导出为 TOML 文本（不含凭据） */
+  export: () => call<string>("config_export"),
+};
+
+/** 登录账号自己的数据（只读本人，ADR-000 R6） */
+export const account = {
+  /** 自己的收藏夹，以及订阅的收藏夹、合集 */
+  folders: () => call<FolderEntry[]>("account_folders"),
+};
+
+export const login = {
+  status: () => call<AuthStatus>("login_status"),
+  qrStart: () => call<QrStart>("login_qr_start"),
+  qrCancel: (login_id: LoginId) => call<void>("login_qr_cancel", { login_id }),
+  captchaStart: () => call<CaptchaStart>("login_captcha_start"),
+  smsSend: (login_id: LoginId, cid: number, tel: string, geetest: GeetestResult) =>
+    call<SmsSent>("login_sms_send", { login_id, cid, tel, geetest }),
+  smsVerify: (login_id: LoginId, cid: number, tel: string, code: string, sms_ticket: string) =>
+    call<AuthStatus>("login_sms_verify", { login_id, cid, tel, code, sms_ticket }),
+  cookieImport: (text: string) => call<AuthStatus>("login_cookie_import", { text }),
+  logout: () => call<void>("logout"),
+};
+
+export const parse = {
+  openSession: (title: string | null, policy: ExpandPolicy) =>
+    call<SessionId>("parse_open_session", { title, policy }),
+  closeSession: (session_id: SessionId) => call<void>("parse_close_session", { session_id }),
+  listSessions: () => call<SessionSummary[]>("parse_list_sessions"),
+  cancelOperation: (operation_id: OperationId) => call<boolean>("parse_cancel_operation", { operation_id }),
+  addSources: (session_id: SessionId, inputs: string[]) =>
+    call<AddSourcesResult>("parse_add_sources", { session_id, inputs }),
+  loadPage: (session_id: SessionId, source_id: SourceId, page: number) =>
+    call<OperationId>("parse_load_page", { session_id, source_id, page }),
+  loadMore: (session_id: SessionId, source_id: SourceId) =>
+    call<OperationId>("parse_load_more", { session_id, source_id }),
+  loadRange: (session_id: SessionId, source_id: SourceId, from: number, to: number) =>
+    call<OperationId>("parse_load_range", { session_id, source_id, from, to }),
+  loadAll: (session_id: SessionId, source_id: SourceId, cap: number) =>
+    call<OperationId>("parse_load_all", { session_id, source_id, cap }),
+  refresh: (session_id: SessionId, source_id: SourceId | null) =>
+    call<OperationId>("parse_refresh", { session_id, source_id }),
+  makeDormant: (session_id: SessionId) => call<void>("parse_make_dormant", { session_id }),
+  snapshot: (session_id: SessionId, projection: Projection, range: NodeRange | null = null) =>
+    call<SessionSnapshot>("parse_session_snapshot", { session_id, projection, range }),
+  nodeDetail: (session_id: SessionId, node_id: NodeId) =>
+    call<NodeDetail>("parse_node_detail", { session_id, node_id }),
+  resolveNodes: (session_id: SessionId, node_ids: NodeId[]) =>
+    call<OperationId>("parse_resolve_nodes", { session_id, node_ids }),
+  sourceIds: (session_id: SessionId) => call<SourceId[]>("parse_source_ids", { session_id }),
+  exploreInteractive: (session_id: SessionId, node_id: NodeId, budget: number | null = null) =>
+    call<OperationId>("parse_explore_interactive", { session_id, node_id, budget }),
+};
+
+export const selection = {
+  /** 展开表达式，并按需加载“全部”涉及的页、二次解析未展开的条目 */
+  prepare: (session_id: SessionId, expr: string, load_cap: number) =>
+    call<SelectionResult>("selection_prepare", { session_id, expr, load_cap }),
+  /** 只按已加载的节点展开，不发请求 */
+  resolve: (session_id: SessionId, expr: string) => call<SelectionResult>("selection_resolve", { session_id, expr }),
+};
+
+export const media = {
+  streamOptions: (session_id: SessionId, node_ids: NodeId[], force = false) =>
+    call<StreamOptions[]>("media_stream_options", { session_id, node_ids, force }),
+  streamPreference: () => call<StreamPreference>("media_stream_preference"),
+};
+
+export const task = {
+  run: () => call<void>("task_run"),
+  create: (session_id: SessionId, node_ids: NodeId[], options: CreateOptions) =>
+    call<CreateReport>("task_create", { session_id, node_ids, options }),
+  list: (query: Partial<TaskListQuery>) => call<TaskPage>("task_list", { query }),
+  get: (id: TaskId) => call<TaskSummary | null>("task_get", { id }),
+  counts: () => call<Partial<Record<TaskState, number>>>("task_counts"),
+  pause: (ids: TaskId[]) => call<TaskRejection[]>("task_pause", { ids }),
+  resume: (ids: TaskId[]) => call<TaskRejection[]>("task_resume", { ids }),
+  cancel: (ids: TaskId[]) => call<TaskRejection[]>("task_cancel", { ids }),
+  retry: (ids: TaskId[]) => call<TaskRejection[]>("task_retry", { ids }),
+  remove: (ids: TaskId[]) => call<TaskRejection[]>("task_remove", { ids }),
+  resolveConflicts: (decisions: ConflictDecision[]) => call<TaskRejection[]>("task_resolve_conflicts", { decisions }),
+  defaultOutputDir: () => call<string | null>("task_default_output_dir"),
+};
+
+export const library = {
+  lookup: (source_keys: string[]) => call<LookupEntry[]>("library_lookup", { source_keys }),
+  item: (id_or_key: string) => call<ItemDetail>("library_item", { id_or_key }),
+  list: (query: Partial<LibraryListQuery>) => call<LibraryPage>("library_list", { query }),
+  check: (scope: CheckScope, force = false) => call<OperationId>("library_check", { scope, force }),
+  verifyFull: (scope: CheckScope) => call<OperationId>("library_verify_full", { scope }),
+  roots: () => call<RootView[]>("library_roots"),
+  renameRoot: (root_id: number, label: string | null) => call<void>("library_rename_root", { root_id, label }),
+  relocatePreview: (root_id: number, new_path: string) =>
+    call<RelocateReport>("library_relocate_preview", { root_id, new_path }),
+  relocateCommit: (root_id: number, new_path: string, force = false) =>
+    call<void>("library_relocate_commit", { root_id, new_path, force }),
+  undoRelocate: (root_id: number) => call<void>("library_undo_relocate", { root_id }),
+  findMoved: (scope: CheckScope, search_dir: string) => call<OperationId>("library_find_moved", { scope, search_dir }),
+  acceptChanged: (file_ids: number[]) => call<void>("library_accept_changed", { file_ids }),
+  removeRecords: (item_ids: MediaItemId[], files: RemoveFiles) =>
+    call<RemoveReport>("library_remove_records", { item_ids, files }),
+  reveal: (target: RevealTarget) => call<RevealOutcome>("library_reveal", { target }),
+  adopt: (dir: string) => call<OperationId>("library_adopt", { dir }),
+};

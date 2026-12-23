@@ -4,23 +4,53 @@
   "version": "3.0.0-alpha.0",
   "identifier": "com.scottsloan.bili23.next",
   "build": {
-    "frontendDist": "../shell-web"
+    "frontendDist": "../web/dist",
+    "devUrl": "http://localhost:5823",
+    "beforeDevCommand": {
+      "script": "pnpm dev",
+      "cwd": "../web"
+    },
+    "beforeBuildCommand": {
+      "script": "pnpm build",
+      "cwd": "../web"
+    }
   },
   "app": {
     "windows": [
       {
-        "title": "Bili23 Downloader Next",
-        "width": 800,
-        "height": 560
+        "label": "main",
+        "title": "Bili23 Downloader",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 600,
+        "center": true,
+        "decorations": false,
+        "dragDropEnabled": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'"
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self' https://static.geetest.com https://static.geevisit.com https://api.geetest.com https://api.geevisit.com",
+        "style-src": "'self' 'unsafe-inline' https://static.geetest.com https://static.geevisit.com https://api.geetest.com https://api.geevisit.com",
+        "img-src": "'self' data: blob: cover: http://cover.localhost https://static.geetest.com https://static.geevisit.com https://api.geetest.com https://api.geevisit.com",
+        "connect-src": "'self' ipc: http://ipc.localhost https://static.geetest.com https://static.geevisit.com https://api.geetest.com https://api.geevisit.com",
+        "font-src": "'self' data:",
+        "frame-src": "https://static.geetest.com https://static.geevisit.com https://api.geetest.com https://api.geevisit.com"
+      }
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "app", "dmg", "appimage", "deb", "rpm"],
+    "targets": [
+      "nsis",
+      "app",
+      "dmg",
+      "appimage",
+      "deb",
+      "rpm"
+    ],
     "publisher": "ScottSloan",
     "homepage": "https://github.com/ScottSloan/Bili23-Downloader",
     "license": "GPL-3.0-only",

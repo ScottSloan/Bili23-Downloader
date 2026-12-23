@@ -139,10 +139,14 @@ impl SourceEntry {
         }
     }
 
-    /// 下一页的页码（已全部加载时为 `None`）。
+    /// 下一页的页码（已全部加载时为 `None`）：知道总页数时取第一个还没加载的页（界面可以跳页加载，
+    /// 已加载的页不一定连续）；不知道时取已加载的最大页码之后的一页。
     pub fn next_page(&self) -> Option<u32> {
         if self.exhausted() {
             return None;
+        }
+        if let Some(total) = self.total_pages() {
+            return (1..=total).find(|p| !self.pages.contains_key(p));
         }
         Some(self.pages.keys().next_back().map_or(1, |p| p + 1))
     }
@@ -561,6 +565,8 @@ mod tests {
         src.pages
             .insert(2, page(2, vec![item(1, 30, 3), item(2, 40, 4)], Some(5)));
         let nodes_p2 = build_nodes(ses, &src, &HashSet::new());
+        // 跳页加载后（只有第 2 页），下一页是第一个还没加载的页
+        assert_eq!(src.next_page(), Some(1));
         src.pages
             .insert(1, page(1, vec![item(1, 10, 1), item(2, 20, 2)], Some(5)));
         let nodes = build_nodes(ses, &src, &HashSet::new());

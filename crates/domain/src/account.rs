@@ -69,3 +69,37 @@ code_enum! {
         Large => "large",
     }
 }
+
+code_enum! {
+    /// 账号侧列表中一项的种类（`account.folders`）。
+    FolderKind {
+        /// 自己创建的收藏夹
+        Favorites => "favorites",
+        /// 订阅的别人的收藏夹
+        CollectedFavorites => "collected_favorites",
+        /// 订阅的合集
+        Season => "season",
+    }
+}
+
+/// 登录账号自己的收藏夹与订阅（`account.folders`；只读本人数据，ADR-000 R6）。
+/// 每一项给出可以直接解析的链接，界面点开后走普通的解析流程。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct FolderEntry {
+    /// 种类
+    pub kind: FolderKind,
+    /// 收藏夹或合集的 ID
+    pub id: u64,
+    /// 标题
+    pub title: String,
+    /// 内容数
+    pub media_count: u64,
+    /// 封面地址（接口给出时）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
+    /// 创建者（订阅的收藏夹与合集）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// 解析用的链接
+    pub url: String,
+}

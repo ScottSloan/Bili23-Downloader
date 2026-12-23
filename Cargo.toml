@@ -102,6 +102,8 @@ qrcode = { version = "0.15", default-features = false }
 # GUI 空壳
 tauri = { version = "2.13", features = [] }
 tauri-build = { version = "2.8", features = [] }
+tauri-plugin-dialog = "2.7"
+tauri-plugin-opener = "2.5"
 
 # xtask
 anyhow = "1"

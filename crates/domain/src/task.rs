@@ -141,6 +141,9 @@ pub struct TaskSummary {
     /// `selected`：实际选中的流（[`crate::stream::SelectedStreams`]）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<serde_json::Value>,
+    /// 封面地址（建任务时条目的封面快照；没有封面时省略。P5 起提供）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
 }
 
 /// `task.list` 的一页结果。
