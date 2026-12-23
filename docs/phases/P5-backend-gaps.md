@@ -41,7 +41,7 @@
 | G9 | 解析列表上每一项的"已下载 / 排队中 / 正在下载" | **已接入（2026-12-23）**：core 随节点给出 `library_state` / `task_state`，变化时发 `parse.nodes_updated`；还没有展开的稿件按分P汇总；下载进度仍取自下载任务列表 | 选择表达式 `not-in-library` 用同一套汇总规则（2026-12-23） | P5-18 |
 | G10 | 解析结果的刷新 | 收到会话的 `parse.*` 事件后，合并成一次 `parse.session_snapshot(tree)` 读整棵树，再在前端换算成视图模型 | 事件里已有增量的节点，但树投影的位置（父子、深度）需要整树才能还原；大会话（几千条）每次重读整棵树，性能待实测 | 新 |
 | G10b | 平铺视图的分组标题、筛选、排序、计数 | 都在前端对已加载的节点做（只影响显示） | 平铺投影中的分组标题项；core 侧的筛选 / 排序 / 计数 | P5-20 |
-| G11 | 默认勾选 | 用快照里每个来源的 `suggested` | 2.x `auto_select_mode` 那样的默认勾选策略（现在 core 只有"有目标取目标，否则全选"） | P5-20 |
+| G11 | 默认勾选 | **已接入（2026-12-23）**：`parse.default_selection`（链接指向的条目 / 全部但番剧只选正片 / 全部 / 不勾选），core 算出 `suggested`，设置页可以改 | 不按内容类型分别设置（2.x 的 `auto_select_conditions` 分三类） | P5-20 |
 | G12 | 条目的"试看""充电专属"等标记 | 只显示角标原文（`badge`） | 节点 / 条目 DTO 上的 `flags`（`ItemFlags` 只定义了类型） | P5-20 |
 | G13 | 事件载荷的类型 | `web/src/core/events.ts` 中按 core 的 `publish` 调用手写 | 各事件 `payload` 的 JSON Schema（现在是 `serde_json::Value`），以便和 DTO 一样生成 | 新 |
 | G14 | 配置的读写 | 只按点分键读写（`useConfigValue("extras.cover", …)`），没有类型 | `bili23-store::Config` 不在 domain 的 DTO 里，没有生成的 TypeScript 类型；`config.schema` 是运行时的，不能用于编译期检查 | 新 |
@@ -56,7 +56,7 @@
 |---|---|---|---|
 | G18 | 下载任务卡片 | `TaskSummary` 没有 UP 主、时长、来源标题（封面已补：2026-12-15 加了 `cover`，取自任务规格中建任务时的封面快照） | 标题下只显示加入时间；标签里显示内容类型 |
 | G19 | 媒体库 | L1 的条目没有封面、UP 主、作品层级（多集归到一部作品）；`LibraryListQuery` 不能按状态筛选 | 占位海报；按条目（来源键）列出；状态筛选在前端对已读出的列表做（封面与作品层级属于 P6 的 L2） |
-| G20 | 媒体库文件夹 | `RootView` 没有"现在是否可达"；只有 `library.root_reachability_changed` 事件 | 只有收到事件说不可达的文件夹才显示"未找到"横幅；刚启动时不知道 | 新 |
+| G20 | 媒体库文件夹 | **已接入（2026-12-23）**：`RootView.reachable` 给出上次检查的结果，启动后就能显示"未找到"横幅 | — |
 | G21 | 设置页代理 | **已接入（2026-12-23）**：`App::set_proxy_password / proxy_password_saved`，密码只进系统凭据库；CLI 为 `config proxy-password` | — | 已完成 |
 
 ### 2.4 未实测

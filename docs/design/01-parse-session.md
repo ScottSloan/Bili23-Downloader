@@ -339,8 +339,8 @@ ParseSession（一个标签页）
 | 2 | §3.3：会话内重复的条目建任务时去重 | 节点上有 `duplicate_in_session` 标记，但 `task_create` 按 NodeId 逐个建任务，不去重；第二个任务会被预留为 `(1)` | P4-10（W21-c）；**P4 已处理**：`task.create` 同一批中来源键相同的只建第一个，其余在 `CreateReport.duplicates` 中 |
 | 3 | §3.2 节点字段 `library_state`、`task_state`；§10 `NodesUpdated` 带媒体库状态变化 | **P5 已实现**（`crates/app/src/item_states.rs`）：由宿主用 `App::track_item_states` 启用，CLI 不启用。两个字段没有值时省略，不设 NotInLibrary / None 取值；任务状态直接用 `TaskState`，只含没有结束的任务，没有 Done-this-session；还没有展开的稿件按分P汇总 | P5-18（已完成） |
 | 4 | §3.4 第 3 条：后台空闲时可选自动展开（`parse.background_resolve`） | 只有配置键，没有读取它的代码 | P5-20 |
-| 5 | §6 第 1 条：建议选择沿用 2.x 的 `auto_select_mode` | 有目标时取目标，没有目标时全选，目标待定或不可定位时为空（`crates/app/src/session.rs:407-411`） | P5-20 |
-| 6 | §6 选择表达式的语义 | 以 `crates/app/src/selection.rs` 文件头的表为准：非番剧条目一律算作 `main`；`not-in-library` 只排除 Complete，查不了库时不过滤并在结果中标记 `library_unavailable`；只有排除子句时从 `loaded` 开始排除；`!not-in-library` 表示只保留已入库的 | P4 的 `--select` 帮助文本照此写；**P4 已处理**：`bili23 parse --select` / `download --select` 的帮助照此写 |
+| 5 | §6 第 1 条：建议选择沿用 2.x 的 `auto_select_mode` / `auto_select_conditions` | 已实现（2026-12-23），但只有一个设置 `parse.default_selection`：`target`（默认；没有目标时全选，目标待定或不可定位时为空）、`main`（全部，番剧只选正片）、`all`、`none`，不按内容类型分别设置 | P5-20 |
+| 6 | §6 选择表达式的语义 | 以 `crates/app/src/selection.rs` 文件头的表为准：非番剧条目一律算作 `main`；`not-in-library` 只排除 Complete（还没有展开的稿件按分P汇总判断，2026-12-23），查不了库时不过滤并在结果中标记 `library_unavailable`；只有排除子句时从 `loaded` 开始排除；`!not-in-library` 表示只保留已入库的 | P4 的 `--select` 帮助文本照此写；**P4 已处理**：`bili23 parse --select` / `download --select` 的帮助照此写 |
 | 7 | §7 平铺投影中插入分组标题项 | `Projection::Items` 只有条目（`crates/domain/src/session.rs:43-48`），前端要按 `parent_id` 自行插入标题 | P5-20 |
 | 8 | §9 按空闲时间休眠、重启后恢复 | `App::sweep_dormant()` 与 `App::restore_sessions()` 要由宿主主动调用（定时清扫、启动时恢复），core 内部没有定时器；只有保存会在 `shutdown` 时自动进行 | P5-20；P4 的 CLI 是短进程，不需要 |
 | 9 | §10 API 签名 | 以代码为准（`SessionSnapshot` 另有 `session_id`、`title`，字段见 `bili23_domain::SessionSnapshot`）：`open_session(title, policy)`；`add_sources(session, inputs)`；`load_range(session, source, from, to)`、`load_all(session, source, cap)`，请求间隔取自配置；`resolve_selection(session, expr)` 只收表达式 | P4 的 JSON 契约以代码为准；**P4 已处理**：CLI 按代码的签名调用 |
