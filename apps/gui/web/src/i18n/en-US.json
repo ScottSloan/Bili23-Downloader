@@ -1263,5 +1263,6 @@
  "检查更新时，本软件会把当前版本号、是否接收预发布版本和界面语言发送给更新服务（verhub.hanloth.cn），**其中不包含登录信息，也不包含任何可用于识别您个人身份的信息。**": "When checking for updates, this software sends the current version number, whether you receive pre-release versions, and the interface language to the update service (verhub.hanloth.cn). **This contains no login information and nothing that identifies you personally.**",
  "本软件不含任何形式的广告、追踪器或数据统计 SDK。若本政策在后续版本中发生变化，更新后的内容将在此处展示。": "This software contains no advertisements, trackers, or analytics SDKs of any kind. If this policy changes in a future version, the updated text will be shown here.",
  "重新解析": "Parse again",
- "在解析页打开，可以换个设置再下载": "Opens on the Parse page so you can download it with other settings"
+ "在解析页打开，可以换个设置再下载": "Opens on the Parse page so you can download it with other settings",
+ "这个链接里没有可以下载的条目": "There’s nothing to download at this link"
 }

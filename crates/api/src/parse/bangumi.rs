@@ -4,6 +4,7 @@
 //! 树：季（根）→ 章节（"正片" + 接口的 `section`）→ 剧集，序号在来源内全局连续。
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use bili23_domain::{
     BangumiRef, ContentKind, CoreError, ItemFlags, LinkKind, NodeKind, ParsedGroup, ParsedItem,
@@ -21,6 +22,9 @@ use crate::net::{ApiClient, ApiRequest};
 
 /// 预告的角标：接口没有别的字段标出预告（2.x `episode/bangumi.py:103-111`）。
 const PREVIEW_BADGE: &str = "预告";
+
+/// 季信息里没有可用的剧集时，隔多久再请求一次。
+const EMPTY_RETRY_DELAY: Duration = Duration::from_millis(800);
 
 /// 季信息 `type` → 类别键（2.x `util/common/data/bangumi_type.py`）。未知的类型为空串（2.x 为 `None`）。
 pub fn category_of(season_type: u64) -> &'static str {
@@ -47,14 +51,46 @@ pub async fn parse(api: &ApiClient, target: &BangumiRef) -> Result<Outcome, Core
         BangumiRef::Season(ss) => ("season_id", ss, None),
         BangumiRef::Media(md) => ("season_id", media_to_season(api, md).await?, None),
     };
-    let v = api
-        .json(&ApiRequest::new(&endpoints::PGC_SEASON).param(key, id.to_string()))
-        .await?;
-    let result = v
-        .get("result")
-        .filter(|r| r.is_object())
-        .ok_or_else(|| schema("P04", "missing result"))?;
-    Ok(Outcome::Source(Box::new(build(result, current))))
+    let req = ApiRequest::new(&endpoints::PGC_SEASON).param(key, id.to_string());
+    let v = api.json(&req).await?;
+    let result = season_result(&v).ok_or_else(|| schema("P04", "missing result"))?;
+    let src = build(result, current);
+    if !src.root.items().is_empty() {
+        return Ok(Outcome::Source(Box::new(src)));
+    }
+    // 接口偶尔返回成功、却没有可用的剧集（2026-12-23 实测同一季十几次里出现一次），隔一会儿再要一次；
+    // 仍然是空的就照实返回：确实有还没上架剧集的季
+    log_empty(id, result);
+    tokio::time::sleep(EMPTY_RETRY_DELAY).await;
+    let again = match api.json(&req).await {
+        Ok(v) => season_result(&v).map(|r| build(r, current)),
+        // 第一次的结果仍然有效，不因为重试失败而报错
+        Err(e) => {
+            tracing::warn!(season = id, error = %e, "retry of empty season failed");
+            None
+        }
+    };
+    Ok(Outcome::Source(Box::new(
+        again.filter(|s| !s.root.items().is_empty()).unwrap_or(src),
+    )))
+}
+
+fn season_result(v: &Value) -> Option<&Value> {
+    v.get("result").filter(|r| r.is_object())
+}
+
+/// 记下空响应的形状（只有数量，没有内容），用来分清是没有给剧集，还是剧集缺字段被整章剔除。
+fn log_empty(id: u64, result: &Value) {
+    let eps = arr(result, "episodes");
+    let lacks = |k: &str| eps.iter().filter(|e| e.get(k).is_none()).count();
+    tracing::warn!(
+        id,
+        episodes = eps.len(),
+        without_bvid = lacks("bvid"),
+        without_cid = lacks("cid"),
+        sections = arr(result, "section").len(),
+        "season has no usable episodes, retrying once"
+    );
 }
 
 /// md 号换 `season_id`（P03；2.x `parser/bangumi.py:24-35`）。
@@ -408,7 +444,7 @@ mod tests {
     async fn media_link_resolves_season_first() {
         let (api, t) = scripted(vec![
             json!({"code": 0, "result": {"media": {"season_id": 28}}}),
-            json!({"code": 0, "result": {"season_title": "S", "type": 2, "episodes": []}}),
+            json!({"code": 0, "result": {"season_title": "S", "type": 2, "episodes": [ep(1, 11, "")]}}),
         ]);
         let Outcome::Source(src) = parse(&api, &BangumiRef::Media(7)).await.unwrap() else {
             panic!("应当给出来源");
@@ -422,7 +458,7 @@ mod tests {
     #[tokio::test]
     async fn episode_link_and_schema_errors() {
         let (api, t) = scripted(vec![
-            json!({"code": 0, "result": {"episodes": [{"ep_id": 1}]}}),
+            json!({"code": 0, "result": {"episodes": [ep(1, 11, "")]}}),
         ]);
         let Outcome::Source(src) = parse(&api, &BangumiRef::Episode(9)).await.unwrap() else {
             panic!("应当给出来源");
@@ -435,5 +471,35 @@ mod tests {
         let (api, _) = scripted(vec![json!({"code": 0})]);
         let e = parse(&api, &BangumiRef::Season(1)).await.unwrap_err();
         assert_eq!(e.code, bili23_domain::ErrorCode::ParseSchemaChanged);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn empty_season_is_requested_once_more() {
+        let empty = json!({"code": 0, "result": {"season_title": "S", "episodes": []}});
+        let full = json!({"code": 0, "result": {"season_title": "S", "episodes": [ep(1, 11, "")]}});
+        let items = |o: Outcome| match o {
+            Outcome::Source(src) => (src.title.clone(), src.root.items().len()),
+            _ => panic!("应当给出来源"),
+        };
+        // 第一次为空，第二次有
+        let (api, t) = scripted(vec![empty.clone(), full.clone()]);
+        let got = parse(&api, &BangumiRef::Season(9)).await.unwrap();
+        assert_eq!(items(got), ("S".to_owned(), 1));
+        assert_eq!(t.seen.lock().unwrap().len(), 2);
+        // 剧集缺字段，被整章剔除，也算空
+        let broken =
+            json!({"code": 0, "result": {"season_title": "S", "episodes": [{"ep_id": 1}]}});
+        let (api, _) = scripted(vec![broken, full]);
+        let got = parse(&api, &BangumiRef::Season(9)).await.unwrap();
+        assert_eq!(items(got).1, 1);
+        // 一直为空：照实返回，只多请求一次
+        let (api, t) = scripted(vec![empty.clone(), empty.clone()]);
+        let got = parse(&api, &BangumiRef::Season(9)).await.unwrap();
+        assert_eq!(items(got), ("S".to_owned(), 0));
+        assert_eq!(t.seen.lock().unwrap().len(), 2);
+        // 重试失败：保留第一次的结果
+        let (api, _) = scripted(vec![empty, json!({"code": -404, "message": "x"})]);
+        let got = parse(&api, &BangumiRef::Season(9)).await.unwrap();
+        assert_eq!(items(got).1, 0);
     }
 }

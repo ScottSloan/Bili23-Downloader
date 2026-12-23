@@ -37,6 +37,7 @@ import {
   CheckmarkCircle16Filled,
   ArrowClockwise20Regular,
   ErrorCircle16Filled,
+  DocumentDismiss24Regular,
   ErrorCircle24Regular,
   MoreHorizontal16Regular,
   Checkmark16Regular,
@@ -801,6 +802,8 @@ export function ParsePage() {
   const onlyFailed = onlySource?.state === "failed" ? onlySource : undefined;
   // 互动视频要先读取剧情分支才有条目
   const onlyBranch = onlySource?.interactive && !onlySource.interactive.count ? onlySource : undefined;
+  // 解析成功但一个条目也没有（例如还没有上架剧集的番剧、空的收藏夹）
+  const onlyEmpty = onlySource?.state === "loaded" && !onlyBranch && !onlySource.groups.some((g) => g.items.length) ? onlySource : undefined;
 
   return (
     <div className={s.root}>
@@ -1018,6 +1021,18 @@ export function ParsePage() {
             ) : onlyBranch ? (
               <div className={s.viewLayer}>
                 <InteractiveHint src={onlyBranch} sessionId={session.id} />
+              </div>
+            ) : onlyEmpty ? (
+              <div className={s.viewLayer}>
+                <EmptyHint
+                  icon={<DocumentDismiss24Regular />}
+                  text={tr`这个链接里没有可以下载的条目`}
+                  action={
+                    <Button icon={<ArrowClockwise20Regular />} onClick={() => void retrySource(session.id, onlyEmpty.id).catch((e: unknown) => notify.error(e, tr`重新解析失败`))}>
+                      {tr`重新解析`}
+                    </Button>
+                  }
+                />
               </div>
             ) : noHit ? (
               <div className={s.viewLayer}>

@@ -4,12 +4,13 @@
  * 从一个视图"飞"到另一个视图的对应位置，帮助用户理解"这是同一批条目"（ADR-008 的布局动画）。
  */
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, Checkbox, Text, Tooltip, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { Button, Checkbox, Text, Tooltip, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import {
   ChevronDown16Regular,
   ChevronRight16Regular,
   ErrorCircle20Regular,
   ArrowClockwise16Regular,
+  Checkmark12Filled,
   Location16Filled,
 } from "@fluentui/react-icons";
 import { motion } from "motion/react";
@@ -85,6 +86,20 @@ const useStyles = makeStyles({
     borderRadius: "6px",
   },
   checkOn: { opacity: 1 },
+  // 尺寸、颜色与 Fluent 的 Checkbox 一致：32px 的点击范围，中间 16px 的方框
+  pick: { width: "32px", height: "32px", display: "grid", placeItems: "center", flexShrink: 0, cursor: "pointer" },
+  pickBox: {
+    width: "16px",
+    height: "16px",
+    boxSizing: "border-box",
+    display: "grid",
+    placeItems: "center",
+    border: `1px solid ${tokens.colorNeutralStrokeAccessible}`,
+    borderRadius: tokens.borderRadiusSmall,
+    color: tokens.colorNeutralForegroundInverted,
+  },
+  pickBoxOn: { background: tokens.colorCompoundBrandBackground, ...shorthands.borderColor(tokens.colorCompoundBrandBackground) },
+  pickBoxDisabled: { ...shorthands.borderColor(tokens.colorNeutralStrokeDisabled) },
   cardText: { padding: "8px 10px 10px", display: "grid", gap: "4px", minHeight: 0 },
   // 无底框卡片（简约）：只有封面与文字，选中时封面外圈描边
   cardFlat: {
@@ -192,7 +207,7 @@ const useStyles = makeStyles({
     ":hover": { background: "color-mix(in srgb, var(--b23-brand) 16%, transparent)" },
   },
   treeRowDisabled: { opacity: 0.6, cursor: "not-allowed" },
-  treeCheck: { display: "flex", alignItems: "center", alignSelf: "stretch" },
+  treeCheck: { display: "flex", alignItems: "center", justifyContent: "center", alignSelf: "stretch", height: "auto" },
   treeThumb: { width: "48px", height: "27px", borderRadius: "var(--b23-r-s)", overflow: "hidden", flexShrink: 0, position: "relative" },
   treeBadges: { display: "flex", alignItems: "center", gap: "4px", overflow: "hidden" },
   treeTitle: { flex: 1, minWidth: 0 },
@@ -257,19 +272,21 @@ function pickKey(e: React.KeyboardEvent, disabled: boolean, pick: (m: PickMods) 
 
 /**
  * 条目上的勾选框：点它 = 切换这一项，不影响其他已选条目。
- * 里面的 Checkbox 只负责显示：焦点、按键、读屏都在整张卡片 / 整行（role="checkbox"）上，不再单独占一个 Tab 位。
+ * 这里只画出样子：焦点、按键、读屏都在整张卡片 / 整行（role="checkbox"）上，不单独占一个 Tab 位。
+ * 不用 Fluent 的 Checkbox：长列表滚动时每行都要新建，它的开销占了相当一部分。
  */
 function PickBox({ checked, disabled = false, className, onPick }: { checked: boolean; disabled?: boolean; className: string; onPick: (m: PickMods) => void }) {
+  const s = useStyles();
   return (
     <span
-      className={className}
+      className={mergeClasses(s.pick, className)}
       data-no-marquee
       onClick={(e) => {
         e.stopPropagation();
         if (!disabled) onPick(mods(e, true));
       }}
     >
-      <Checkbox checked={checked} disabled={disabled} tabIndex={-1} input={{ "aria-hidden": true }} style={{ pointerEvents: "none" }} />
+      <span className={mergeClasses(s.pickBox, checked && s.pickBoxOn, disabled && s.pickBoxDisabled)}>{checked && <Checkmark12Filled />}</span>
     </span>
   );
 }
@@ -543,6 +560,8 @@ export function CardView({ session, selection, onToggle, onPick, onBox, onMenu, 
         estimate={estimate}
         isSticky={isSticky}
         isBoundary={isSource}
+        // 一行好几张卡片，封面也大：只多渲染两行
+        overscan={2}
         measureKey={`${cols}-${Math.round(cardH)}-${collapsed.size}`}
         onScrollEl={setEl}
         scrollTo={scrollTo}
