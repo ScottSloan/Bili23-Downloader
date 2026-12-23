@@ -85,7 +85,7 @@
 | P5-01 | NSIS 卸载程序签名（`bundle.windows.signCommand`） | 仍有效 | STATUS §4；ADR-005"P0 实测与回填"；P0 报告 §4 | |
 | P5-02 | "数据根目录与 Tauri path API 一致"的断言 | 仍有效 | STATUS §4；P1 清单第 8 项；P1 报告 §4 | |
 | P5-03 | 登录的真实流程：短信（WebView 中完成极验）；扫码真实走查；扫码与短信接口字段的人工核对 | 仍有效；**可合并** | STATUS §4（短信）；P2 清单 Q12、第 4 项"风险"；P2 报告 §4（扫码 U5 ☆） | 短信已登记，扫码与字段核对未登记，合成一条。P4：CLI 只做扫码与导入 Cookie（P4 清单 Q6），扫码已在干净环境验收中真实走过一次（P4 报告 §2） |
-| P5-04 | 自定义命名规则的存储（`naming.bindings` 指向的规则库）与 `naming.import_v2` 的入口 | 仍有效；统一为 P5（拍板 #4） | STATUS §4；P3 报告 §3、§7 | 规则库与编辑器一起做；P4 的 `config` 命令不涉及规则库 |
+| P5-04 | 自定义命名规则的存储（`naming.bindings` 指向的规则库）与 `naming.import_v2` 的入口 | 已完成（2026-12-23，P5 收尾时移入已完成） | STATUS §4；P3 报告 §3、§7 | `crates/app/src/naming_rules.rs`；规则存在配置目录的 `naming-rules.json`；`crates/app/tests/naming_rules.rs` |
 | P5-05 | GUI 侧性能：解析列表渲染、冷启动、常驻内存，加上 WebView 后重测峰值内存 | 仍有效；**可合并** | STATUS §4（GUI 渲染）；R7 §3、§4；R7 §5.2；P3 清单 Q16③ ☆ | |
 | P5-06 | macOS / Linux 的性能基线 | 前提被取代 → **已改写**（拍板 #5） | STATUS §4；R7 §3 | 有实机时在本机测；没有就不做，3.0 发布清单注明只有 Windows 的基线 |
 | P5-07 ☆ | 解析会话按总内存预算触发休眠 | 仍有效 | 草案 01 §9；P2 清单 W6 | 与 STATUS 第 3 节 W10 一起在 P5 实测后定 |
@@ -103,7 +103,7 @@
 | P5-19 ☆ | `task.queue_drained` 的事件类别：ADR-006 写"通知"，代码是 `EventClass::State` | 仍有效 | ADR-006 §4；`crates/domain/src/event.rs:106` | 与 W10（进度事件频率）一起定 |
 | P5-20 ☆ | 解析会话中设计了、P2/P3 没有实现的部分：默认勾选策略（2.x 的 `auto_select_mode`，现在是"有目标取目标，否则全选"）；平铺投影中的分组标题项（现在只有条目）；`parse.background_resolve` 只有配置键、没有功能；`SourceStateChanged` 的"重定向""等待 wbi 密钥"子状态；节点的 `flags`（`ItemFlags`：试看、合作、充电等）只定义了类型，没有挂到任何节点或条目 DTO 上；休眠清扫 `sweep_dormant` 与启动恢复 `restore_sessions` 要由宿主主动调用 | 仍有效 | 草案 01 §3.2、§3.4、§6、§7、§9、§10；`crates/app/src/session.rs:407-411`、`parse_ops.rs:496,796,948`；`crates/domain/src/content.rs` 的 `ItemFlags` | GUI 宿主负责定时清扫与启动恢复 |
 | P5-21 ☆ | GUI 的名称：`tauri.conf.json` 的 `productName` 与窗口标题是"Bili23 Downloader Next"，ADR-002 要求界面显示名为"Bili23 Downloader"；Linux 包名 `bili23`、desktop 文件与 WM_CLASS 用 `com.scottsloan.bili23.next` 没有配置覆盖，要实际构建核实 | 仍有效 | ADR-002 §1；`apps/gui/src-tauri/tauri.conf.json`；`tauri.release-linux.conf.json` | P0 空壳的遗留 |
-| P5-22 | App 的 `naming.variables / preview / validate` 用例与通知收件箱 `notice.pending / dismiss`（原 P4-08 的一部分） | 仍有效（P4 清单 Q7） | ADR-006 §2；P4-08 | 没有 CLI 命令使用，与命名编辑器、通知界面一起做；sticky 通知目前只经事件流送达 |
+| P5-22 | App 的 `naming.variables / preview / validate` 用例与通知收件箱 `notice.pending / dismiss`（原 P4-08 的一部分） | `naming.*` 已完成（2026-12-23）；通知收件箱仍有效（P4 清单 Q7） | ADR-006 §2；P4-08 | 没有 CLI 命令使用，与命名编辑器、通知界面一起做；sticky 通知目前只经事件流送达 |
 | P5-23 | `bili23 config import` / 设置页导入配置：迁移与校验 | 仍有效（P4 清单 Q8） | P4-03；ledger 第 17 行 | P4 只做导出（不含凭据） |
 | P5-24 | 日志的 span（`session_id`、`task_id`、`url_kind`）与事件覆盖面：P4 只记了任务结束、风控信号、接口失败等少数事件，没有任何 span；按天滚动的日志文件由 `tracing-appender` 创建，没有单独收紧为 0600（只收紧了日志目录 0700，崩溃报告为 0600） | 仍有效（2026-12-01 登记） | P4 报告 §4 第 7 条；P4 清单 2.3 节；Plan 10.3；`crates/app/src/logging.rs` | 随 GUI 的诊断需求补充；与 P5-17 的诊断包一起做 |
 | P5-25 | 查重策略 `find_first`（"文件缺失"时先查找文件）没有实现：配置为 `find_first` 时，流水线不查找，交互时当作询问、非交互时跳过；而回答时 `task_resolve_conflicts` 拒绝 `proceed` 与 `find_first`，"缺失"情形只剩"跳过"可选，用户没法选重新下载。默认值 `proceed` 不受影响 | 仍有效（2026-12-01 登记；代码缺陷，读码推出） | 草案 03 §6.2；`crates/domain/src/library.rs` 的 `DedupCase::allowed_actions`；`crates/app/src/pipeline.rs` 查重第 2 检查点；`crates/app/src/tasks.rs` 的 `task_resolve_conflicts` | 二选一：实现查找（复用 `library.find_moved`），或先从可选值中去掉 `find_first` |

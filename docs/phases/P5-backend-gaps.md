@@ -25,7 +25,7 @@
 
 | # | 功能 | 界面现在的做法 | 缺的是什么 | 条目 |
 |---|---|---|---|---|
-| G1 | 命名规则编辑器、规则库、按内容类型绑定规则 | 编辑器保留 UI demo 的本地实现，规则只在本次运行中存在，页面顶部提示"还没有接入下载"；下载选项对话框不再提供选规则，下载时 core 用内置默认规则（`builtin.<上下文>`）；"从 2.x 规则转换"按钮禁用 | `naming.variables / preview / validate` 用例、规则库的存储与 `naming.bindings` 的写入、`naming.import_v2` 的入口 | P5-04、P5-22 |
+| G1 | 命名规则编辑器、规则库、按内容类型绑定规则 | **已接入（2026-12-23）**：规则库、绑定、变量目录、校验与预览、文本视图、2.x 规则转换都用 `naming.*`；下载选项可以临时改用一条规则并预览路径 | 可视化视图还不能编辑 FirstOf 与跨行拖动（可以在文本视图里改） | P5-04、P5-22 |
 | G2 | 起始页"我的收藏"中的追番；全局搜索的"收藏"分组 | 稍后再看、历史记录用 core 的伪链接；自己的收藏夹与订阅的收藏夹、合集已经接入（2026-12-16：新用例 `account.folders`，取 P11、P12，略去已失效的合集）；追番不列出；搜索没有"收藏"分组 | 追番（P13）的 app 用例；全局搜索按收藏夹名字搜索要用 `account.folders` 的结果（前端还没有接） | P5-08 |
 | G3 | 通知收件箱（sticky 通知的列表与关闭） | 只在收到 `notice` 事件时刷新宿主状态（风控暂停横幅） | `notice.pending / dismiss` | P5-22 |
 | G4 | 设置页"导出诊断信息" | 去掉 | `doctor --bundle`（脱敏诊断包） | P5-17 |
@@ -71,4 +71,4 @@
 - `release.yml` 的三个 GUI 构建作业加装 Node 24 与 pnpm（corepack，版本取 `apps/gui/web/package.json` 的 `packageManager`），
   因为 `tauri build` 的 `beforeBuildCommand` 现在要构建 `apps/gui/web`。`ci.yml` 不需要改：普通 `cargo clippy`
   走开发模式，不需要 `web/dist`（已在本机确认）。
-- 前端不再有任何模拟数据（`src/mock/` 已删除）；命名编辑器的本地实现移到 `pages/naming/rules.ts` 与 `store/naming.ts`。
+- 前端不再有任何模拟数据（`src/mock/` 已删除）；命名编辑器的示例规则与本地渲染也已删除（2026-12-23），`pages/naming/rules.ts` 只做 AST 与片段的转换和文案。
