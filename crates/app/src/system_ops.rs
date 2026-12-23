@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bili23_domain::{
-    CheckStatus, CoreError, DoctorCheck, DoctorReport, ErrorCode, PathsView, UpdateInfo,
-    VersionInfo,
+    CheckStatus, CoreError, DoctorCheck, DoctorReport, ErrorCode, LegacyInstall, PathsView,
+    UpdateInfo, VersionInfo,
 };
 use serde_json::{Map, Value, json};
 
@@ -81,6 +81,31 @@ impl App {
             os: std::env::consts::OS.to_owned(),
             arch: std::env::consts::ARCH.to_owned(),
         }
+    }
+
+    /// `system.legacy_install`：已安装的 1.x / 2.x（ADR-002 第 4 节）。Windows 由安装程序检测，这里总是 `None`。
+    pub async fn system_legacy_install(&self) -> Option<LegacyInstall> {
+        tokio::task::spawn_blocking(bili23_platform::legacy::detect)
+            .await
+            .unwrap_or_default()
+    }
+
+    /// `system.legacy_trash`：把检测到的旧版移到废纸篓，不碰它的数据。要先由用户确认。
+    ///
+    /// # Errors
+    ///
+    /// 没有可以移走的旧版（`IO_NOT_FOUND`）；移动失败（`IO_TRASH_UNSUPPORTED`）。
+    pub async fn system_legacy_trash(&self) -> Result<(), CoreError> {
+        // 重新检测一次，不接受调用方给出的路径
+        let path = self
+            .system_legacy_install()
+            .await
+            .filter(|l| l.can_trash)
+            .and_then(|l| l.path)
+            .ok_or_else(|| CoreError::new(ErrorCode::IoNotFound, "no legacy app to remove"))?;
+        tokio::task::spawn_blocking(move || bili23_platform::trash::trash(Path::new(&path)))
+            .await
+            .map_err(|e| CoreError::new(ErrorCode::Internal, e.to_string()))?
     }
 
     /// `system.check_update`（ADR-005 §4、R2 U1）：问一次 verhub。自动检查（`manual == false`）时命中

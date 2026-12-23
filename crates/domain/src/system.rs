@@ -139,3 +139,16 @@ impl DoctorReport {
         self.checks.iter().all(|c| c.status != CheckStatus::Fail)
     }
 }
+
+/// 检测到的 1.x / 2.x 安装（`system.legacy_install`，ADR-002 第 4 节）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct LegacyInstall {
+    /// 版本号；读不到时为空
+    pub version: Option<String>,
+    /// 安装位置
+    pub path: Option<String>,
+    /// 可以由 `system.legacy_trash` 移到废纸篓（macOS）
+    pub can_trash: bool,
+    /// 卸载命令，由用户自己在终端中运行（Linux）
+    pub uninstall_command: Option<String>,
+}
