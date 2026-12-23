@@ -84,6 +84,16 @@ const useStyles = makeStyles({
   },
 });
 
+type LanguagePref = "auto" | "zh-CN" | "zh-TW" | "en-US";
+/** 语言名用各自的文字写，换错语言也认得出来 */
+const LANGUAGES = [
+  ["auto", "跟随系统"],
+  ["zh-CN", "简体中文"], // i18n-ignore
+  ["zh-TW", "繁體中文"], // i18n-ignore
+  ["en-US", "English"],
+] as const;
+const ZOOMS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2].map((z) => [String(z), `${Math.round(z * 100)}%`] as const);
+
 const SECTIONS = [
   { id: "appearance", title: "外观", icon: <PaintBrush20Regular /> },
   { id: "parse", title: "解析", icon: <Search20Regular /> },
@@ -237,6 +247,18 @@ export function SettingsPage() {
   const ffmpegDir = useConfigOptional<string>("postprocess.ffmpeg_dir");
   const includePrerelease = useConfigValue("update.include_prerelease", false);
 
+  const language = useConfigValue<LanguagePref>("ui.language", "auto");
+  const { zoom, setZoom, keepHistory, setKeepHistory } = useUi();
+  const changeLanguage = async (v: LanguagePref) => {
+    if (v === language) return;
+    try {
+      await setConfig("ui.language", v);
+      location.reload();
+    } catch (e) {
+      notify.error(e, "设置没有保存");
+    }
+  };
+
   const [roots, setRoots] = useState<RootView[] | null>(null);
   useEffect(() => {
     library.roots().then(setRoots).catch(() => setRoots([]));
@@ -385,6 +407,12 @@ export function SettingsPage() {
             <Radio value="expanded" label="展开" />
           </RadioGroup>
         </Item>
+        <Item label="语言" desc="更改后界面会重新载入">
+          <Dd options={LANGUAGES} value={language} disabled={!configLoaded} onChange={(v) => void changeLanguage(v)} />
+        </Item>
+        <Item label="界面缩放">
+          <Dd options={ZOOMS} value={String(zoom)} onChange={(v) => setZoom(Number(v))} />
+        </Item>
         <Item label="减少动态效果">
           <RadioGroup layout="horizontal" value={motionPref} onChange={(_, d) => setMotion(d.value as typeof motionPref)}>
             <Radio value="system" label="跟随系统" />
@@ -420,6 +448,9 @@ export function SettingsPage() {
         </Item>
         <Item label="识别剪贴板中的链接" desc="复制 B 站链接、分享文案或 BV 号后，回到窗口时在新标签页中解析">
           <Switch checked={clipboardWatch} onChange={(_, d) => void toggleClipboardWatch(d.checked)} />
+        </Item>
+        <Item label="保留解析记录" desc="在新标签页里列出解析过的链接；关闭时清除已有的记录">
+          <Switch checked={keepHistory} onChange={(_, d) => setKeepHistory(d.checked)} />
         </Item>
         <Item label="重新打开程序时恢复解析标签页" desc="只恢复链接与已加载的页，内容会重新解析">
           <Switch disabled={!configLoaded} checked={restoreSessions} onChange={(_, d) => save("parse.restore_sessions", d.checked)} />

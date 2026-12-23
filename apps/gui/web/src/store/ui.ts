@@ -4,6 +4,7 @@
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import type { LinkKind } from "../core/types.gen";
 import type { CardStyle, ColorMode, DirectionId } from "../theme/directions";
 import { uiPrefsStorage } from "./uiPrefsStorage";
 
@@ -34,15 +35,19 @@ export const DEFAULT_TREE_COLUMNS: TreeColumnPref[] = [
   { key: "up", show: false },
 ];
 /** 列表视图按哪一列排序；null 是原来的顺序 */
-/** 最近解析（新标签页里列出，点一下重新解析）：只是界面上的输入历史，不是解析结果 */
+/** 一条解析记录（新标签页里列出，点一下重新解析）：只是界面上的输入历史，不是解析结果 */
 export interface RecentParse {
   title: string;
-  kind: string;
+  kind: LinkKind | null;
   url: string;
   time: number;
 }
 
-const RECENT_MAX = 8;
+/** 解析记录最多保留的条数 */
+const HISTORY_MAX = 300;
+
+/** 下载列表的排序依据 */
+export type DownloadSort = { key: "created" | "title" | "size" | "progress"; dir: "asc" | "desc" };
 
 export type SortState = { key: TreeColumnKey; dir: "asc" | "desc" } | null;
 
@@ -62,7 +67,13 @@ interface UiState {
   treeColumns: TreeColumnPref[];
   /** 首次启动告知已经看过 */
   firstRunSeen: boolean;
+  /** 解析记录（新的在前），起始页列出最近几条 */
   recentParses: RecentParse[];
+  /** 是否保留解析记录（2.x 的 parse_history） */
+  keepHistory: boolean;
+  /** 界面缩放（2.x 的 display_scaling），1 为系统的大小 */
+  zoom: number;
+  downloadSort: DownloadSort;
   /** 点"下载"时先弹出下载选项（2.x 的习惯；可以在对话框或设置里关掉） */
   askDownloadOptions: boolean;
   /** 回到窗口时识别剪贴板中的链接并解析（2.x 的 monitor_clipboard，默认关闭） */
@@ -87,7 +98,11 @@ interface UiState {
   setFirstRunSeen: () => void;
   /** 记一条最近解析（同一个链接只留最新的一条） */
   addRecentParse: (r: RecentParse) => void;
+  removeRecentParse: (url: string) => void;
   clearRecentParses: () => void;
+  setKeepHistory: (v: boolean) => void;
+  setZoom: (v: number) => void;
+  setDownloadSort: (v: Partial<DownloadSort>) => void;
   setAskDownloadOptions: (v: boolean) => void;
   setClipboardWatch: (v: boolean) => void;
   setConfirmAnonymous: (v: boolean) => void;
@@ -110,6 +125,9 @@ export const useUi = create<UiState>()(
       treeColumns: DEFAULT_TREE_COLUMNS,
       firstRunSeen: false,
       recentParses: [],
+      keepHistory: true,
+      zoom: 1,
+      downloadSort: { key: "created", dir: "desc" },
       askDownloadOptions: true,
       clipboardWatch: false,
       confirmAnonymous: true,
@@ -128,7 +146,12 @@ export const useUi = create<UiState>()(
       setDefaultView: (defaultView) => set({ defaultView }),
       setTreeColumns: (treeColumns) => set({ treeColumns }),
       setFirstRunSeen: () => set({ firstRunSeen: true }),
-      addRecentParse: (r) => set((s) => ({ recentParses: [r, ...s.recentParses.filter((x) => x.url !== r.url)].slice(0, RECENT_MAX) })),
+      addRecentParse: (r) =>
+        set((s) => (s.keepHistory ? { recentParses: [r, ...s.recentParses.filter((x) => x.url !== r.url)].slice(0, HISTORY_MAX) } : s)),
+      removeRecentParse: (url) => set((s) => ({ recentParses: s.recentParses.filter((x) => x.url !== url) })),
+      setKeepHistory: (keepHistory) => set(keepHistory ? { keepHistory } : { keepHistory, recentParses: [] }),
+      setZoom: (zoom) => set({ zoom }),
+      setDownloadSort: (v) => set((s) => ({ downloadSort: { ...s.downloadSort, ...v } })),
       clearRecentParses: () => set({ recentParses: [] }),
       setAskDownloadOptions: (askDownloadOptions) => set({ askDownloadOptions }),
       setClipboardWatch: (clipboardWatch) => set({ clipboardWatch }),
@@ -152,6 +175,9 @@ export const useUi = create<UiState>()(
         treeColumns: s.treeColumns,
         firstRunSeen: s.firstRunSeen,
         recentParses: s.recentParses,
+        keepHistory: s.keepHistory,
+        zoom: s.zoom,
+        downloadSort: s.downloadSort,
         askDownloadOptions: s.askDownloadOptions,
         clipboardWatch: s.clipboardWatch,
         confirmAnonymous: s.confirmAnonymous,

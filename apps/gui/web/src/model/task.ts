@@ -73,6 +73,8 @@ export interface Task {
   /** 当前阶段的说明，例如"正在取流""正在合并" */
   stage?: string;
   error?: string;
+  /** 失败后会自动重试：重试的时刻与第几次（2.x 的重试倒计时） */
+  autoRetry?: { at: number; attempt: number };
   /** 完成但有警告时的说明 */
   warning?: string;
   /** 跳过的原因 */
@@ -138,6 +140,11 @@ export function taskOf(t: TaskSummary): Task {
     speed: 0,
     stage: STAGE_OF[t.state],
     error: err?.code ? describeError(err) : undefined,
+    // 时刻已过说明是上次运行留下的，不会再自动重试
+    autoRetry:
+      t.state === "failed" && typeof o.auto_retry_at_ms === "number" && o.auto_retry_at_ms > Date.now()
+        ? { at: o.auto_retry_at_ms, attempt: Number(o.attempt ?? 1) }
+        : undefined,
     warning: warningText(o.warnings),
     skipReason: reason ? (SKIP_TEXT[str(reason.kind) ?? ""] ?? "已跳过") : t.state === "skipped" ? "已跳过" : undefined,
     question: t.state === "awaiting_decision" ? (obj(o.question) as DedupQuestion | undefined) : undefined,

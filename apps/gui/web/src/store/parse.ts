@@ -12,7 +12,7 @@ import { parse as parseApi } from "../core/api";
 import { onEvent, waitOperation, type CoreEvent } from "../core/events";
 import { errorText } from "../core/errors";
 import type { SessionSnapshot } from "../core/types.gen";
-import { buildSession, kindLabelOf, leaves, type Hints, type ParseSession } from "../model/parse";
+import { buildSession, leaves, type Hints, type ParseSession } from "../model/parse";
 import { useDownloads } from "./tasks";
 import { useUi, type SortState, type ViewMode } from "./ui";
 
@@ -130,7 +130,7 @@ export const useParse = create<ParseState>((set, get) => {
     for (const src of snap.sources) {
       if (!freshSources.has(src.source_id) || src.state !== "loaded") continue;
       freshSources.delete(src.source_id);
-      useUi.getState().addRecentParse({ title: src.title || src.input, kind: kindLabelOf(src.link_kind), url: src.input, time: Date.now() });
+      useUi.getState().addRecentParse({ title: src.title || src.input, kind: src.link_kind ?? null, url: src.input, time: Date.now() });
     }
   };
 

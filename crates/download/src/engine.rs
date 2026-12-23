@@ -1042,6 +1042,8 @@ impl Actor {
             let factor = 2u32.saturating_pow(rt.attempts - 1);
             let wait = (self.cfg.retry_base * factor).min(self.cfg.retry_cap);
             detail["auto_retry_in_secs"] = json!(wait.as_secs_f64());
+            let wait_ms = i64::try_from(wait.as_millis()).unwrap_or(i64::MAX);
+            detail["auto_retry_at_ms"] = json!(now_ms().saturating_add(wait_ms));
             detail["attempt"] = json!(rt.attempts);
             let epoch = rt.record.generation;
             let mtx = self.mtx.clone();

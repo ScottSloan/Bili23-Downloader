@@ -3174,7 +3174,7 @@ id: TaskId
 export interface TaskTransition {
 /**
  * 附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，
- * 自动重试排队时为 `{"auto_retry_in_secs": n, "attempt": k}`
+ * 自动重试排队时为 `{"auto_retry_in_secs": n, "auto_retry_at_ms": t, "attempt": k}`
  */
 detail?: {
 [k: string]: unknown | undefined

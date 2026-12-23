@@ -5898,7 +5898,7 @@
       "description": "一次状态迁移（`task.state_changed` 的载荷，可以批量携带多项；ADR-006 §4\"不丢、不覆盖\"）。",
       "properties": {
         "detail": {
-          "description": "附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，\n自动重试排队时为 `{\"auto_retry_in_secs\": n, \"attempt\": k}`"
+          "description": "附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，\n自动重试排队时为 `{\"auto_retry_in_secs\": n, \"auto_retry_at_ms\": t, \"attempt\": k}`"
         },
         "from": {
           "anyOf": [

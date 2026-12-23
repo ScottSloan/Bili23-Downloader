@@ -50,7 +50,7 @@ import {
   ErrorCircle20Filled,
   Info20Regular,
 } from "@fluentui/react-icons";
-import { useDefaultOutputDir, useDownloads, useUi } from "../../store";
+import { useDefaultOutputDir, useDownloads, useUi, type DownloadSort } from "../../store";
 import { library } from "../../core/api";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { useNotify } from "../../components/notify";
@@ -155,8 +155,8 @@ const useStyles = makeStyles({
 
 type Filter = "all" | "active" | "failed" | "done";
 const SECTIONS: { key: string; title: string; match: (t: Task) => boolean }[] = [
-  { key: "active", title: "进行中", match: (t) => ACTIVE_STATUSES.includes(t.status) },
-  { key: "failed", title: "需要处理", match: (t) => ATTENTION_STATUSES.includes(t.status) },
+  { key: "active", title: "进行中", match: (t) => ACTIVE_STATUSES.includes(t.status) || !!t.autoRetry },
+  { key: "failed", title: "需要处理", match: (t) => ATTENTION_STATUSES.includes(t.status) && !t.autoRetry },
   { key: "done", title: "已结束", match: (t) => DONE_STATUSES.includes(t.status) },
 ];
 
@@ -170,7 +170,7 @@ const EMPTY_TEXT: Record<Filter, string> = {
   done: "还没有结束的任务",
 };
 
-type SortKey = "created" | "title" | "size" | "progress";
+type SortKey = DownloadSort["key"];
 const SORT_LABEL: Record<SortKey, string> = { created: "加入时间", title: "标题", size: "文件大小", progress: "下载进度" };
 
 type Row = { kind: "section"; key: string; title: string; ids: string[] } | { kind: "task"; key: string; t: Task };
@@ -237,6 +237,18 @@ function TaskTags({ t }: { t: Task }) {
   );
 }
 
+/** 自动重试的倒计时，每秒更新一次 */
+function RetryCountdown({ at, attempt }: { at: number; attempt: number }) {
+  const s = useStyles();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const left = Math.max(0, Math.ceil((at - now) / 1000));
+  return <span className={s.statusLine}>{left ? `${left} 秒后自动重试（第 ${attempt} 次）` : "正在重试"}</span>;
+}
+
 /**
  * 右侧状态区（2.x 的 getStatusText）：进行中的任务是"进度条 + 百分比"，下面一行是
  * "阶段 · 已下载 / 总大小 · 速度 · 剩余时间"，状态词总在最前；完成后是"大小 · 完成时间"；失败显示原因。
@@ -289,10 +301,14 @@ function StatusCell({ t, onResolve }: { t: Task; onResolve: () => void }) {
             {t.error ?? "下载失败"}
           </span>
         </span>
-        {kept && (
-          <span className={s.statusLine} title={kept}>
-            {kept}
-          </span>
+        {t.autoRetry ? (
+          <RetryCountdown {...t.autoRetry} />
+        ) : (
+          kept && (
+            <span className={s.statusLine} title={kept}>
+              {kept}
+            </span>
+          )
         )}
       </span>
     );
@@ -377,8 +393,8 @@ export function DownloadsPage() {
   // 2.x 的筛选与排序（top_widget.py）：类型、画质；加入时间 / 标题 / 文件大小 / 进度，升序或降序
   const [kinds, setKinds] = useState<string[]>([]);
   const [quals, setQuals] = useState<string[]>([]);
-  const [sortKey, setSortKey] = useState<SortKey>("created");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const { key: sortKey, dir: sortDir } = useUi((x) => x.downloadSort);
+  const setSort = useUi((x) => x.setDownloadSort);
   const filterCount = kinds.length + quals.length;
   // 常见的几种固定列出，其他来源（UP 主投稿、稍后再看等）有任务时才出现
   const taskKinds = useMemo(() => [...new Set<string>([...TASK_KINDS, ...tasks.map((t) => t.kind)])], [tasks]);
@@ -579,7 +595,7 @@ export function DownloadsPage() {
           </Menu>
           <Menu
             checkedValues={{ sort: [sortKey], dir: [sortDir] }}
-            onCheckedValueChange={(_, d) => (d.name === "sort" ? setSortKey(d.checkedItems[0] as SortKey) : setSortDir(d.checkedItems[0] as "asc" | "desc"))}
+            onCheckedValueChange={(_, d) => setSort(d.name === "sort" ? { key: d.checkedItems[0] as SortKey } : { dir: d.checkedItems[0] as DownloadSort["dir"] })}
           >
             <MenuTrigger disableButtonEnhancement>
               <Tooltip content={`排序：${SORT_LABEL[sortKey]}，${sortDir === "asc" ? "升序" : "降序"}`} relationship="label">

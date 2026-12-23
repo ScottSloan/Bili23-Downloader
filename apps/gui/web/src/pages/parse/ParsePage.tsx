@@ -335,8 +335,8 @@ function tabStatus(session: ParseSession, loading: boolean): { icon: React.React
       tip: [downloading && `${downloading} 项正在下载`, queued && `${queued} 项排队中`].filter(Boolean).join("，"),
     };
   if (ok > 0 && done === ok) return { icon: <CheckmarkCircle16Filled color={tokens.colorPaletteGreenForeground1} />, tip: "全部已下载" };
-  const kind = session.sources.length > 1 ? "批量" : (session.sources[0]?.kindLabel ?? "");
-  return { icon: kindIcon(kind), tip: kind || "已解析" };
+  if (session.sources.length > 1) return { icon: kindIcon("batch"), tip: "批量" };
+  return { icon: kindIcon(session.sources[0]?.linkKind), tip: session.sources[0]?.kindLabel || "已解析" };
 }
 
 /** 列表视图骨架各行的宽度 */

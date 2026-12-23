@@ -3,7 +3,7 @@
  * - 扫码（默认）：`login.qr_start` 给出二维码内容，宿主画成 SVG；状态经 `login.qr_state_changed` 事件推送；
  *   二维码过期后可以刷新；关闭对话框时取消本次扫码。
  * - 短信：`login.captcha_start` 取极验参数 → WebView 中完成极验 → `login.sms_send` → 输入验证码 → `login.sms_verify`。
- * 不提供 Cookie 粘贴入口（避免引导用户手动处理凭据；core 的 `login.cookie_import` 留给命令行）。
+ * - Cookie（备用，2.x 也有）：前两种都用不了时，粘贴浏览器里的 Cookie（`login.cookie_import`）。内容只交给 core，界面不保存。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -19,10 +19,11 @@ import {
   Spinner,
   Tab,
   TabList,
+  Textarea,
   Text,
   tokens,
 } from "@fluentui/react-components";
-import { ArrowClockwise20Regular, CheckmarkCircle48Filled, Phone24Regular, QrCode24Regular } from "@fluentui/react-icons";
+import { ArrowClockwise20Regular, Cookies24Regular, CheckmarkCircle48Filled, Phone24Regular, QrCode24Regular } from "@fluentui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
 import { login, system } from "../core/api";
 import { onEvent, type QrState } from "../core/events";
@@ -188,6 +189,41 @@ function SmsPane({ onDone }: { onDone: () => void }) {
   );
 }
 
+function CookiePane({ onDone }: { onDone: () => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const status = await login.cookieImport(text);
+      if (status.logged_in) onDone();
+      else setError("登录没有成功：Cookie 可能已经过期");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ ...PANE, justifyItems: "stretch", alignContent: "start", paddingTop: 8 }}>
+      <Field
+        label="Cookie"
+        hint="扫码和短信都用不了时，从已登录 B 站的浏览器里复制 Cookie（要包含 SESSDATA）。Cookie 等同于登录凭据，不要发给别人。"
+      >
+        <Textarea value={text} rows={5} spellCheck={false} autoComplete="off" placeholder="SESSDATA=…; bili_jct=…" onChange={(_, d) => setText(d.value)} />
+      </Field>
+      {error && <Text style={{ color: tokens.colorPaletteRedForeground1 }}>{error}</Text>}
+      <Button appearance="primary" disabled={busy || !text.trim()} onClick={() => void submit()}>
+        登录
+      </Button>
+    </div>
+  );
+}
+
 export function LoginDialog() {
   const open = useUi((s) => s.loginOpen);
   const setOpen = useUi((s) => s.setLoginOpen);
@@ -226,6 +262,7 @@ export function LoginDialog() {
             <TabList selectedValue={tab} disabled={done} onTabSelect={(_, d) => setTab(d.value as string)} style={{ margin: "0 0 12px -12px" }}>
               <Tab value="qr" icon={<QrCode24Regular />}>扫码登录</Tab>
               <Tab value="sms" icon={<Phone24Regular />}>短信登录</Tab>
+              <Tab value="cookie" icon={<Cookies24Regular />}>Cookie</Tab>
             </TabList>
             {done ? (
               <div style={PANE}>
@@ -234,8 +271,10 @@ export function LoginDialog() {
               </div>
             ) : tab === "qr" ? (
               <QrPane active={open && tab === "qr"} onDone={onDone} />
-            ) : (
+            ) : tab === "sms" ? (
               <SmsPane onDone={onDone} />
+            ) : (
+              <CookiePane onDone={onDone} />
             )}
           </DialogContent>
           <DialogActions>
