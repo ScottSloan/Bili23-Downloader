@@ -32,15 +32,16 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { Attach20Regular, MoviesAndTv20Regular, Save20Regular, Warning16Filled, ArrowDownload20Filled } from "@fluentui/react-icons";
-import { media } from "../../core/api";
+import { media, naming } from "../../core/api";
 import { errorText } from "../../core/errors";
-import type { AudioStream, CreateOptions, ExtrasOverride, StreamInfo, StreamPreference, StreamSelection, VideoStream } from "../../core/types.gen";
+import type { AudioStream, CreateOptions, ExtrasOverride, NodeNaming, StreamInfo, StreamPreference, StreamSelection, VideoStream } from "../../core/types.gen";
 import type { ParseItem, ParseSession } from "../../model/parse";
 import { AUDIO_QUALITIES, AUDIO_QUALITY_LABEL, VIDEO_CODECS, VIDEO_CODEC_LABEL, VIDEO_QUALITIES, VIDEO_QUALITY_LABEL, firstChoice, priorityFrom } from "../../model/quality";
 import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/extras";
 import { fmtBytes } from "../../util/format";
-import { useConfig, useConfigValue, useDefaultOutputDir, useParse, useUi } from "../../store";
+import { savedRuleName, useConfig, useConfigValue, useDefaultOutputDir, useNaming, useParse, useUi } from "../../store";
 import { useSurfaceMotion } from "../../theme/context";
+import { SINGLE_VIDEO_RULE, localizePlaceholders, ruleName } from "../naming/rules";
 import { Cover } from "../../components/Cover";
 import { DirPicker } from "../../components/DirPicker";
 import { useNotify } from "../../components/notify";
@@ -62,6 +63,8 @@ interface Draft {
   extras: Extras;
   /** 保存位置；null = 设置里的默认保存位置 */
   outputDir: string | null;
+  /** 这一次改用的命名规则；null = 按内容类型用设置里的规则 */
+  namingRule: string | null;
 }
 
 const STREAM_CHOICES: [StreamSelection, string][] = [
@@ -197,7 +200,7 @@ export function DownloadOptionsDialog({
   const setAsk = useUi((x) => x.setAskDownloadOptions);
   const setConfig = useConfig((x) => x.set);
   const prepareDownload = useParse((x) => x.prepareDownload);
-  const fresh = (): Draft => ({ streams: "av", qn: null, codecid: null, audioId: null, extras: extrasDefault, outputDir: null });
+  const fresh = (): Draft => ({ streams: "av", qn: null, codecid: null, audioId: null, extras: extrasDefault, outputDir: null, namingRule: null });
   const [d, setD] = useState<Draft>(fresh);
   const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   const patchExtras = (p: Partial<Extras>) => setD((x) => ({ ...x, extras: { ...x.extras, ...p } }));
@@ -208,6 +211,11 @@ export function DownloadOptionsDialog({
   const [pref, setPref] = useState<StreamPreference | null>(null);
   const [info, setInfo] = useState<{ id: string; info?: StreamInfo; error?: string } | null>(null);
   const preview = items.find((i) => i.id === previewId) ?? items[0];
+  const book = useNaming((x) => x.book);
+  const loadNaming = useNaming((x) => x.load);
+  // 预览条目展开后的节点，以及它会存成的路径
+  const [previewNode, setPreviewNode] = useState<string | null>(null);
+  const [named, setNamed] = useState<{ value?: NodeNaming; error?: string } | null>(null);
 
   // 每次打开都从配置开始；改动只记在这一次里，取消就丢掉
   useEffect(() => {
@@ -220,6 +228,7 @@ export function DownloadOptionsDialog({
       .streamPreference()
       .then(setPref)
       .catch(() => setPref(null));
+    loadNaming().catch((e: unknown) => notify.error(e, "读取命名规则失败"));
     // 只在打开时取一次初值
   }, [open, initialPreview]);
 
@@ -228,10 +237,15 @@ export function DownloadOptionsDialog({
     if (!open || !previewId) return;
     let alive = true;
     setInfo(null);
+    setPreviewNode(null);
     // 历史记录、收藏夹等来源的条目要先二次解析（core 的 `parse.resolve_nodes`）才能取流；
     // 多 P 稿件展开后取第一个分 P 的流作预览。建任务时会沿用这次展开的结果
     prepareDownload(session.id, [previewId])
-      .then((ids) => media.streamOptions(session.id, [ids[0] ?? previewId]))
+      .then((ids) => {
+        const node = ids[0] ?? previewId;
+        if (alive) setPreviewNode(node);
+        return media.streamOptions(session.id, [node]);
+      })
       .then(([r]) => {
         if (!alive) return;
         setInfo({ id: previewId, info: r?.info ?? undefined, error: r?.error ? errorText(r.error) : r?.info ? undefined : "没有可用的流" });
@@ -241,6 +255,20 @@ export function DownloadOptionsDialog({
       alive = false;
     };
   }, [open, previewId, session.id, prepareDownload]);
+
+  // 用预览条目算出保存路径（core 的 `naming.preview`）
+  useEffect(() => {
+    setNamed(null);
+    if (!open || !previewNode) return;
+    let alive = true;
+    naming
+      .previewNodes(session.id, [previewNode], d.namingRule)
+      .then(([value]) => alive && setNamed({ value }))
+      .catch((e: unknown) => alive && setNamed({ error: errorText(e) }));
+    return () => {
+      alive = false;
+    };
+  }, [open, previewNode, session.id, d.namingRule, book]);
 
   const fetching = !info || info.id !== previewId;
   const si = info?.info;
@@ -257,6 +285,7 @@ export function DownloadOptionsDialog({
       streams: d.streams,
       extras: d.extras,
       output_dir: d.outputDir,
+      naming_rule: d.namingRule,
       preference: chosen && pref ? { ...pref, video_quality: d.qn, video_codec: d.codecid, audio_quality: d.audioId } : null,
     };
   };
@@ -480,17 +509,37 @@ export function DownloadOptionsDialog({
           control={<DirPicker value={d.outputDir ?? defaultDir} placeholder="选择保存位置" clearable={d.outputDir !== null} onChange={(p) => patch({ outputDir: p })} width={CONTROL_WIDTH_WIDE} />}
         />
         <OptionRow
-          label="命名"
-          desc={
-            <>
-              使用内置的默认命名规则。命名规则库还没有接入 core，这里暂时不能另选规则。
-            </>
+          label="命名规则"
+          desc={d.namingRule ? "这一次的所有条目都用这条规则" : "按内容类型使用设置里的规则"}
+          control={
+            <Dropdown
+              {...fitListbox}
+              disabled={!book}
+              value={d.namingRule && book ? savedRuleName(book, d.namingRule) : "按设置"}
+              selectedOptions={[d.namingRule ?? "auto"]}
+              onOptionSelect={(_, x) => x.optionValue && patch({ namingRule: x.optionValue === "auto" ? null : x.optionValue })}
+              style={{ minWidth: 0, width: CONTROL_WIDTH_WIDE }}
+            >
+              <Option value="auto">按设置</Option>
+              {book?.rules
+                .filter((r) => !r.builtin || r.rule.id === SINGLE_VIDEO_RULE)
+                .map((r) => (
+                  <Option key={r.rule.id} value={r.rule.id}>
+                    {ruleName(r.rule.id, r.rule.name)}
+                  </Option>
+                ))}
+            </Dropdown>
           }
-          control={null}
+          below={
+            <Text size={200} style={{ color: named?.error ? tokens.colorStatusDangerForeground1 : tokens.colorNeutralForeground3, wordBreak: "break-all" }}>
+              {named?.error ?? (named?.value ? `例如：${localizePlaceholders(named.value.segments.join("/"))}` : "")}
+              {named?.value && !d.namingRule && `（${savedRuleName(book!, named.value.rule_id)}）`}
+            </Text>
+          }
         />
       </OptionGroup>
       <OptionGroup>
-        <OptionRow label="保存为全局设置" desc="以后的下载都从这三页的选项开始" control={<Switch checked={asDefault} onChange={(_, x) => setAsDefault(x.checked)} />} />
+        <OptionRow label="保存为全局设置" desc="以后的下载都从这些选项开始；命名规则除外，在“设置 › 命名”里设置" control={<Switch checked={asDefault} onChange={(_, x) => setAsDefault(x.checked)} />} />
       </OptionGroup>
     </>
   );

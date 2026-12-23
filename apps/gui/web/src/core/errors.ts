@@ -90,9 +90,37 @@ function argInvalid(e: CoreError): string {
   return BASE.ARG_INVALID;
 }
 
+/** 命名规则文本的语法错误（crates/naming/src/text.rs `TextErrorKind`） */
+const RULE_SYNTAX: Record<string, string> = {
+  unclosed_var: "“{”没有闭合",
+  stray_close_brace: "多余的“}”",
+  unclosed_optional: "“<”没有闭合",
+  stray_close_angle: "多余的“>”",
+  unclosed_first_of: "“[”没有闭合",
+  stray_close_bracket: "多余的“]”",
+  stray_pipe: "多余的“|”",
+  first_of_arity: "“[ ]”里至少要有两个用“|”分开的选项",
+  separator_in_group: "可选段不能跨越多层文件夹",
+  bad_var_name: "变量名不对",
+  unknown_formatter: "没有这种格式",
+  bad_formatter_args: "格式的参数不对",
+  bad_shorthand: "“??”两边只能是变量名",
+  dangling_escape: "末尾的“\\”后面缺少字符",
+  too_deep: "嵌套得太深",
+};
+
+function namingRule(e: CoreError): string {
+  const syntax = str(e, "syntax");
+  if (syntax) return `第 ${Number(e.context?.offset ?? 0) + 1} 个字符：${RULE_SYNTAX[syntax] ?? "写法不对"}`;
+  if (str(e, "reason") === "not_found") return "命名规则不存在，可能已被删除：请在“设置 › 命名”中另选一条";
+  if (str(e, "reason") === "empty_file_name") return "命名规则没有文件名";
+  return BASE.ARG_INVALID_NAMING_RULE;
+}
+
 /** 一句话的说明。 */
 export function describeError(e: CoreError): string {
   if (e.code === "ARG_INVALID") return argInvalid(e);
+  if (e.code === "ARG_INVALID_NAMING_RULE") return namingRule(e);
   if (e.code === "ARG_INVALID_URL" && str(e, "reason") === "bad_bvid") {
     return `BV 号格式不对（应为 BV1 加 9 位字母或数字，共 12 位）：${str(e, "bvid") ?? ""}`;
   }

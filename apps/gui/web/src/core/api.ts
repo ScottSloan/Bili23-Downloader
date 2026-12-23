@@ -17,13 +17,17 @@ import type {
   DoctorReport,
   ExpandPolicy,
   GeetestResult,
+  ImportResult,
   ItemDetail,
   LibraryListQuery,
   LibraryPage,
   LookupEntry,
   MediaItemId,
+  NamingContext,
+  NamingPreview,
   NodeDetail,
   NodeId,
+  NodeNaming,
   NodeRange,
   OperationId,
   PathsView,
@@ -35,6 +39,10 @@ import type {
   RevealOutcome,
   RevealTarget,
   RootView,
+  RuleBook,
+  RuleDraft,
+  RuleOptions,
+  RuleView,
   SelectionResult,
   SessionId,
   SessionSnapshot,
@@ -48,7 +56,9 @@ import type {
   TaskRejection,
   TaskState,
   TaskSummary,
+  Template,
   UpdateInfo,
+  VariableView,
   VersionInfo,
 } from "./types.gen";
 
@@ -81,6 +91,24 @@ export const config = {
   schema: () => call<Record<string, unknown>>("config_schema"),
   /** 导出为 TOML 文本（不含凭据） */
   export: () => call<string>("config_export"),
+};
+
+/** 命名规则（草案 02 §10）：校验、预览、转换都在 core */
+export const naming = {
+  variables: () => call<VariableView[]>("naming_variables"),
+  rules: () => call<RuleBook>("naming_rules"),
+  saveRule: (draft: RuleDraft) => call<RuleView>("naming_rule_save", { draft }),
+  deleteRule: (rule_id: string) => call<RuleBook>("naming_rule_delete", { rule_id }),
+  /** `rule_id` 为 null 时改回内置规则 */
+  bind: (context: NamingContext, rule_id: string | null) => call<RuleBook>("naming_bind", { context, rule_id }),
+  parseText: (text: string) => call<Template>("naming_parse_text", { text }),
+  importV2: (text: string) => call<ImportResult>("naming_import_v2", { text }),
+  /** 用示例值预览，兼做校验 */
+  preview: (template: Template, options: RuleOptions, contexts: NamingContext[]) =>
+    call<NamingPreview>("naming_preview", { template, options, contexts }),
+  /** 用真实条目预览；`rule_id` 为 null 时按各自的类型取规则 */
+  previewNodes: (session_id: SessionId, node_ids: NodeId[], rule_id: string | null) =>
+    call<NodeNaming[]>("naming_preview_nodes", { session_id, node_ids, rule_id }),
 };
 
 /** 登录账号自己的数据（只读本人，ADR-000 R6） */

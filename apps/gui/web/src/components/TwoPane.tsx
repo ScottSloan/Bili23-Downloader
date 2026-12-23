@@ -13,7 +13,7 @@ export const PANE_SIDE_WIDTH = 220;
 
 const useStyles = makeStyles({
   root: { display: "grid", gridTemplateColumns: `${PANE_SIDE_WIDTH}px minmax(0,1fr)`, height: "100%" },
-  side: { padding: `${PAGE_PAD.top}px 10px`, borderRight: "1px solid var(--b23-stroke)", display: "flex", flexDirection: "column", gap: "2px", overflowY: "auto" },
+  side: { padding: `${PAGE_PAD.top}px 10px`, borderRight: "1px solid var(--b23-stroke)", display: "flex", flexDirection: "column", gap: "2px", overflowY: "auto", /* 条目多时滚动，不压扁 */ "& > *": { flexShrink: 0 } },
   // 侧栏左内边距 10px + 10px = 页面统一的 20px
   title: { padding: `0 ${PAGE_PAD.x - 10}px 12px` },
   // 内容区拉通到右边（与下载页一致），不限制最大宽度
