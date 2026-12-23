@@ -188,6 +188,8 @@ bili23 download <合集链接> --select all -j 3
 | `postprocess.keep_original_streams` | 合并后另外保留原始流：`none` / `video` / `audio` / `both`，文件名为 `标题.video.m4s`、`标题.audio.m4s` |
 | `postprocess.ffmpeg_source` / `postprocess.ffmpeg_dir` | `bundled` / `system` / `custom`（custom 时给目录） |
 | `extras.danmaku_formats`、`extras.subtitles`、`extras.subtitle_format`、`extras.subtitle_languages`、`extras.cover`、`extras.cover_format`、`extras.nfo`、`extras.json_metadata` | 附加内容与默认格式 |
+| `extras.embed_danmaku`、`extras.embed_subtitles`、`extras.embed_cover`、`extras.chapters` | 嵌入主文件的内容；弹幕与字幕只在 `postprocess.container = "mkv"` 时嵌入。是否另存文件由上一行决定，两者互不影响 |
+| `extras.danmaku_style.*`、`extras.subtitle_style.*` | ASS 弹幕、字幕（包括嵌入的）的样式：字体、字号、描边、颜色、画面大小等，全部键见 `config schema` |
 | `network.proxy.mode` / `network.proxy.url` | `system` / `disabled` / `manual`；manual 时先设 url 再设 mode |
 | `library.dedup.same_variant` / `other_variant` / `missing` / `unreachable` | 查重的默认策略 |
 

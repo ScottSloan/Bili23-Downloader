@@ -251,6 +251,36 @@ fn invalid_files_report_location() {
 }
 
 #[test]
+fn ass_styles_are_validated() {
+    let bad = |f: &dyn Fn(&mut Config)| {
+        let mut c = Config::default();
+        f(&mut c);
+        c.validate().unwrap_err().key
+    };
+    Config::default().validate().unwrap();
+    assert_eq!(
+        bad(&|c| c.extras.danmaku_style.font = "黑体,Arial".into()),
+        "extras.danmaku_style.font"
+    );
+    assert_eq!(
+        bad(&|c| c.extras.danmaku_style.opacity = 5),
+        "extras.danmaku_style.opacity"
+    );
+    assert_eq!(
+        bad(&|c| c.extras.danmaku_style.scroll_duration = f64::NAN),
+        "extras.danmaku_style.scroll_duration"
+    );
+    assert_eq!(
+        bad(&|c| c.extras.subtitle_style.primary = "#ffffff".into()),
+        "extras.subtitle_style.primary"
+    );
+    assert_eq!(
+        bad(&|c| c.extras.subtitle_style.alignment = 0),
+        "extras.subtitle_style.alignment"
+    );
+}
+
+#[test]
 fn file_without_version_is_current() {
     let dir = TempDir::new("noversion");
     let store = ConfigStore::new(&dir.0);

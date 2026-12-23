@@ -19,6 +19,103 @@ expression: config_schema()
         }
       ]
     },
+    "DanmakuStyle": {
+      "description": "弹幕的 ASS 样式（与 2.x `danmaku_style` 的项目和默认值相同）。",
+      "properties": {
+        "bold": {
+          "default": false,
+          "description": "粗体",
+          "type": "boolean"
+        },
+        "border": {
+          "default": 1.0,
+          "description": "描边宽度（像素，0～100）",
+          "format": "double",
+          "type": "number"
+        },
+        "display_area": {
+          "default": 60,
+          "description": "显示区域占画面高度的百分比（10～100）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "font": {
+          "default": "黑体",
+          "description": "字体名",
+          "type": "string"
+        },
+        "font_size": {
+          "default": 36,
+          "description": "字号（像素，1～1000）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "height": {
+          "default": 720,
+          "description": "画面高（像素，1～10000）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "italic": {
+          "default": false,
+          "description": "斜体",
+          "type": "boolean"
+        },
+        "min_gap": {
+          "default": 100,
+          "description": "同一行相邻滚动弹幕的最小间距（像素，0～300）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "opacity": {
+          "default": 80,
+          "description": "不透明度百分比（10～100）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scroll_duration": {
+          "default": 10.0,
+          "description": "滚动弹幕的显示时长（秒，3～15）",
+          "format": "double",
+          "type": "number"
+        },
+        "shadow": {
+          "default": 0.0,
+          "description": "阴影（像素，0～100）",
+          "format": "double",
+          "type": "number"
+        },
+        "static_duration": {
+          "default": 5.0,
+          "description": "顶部、底部弹幕的显示时长（秒，3～15）",
+          "format": "double",
+          "type": "number"
+        },
+        "strike": {
+          "default": false,
+          "description": "删除线",
+          "type": "boolean"
+        },
+        "underline": {
+          "default": false,
+          "description": "下划线",
+          "type": "boolean"
+        },
+        "width": {
+          "default": 1280,
+          "description": "画面宽（像素，1～10000）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "DedupAction": {
       "description": "查重之后怎么做（草案 03 §6.2 的\"策略\"）。",
       "oneOf": [
@@ -206,9 +303,35 @@ expression: config_schema()
           },
           "type": "array"
         },
+        "danmaku_style": {
+          "$ref": "#/$defs/DanmakuStyle",
+          "default": {
+            "bold": false,
+            "border": 1.0,
+            "display_area": 60,
+            "font": "黑体",
+            "font_size": 36,
+            "height": 720,
+            "italic": false,
+            "min_gap": 100,
+            "opacity": 80,
+            "scroll_duration": 10.0,
+            "shadow": 0.0,
+            "static_duration": 5.0,
+            "strike": false,
+            "underline": false,
+            "width": 1280
+          },
+          "description": "弹幕存成 ASS 或嵌入时的样式"
+        },
         "embed_cover": {
           "default": false,
           "description": "封面：嵌入主文件（MKV 为附件，MP4 为 `attached_pic`）",
+          "type": "boolean"
+        },
+        "embed_danmaku": {
+          "default": false,
+          "description": "输出 MKV 时把弹幕嵌入为一条 ASS 字幕轨（默认不显示，排在字幕轨之后）；与是否另存弹幕文件无关",
           "type": "boolean"
         },
         "embed_subtitles": {
@@ -238,6 +361,30 @@ expression: config_schema()
             "type": "string"
           },
           "type": "array"
+        },
+        "subtitle_style": {
+          "$ref": "#/$defs/SubtitleStyle",
+          "default": {
+            "alignment": 2,
+            "bold": false,
+            "border": 1.0,
+            "border_color": "&H00000000",
+            "font": "黑体",
+            "font_size": 36,
+            "height": 720,
+            "italic": false,
+            "margin_left": 10,
+            "margin_right": 10,
+            "margin_vertical": 20,
+            "primary": "&H00FFFFFF",
+            "secondary": "&H000000FF",
+            "shadow": 0.0,
+            "shadow_color": "&H00000000",
+            "strike": false,
+            "underline": false,
+            "width": 1280
+          },
+          "description": "字幕存成 ASS 或嵌入时的样式"
         },
         "subtitles": {
           "default": false,
@@ -612,6 +759,119 @@ expression: config_schema()
         }
       ]
     },
+    "SubtitleStyle": {
+      "description": "字幕的 ASS 样式（与 2.x `subtitle_style` 的项目和默认值相同）。",
+      "properties": {
+        "alignment": {
+          "default": 2,
+          "description": "对齐方式：数字小键盘上的位置（1～9，2 为底部居中）",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bold": {
+          "default": false,
+          "description": "粗体",
+          "type": "boolean"
+        },
+        "border": {
+          "default": 1.0,
+          "description": "描边宽度（像素，0～100）",
+          "format": "double",
+          "type": "number"
+        },
+        "border_color": {
+          "default": "&H00000000",
+          "description": "描边颜色",
+          "type": "string"
+        },
+        "font": {
+          "default": "黑体",
+          "description": "字体名",
+          "type": "string"
+        },
+        "font_size": {
+          "default": 36,
+          "description": "字号（像素，1～1000）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "height": {
+          "default": 720,
+          "description": "画面高（像素，1～10000）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "italic": {
+          "default": false,
+          "description": "斜体",
+          "type": "boolean"
+        },
+        "margin_left": {
+          "default": 10,
+          "description": "左边距（像素，0～1000）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "margin_right": {
+          "default": 10,
+          "description": "右边距（像素，0～1000）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "margin_vertical": {
+          "default": 20,
+          "description": "垂直边距（像素，0～1000）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "primary": {
+          "default": "&H00FFFFFF",
+          "description": "文字颜色（ASS 写法 `&HAABBGGRR`，AA 为 00 时不透明）",
+          "type": "string"
+        },
+        "secondary": {
+          "default": "&H000000FF",
+          "description": "次要颜色（卡拉 OK 效果用）",
+          "type": "string"
+        },
+        "shadow": {
+          "default": 0.0,
+          "description": "阴影（像素，0～100）",
+          "format": "double",
+          "type": "number"
+        },
+        "shadow_color": {
+          "default": "&H00000000",
+          "description": "阴影颜色",
+          "type": "string"
+        },
+        "strike": {
+          "default": false,
+          "description": "删除线",
+          "type": "boolean"
+        },
+        "underline": {
+          "default": false,
+          "description": "下划线",
+          "type": "boolean"
+        },
+        "width": {
+          "default": 1280,
+          "description": "画面宽（像素，1～10000）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "Update": {
       "description": "更新检查（ADR-005：只检查，不自动更新）。",
       "properties": {
@@ -652,12 +912,50 @@ expression: config_schema()
         "cover": false,
         "cover_format": "jpg",
         "danmaku_formats": [],
+        "danmaku_style": {
+          "bold": false,
+          "border": 1.0,
+          "display_area": 60,
+          "font": "黑体",
+          "font_size": 36,
+          "height": 720,
+          "italic": false,
+          "min_gap": 100,
+          "opacity": 80,
+          "scroll_duration": 10.0,
+          "shadow": 0.0,
+          "static_duration": 5.0,
+          "strike": false,
+          "underline": false,
+          "width": 1280
+        },
         "embed_cover": false,
+        "embed_danmaku": false,
         "embed_subtitles": false,
         "json_metadata": false,
         "nfo": false,
         "subtitle_format": "srt",
         "subtitle_languages": [],
+        "subtitle_style": {
+          "alignment": 2,
+          "bold": false,
+          "border": 1.0,
+          "border_color": "&H00000000",
+          "font": "黑体",
+          "font_size": 36,
+          "height": 720,
+          "italic": false,
+          "margin_left": 10,
+          "margin_right": 10,
+          "margin_vertical": 20,
+          "primary": "&H00FFFFFF",
+          "secondary": "&H000000FF",
+          "shadow": 0.0,
+          "shadow_color": "&H00000000",
+          "strike": false,
+          "underline": false,
+          "width": 1280
+        },
         "subtitles": false
       },
       "description": "附加内容（弹幕、字幕、章节、封面、NFO、JSON 元数据）"

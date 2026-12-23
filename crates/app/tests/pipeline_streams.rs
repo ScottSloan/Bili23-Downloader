@@ -63,8 +63,26 @@ impl Transport for Site {
         &'a self,
         req: &'a WireRequest,
     ) -> BoxFuture<'a, Result<WireResponse, TransportError>> {
-        Box::pin(async move { Ok(WireResponse::ok(Payload::Json(self.answer(&req.url)))) })
+        Box::pin(async move {
+            let body = if req.url.contains("/seg.so") {
+                Payload::Bytes(danmaku_segment())
+            } else {
+                Payload::Json(self.answer(&req.url))
+            };
+            Ok(WireResponse::ok(body))
+        })
     }
+}
+
+/// 只有一条滚动弹幕的分段（`DmSegMobileReply`）：出现时间、类型、字号、颜色、内容。
+fn danmaku_segment() -> Vec<u8> {
+    let text = "前方高能";
+    let mut elem = vec![0x10, 100, 0x18, 1, 0x20, 25, 0x28, 0x7f, 0x3a];
+    elem.push(u8::try_from(text.len()).unwrap());
+    elem.extend(text.bytes());
+    let mut out = vec![0x0a, u8::try_from(elem.len()).unwrap()];
+    out.extend(elem);
+    out
 }
 
 fn bvid() -> String {
@@ -306,5 +324,72 @@ async fn subtitle_languages() {
         let hit = bytes.windows(name.len()).any(|w| w == name.as_bytes());
         assert!(hit, "没有嵌入字幕轨 {name}");
     }
+    env.app.shutdown(Duration::from_secs(2)).await;
+}
+
+/// 弹幕与字幕的样式取自配置；弹幕可以嵌入 MKV（排在字幕轨之后），不另存文件；输出 MP4 时不嵌入。
+#[tokio::test(flavor = "multi_thread")]
+async fn embedded_danmaku_and_styles() {
+    if !ffmpeg_available() {
+        eprintln!("跳过：没有 FFmpeg");
+        return;
+    }
+    let env = Env::new(
+        "container = \"mkv\"\n[library.dedup]\nsame_variant = \"download_anyway\"\nother_variant = \"new_variant\"\n\
+         [extras]\nembed_danmaku = true\nembed_subtitles = true\nsubtitle_format = \"ass\"\n\
+         [extras.danmaku_style]\nfont = \"弹幕字体\"\n[extras.subtitle_style]\nfont = \"字幕字体\"\n",
+    )
+    .await;
+    let find =
+        |bytes: &[u8], text: &str| bytes.windows(text.len()).position(|w| w == text.as_bytes());
+
+    let (done, files) = env.download("a", CreateOptions::default()).await;
+    assert_eq!(done["to"], "completed", "{done}");
+    let main = vec![file(FileRole::Main, "v1.5 标题.mkv")];
+    assert_eq!(files, main, "只嵌入，不另存");
+    let bytes = std::fs::read(env.out.join("a").join(&files[0].1)).unwrap();
+    for text in ["弹幕字体", "字幕字体"] {
+        assert!(find(&bytes, text).is_some(), "没有嵌入 {text}");
+    }
+    assert!(
+        find(&bytes, "字幕字体") < find(&bytes, "弹幕字体"),
+        "弹幕轨在字幕轨之后"
+    );
+
+    // 另存成 ASS：同样用配置的样式
+    let opts = CreateOptions {
+        extras: Some(ExtrasOverride {
+            danmaku_formats: Some(vec!["ass".into()]),
+            ..ExtrasOverride::default()
+        }),
+        ..CreateOptions::default()
+    };
+    let (_, files) = env.download("b", opts).await;
+    let (_, name) = files
+        .iter()
+        .find(|(r, _)| matches!(r, FileRole::Danmaku { .. }))
+        .unwrap_or_else(|| panic!("没有弹幕文件：{files:?}"));
+    let ass = std::fs::read_to_string(env.out.join("b").join(name)).unwrap();
+    assert!(
+        ass.contains("弹幕字体") && ass.contains("前方高能"),
+        "{ass}"
+    );
+
+    // 样式可以整体设置，缺的项用默认值
+    env.app
+        .config_set(
+            "extras.danmaku_style",
+            json!({"font": "弹幕字体", "font_size": 40}),
+        )
+        .await
+        .unwrap();
+    env.app
+        .config_set("postprocess.container", json!("mp4"))
+        .await
+        .unwrap();
+    let (done, files) = env.download("c", CreateOptions::default()).await;
+    assert_eq!(done["to"], "completed", "{done}");
+    let bytes = std::fs::read(env.out.join("c").join(&files[0].1)).unwrap();
+    assert!(find(&bytes, "弹幕字体").is_none(), "MP4 不嵌入弹幕");
     env.app.shutdown(Duration::from_secs(2)).await;
 }

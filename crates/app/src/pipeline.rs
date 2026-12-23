@@ -921,7 +921,8 @@ impl TaskPipeline for AppPipeline {
                     let target = bili23_api::extras::ExtrasTarget::from_item(item, &meta);
                     let want_subs = spec.extras.subtitles || (spec.extras.embed_subtitles && mkv);
                     let xplan = bili23_api::extras::ExtrasPlan {
-                        danmaku: !spec.extras.danmaku_formats.is_empty(),
+                        danmaku: !spec.extras.danmaku_formats.is_empty()
+                            || (spec.extras.embed_danmaku && mkv),
                         subtitles: want_subs,
                         subtitle_languages: (!spec.extras.subtitle_languages.is_empty())
                             .then(|| spec.extras.subtitle_languages.clone()),
@@ -1032,7 +1033,7 @@ impl TaskPipeline for AppPipeline {
                         let ass = bili23_media::subtitle::to_ass(
                             &sub.data,
                             &sub.lan_doc,
-                            &bili23_media::subtitle::AssStyle::default(),
+                            &subtitle_style(&spec.extras.subtitle_style),
                         );
                         if tokio::fs::write(&f, ass).await.is_ok() {
                             extras.subtitles.push(bili23_media::ffmpeg::SubtitleTrack {
@@ -1045,6 +1046,43 @@ impl TaskPipeline for AppPipeline {
                     }
                     if !extras.subtitles.is_empty() {
                         embedded.push("subtitles".into());
+                    }
+                }
+                // 弹幕轨排在字幕轨之后，并且从不设为默认轨：打开视频只显示字幕，弹幕由用户自己打开（与 2.x 相同）
+                if spec.extras.embed_danmaku
+                    && mkv
+                    && let Some(segs) = &ex.danmaku_segments
+                {
+                    match bili23_media::danmaku::decode_segments(segs) {
+                        Ok(elems) if !elems.is_empty() => {
+                            let f = plan.temp.join("danmaku.ass");
+                            let ass = bili23_media::danmaku_ass::to_ass(
+                                &elems,
+                                &ctx.record.title,
+                                &danmaku_style(&spec.extras.danmaku_style),
+                            );
+                            match tokio::fs::write(&f, ass).await {
+                                Ok(()) => {
+                                    extras.subtitles.push(bili23_media::ffmpeg::SubtitleTrack {
+                                        file: f,
+                                        title: Some("弹幕".into()),
+                                        language: Some("chi".into()),
+                                        default: false,
+                                    });
+                                    embedded.push("danmaku".into());
+                                }
+                                Err(e) => warnings.push(
+                                    bili23_download::fetch::io_error(&e, &f)
+                                        .with("extra", "danmaku"),
+                                ),
+                            }
+                        }
+                        // 同时另存弹幕文件时，`write_extras` 会报同样的警告
+                        Err(e) if spec.extras.danmaku_formats.is_empty() => warnings.push(
+                            CoreError::new(ErrorCode::MediaDanmakuDecode, e.to_string())
+                                .with("extra", "danmaku"),
+                        ),
+                        Ok(_) | Err(_) => {}
                     }
                 }
             }
@@ -1351,7 +1389,7 @@ async fn write_extras(
                         _ => bili23_media::danmaku_ass::to_ass(
                             &elems,
                             &ctx.record.title,
-                            &bili23_media::danmaku_ass::DanmakuStyle::default(),
+                            &danmaku_style(&spec.extras.danmaku_style),
                         ),
                     };
                     let name = file_name(&stem, &Artifact::Danmaku { ext: fmt.clone() }, &q);
@@ -1379,7 +1417,7 @@ async fn write_extras(
                 "ass" => bili23_media::subtitle::to_ass(
                     &sub.data,
                     &sub.lan_doc,
-                    &bili23_media::subtitle::AssStyle::default(),
+                    &subtitle_style(&spec.extras.subtitle_style),
                 ),
                 "lrc" => bili23_media::subtitle::to_lrc(&sub.data),
                 "txt" => bili23_media::subtitle::to_txt(&sub.data),
@@ -1870,6 +1908,53 @@ impl App {
             }
         }
         Ok(out)
+    }
+}
+
+/// 配置中的弹幕样式换成生成 ASS 用的样式。
+fn danmaku_style(
+    s: &bili23_store::config::DanmakuStyle,
+) -> bili23_media::danmaku_ass::DanmakuStyle {
+    bili23_media::danmaku_ass::DanmakuStyle {
+        font: s.font.clone(),
+        font_size: s.font_size,
+        bold: s.bold,
+        italic: s.italic,
+        underline: s.underline,
+        strike: s.strike,
+        border: s.border,
+        shadow: s.shadow,
+        display_area: s.display_area,
+        opacity: s.opacity,
+        scroll_duration: s.scroll_duration,
+        static_duration: s.static_duration,
+        min_gap: s.min_gap,
+        width: s.width,
+        height: s.height,
+    }
+}
+
+/// 配置中的字幕样式换成生成 ASS 用的样式。
+fn subtitle_style(s: &bili23_store::config::SubtitleStyle) -> bili23_media::subtitle::AssStyle {
+    bili23_media::subtitle::AssStyle {
+        font_name: s.font.clone(),
+        font_size: s.font_size,
+        bold: s.bold,
+        italic: s.italic,
+        underline: s.underline,
+        strike: s.strike,
+        border: s.border,
+        shadow: s.shadow,
+        primary: s.primary.clone(),
+        secondary: s.secondary.clone(),
+        border_color: s.border_color.clone(),
+        shadow_color: s.shadow_color.clone(),
+        margin_l: s.margin_left,
+        margin_r: s.margin_right,
+        margin_v: s.margin_vertical,
+        width: s.width,
+        height: s.height,
+        alignment: s.alignment,
     }
 }
 

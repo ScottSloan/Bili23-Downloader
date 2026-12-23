@@ -23,7 +23,6 @@ import {
   Radio,
   RadioGroup,
   Slider,
-  SpinButton,
   Spinner,
   Switch,
   Text,
@@ -54,13 +53,14 @@ import { PaneItem, TwoPane } from "../../components/TwoPane";
 import { CONTROL_WIDTH, CONTROL_WIDTH_WIDE, OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
 import { ColumnEditor } from "../parse/treeColumns";
 import { AccentPicker, CardStylePicker, StylePicker } from "../../components/Appearance";
-import { DirPicker } from "../../components/DirPicker";
+import { DirPicker, pickDirectory } from "../../components/DirPicker";
 import { useNotify } from "../../components/notify";
 import { clipboard, library, system, task } from "../../core/api";
 import { describeError, errorText } from "../../core/errors";
 import { ConfigTransfer } from "./ConfigTransfer";
 import { ProxyFields } from "./ProxyFields";
-import { SubtitleLanguagesItem } from "./SubtitleLanguagesItem";
+import { AssStyleButton } from "./AssStyleDialog";
+import { ListItem, NumberBox, NumberItem, TextItem } from "./ConfigItems";
 import type { CheckStatus, DedupAction, DoctorReport, RootView, UpdateInfo } from "../../core/types.gen";
 import {
   AUDIO_QUALITIES,
@@ -175,6 +175,7 @@ export function SettingsPage() {
   const logout = useApp((x) => x.logout);
   const version = useApp((x) => x.version);
 
+  const setConfig = useConfig((x) => x.set);
   const configLoaded = useConfig((x) => x.values !== null);
   const loadConfig = useConfig((x) => x.load);
   const restartRequired = useConfig((x) => x.restartRequired);
@@ -202,6 +203,8 @@ export function SettingsPage() {
   const subtitles = useConfigValue("extras.subtitles", false);
   const subtitleFormat = useConfigValue("extras.subtitle_format", "srt");
   const embedSubtitles = useConfigValue("extras.embed_subtitles", false);
+  const embedDanmaku = useConfigValue("extras.embed_danmaku", false);
+  const m4aToMp3 = useConfigValue("postprocess.m4a_to_mp3", false);
   const cover = useConfigValue("extras.cover", false);
   const coverFormat = useConfigValue("extras.cover_format", "jpg");
   const embedCover = useConfigValue("extras.embed_cover", false);
@@ -214,7 +217,21 @@ export function SettingsPage() {
   const backgroundResolve = useConfigValue("parse.background_resolve", false);
   const dedup = useConfigValue<Record<string, DedupAction>>("library.dedup", {});
   const proxyMode = useConfigValue<"system" | "disabled" | "manual">("network.proxy.mode", "system");
+  // 选了"自定义"但还没填地址时 core 不接受，先只在界面上展开填写的位置
+  const [proxyDraft, setProxyDraft] = useState(false);
+  const proxyUrl = useConfigOptional<string>("network.proxy.url");
+  const proxyShown = proxyDraft ? "manual" : proxyMode;
   const ffmpegSource = useConfigValue<"bundled" | "system" | "custom">("postprocess.ffmpeg_source", "bundled");
+  const chooseFfmpegDir = async () => {
+    const dir = await pickDirectory("选择 FFmpeg 所在的文件夹", ffmpegDir);
+    if (!dir) return;
+    try {
+      await setConfig("postprocess.ffmpeg_dir", dir);
+      await setConfig("postprocess.ffmpeg_source", "custom");
+    } catch (e) {
+      notify.error(e, "设置没有保存");
+    }
+  };
   const ffmpegDir = useConfigOptional<string>("postprocess.ffmpeg_dir");
   const includePrerelease = useConfigValue("update.include_prerelease", false);
 
@@ -415,18 +432,10 @@ export function SettingsPage() {
           <DirPicker value={defaultDir} placeholder={systemDownloads ?? "系统的“下载”文件夹"} clearable onChange={(p) => save("download.default_dir", p)} />
         </Item>
         <Item label="同时下载的任务数">
-          <SpinButton
-            disabled={!configLoaded}
-            value={maxTasks}
-            min={1}
-            max={10}
-            style={{ width: 100 }}
-            onChange={(_, d) => {
-              const v = d.value ?? Number(d.displayValue);
-              if (Number.isFinite(v) && v >= 1 && v <= 10) save("download.max_concurrent_tasks", Math.round(v));
-            }}
-          />
+          <NumberBox disabled={!configLoaded} value={maxTasks} min={1} max={10} onChange={(v) => save("download.max_concurrent_tasks", v)} />
         </Item>
+        <NumberItem configKey="download.connections_per_task" fallback={4} min={1} max={10} label="每个任务的连接数" desc="分成几段同时下载" onSave={save} />
+        <NumberItem configKey="download.auto_retry_max_attempts" fallback={5} min={0} max={20} label="下载失败时自动重试的次数" desc="0 表示不自动重试" onSave={save} />
         <Item label="限速" desc={speedShown ? `${speedShown} MB/s` : "不限速"}>
           <Slider
             disabled={!configLoaded}
@@ -463,6 +472,9 @@ export function SettingsPage() {
             onChange={(v) => save("stream.audio_quality_priority", priorityFrom(AUDIO_QUALITIES, v === "auto" ? null : v))}
           />
         </Item>
+        <Item label="只下载音频时转成 MP3" desc="关闭时保存原来的格式，不损失音质">
+          <Switch disabled={!configLoaded} checked={m4aToMp3} onChange={(_, d) => save("postprocess.m4a_to_mp3", d.checked)} />
+        </Item>
         <Item
           label="优先编码"
           subOpen
@@ -495,8 +507,8 @@ export function SettingsPage() {
           label="弹幕"
           desc="可以同时保存多种格式"
           subOpen={danmakuFormats.length > 0}
-          subs={
-            <Item label="格式">
+          subs={[
+            <Item key="fmt" label="格式">
               <div style={{ display: "flex", gap: 4 }}>
                 {DANMAKU_FORMATS.map(([v, t]) => (
                   <Checkbox
@@ -510,10 +522,17 @@ export function SettingsPage() {
                   />
                 ))}
               </div>
-            </Item>
-          }
+            </Item>,
+            <TextItem key="suffix" configKey="naming.qualifiers.danmaku" label="弹幕文件名的后缀" desc="留空时与视频同名，播放器更容易自动加载" onSave={save} />,
+          ]}
         >
           <Switch disabled={!configLoaded} checked={danmakuFormats.length > 0} onChange={(_, d) => save("extras.danmaku_formats", d.checked ? ["ass"] : [])} />
+        </Item>
+        <Item label="把弹幕嵌入视频文件" desc="只在输出 MKV 时生效；播放时在字幕轨里打开">
+          <Switch disabled={!configLoaded} checked={embedDanmaku} onChange={(_, d) => save("extras.embed_danmaku", d.checked)} />
+        </Item>
+        <Item label="弹幕样式" desc="用于 ASS 格式和嵌入的弹幕">
+          <AssStyleButton kind="danmaku" />
         </Item>
         <Item
           label="字幕"
@@ -523,13 +542,17 @@ export function SettingsPage() {
             <Item key="fmt" label="格式">
               <Dd options={SUBTITLE_FORMATS} value={subtitleFormat as (typeof SUBTITLE_FORMATS)[number][0]} onChange={(v) => save("extras.subtitle_format", v)} />
             </Item>,
-            <SubtitleLanguagesItem key="lang" onSave={(v) => save("extras.subtitle_languages", v)} />,
-            <Item key="embed" label="嵌入视频文件" desc="只在输出 MKV 时生效">
-              <Switch checked={embedSubtitles} onChange={(_, d) => save("extras.embed_subtitles", d.checked)} />
-            </Item>,
+            <TextItem key="suffix" configKey="naming.qualifiers.subtitle" label="字幕文件名的后缀" desc="加在语言代码之前，一般留空" onSave={save} />,
           ]}
         >
           <Switch disabled={!configLoaded} checked={subtitles} onChange={(_, d) => save("extras.subtitles", d.checked)} />
+        </Item>
+        <Item label="把字幕嵌入视频文件" desc="只在输出 MKV 时生效；不需要另外保存字幕文件">
+          <Switch disabled={!configLoaded} checked={embedSubtitles} onChange={(_, d) => save("extras.embed_subtitles", d.checked)} />
+        </Item>
+        <ListItem configKey="extras.subtitle_languages" label="字幕语言" desc="语言代码，用逗号分隔，例如 zh-CN, ai-zh；留空保存全部语言" placeholder="全部" onSave={save} />
+        <Item label="字幕样式" desc="用于 ASS 格式和嵌入的字幕">
+          <AssStyleButton kind="subtitle" />
         </Item>
         <Item
           label="封面图片"
@@ -594,16 +617,22 @@ export function SettingsPage() {
         <Item
           label="代理"
           desc="修改后重新打开程序生效"
-          subOpen={proxyMode === "manual"}
-          subs={<ProxyFields />}
+          subOpen={proxyShown === "manual"}
+          subs={<ProxyFields onSaved={() => setProxyDraft(false)} />}
         >
           <Dd
             disabled={!configLoaded}
             options={[["system", "跟随系统"], ["disabled", "不使用代理"], ["manual", "自定义"]]}
-            value={proxyMode}
-            onChange={(v) => save("network.proxy.mode", v)}
+            value={proxyShown}
+            onChange={(v) => {
+              setProxyDraft(v === "manual" && !proxyUrl);
+              if (v !== "manual" || proxyUrl) save("network.proxy.mode", v);
+            }}
           />
         </Item>
+        <ListItem configKey="download.cdn_mirrors" label="备用下载节点" desc="B 站给出的地址都连不上时，依次换用这些节点；留空使用内置列表" placeholder="内置列表" empty={null} onSave={save} />
+        <TextItem configKey="network.user_agent" label="User-Agent" desc="请求 B 站时使用的浏览器标识，一般不用改；清空恢复默认" resetWhenEmpty onSave={save} />
+        <NumberItem configKey="network.api_max_concurrency" fallback={4} min={1} max={16} label="同时进行的接口请求数" desc="调大会增加触发风控的可能" onSave={save} />
       </Section>
       <Section id="account" title="账号">
         <Item
@@ -637,9 +666,10 @@ export function SettingsPage() {
             disabled={!configLoaded}
             options={[["bundled", "随应用附带"], ["system", "系统中已安装的"], ["custom", "指定文件夹"]]}
             value={ffmpegSource}
-            onChange={(v) => save("postprocess.ffmpeg_source", v)}
+            onChange={(v) => (v === "custom" && !ffmpegDir ? void chooseFfmpegDir() : save("postprocess.ffmpeg_source", v))}
           />
         </Item>
+        <NumberItem configKey="postprocess.max_concurrent_ffmpeg" fallback={1} min={1} max={4} label="同时进行的合并数" onSave={save} />
         <ConfigTransfer />
         <Item label="诊断" desc="检查网络、凭据库、FFmpeg 与数据目录；诊断包和日志不含登录信息">
           <Button onClick={runDoctor}>运行自检</Button>

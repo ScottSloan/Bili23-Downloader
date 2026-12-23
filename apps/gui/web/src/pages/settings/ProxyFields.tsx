@@ -13,7 +13,7 @@ interface Draft {
   password: string;
 }
 
-export function ProxyFields() {
+export function ProxyFields({ onSaved }: { onSaved?: () => void }) {
   const url = useConfigOptional<string>("network.proxy.url") ?? "";
   const user = useConfigOptional<string>("network.proxy.username") ?? "";
   const set = useConfig((s) => s.set);
@@ -41,13 +41,17 @@ export function ProxyFields() {
   const save = () =>
     run(async () => {
       // 逐项写入：同时写会互相覆盖
-      if (now.url.trim() !== url) await set("network.proxy.url", now.url.trim() || null);
+      const next = now.url.trim();
+      if (next !== url) await set("network.proxy.url", next || null);
+      // 填好地址才能切换到自定义代理（core 会校验）
+      if (next) await set("network.proxy.mode", "manual");
       if (now.user.trim() !== user) await set("network.proxy.username", now.user.trim() || null);
       if (now.password) {
         await setPassword(now.password);
         setSaved(true);
       }
       setDraft(null);
+      if (next) onSaved?.();
     });
   const clear = () =>
     run(async () => {
