@@ -75,7 +75,7 @@ impl Tasks {
 }
 
 /// 条目的库内状态。`page_count` 是稿件的分P总数（0 表示未知）。
-fn library_state(e: &LookupEntry, page_count: u32) -> Option<ItemLibraryState> {
+pub(crate) fn library_state(e: &LookupEntry, page_count: u32) -> Option<ItemLibraryState> {
     let parts = e.parts_complete.filter(|n| *n > 0);
     let status = match (e.status, parts) {
         (Some(s), _) => s,

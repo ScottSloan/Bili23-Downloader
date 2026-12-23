@@ -1023,6 +1023,9 @@ async fn item_states_follow_library_and_tasks() {
         "分P总数未知"
     );
     assert_eq!(state(&now, 1), (None, None));
+    // 分P总数未知的稿件不算"已下载"，`not-in-library` 仍然选上
+    let sel = app.resolve_selection(s, "not-in-library").await.unwrap();
+    assert!(sel.node_ids.contains(&now[0].node_id));
 
     let mut sub = app.subscribe(
         Filter {

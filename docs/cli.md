@@ -166,7 +166,7 @@ bili23 download <合集链接> --select all -j 3
 | 命令 | 说明 |
 |---|---|
 | `config get [KEY]` | 整份配置或一个点分键 |
-| `config set KEY VALUE` | 值按 JSON 解析（`3`、`true`、`null`、`"x"`），解析不了时当作字符串；数组类的键可以写成逗号分隔（`ass,xml`，空字符串清空），但还没有设置过的可选数组键（`download.cdn_mirrors`）第一次要写成 JSON 数组（`["a.example.com"]`）；`null` 清除可选键。非法值报错，文件不变 |
+| `config set KEY VALUE` | 值按 JSON 解析（`3`、`true`、`null`、`"x"`），解析不了时当作字符串；数组类的键可以写成逗号分隔（`ass,xml`，空字符串清空）；`null` 清除可选键。非法值报错，文件不变 |
 | `config reset [KEY]` | 恢复默认值；省略 KEY 时重置整份配置（附加文件限定词保留） |
 | `config schema` | 配置的 JSON Schema（全部键与说明） |
 | `config path` | 配置文件与各目录的位置 |

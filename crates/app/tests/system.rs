@@ -110,6 +110,18 @@ async fn config_get_set_reset_export() {
         .await
         .unwrap();
     assert_eq!(c.value, json!([]));
+    // 还没有设置过的可选数组键同样按逗号拆分（P5-26）
+    let c = a
+        .config_set(
+            "download.cdn_mirrors",
+            json!("a.example.com, b.example.com"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(c.value, json!(["a.example.com", "b.example.com"]));
+    a.config_set("download.cdn_mirrors", Value::Null)
+        .await
+        .unwrap();
 
     // 代理改了要重启；清除可选键用 null
     let c = a

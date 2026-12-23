@@ -46,10 +46,33 @@ fn resolve<'a>(root: &'a Value, node: &'a Value) -> &'a Value {
 
 /// 点分键是否是配置中的键（按 JSON Schema：结构体的字段、映射的任意键）。
 pub(crate) fn schema_has_key(schema: &Value, key: &str) -> bool {
+    schema_node(schema, key).is_some()
+}
+
+/// 键的类型是不是数组（含可以不设置的数组）。
+fn is_array_key(schema: &Value, key: &str) -> bool {
+    let typed = |n: &Value| match n.get("type") {
+        Some(Value::String(t)) => t == "array",
+        Some(Value::Array(ts)) => ts.iter().any(|t| t == "array"),
+        _ => false,
+    };
+    schema_node(schema, key).is_some_and(|n| {
+        let n = resolve(schema, n);
+        typed(n)
+            || ["anyOf", "oneOf"].iter().any(|k| {
+                n.get(*k)
+                    .and_then(Value::as_array)
+                    .is_some_and(|vs| vs.iter().any(|v| typed(resolve(schema, v))))
+            })
+    })
+}
+
+/// 点分键在 JSON Schema 中的节点。
+fn schema_node<'a>(schema: &'a Value, key: &str) -> Option<&'a Value> {
     let mut node = schema;
     for seg in key.split('.') {
         if seg.is_empty() {
-            return false;
+            return None;
         }
         let n = resolve(schema, node);
         if let Some(p) = n.get("properties").and_then(|p| p.get(seg)) {
@@ -67,12 +90,9 @@ pub(crate) fn schema_has_key(schema: &Value, key: &str) -> bool {
                 v.get("properties").and_then(|p| p.get(seg))
             })
         });
-        match alt {
-            Some(p) => node = p,
-            None => return false,
-        }
+        node = alt?;
     }
-    true
+    Some(node)
 }
 
 fn get_path<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
@@ -166,20 +186,21 @@ impl App {
     ///
     /// 不认识的键（`ARG_INVALID`）；类型不对或取值超出范围（`CFG_INVALID`，`context.key`）；写文件失败（`IO_*`）。
     pub async fn config_set(&self, key: &str, value: Value) -> Result<ConfigChange, CoreError> {
-        if key == "schema_version" || !schema_has_key(&bili23_store::config_schema(), key) {
+        let schema = bili23_store::config_schema();
+        if key == "schema_version" || !schema_has_key(&schema, key) {
             return Err(unknown_key(key));
         }
         let mut tree = to_json(&self.saved_config());
         // 数组类的键接受逗号分隔的写法（`ass,xml`），不必写成 JSON 数组；空字符串表示清空
-        let value = match (value, get_path(&tree, key)) {
-            (Value::String(s), Some(Value::Array(_))) => Value::Array(
+        let value = match value {
+            Value::String(s) if is_array_key(&schema, key) => Value::Array(
                 s.split(',')
                     .map(str::trim)
                     .filter(|x| !x.is_empty())
                     .map(|x| Value::String(x.to_owned()))
                     .collect(),
             ),
-            (v, _) => v,
+            v => v,
         };
         set_path(&mut tree, key, Some(value));
         let new: Config = serde_json::from_value(tree).map_err(|e| {

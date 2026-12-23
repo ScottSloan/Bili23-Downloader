@@ -693,8 +693,17 @@ impl TaskPipeline for AppPipeline {
             let source_key = ctx.record.source_key.clone();
             let mut retire = None;
             if !source_key.is_empty() {
-                let variants = app.inner.library.dedup_variants(&source_key).await?;
-                let case = bili23_library::dedup::assess(&variants, &profile);
+                let mut variants = app.inner.library.dedup_variants(&source_key).await?;
+                let mut case = bili23_library::dedup::assess(&variants, &profile);
+                let policy =
+                    |case| bili23_library::dedup::decide(case, &spec.dedup, !spec.non_interactive);
+                // "文件缺失时先查找"：在保存位置里找一遍，找到后按新的情形判定；找不到就照常下载
+                if ctx.decision.is_none() && policy(case) == DedupAction::FindFirst {
+                    variants = app
+                        .find_missing_files(&source_key, &spec.output_dir)
+                        .await?;
+                    case = bili23_library::dedup::assess(&variants, &profile);
+                }
                 // 回答不是该情形允许的动作时按跳过处理（`DedupCase::allowed_actions`）
                 let answer = ctx
                     .decision
@@ -707,16 +716,9 @@ impl TaskPipeline for AppPipeline {
                             .unwrap_or(DedupAction::Skip)
                     });
                 let answered = answer.is_some();
-                let action = answer.unwrap_or_else(|| {
-                    bili23_library::dedup::decide(case, &spec.dedup, !spec.non_interactive)
-                });
+                let action = answer.unwrap_or_else(|| policy(case));
                 match action {
                     DedupAction::Skip => {
-                        return Ok(ResolveOutcome::Skip {
-                            reason: json!({"kind": "exists", "case": case, "profile": profile, "answered": answered}),
-                        });
-                    }
-                    DedupAction::FindFirst if spec.non_interactive => {
                         return Ok(ResolveOutcome::Skip {
                             reason: json!({"kind": "exists", "case": case, "profile": profile, "answered": answered}),
                         });
@@ -724,7 +726,7 @@ impl TaskPipeline for AppPipeline {
                     DedupAction::Overwrite | DedupAction::Replace => {
                         retire = Some(retire_plan(&app, &source_key, &profile, action).await?);
                     }
-                    DedupAction::Ask | DedupAction::FindFirst => {
+                    DedupAction::Ask => {
                         let existing: Vec<Json> = variants
                             .iter()
                             .map(|(p, st)| json!({"profile": p, "status": st}))
@@ -733,6 +735,7 @@ impl TaskPipeline for AppPipeline {
                             question: json!({"case": case, "profile": profile, "existing": existing}),
                         });
                     }
+                    // `find_first`：已经查找过，文件仍然缺失
                     _ => {}
                 }
             }

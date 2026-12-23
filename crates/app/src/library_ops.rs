@@ -318,6 +318,39 @@ impl App {
         }))
     }
 
+    /// 查重策略 `find_first`：在 `dir` 中查找这个条目缺失的文件，返回查找之后的各变体（草案 03 §6.2）。
+    ///
+    /// # Errors
+    ///
+    /// 读写库失败。
+    #[doc(hidden)]
+    pub async fn find_missing_files(
+        &self,
+        source_key: &str,
+        dir: &Path,
+    ) -> Result<Vec<(bili23_domain::VariantProfile, bili23_domain::ItemStatus)>, CoreError> {
+        let lib = &self.inner.library;
+        let item_ids: Vec<_> = lib
+            .lookup(vec![source_key.to_owned()])
+            .await?
+            .into_iter()
+            .filter_map(|e| e.item_id)
+            .collect();
+        if !item_ids.is_empty() {
+            let cancel = self.inner.shutdown.child_token();
+            let (report, ch) = lib
+                .find_moved(CheckScope::Items { item_ids }, dir, &cancel, &|_, _| {})
+                .await?;
+            tracing::info!(
+                source_key,
+                ?report,
+                "searched missing files before download"
+            );
+            self.publish_library_changes(None, &ch);
+        }
+        lib.dedup_variants(source_key).await
+    }
+
     /// 接受"已变更"文件的新状态（`library.accept_changed`）。
     ///
     /// # Errors

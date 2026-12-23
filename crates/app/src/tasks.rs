@@ -485,7 +485,7 @@ impl App {
         &self,
         decisions: Vec<ConflictDecision>,
     ) -> Result<Vec<TaskRejection>, CoreError> {
-        // "询问"不是回答；"直接下载"与"先查找"不属于任何会询问的情形（草案 03 §6.2）
+        // "询问"不是回答；"直接下载"与"先查找"只用于"文件缺失"，这种情形不会询问（草案 03 §6.2）
         let (bad, ok): (Vec<_>, Vec<_>) = decisions.into_iter().partition(|d| {
             matches!(
                 d.choice,

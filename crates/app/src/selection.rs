@@ -16,7 +16,7 @@
 //!
 //! 多个子句用空格分隔，表示取交集；只有排除子句时，从 `loaded` 开始排除。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bili23_domain::{
     Availability, ContentKind, CoreError, ErrorCode, NodeId, NodeKind, NodeView, SelectionResult,
@@ -319,11 +319,20 @@ impl App {
                     .map(ToString::to_string)
             };
             let keys: Vec<String> = chosen.iter().filter_map(|r| key_of(r)).collect();
+            // 还没有展开的稿件要用分P总数判断是否都已下载
+            let pages: HashMap<String, u32> = chosen
+                .iter()
+                .filter_map(|r| Some((key_of(r)?, r.node.item.as_ref()?.item.page_count)))
+                .collect();
             match self.inner.library.lookup(keys).await {
                 Ok(entries) => {
                     let complete: HashSet<String> = entries
                         .into_iter()
-                        .filter(|e| e.status == Some(bili23_domain::ItemStatus::Complete))
+                        .filter(|e| {
+                            let n = pages.get(&e.source_key).copied().unwrap_or(0);
+                            crate::item_states::library_state(e, n)
+                                .is_some_and(|s| s.status == bili23_domain::ItemStatus::Complete)
+                        })
                         .map(|e| e.source_key)
                         .collect();
                     chosen.retain(|r| {

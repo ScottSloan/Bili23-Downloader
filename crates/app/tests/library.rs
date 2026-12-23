@@ -234,3 +234,50 @@ async fn library_use_cases_and_events() {
     app.wait_operation(op).await;
     app.shutdown(Duration::from_secs(1)).await;
 }
+
+/// 查重策略 `find_first`（P5-25）：文件移走之后，在保存位置里找到它，不再算"文件缺失"；找不到时仍是缺失。
+#[tokio::test(flavor = "multi_thread")]
+async fn find_missing_files_before_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = start(dir.path());
+    let dl = dir.path().join("dl");
+    std::fs::create_dir_all(dl.join("sub")).unwrap();
+    let main = dl.join("v.mp4");
+    std::fs::write(&main, b"video").unwrap();
+    let key = "bili:ugc:1:2";
+    app.library()
+        .register(Registration {
+            task_id: TaskId::from_u128(1),
+            source_key: key.into(),
+            content_kind: ContentKind::Ugc,
+            title: "v".into(),
+            groups: vec![],
+            profile: VariantProfile::of_kind(VariantKind::Av),
+            embedded: vec![],
+            completed_at_ms: 1,
+            download_root: dl.clone(),
+            files: vec![RegFile {
+                path: main.clone(),
+                role: FileRole::Main,
+                group_key: None,
+            }],
+        })
+        .await
+        .unwrap();
+    let kept = dir.path().join("kept.mp4");
+    std::fs::rename(&main, &kept).unwrap();
+    let op = app.library_check(CheckScope::All, true).await.unwrap();
+    app.wait_operation(op).await;
+
+    let v = app.find_missing_files(key, &dl).await.unwrap();
+    assert_eq!(v[0].1, ItemStatus::Missing, "保存位置里没有");
+    std::fs::rename(&kept, dl.join("sub").join("renamed.mp4")).unwrap();
+    let v = app.find_missing_files(key, &dl).await.unwrap();
+    assert_eq!(v[0].1, ItemStatus::Complete);
+    assert!(
+        app.find_missing_files("bili:ugc:9:9", &dl)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
