@@ -22,6 +22,8 @@ import { VirtualRows } from "../../components/VirtualRows";
 import { useMarquee, type MarqueePhase } from "../../components/marquee";
 import { useParse, useUi, type TreeColumnKey } from "../../store";
 import { Pager, isPaged } from "./Pager";
+import { InteractiveBar } from "./InteractiveBranch";
+import { menuKey, menuProps, type OpenMenu } from "./ItemMenu";
 import { useNotify } from "../../components/notify";
 import { COLUMN_GAP, TreeHeader, durationOf, gridTemplate, sortItems } from "./treeColumns";
 import { cardRows, rowIndexOf, selectableIds, treeRows, triState, type Row } from "./rows";
@@ -222,6 +224,8 @@ interface ViewProps {
   onPick: (id: string, m: PickMods) => void;
   /** 框选：hits 是框内的条目，additive 表示按住了 Ctrl / Shift */
   onBox: (hits: Set<string>, additive: boolean, phase: MarqueePhase) => void;
+  /** 打开条目的右键菜单 */
+  onMenu: OpenMenu;
   /** 滚动到某个条目（nonce 变化时执行）；flash 时让它闪一下 */
   focus?: { id: string; nonce: number; flash?: boolean } | null;
   /** 只在视图切换的那一刻开启 layoutId，避免滚动时触发布局动画 */
@@ -316,6 +320,7 @@ const ItemCard = memo(function ItemCard({
   it,
   selected,
   onPick,
+  onMenu,
   morph,
   overlay,
   flat,
@@ -324,6 +329,7 @@ const ItemCard = memo(function ItemCard({
   it: ParseItem;
   selected: boolean;
   onPick: ViewProps["onPick"];
+  onMenu: OpenMenu;
   morph: boolean;
   overlay: boolean;
   flat: boolean;
@@ -348,7 +354,8 @@ const ItemCard = memo(function ItemCard({
       aria-checked={selected}
       aria-disabled={disabled}
       tabIndex={0}
-      onKeyDown={(e) => pickKey(e, disabled, (m) => onPick(it.id, m))}
+      onKeyDown={(e) => menuKey(e, it, onMenu) || pickKey(e, disabled, (m) => onPick(it.id, m))}
+      {...menuProps(it, onMenu)}
     >
       <div className={mergeClasses("b23-cover", s.coverWrap, overlay && s.coverOnly, flat && s.coverFlat, flat && selected && s.coverFlatSel)}>
         <Morph id={it.id} morph={morph} className={s.coverFill}>
@@ -372,7 +379,8 @@ const ItemCard = memo(function ItemCard({
           </div>
         )}
         {/* 时长固定在封面右下角（叠加样式下与徽标同一行） */}
-        <CoverPill style={{ bottom: overlay ? 9 : 6, right: overlay ? 8 : 6, zIndex: 2 }}>{fmtDuration(it.duration)}</CoverPill>
+        {/* 剧情节点等没有时长信息的不显示 */}
+        {it.duration > 0 && <CoverPill style={{ bottom: overlay ? 9 : 6, right: overlay ? 8 : 6, zIndex: 2 }}>{fmtDuration(it.duration)}</CoverPill>}
       </div>
       {!overlay && (
         <div className={mergeClasses(s.cardText, flat && s.cardTextFlat)}>
@@ -429,12 +437,14 @@ function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onC
               {src.kindLabel}
               {src.upName && ` · ${src.upName}`}
               {!empty && ` · ${leaves.length} 项`}
+              {src.interactive && !src.interactive.count && " · 互动视频，要先读取剧情分支"}
               {!empty && src.state !== "loaded" && ` · 已加载 ${src.pagesLoaded}/${src.pagesTotal} 页`}
             </>
           )}
         </div>
       </div>
       {isPaged(src) && <Pager src={src} sessionId={sessionId} compact />}
+      {src.state !== "failed" && <InteractiveBar src={src} sessionId={sessionId} compact />}
       {src.state === "failed" && (
         <Button size="small" icon={<ArrowClockwise16Regular />} onClick={() => void retrySource(sessionId, src.id).catch((e: unknown) => notify.error(e, "重新解析失败"))}>
           重试
@@ -497,7 +507,7 @@ function useCollapsed() {
 /** 批量解析里每个来源各成一段 */
 const isSource = (r: Row) => r.kind === "source";
 
-export function CardView({ session, selection, onToggle, onPick, onBox, focus, morph, overlayTitles, flat = false, query }: ViewProps) {
+export function CardView({ session, selection, onToggle, onPick, onBox, onMenu, focus, morph, overlayTitles, flat = false, query }: ViewProps) {
   const s = useStyles();
   // 卡片视图只能收起批量解析中的来源
   const [collapsed, toggleCollapse] = useCollapsed();
@@ -558,7 +568,7 @@ export function CardView({ session, selection, onToggle, onPick, onBox, focus, m
               const ids = selectableIds(r.leaves);
               const st = triState(ids, selection);
               return (
-                <div className={s.parentHead}>
+                <div className={s.parentHead} onContextMenu={menuProps(r.item, onMenu).onContextMenu} onKeyDown={(e) => void menuKey(e, r.item, onMenu)}>
                   <Checkbox checked={st} disabled={!ids.length} onChange={() => onToggle(ids, st !== true)} aria-label={`全选：${r.item.title}`} />
                   <Text weight="semibold" truncate wrap={false} title={r.item.title} style={{ minWidth: 0 }}>
                     {r.item.title}
@@ -578,6 +588,7 @@ export function CardView({ session, selection, onToggle, onPick, onBox, focus, m
                       it={it}
                       selected={selection.has(it.id)}
                       onPick={pick}
+                      onMenu={onMenu}
                       morph={morph}
                       overlay={overlayTitles}
                       flat={flat && !overlayTitles}
@@ -597,7 +608,7 @@ export function CardView({ session, selection, onToggle, onPick, onBox, focus, m
   );
 }
 
-export function TreeView({ session, selection, onToggle, onPick, onBox, focus, morph, query }: ViewProps) {
+export function TreeView({ session, selection, onToggle, onPick, onBox, onMenu, focus, morph, query }: ViewProps) {
   const s = useStyles();
   const [collapsed, toggleCollapse] = useCollapsed();
   const prefs = useUi((x) => x.treeColumns);
@@ -673,7 +684,7 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, focus, m
         case "duration":
           return (
             <span key={k} className={s.num}>
-              {fmtDuration(durationOf(it))}
+              {durationOf(it) > 0 ? fmtDuration(durationOf(it)) : "—"}
             </span>
           );
         case "time":
@@ -746,6 +757,8 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, focus, m
                         className={mergeClasses(s.treeRow, st === true && s.treeRowSel)}
                         style={{ gridTemplateColumns: template, cursor: q ? "default" : undefined }}
                         onClick={q ? undefined : () => toggleCollapse(r.item.id)}
+                        onContextMenu={menuProps(r.item, onMenu).onContextMenu}
+                        onKeyDown={(e) => void menuKey(e, r.item, onMenu)}
                       >
                         <span className={s.treeCheck} onClick={(e) => e.stopPropagation()}>
                           <Checkbox checked={st} disabled={!ids.length} onChange={() => onToggle(ids, st !== true)} aria-label={`全选：${r.item.title}`} />
@@ -770,7 +783,8 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, focus, m
                         aria-checked={on}
                         aria-disabled={disabled}
                         tabIndex={0}
-                        onKeyDown={(e) => pickKey(e, disabled, pick)}
+                        onKeyDown={(e) => menuKey(e, it, onMenu) || pickKey(e, disabled, pick)}
+                        {...menuProps(it, onMenu)}
                       >
                         <PickBox checked={on} disabled={disabled} className={s.treeCheck} onPick={pick} />
                         {cells(it, r.depth, { disabled })}

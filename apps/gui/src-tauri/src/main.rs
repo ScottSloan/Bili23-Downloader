@@ -75,7 +75,6 @@ fn main() {
         .setup(|tauri_app| {
             let started = tauri::async_runtime::block_on(async {
                 App::start(AppOptions {
-                    locale: "zh-CN".into(),
                     program: PROGRAM.into(),
                     data_dir,
                     ..AppOptions::default()

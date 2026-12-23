@@ -12,6 +12,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 use tokio::time::Instant;
 
+use super::text::{self, Notice};
 use super::{Desktop, in_foreground};
 
 /// 等这么久，把接连的失败合成一条。
@@ -49,7 +50,7 @@ impl Tally {
     }
 
     /// 队列跑空：返回通知的标题与内容，并重新开始统计。暂停、取消、跳过之后的跑空不通知。
-    fn drained(&mut self) -> Option<(String, String)> {
+    fn drained(&mut self) -> Option<Notice> {
         if !self.retrying.is_empty() {
             return None;
         }
@@ -58,29 +59,19 @@ impl Tally {
             (0, 0) => None,
             // 失败已经单独通知过了
             (0, _) if t.unreported == 0 => None,
-            (0, n) => Some(failure(n)),
-            (d, 0) => Some(("下载已完成".into(), format!("完成了 {d} 个任务"))),
-            (d, n) => Some((
-                "下载已结束".into(),
-                format!("完成了 {d} 个任务，{n} 个失败"),
-            )),
+            (0, n) => Some(text::failed(n)),
+            (d, 0) => Some(text::all_done(d)),
+            (d, n) => Some(text::some_failed(d, n)),
         }
     }
 
     /// 合并窗口到期：还没有通知过的失败。
-    fn take_failures(&mut self) -> Option<(String, String)> {
+    fn take_failures(&mut self) -> Option<Notice> {
         match std::mem::take(&mut self.unreported) {
             0 => None,
-            n => Some(failure(n)),
+            n => Some(text::failed(n)),
         }
     }
-}
-
-fn failure(n: usize) -> (String, String) {
-    (
-        "下载失败".into(),
-        format!("{n} 个任务下载失败，可以在下载页查看原因并重试"),
-    )
 }
 
 /// 在后台监听任务事件，直到总线关闭（`App::shutdown`）。
@@ -119,7 +110,7 @@ pub fn watch(core: &App, handle: AppHandle) {
     });
 }
 
-fn on_event(tally: &mut Tally, event: &Event) -> Option<(String, String)> {
+fn on_event(tally: &mut Tally, event: &Event) -> Option<Notice> {
     let list = |key: &str| event.payload.get(key).cloned().unwrap_or_default();
     match event.kind {
         EventKind::TaskQueueDrained => return tally.drained(),
@@ -169,7 +160,7 @@ mod tests {
         }
     }
 
-    fn body(m: Option<(String, String)>) -> String {
+    fn body(m: Option<Notice>) -> String {
         m.map(|(t, b)| format!("{t}：{b}")).unwrap_or_default()
     }
 

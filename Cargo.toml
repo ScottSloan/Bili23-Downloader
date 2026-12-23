@@ -58,6 +58,8 @@ zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] 
 windows-version = "0.1"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Security_Credentials"] }
 unicode-normalization = "0.1"
+# 系统的界面语言（三平台）
+sys-locale = "0.3"
 
 # bili23-api（P1 只有纯函数模块，P1 执行清单 Q1；P2 加入网络层）
 md-5 = "0.11"

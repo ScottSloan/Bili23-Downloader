@@ -1,15 +1,13 @@
-/** 应用标志的占位图形（demo 自绘；正式图标在 P5 由维护者提供） */
+/** 应用标志，与 `src-tauri/icons/icon.svg` 是同一个图形（改图形时两处一起改，再用 `pnpm tauri icon` 重新生成各尺寸） */
 export function AppMark({ size = 24 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" style={{ flexShrink: 0 }} aria-hidden>
-      <defs>
-        <linearGradient id="b23mark" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="var(--b23-brand)" />
-          <stop offset="1" stopColor="var(--b23-accent2)" />
-        </linearGradient>
-      </defs>
-      <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#b23mark)" />
-      <path d="M16 8v11m0 0-4.5-4.5M16 19l4.5-4.5M10 23.5h12" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <svg width={size} height={size} viewBox="0 0 64 64" style={{ flexShrink: 0 }} aria-hidden>
+      <rect width="64" height="64" rx="15" fill="#0F7FD6" />
+      <g fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round">
+        <line x1="17" y1="11" x2="17" y2="37" />
+        <circle cx="32" cy="37" r="15" />
+      </g>
+      <polygon points="26,34 38,34 32,41" fill="#FFC233" stroke="#FFC233" strokeWidth="4" strokeLinejoin="round" />
     </svg>
   );
 }

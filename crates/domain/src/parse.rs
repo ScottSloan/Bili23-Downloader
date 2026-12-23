@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::content::{ContentKind, NodeKind, Shape, SourceKind};
+use crate::content::{ContentKind, ItemFlags, NodeKind, Shape, SourceKind};
 use crate::link::LinkKind;
 
 /// 链接指向的目标条目（草案 01 §5）。
@@ -138,6 +138,9 @@ pub struct ParsedItem {
     pub cover: String,
     /// 角标原文（只用于展示）
     pub badge: String,
+    /// 由接口字段得出的标记（预告、试看、合作、充电专属）；一个条目可以有多个，角标只有一个
+    #[serde(default)]
+    pub flags: ItemFlags,
     /// 集号（番剧、课堂的正片）
     pub episode_number: u64,
     /// 分P号

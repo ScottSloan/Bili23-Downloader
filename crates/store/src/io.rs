@@ -13,7 +13,7 @@ use bili23_domain::{CoreError, ErrorCode};
 use serde::de::DeserializeOwned;
 use toml_edit::{DocumentMut, Item, Table};
 
-use crate::config::{Config, Qualifiers, SCHEMA_VERSION};
+use crate::config::{Config, Language, Qualifiers, SCHEMA_VERSION};
 
 /// 配置文件名。
 pub const FILE_NAME: &str = "config.toml";
@@ -288,6 +288,17 @@ impl ConfigStore {
     /// 配置文件路径。
     pub fn path(&self) -> PathBuf {
         self.dir.join(FILE_NAME)
+    }
+
+    /// 只读出界面语言，不建文件、不迁移、不校验其余内容：CLI 的帮助文本要在启动 core 之前就知道语言。
+    /// 没有配置文件、读不出来或没有设置时为"跟随系统"。
+    pub fn peek_language(&self) -> Language {
+        std::fs::read_to_string(self.path())
+            .ok()
+            .and_then(|t| t.parse::<toml_edit::DocumentMut>().ok())
+            .and_then(|d| Some(d.get("ui")?.get("language")?.as_str()?.to_owned()))
+            .and_then(|s| serde_json::from_value(s.into()).ok())
+            .unwrap_or_default()
     }
 
     /// 读取配置；文件不存在时按界面语言新建（W4：附加文件限定词在此时写入，之后固定不变）。

@@ -8,6 +8,7 @@
 import { describeError } from "../core/errors";
 import type {
   Availability,
+  ExploreStatus,
   ItemAccess, ItemView,
   LinkKind,
   NodeView,
@@ -34,10 +35,12 @@ export interface ParseItem {
   duration: number;
   /** B 站图床上的封面地址 */
   cover?: string;
+  /** 在网页端的地址 */
+  url?: string;
   access: Access;
   /** 不能下载时的原因（显示在提示里） */
   accessNote?: string;
-  /** 结构化标记，例如"预告""独家"（来自角标原文） */
+  /** 要显示的标记：core 给出的条目标记，加上没有对应标记的角标原文（例如"会员""独家"） */
   flags: string[];
   lib: LibStatus;
   libNote?: string;
@@ -91,8 +94,12 @@ export interface ParseSource {
   loadedPages: number[];
   /** 下一个要加载的页码 */
   nextPage?: number;
+  /** 接口支持按关键词搜索全部内容；值是当前的关键词，空串为没有搜索 */
+  searchKeyword?: string;
   /** core 建议勾选的条目（目标定位结果 + 默认策略） */
   suggested: string[];
+  /** 互动视频剧情分支的读取情况；count 是已找到的节点数 */
+  interactive?: { nodeId: string; status: ExploreStatus; operationId?: string; count: number };
   groups: ParseGroup[];
 }
 
@@ -140,6 +147,18 @@ const AVAILABILITY_NOTE: Record<Availability, string | undefined> = {
   unknown: undefined,
 };
 
+/** `ItemFlags` 按名字以 ` | ` 连接 */
+const FLAG_LABEL: Record<string, string> = { PREVIEW: "预告", TRIAL: "试看", COOPERATION: "合作", CHARGING: "充电专属", UNION: "联合投稿" };
+
+function flagLabels(flags: string | undefined, badge: string): string[] {
+  const labels = (flags ?? "")
+    .split("|")
+    .map((x) => FLAG_LABEL[x.trim()])
+    // 角标说得更具体时（"部分试看"）以角标为准，不重复显示
+    .filter((x) => x && (x === badge || !badge.includes(x)));
+  return badge && !labels.includes(badge) ? [...labels, badge] : labels;
+}
+
 /** 可以勾选、下载（已失效的不行） */
 export const selectable = (it: { access: Access }) => it.access !== "invalid";
 
@@ -185,9 +204,10 @@ function itemOf(n: NodeView, src: SourceSummary, targets: Set<string>, hints: Hi
     title: it.title || n.title,
     duration: it.duration,
     cover: it.cover || undefined,
+    url: it.url.replace(/^http:/, "https:") || undefined,
     access: it.access,
     accessNote: AVAILABILITY_NOTE[it.availability],
-    flags: it.badge ? [it.badge] : [],
+    flags: flagLabels(it.flags, it.badge),
     isTarget: targets.has(n.node_id) || undefined,
     unresolved: it.unresolved || undefined,
     time: timeOf(n, src.link_kind),
@@ -257,6 +277,8 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
         title: n.title,
         duration: parts.reduce((t, p) => t + p.duration, 0),
         cover: first?.cover,
+        // 分P的地址去掉页码就是稿件的地址
+        url: first?.url?.replace(/\?p=\d+$/, ""),
         access: parts.some((p) => p.access === "allowed") ? "allowed" : parts.some(selectable) ? "restricted" : (first?.access ?? "allowed"),
         flags: [],
         lib: "none",
@@ -294,6 +316,7 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
       title: src.title || src.input,
       kindLabel: kindLabelOf(src.link_kind),
       linkKind: src.link_kind ?? undefined,
+      searchKeyword: src.search_keyword ?? undefined,
       upName: all.find((i) => i.up)?.up ?? "",
       cover: all.find((i) => i.cover)?.cover,
       state: sourceState(src),
@@ -304,6 +327,9 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
       loadedPages: [...src.loaded_pages].sort((a, b) => a - b),
       nextPage: src.exhausted ? undefined : maxPage + 1,
       suggested: src.suggested,
+      interactive: src.interactive
+        ? { nodeId: src.interactive.node_id, status: src.interactive.status, operationId: src.interactive.operation_id ?? undefined, count: src.item_count }
+        : undefined,
       groups,
     };
   });

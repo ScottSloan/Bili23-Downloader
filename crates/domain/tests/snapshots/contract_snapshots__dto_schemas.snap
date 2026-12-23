@@ -1095,6 +1095,111 @@ expression: "sorted(serde_json::Value::Object(all))"
     "title": "CreateReport",
     "type": "object"
   },
+  "d::DedupChoice": {
+    "$defs": {
+      "DedupAction": {
+        "description": "查重之后怎么做（草案 03 §6.2 的\"策略\"）。",
+        "oneOf": [
+          {
+            "const": "proceed",
+            "description": "直接下载",
+            "type": "string"
+          },
+          {
+            "const": "skip",
+            "description": "跳过（任务标记为\"已存在，已跳过\"）",
+            "type": "string"
+          },
+          {
+            "const": "ask",
+            "description": "询问用户（任务进入 `awaiting_decision`）",
+            "type": "string"
+          },
+          {
+            "const": "download_anyway",
+            "description": "仍然下载，作为新的一份（按产物组规则改名，不覆盖）",
+            "type": "string"
+          },
+          {
+            "const": "new_variant",
+            "description": "下载为新变体",
+            "type": "string"
+          },
+          {
+            "const": "replace",
+            "description": "替换：新变体完成后可以把旧变体移入回收站",
+            "type": "string"
+          },
+          {
+            "const": "overwrite",
+            "description": "覆盖：先把旧文件移入回收站再写入",
+            "type": "string"
+          },
+          {
+            "const": "find_first",
+            "description": "先查找移动过的文件",
+            "type": "string"
+          }
+        ]
+      },
+      "DedupCase": {
+        "description": "查重命中的情形（草案 03 §6.2）。",
+        "oneOf": [
+          {
+            "const": "not_in_library",
+            "description": "库中没有这个条目，或者条目没有任何变体",
+            "type": "string"
+          },
+          {
+            "const": "same_variant_present",
+            "description": "已有相同变体，且文件存在",
+            "type": "string"
+          },
+          {
+            "const": "other_variant",
+            "description": "只有其他变体",
+            "type": "string"
+          },
+          {
+            "const": "missing",
+            "description": "曾经下载过（相同变体），但文件缺失",
+            "type": "string"
+          },
+          {
+            "const": "unreachable",
+            "description": "相同变体的文件位于不可达的根目录",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "一种查重情形可以怎么处理：设置界面与查重问题的选项由它生成。",
+    "properties": {
+      "actions": {
+        "description": "允许的动作，按显示顺序",
+        "items": {
+          "$ref": "#/$defs/DedupAction"
+        },
+        "type": "array"
+      },
+      "case": {
+        "$ref": "#/$defs/DedupCase",
+        "description": "情形"
+      },
+      "key": {
+        "description": "对应的配置键 `library.dedup.<key>`",
+        "type": "string"
+      }
+    },
+    "required": [
+      "case",
+      "key",
+      "actions"
+    ],
+    "title": "DedupChoice",
+    "type": "object"
+  },
   "d::DedupPolicy": {
     "$defs": {
       "DedupAction": {
@@ -4830,6 +4935,60 @@ expression: "sorted(serde_json::Value::Object(all))"
           }
         ]
       },
+      "ExploreStatus": {
+        "description": "互动视频剧情图的探查状态（草案 01 §8）。",
+        "oneOf": [
+          {
+            "const": "unexplored",
+            "description": "还没有探查",
+            "type": "string"
+          },
+          {
+            "const": "exploring",
+            "description": "正在探查",
+            "type": "string"
+          },
+          {
+            "const": "partial",
+            "description": "只探查了一部分（取消、出错或到达节点上限）",
+            "type": "string"
+          },
+          {
+            "const": "complete",
+            "description": "已探查完",
+            "type": "string"
+          }
+        ]
+      },
+      "InteractiveState": {
+        "description": "互动视频来源的探查情况。刷新界面、恢复会话之后也能看出来源需要探查。",
+        "properties": {
+          "node_id": {
+            "$ref": "#/$defs/NodeId",
+            "description": "剧情图根分组的节点 ID，探查时传入"
+          },
+          "operation_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OperationId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "正在进行的探查，可以取消"
+          },
+          "status": {
+            "$ref": "#/$defs/ExploreStatus",
+            "description": "状态"
+          }
+        },
+        "required": [
+          "node_id",
+          "status"
+        ],
+        "type": "object"
+      },
       "ItemAccess": {
         "description": "当前登录的账号能不能下载这个条目（由 [`Availability`] 与账号状态换算）。",
         "oneOf": [
@@ -4849,6 +5008,10 @@ expression: "sorted(serde_json::Value::Object(all))"
             "type": "string"
           }
         ]
+      },
+      "ItemFlags": {
+        "description": "条目标记，按名字以 ` | ` 连接，例如 `PREVIEW | TRIAL`；没有标记时为空串",
+        "type": "string"
       },
       "ItemLibraryState": {
         "description": "条目的库内状态（草案 03 §6.3）。",
@@ -5006,6 +5169,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "description": "收藏 / 加入时间",
             "format": "int64",
             "type": "integer"
+          },
+          "flags": {
+            "$ref": "#/$defs/ItemFlags",
+            "default": "",
+            "description": "由接口字段得出的标记（预告、试看、合作、充电专属）；一个条目可以有多个，角标只有一个"
           },
           "in_collection": {
             "description": "属于合集",
@@ -5399,6 +5567,11 @@ expression: "sorted(serde_json::Value::Object(all))"
         ],
         "type": "object"
       },
+      "OperationId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^opr_[0-9a-f]{32}$",
+        "type": "string"
+      },
       "SessionId": {
         "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
         "pattern": "^ses_[0-9a-f]{32}$",
@@ -5535,6 +5708,17 @@ expression: "sorted(serde_json::Value::Object(all))"
             "description": "用户输入的原始链接",
             "type": "string"
           },
+          "interactive": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/InteractiveState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "互动视频的探查情况；其他来源省略"
+          },
           "item_count": {
             "description": "已加载的条目数",
             "format": "uint64",
@@ -5576,6 +5760,13 @@ expression: "sorted(serde_json::Value::Object(all))"
               "type": "string"
             },
             "type": "array"
+          },
+          "search_keyword": {
+            "description": "正在按哪个关键词搜索这个来源的全部内容（空串为没有搜索）；接口不支持搜索的来源为 `None`。\n换关键词用 `parse.search_url`",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "source_id": {
             "$ref": "#/$defs/SourceId",
@@ -7304,6 +7495,15 @@ expression: "sorted(serde_json::Value::Object(all))"
             "minimum": 0,
             "type": "integer"
           },
+          "duration": {
+            "description": "时长（秒；未知时省略）",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "final_path": {
             "description": "最终路径（取流后定下，不含扩展名的基名；P4 起提供）",
             "type": [
@@ -7336,6 +7536,13 @@ expression: "sorted(serde_json::Value::Object(all))"
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "uploader": {
+            "description": "UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）",
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -7975,6 +8182,15 @@ expression: "sorted(serde_json::Value::Object(all))"
         "minimum": 0,
         "type": "integer"
       },
+      "duration": {
+        "description": "时长（秒；未知时省略）",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "final_path": {
         "description": "最终路径（取流后定下，不含扩展名的基名；P4 起提供）",
         "type": [
@@ -8007,6 +8223,13 @@ expression: "sorted(serde_json::Value::Object(all))"
         "minimum": 0,
         "type": [
           "integer",
+          "null"
+        ]
+      },
+      "uploader": {
+        "description": "UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）",
+        "type": [
+          "string",
           "null"
         ]
       }
@@ -8100,7 +8323,7 @@ expression: "sorted(serde_json::Value::Object(all))"
     "description": "一次状态迁移（`task.state_changed` 的载荷，可以批量携带多项；ADR-006 §4\"不丢、不覆盖\"）。",
     "properties": {
       "detail": {
-        "description": "附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，\n自动重试排队时为 `{\"auto_retry_in_secs\": n, \"attempt\": k}`"
+        "description": "附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，\n自动重试排队时为 `{\"auto_retry_in_secs\": n, \"auto_retry_at_ms\": t, \"attempt\": k}`"
       },
       "from": {
         "anyOf": [

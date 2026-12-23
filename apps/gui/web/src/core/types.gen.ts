@@ -493,6 +493,13 @@ export type ItemAccess = ("allowed" | "restricted" | "invalid")
  */
 export type Availability = ("available" | "expired" | "needs_login" | "paid_only" | "vip_only" | "charge_only" | "region_locked" | "unknown")
 /**
+ * 条目标记，按名字以 ` | ` 连接，例如 `PREVIEW | TRIAL`；没有标记时为空串
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ItemFlags".
+ */
+export type ItemFlags = string
+/**
  * 条目形态（替代 NORMAL / PART / INTERACTIVE 位）。分P序号放在条目的 `part_number` 字段中。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -630,6 +637,13 @@ target: "file"
  */
 export type NumberAlias = ("order" | "index_in_group" | "episode_number" | "batch_index")
 /**
+ * 互动视频剧情图的探查状态（草案 01 §8）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ExploreStatus".
+ */
+export type ExploreStatus = ("unexplored" | "exploring" | "partial" | "complete")
+/**
  * 13 类链接。代码与 2.x 的解析类型标识一致（`util/common/data/url_pattern.py:4-24`）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -663,12 +677,12 @@ state: "located"
 state: "unresolvable"
 })
 /**
- * 封面缩略图的尺寸档位（`cover.thumbnail`）。只分三档，避免同一张图存出很多尺寸。
+ * 封面缩略图的尺寸档位（`cover.thumbnail`）。只分几档，避免同一张图存出很多尺寸。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
  * via the `definition` "SizeClass".
  */
-export type SizeClass = ("small" | "medium" | "large")
+export type SizeClass = ("small" | "medium" | "large" | "original")
 /**
  * 音频编码。
  * 
@@ -812,6 +826,7 @@ CreateOptions?: CreateOptions
 CreateReport?: CreateReport
 DedupAction?: DedupAction
 DedupCase?: DedupCase
+DedupChoice?: DedupChoice
 DesktopPrefs?: DesktopPrefs
 DesktopStatus?: DesktopStatus
 Diagnostic?: Diagnostic
@@ -930,6 +945,10 @@ engine_error?: (CoreError | null)
  * 引擎锁的持有者
  */
 engine_holder?: (EngineHolder | null)
+/**
+ * 界面语言：`zh-CN`、`zh-TW` 或 `en-US`（core 没有启动时按系统语言）
+ */
+language: string
 /**
  * 风控暂停中（解析的自动加载与下载派发都已停止，`task_run` 解除）
  */
@@ -1273,6 +1292,26 @@ reused?: TaskId[]
  * 新任务，顺序与去重后的节点顺序相同
  */
 tasks: TaskId[]
+}
+/**
+ * 一种查重情形可以怎么处理：设置界面与查重问题的选项由它生成。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "DedupChoice".
+ */
+export interface DedupChoice {
+/**
+ * 允许的动作，按显示顺序
+ */
+actions: DedupAction[]
+/**
+ * 情形
+ */
+case: DedupCase
+/**
+ * 对应的配置键 `library.dedup.<key>`
+ */
+key: string
 }
 /**
  * 桌面偏好。默认值与 2.x 相同：除"每次询问"外全部关闭。
@@ -2130,6 +2169,10 @@ fav_multi_part: boolean
  */
 favtime: number
 /**
+ * 由接口字段得出的标记（预告、试看、合作、充电专属）；一个条目可以有多个，角标只有一个
+ */
+flags?: ItemFlags
+/**
  * 属于合集
  */
 in_collection: boolean
@@ -2730,6 +2773,10 @@ exhausted: boolean
  */
 input: string
 /**
+ * 互动视频的探查情况；其他来源省略
+ */
+interactive?: (InteractiveState | null)
+/**
  * 已加载的条目数
  */
 item_count: number
@@ -2749,6 +2796,11 @@ page_size?: (number | null)
  * 解析中经过的跳转
  */
 redirects: string[]
+/**
+ * 正在按哪个关键词搜索这个来源的全部内容（空串为没有搜索）；接口不支持搜索的来源为 `None`。
+ * 换关键词用 `parse.search_url`
+ */
+search_keyword?: (string | null)
 /**
  * 来源 ID
  */
@@ -2777,6 +2829,26 @@ total_items?: (number | null)
  * 展开短链、活动页后的链接
  */
 url: string
+}
+/**
+ * 互动视频来源的探查情况。刷新界面、恢复会话之后也能看出来源需要探查。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "InteractiveState".
+ */
+export interface InteractiveState {
+/**
+ * 剧情图根分组的节点 ID，探查时传入
+ */
+node_id: NodeId
+/**
+ * 正在进行的探查，可以取消
+ */
+operation_id?: (OperationId | null)
+/**
+ * 状态
+ */
+status: ExploreStatus
 }
 /**
  * 会话的摘要（`parse.list_sessions`）。
@@ -3142,6 +3214,10 @@ created_at_ms: number
  */
 done_bytes: number
 /**
+ * 时长（秒；未知时省略）
+ */
+duration?: (number | null)
+/**
  * 最终路径（取流后定下，不含扩展名的基名；P4 起提供）
  */
 final_path?: (string | null)
@@ -3173,6 +3249,10 @@ title: string
  * 总字节数（取流后才知道）
  */
 total_bytes?: (number | null)
+/**
+ * UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）
+ */
+uploader?: (string | null)
 }
 /**
  * 一个任务的进度（`task.progress` 的载荷，按 tick 合并后批量推送）。
@@ -3223,7 +3303,7 @@ id: TaskId
 export interface TaskTransition {
 /**
  * 附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，
- * 自动重试排队时为 `{"auto_retry_in_secs": n, "attempt": k}`
+ * 自动重试排队时为 `{"auto_retry_in_secs": n, "auto_retry_at_ms": t, "attempt": k}`
  */
 detail?: {
 [k: string]: unknown | undefined

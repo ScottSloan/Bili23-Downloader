@@ -50,17 +50,17 @@ import {
   ErrorCircle20Filled,
   Info20Regular,
 } from "@fluentui/react-icons";
-import { useDefaultOutputDir, useDownloads, useUi } from "../../store";
+import { useDefaultOutputDir, useDownloads, useUi, type DownloadSort } from "../../store";
 import { library } from "../../core/api";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { useNotify } from "../../components/notify";
 import { ConflictDialog } from "./ConflictDialog";
 import { errorText } from "../../core/errors";
-import { dedupCaseOf } from "../../model/dedup";
+import { dedupLabelOf } from "../../model/dedup";
 import { PAGE_PAD, PageTitle } from "../../components/PageTitle";
 import { ACTIVE_STATUSES, ATTENTION_STATUSES, DONE_STATUSES, type Task } from "../../model/task";
 import type { TaskRejection } from "../../core/types.gen";
-import { fmtBytes, fmtTime, fmtWhen } from "../../util/format";
+import { fmtBytes, fmtDuration, fmtTime, fmtWhen } from "../../util/format";
 import { Cover, CoverPill } from "../../components/Cover";
 import { EmptyHint } from "../../components/EmptyHint";
 import { VirtualRows } from "../../components/VirtualRows";
@@ -136,6 +136,7 @@ const useStyles = makeStyles({
   // UP 主名放不下时截断，时间保持完整
   sub: { display: "flex", fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums" },
   when: { flexShrink: 0, whiteSpace: "pre" },
+  up: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "pre" },
   // 只显示一行：放不下的标签整个换到第二行并被裁掉，不会压扁或只露出半个；完整内容见悬停提示
   tags: { display: "flex", gap: "4px", flexWrap: "wrap", height: "16px", overflow: "hidden", marginTop: "2px" },
   tag: { flexShrink: 0, whiteSpace: "nowrap" },
@@ -154,8 +155,8 @@ const useStyles = makeStyles({
 
 type Filter = "all" | "active" | "failed" | "done";
 const SECTIONS: { key: string; title: string; match: (t: Task) => boolean }[] = [
-  { key: "active", title: "进行中", match: (t) => ACTIVE_STATUSES.includes(t.status) },
-  { key: "failed", title: "需要处理", match: (t) => ATTENTION_STATUSES.includes(t.status) },
+  { key: "active", title: "进行中", match: (t) => ACTIVE_STATUSES.includes(t.status) || !!t.autoRetry },
+  { key: "failed", title: "需要处理", match: (t) => ATTENTION_STATUSES.includes(t.status) && !t.autoRetry },
   { key: "done", title: "已结束", match: (t) => DONE_STATUSES.includes(t.status) },
 ];
 
@@ -169,7 +170,7 @@ const EMPTY_TEXT: Record<Filter, string> = {
   done: "还没有结束的任务",
 };
 
-type SortKey = "created" | "title" | "size" | "progress";
+type SortKey = DownloadSort["key"];
 const SORT_LABEL: Record<SortKey, string> = { created: "加入时间", title: "标题", size: "文件大小", progress: "下载进度" };
 
 type Row = { kind: "section"; key: string; title: string; ids: string[] } | { kind: "task"; key: string; t: Task };
@@ -236,6 +237,18 @@ function TaskTags({ t }: { t: Task }) {
   );
 }
 
+/** 自动重试的倒计时，每秒更新一次 */
+function RetryCountdown({ at, attempt }: { at: number; attempt: number }) {
+  const s = useStyles();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const left = Math.max(0, Math.ceil((at - now) / 1000));
+  return <span className={s.statusLine}>{left ? `${left} 秒后自动重试（第 ${attempt} 次）` : "正在重试"}</span>;
+}
+
 /**
  * 右侧状态区（2.x 的 getStatusText）：进行中的任务是"进度条 + 百分比"，下面一行是
  * "阶段 · 已下载 / 总大小 · 速度 · 剩余时间"，状态词总在最前；完成后是"大小 · 完成时间"；失败显示原因。
@@ -288,20 +301,24 @@ function StatusCell({ t, onResolve }: { t: Task; onResolve: () => void }) {
             {t.error ?? "下载失败"}
           </span>
         </span>
-        {kept && (
-          <span className={s.statusLine} title={kept}>
-            {kept}
-          </span>
+        {t.autoRetry ? (
+          <RetryCountdown {...t.autoRetry} />
+        ) : (
+          kept && (
+            <span className={s.statusLine} title={kept}>
+              {kept}
+            </span>
+          )
         )}
       </span>
     );
   }
   if (t.status === "awaiting") {
-    const c = dedupCaseOf(t.question?.case);
+    const label = dedupLabelOf(t.question?.case);
     return (
       <span className={s.result}>
         <Info20Regular color={tokens.colorStatusWarningForeground1} />
-        <span className={s.title}>{c ? `${c.label}，等待你的决定` : "等待你的决定"}</span>
+        <span className={s.title}>{label ? `${label}，等待你的决定` : "等待你的决定"}</span>
         <Link as="button" inline className={s.link} onClick={onResolve}>
           处理
         </Link>
@@ -376,8 +393,8 @@ export function DownloadsPage() {
   // 2.x 的筛选与排序（top_widget.py）：类型、画质；加入时间 / 标题 / 文件大小 / 进度，升序或降序
   const [kinds, setKinds] = useState<string[]>([]);
   const [quals, setQuals] = useState<string[]>([]);
-  const [sortKey, setSortKey] = useState<SortKey>("created");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const { key: sortKey, dir: sortDir } = useUi((x) => x.downloadSort);
+  const setSort = useUi((x) => x.setDownloadSort);
   const filterCount = kinds.length + quals.length;
   // 常见的几种固定列出，其他来源（UP 主投稿、稍后再看等）有任务时才出现
   const taskKinds = useMemo(() => [...new Set<string>([...TASK_KINDS, ...tasks.map((t) => t.kind)])], [tasks]);
@@ -578,7 +595,7 @@ export function DownloadsPage() {
           </Menu>
           <Menu
             checkedValues={{ sort: [sortKey], dir: [sortDir] }}
-            onCheckedValueChange={(_, d) => (d.name === "sort" ? setSortKey(d.checkedItems[0] as SortKey) : setSortDir(d.checkedItems[0] as "asc" | "desc"))}
+            onCheckedValueChange={(_, d) => setSort(d.name === "sort" ? { key: d.checkedItems[0] as SortKey } : { dir: d.checkedItems[0] as DownloadSort["dir"] })}
           >
             <MenuTrigger disableButtonEnhancement>
               <Tooltip content={`排序：${SORT_LABEL[sortKey]}，${sortDir === "asc" ? "升序" : "降序"}`} relationship="label">
@@ -723,12 +740,14 @@ export function DownloadsPage() {
                   <div className={s.thumb}>
                     <Cover url={r.t.cover} size="small" dim={r.t.status === "failed"} />
                     <CoverPill style={{ top: 4, left: 4 }}>{r.t.kind}</CoverPill>
+                    {r.t.duration && <CoverPill style={{ bottom: 4, right: 4 }}>{fmtDuration(r.t.duration)}</CoverPill>}
                   </div>
                   <div className={s.mid}>
                     <div className={s.taskTitle} title={r.t.title}>
                       {r.t.title}
                     </div>
                     <div className={s.sub} title={`加入于 ${fmtTime(r.t.createdAt)}`}>
+                      {r.t.uploader && <span className={s.up}>{r.t.uploader} · </span>}
                       <span className={s.when}>{`${fmtWhen(r.t.createdAt)} 加入`}</span>
                     </div>
                     <TaskTags t={r.t} />

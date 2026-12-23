@@ -604,6 +604,11 @@ async fn auto_retry_then_manual_retry() {
         .cloned()
         .collect();
     assert_eq!(fails[0].detail.as_ref().unwrap()["attempt"], 1);
+    assert!(
+        fails[0].detail.as_ref().unwrap()["auto_retry_at_ms"]
+            .as_i64()
+            .is_some_and(|t| t > 0)
+    );
     assert_eq!(fails[1].detail.as_ref().unwrap()["attempt"], 2);
     assert!(fails[2].detail.as_ref().unwrap().get("attempt").is_none());
     assert_eq!(

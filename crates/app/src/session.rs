@@ -13,9 +13,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use bili23_api::parse::ParseOptions;
 use bili23_api::parse::bangumi::MAIN_SECTION;
 use bili23_domain::{
-    Availability, ContentKind, CoreError, ItemAccess, ItemView, LinkKind, NodeId, NodeKind,
-    NodeView, PageInfo, ParsedGroup, ParsedItem, ParsedNode, ParsedSource, SessionId, SourceId,
-    SourceKey, SourceState, SourceSummary, TargetKey, TargetState,
+    Availability, ContentKind, CoreError, ExploreStatus, InteractiveState, ItemAccess, ItemView,
+    LinkKind, NodeId, NodeKind, NodeView, OperationId, PageInfo, ParsedGroup, ParsedItem,
+    ParsedNode, ParsedSource, SessionId, SourceId, SourceKey, SourceState, SourceSummary,
+    TargetKey, TargetState,
 };
 
 use bili23_store::config::DefaultSelection;
@@ -115,10 +116,16 @@ pub struct SourceEntry {
     pub pages: BTreeMap<u32, ParsedSource>,
     /// 已经展开的条目（未展开节点的 ID → 展开后的条目）
     pub resolved: HashMap<NodeId, Vec<ParsedItem>>,
+    /// 展开的条目自己的稿件级元数据（简介、UP 主等；所在页的 `metas` 是列表的）
+    pub resolved_metas: HashMap<NodeId, serde_json::Value>,
     /// 休眠前已加载的页码（休眠时 `pages` 被清空）
     pub dormant_pages: Vec<u32>,
     /// 互动视频：可以探查（`parse.explore_interactive`）
     pub interactive: Option<bili23_api::parse::video::Interactive>,
+    /// 正在进行的剧情图探查
+    pub exploring: Option<OperationId>,
+    /// 剧情图已探查完
+    pub explored: bool,
 }
 
 impl SourceEntry {
@@ -139,8 +146,11 @@ impl SourceEntry {
             error: None,
             pages: BTreeMap::new(),
             resolved: HashMap::new(),
+            resolved_metas: HashMap::new(),
             dormant_pages: Vec::new(),
             interactive: None,
+            exploring: None,
+            explored: false,
         }
     }
 
@@ -314,12 +324,12 @@ fn merge_child(siblings: &mut Vec<TNode>, node: &ParsedNode, path: &[String], ct
             let (id, view) = item_view(it, ctx);
             // 已展开的条目：原节点转为分组（多P）或就地替换（单P），ID 不变（草案 01 §3.4）
             if let Some(parts) = ctx.src.resolved.get(&id) {
-                let view_times = (view.item.favtime, view.item.viewtime);
+                let listed = view.item.clone();
                 if let [single] = parts.as_slice() {
                     let mut v = view;
                     v.item = ParsedItem {
                         order: v.item.order,
-                        ..with_list_times(single, &view_times)
+                        ..with_list_fields(single, &listed)
                     };
                     v.source_key = source_key(&v.item);
                     siblings.push(TNode {
@@ -339,7 +349,7 @@ fn merge_child(siblings: &mut Vec<TNode>, node: &ParsedNode, path: &[String], ct
                     };
                     for part in parts {
                         let (pid, mut pv) = item_view(part, ctx);
-                        pv.item = with_list_times(&pv.item, &view_times);
+                        pv.item = with_list_fields(&pv.item, &listed);
                         pv.item.order = view.item.order;
                         group.children.push(TNode {
                             id: pid,
@@ -365,12 +375,13 @@ fn merge_child(siblings: &mut Vec<TNode>, node: &ParsedNode, path: &[String], ct
 }
 
 /// 收藏时间与观看时间只有列表接口（收藏夹、稍后再看、历史记录）逐条给出，稿件详情里没有：
-/// 展开时沿用外层条目的 `(favtime, viewtime)`，只补 0 值，分P共用（2.x #582，ledger 第 33 行）。
-fn with_list_times(part: &ParsedItem, (favtime, viewtime): &(i64, i64)) -> ParsedItem {
+/// 展开时沿用外层条目的，只补 0 值，分P共用（2.x #582，ledger 第 33 行）。标记同样：合作稿件只有空间的列表给出。
+fn with_list_fields(part: &ParsedItem, listed: &ParsedItem) -> ParsedItem {
     let or = |own: i64, outer: i64| if own == 0 { outer } else { own };
     ParsedItem {
-        favtime: or(part.favtime, *favtime),
-        viewtime: or(part.viewtime, *viewtime),
+        favtime: or(part.favtime, listed.favtime),
+        viewtime: or(part.viewtime, listed.viewtime),
+        flags: part.flags | listed.flags,
         ..part.clone()
     }
 }
@@ -487,6 +498,27 @@ fn suggest(target: &TargetState, nodes: &[NodeView], mode: DefaultSelection) -> 
     }
 }
 
+/// 互动视频的探查情况。没有加载（休眠）时不知道根分组，为 `None`。
+fn interactive_state(src: &SourceEntry, nodes: &[NodeView]) -> Option<InteractiveState> {
+    let root = nodes
+        .first()
+        .filter(|n| n.kind == NodeKind::InteractiveGraph)?;
+    let status = if src.exploring.is_some() {
+        ExploreStatus::Exploring
+    } else if src.explored {
+        ExploreStatus::Complete
+    } else if root.item_count > 0 {
+        ExploreStatus::Partial
+    } else {
+        ExploreStatus::Unexplored
+    };
+    Some(InteractiveState {
+        node_id: root.node_id,
+        status,
+        operation_id: src.exploring,
+    })
+}
+
 /// 来源摘要。
 pub fn summary(src: &SourceEntry, nodes: &[NodeView], mode: DefaultSelection) -> SourceSummary {
     let first = src.first();
@@ -497,11 +529,14 @@ pub fn summary(src: &SourceEntry, nodes: &[NodeView], mode: DefaultSelection) ->
     if loaded_pages.is_empty() {
         loaded_pages.clone_from(&src.dormant_pages);
     }
+    let link_kind = first.map(|p| p.link_kind).or(src.link_kind);
     SourceSummary {
         source_id: src.id,
         input: src.input.clone(),
         url: src.input.clone(),
-        link_kind: first.map(|p| p.link_kind).or(src.link_kind),
+        link_kind,
+        search_keyword: link_kind
+            .and_then(|k| bili23_api::parse::flat::search_keyword(k, &src.input)),
         title: first.map(|p| p.title.clone()).unwrap_or_default(),
         category: first.map(|p| p.category.clone()).unwrap_or_default(),
         state: src.state,
@@ -514,6 +549,7 @@ pub fn summary(src: &SourceEntry, nodes: &[NodeView], mode: DefaultSelection) ->
         target,
         suggested,
         redirects: first.map(|p| p.redirects.clone()).unwrap_or_default(),
+        interactive: interactive_state(src, nodes),
     }
 }
 
@@ -525,7 +561,7 @@ pub fn is_empty_group(g: &ParsedGroup) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bili23_domain::LessonIds;
+    use bili23_domain::{ItemFlags, LessonIds};
 
     fn item(order: u64, aid: u64, cid: u64) -> ParsedNode {
         ParsedNode::Item(Box::new(ParsedItem {
@@ -755,7 +791,7 @@ mod tests {
     }
 
     #[test]
-    fn resolved_items_keep_list_times() {
+    fn resolved_items_keep_list_times_and_flags() {
         let ses = ids::session();
         let mut src = SourceEntry::new("https://space.bilibili.com/1", ParseOptions::default());
         let listed = ParsedItem {
@@ -765,6 +801,7 @@ mod tests {
             unresolved: true,
             favtime: 111,
             viewtime: 222,
+            flags: ItemFlags::COOPERATION,
             ..ParsedItem::default()
         };
         src.pages
@@ -773,6 +810,7 @@ mod tests {
         let detail = |cid: u64| ParsedItem {
             aid: 10,
             cid,
+            flags: ItemFlags::CHARGING,
             ..ParsedItem::default()
         };
         let times = |src: &SourceEntry| -> Vec<(i64, i64)> {
@@ -791,6 +829,12 @@ mod tests {
         };
         src.resolved.insert(id, vec![detail(7), own]);
         assert_eq!(times(&src), [(111, 222), (5, 222)]);
+        assert!(
+            build_nodes(ses, &src, &HashSet::new(), Viewer::default())
+                .iter()
+                .filter_map(|n| n.item.as_ref())
+                .all(|i| i.item.flags == ItemFlags::COOPERATION | ItemFlags::CHARGING)
+        );
     }
 
     #[test]

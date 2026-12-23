@@ -25,6 +25,7 @@ use bili23_domain::{CoreError, ErrorCode, TaskId, TaskProgress, TaskState, TaskT
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
+use tracing::Instrument as _;
 
 use crate::fallback::{FallbackOutcome, StreamResolver, download_with_fallback};
 use crate::fetch::{FetchConfig, FetchError, Fetcher, ProgressSink, ResumeState};
@@ -906,7 +907,9 @@ impl Actor {
         let other_codec = self.cfg.other_codec;
         tokio::spawn(async move {
             let epoch = ctx.generation;
+            let span = tracing::info_span!("task", task_id = %id);
             let outcome = work(&ctx, &deps, &mtx, &fetch, other_codec, &cancel)
+                .instrument(span)
                 .await
                 .unwrap_or_else(Outcome::Failed);
             let _ = mtx.send(Msg::Done(id, epoch, outcome));
@@ -1039,6 +1042,8 @@ impl Actor {
             let factor = 2u32.saturating_pow(rt.attempts - 1);
             let wait = (self.cfg.retry_base * factor).min(self.cfg.retry_cap);
             detail["auto_retry_in_secs"] = json!(wait.as_secs_f64());
+            let wait_ms = i64::try_from(wait.as_millis()).unwrap_or(i64::MAX);
+            detail["auto_retry_at_ms"] = json!(now_ms().saturating_add(wait_ms));
             detail["attempt"] = json!(rt.attempts);
             let epoch = rt.record.generation;
             let mtx = self.mtx.clone();

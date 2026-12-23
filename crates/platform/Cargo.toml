@@ -19,6 +19,7 @@ dirs.workspace = true
 # 读取系统时区（W3）。这些 feature 会做 IO，只允许在 platform 中开启（D2）
 jiff = { workspace = true, features = ["tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 keyring-core.workspace = true
+sys-locale.workspace = true
 thiserror.workspace = true
 trash.workspace = true
 

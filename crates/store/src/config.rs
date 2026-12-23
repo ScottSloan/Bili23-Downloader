@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use bili23_domain::Lang;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +39,8 @@ pub struct Config {
     pub update: Update,
     /// 媒体库（P4：查重策略）
     pub library: Library,
+    /// 界面（GUI 与 CLI 共用）
+    pub ui: Ui,
 }
 
 impl Default for Config {
@@ -53,6 +56,45 @@ impl Default for Config {
             parse: Parse::default(),
             update: Update::default(),
             library: Library::default(),
+            ui: Ui::default(),
+        }
+    }
+}
+
+/// 界面。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Ui {
+    /// 界面语言
+    pub language: Language,
+}
+
+/// 界面语言。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum Language {
+    /// 跟随系统
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    /// 简体中文
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    /// 繁体中文
+    #[serde(rename = "zh-TW")]
+    ZhTw,
+    /// English
+    #[serde(rename = "en-US")]
+    EnUs,
+}
+
+impl Language {
+    /// 选定的语言；跟随系统时为 `None`。
+    pub fn chosen(self) -> Option<Lang> {
+        match self {
+            Self::Auto => None,
+            Self::ZhCn => Some(Lang::ZhCn),
+            Self::ZhTw => Some(Lang::ZhTw),
+            Self::EnUs => Some(Lang::EnUs),
         }
     }
 }
@@ -182,11 +224,15 @@ impl Default for Postprocess {
 
 /// 附加内容（P3 清单第 8 项；Q10）。任何一项失败都只降级为"完成（有警告）"，不影响主产物（#488）。
 #[allow(clippy::struct_excessive_bools)] // 一组互相独立的开关，与设置页一一对应
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Extras {
     /// 弹幕格式：`xml` / `json` / `ass`，可以多选；空表示不下载
     pub danmaku_formats: Vec<String>,
+    /// 输出 MKV 时把弹幕嵌入为一条 ASS 字幕轨（默认不显示，排在字幕轨之后）；与是否另存弹幕文件无关
+    pub embed_danmaku: bool,
+    /// 弹幕存成 ASS 或嵌入时的样式
+    pub danmaku_style: DanmakuStyle,
     /// 字幕
     pub subtitles: bool,
     /// 字幕文件格式：`srt` / `ass` / `lrc` / `txt` / `json`
@@ -195,6 +241,8 @@ pub struct Extras {
     pub subtitle_languages: Vec<String>,
     /// 输出 MKV 时把字幕嵌入为字幕轨（另存的字幕文件照常生成）
     pub embed_subtitles: bool,
+    /// 字幕存成 ASS 或嵌入时的样式
+    pub subtitle_style: SubtitleStyle,
     /// 章节：嵌入主文件（视频有章节时）
     pub chapters: bool,
     /// 封面：另存为图片（`stem.<cover_format>`）
@@ -213,10 +261,13 @@ impl Default for Extras {
     fn default() -> Self {
         Self {
             danmaku_formats: Vec::new(),
+            embed_danmaku: false,
+            danmaku_style: DanmakuStyle::default(),
             subtitles: false,
             subtitle_format: "srt".into(),
             subtitle_languages: Vec::new(),
             embed_subtitles: false,
+            subtitle_style: SubtitleStyle::default(),
             chapters: false,
             cover: false,
             cover_format: "jpg".into(),
@@ -231,6 +282,7 @@ impl Extras {
     /// 是否要下载任何附加内容。
     pub fn any(&self) -> bool {
         !self.danmaku_formats.is_empty()
+            || self.embed_danmaku
             || self.subtitles
             || self.embed_subtitles
             || self.chapters
@@ -239,6 +291,293 @@ impl Extras {
             || self.nfo
             || self.json_metadata
     }
+}
+
+/// 弹幕的 ASS 样式（与 2.x `danmaku_style` 的项目和默认值相同）。
+#[allow(clippy::struct_excessive_bools)] // 互相独立的字体开关
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct DanmakuStyle {
+    /// 字体名
+    pub font: String,
+    /// 字号（像素，1～1000）
+    pub font_size: u32,
+    /// 粗体
+    pub bold: bool,
+    /// 斜体
+    pub italic: bool,
+    /// 下划线
+    pub underline: bool,
+    /// 删除线
+    pub strike: bool,
+    /// 描边宽度（像素，0～100）
+    pub border: f64,
+    /// 阴影（像素，0～100）
+    pub shadow: f64,
+    /// 显示区域占画面高度的百分比（10～100）
+    pub display_area: u32,
+    /// 不透明度百分比（10～100）
+    pub opacity: u32,
+    /// 滚动弹幕的显示时长（秒，3～15）
+    pub scroll_duration: f64,
+    /// 顶部、底部弹幕的显示时长（秒，3～15）
+    pub static_duration: f64,
+    /// 同一行相邻滚动弹幕的最小间距（像素，0～300）
+    pub min_gap: u32,
+    /// 画面宽（像素，1～10000）
+    pub width: u32,
+    /// 画面高（像素，1～10000）
+    pub height: u32,
+}
+
+impl Default for DanmakuStyle {
+    fn default() -> Self {
+        Self {
+            font: "黑体".into(),
+            font_size: 36,
+            bold: false,
+            italic: false,
+            underline: false,
+            strike: false,
+            border: 1.0,
+            shadow: 0.0,
+            display_area: 60,
+            opacity: 80,
+            scroll_duration: 10.0,
+            static_duration: 5.0,
+            min_gap: 100,
+            width: 1280,
+            height: 720,
+        }
+    }
+}
+
+/// 字幕的 ASS 样式（与 2.x `subtitle_style` 的项目和默认值相同）。
+#[allow(clippy::struct_excessive_bools)] // 互相独立的字体开关
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct SubtitleStyle {
+    /// 字体名
+    pub font: String,
+    /// 字号（像素，1～1000）
+    pub font_size: u32,
+    /// 粗体
+    pub bold: bool,
+    /// 斜体
+    pub italic: bool,
+    /// 下划线
+    pub underline: bool,
+    /// 删除线
+    pub strike: bool,
+    /// 描边宽度（像素，0～100）
+    pub border: f64,
+    /// 阴影（像素，0～100）
+    pub shadow: f64,
+    /// 文字颜色（ASS 写法 `&HAABBGGRR`，AA 为 00 时不透明）
+    pub primary: String,
+    /// 次要颜色（卡拉 OK 效果用）
+    pub secondary: String,
+    /// 描边颜色
+    pub border_color: String,
+    /// 阴影颜色
+    pub shadow_color: String,
+    /// 左边距（像素，0～1000）
+    pub margin_left: u32,
+    /// 右边距（像素，0～1000）
+    pub margin_right: u32,
+    /// 垂直边距（像素，0～1000）
+    pub margin_vertical: u32,
+    /// 对齐方式：数字小键盘上的位置（1～9，2 为底部居中）
+    pub alignment: u8,
+    /// 画面宽（像素，1～10000）
+    pub width: u32,
+    /// 画面高（像素，1～10000）
+    pub height: u32,
+}
+
+impl Default for SubtitleStyle {
+    fn default() -> Self {
+        Self {
+            font: "黑体".into(),
+            font_size: 36,
+            bold: false,
+            italic: false,
+            underline: false,
+            strike: false,
+            border: 1.0,
+            shadow: 0.0,
+            primary: "&H00FFFFFF".into(),
+            secondary: "&H000000FF".into(),
+            border_color: "&H00000000".into(),
+            shadow_color: "&H00000000".into(),
+            margin_left: 10,
+            margin_right: 10,
+            margin_vertical: 20,
+            alignment: 2,
+            width: 1280,
+            height: 720,
+        }
+    }
+}
+
+/// 字体名写进 ASS 的 Style 行：不能为空，也不能有逗号和换行，否则后面的字段会错位。
+fn font_ok(font: &str) -> bool {
+    !font.trim().is_empty() && !font.contains([',', '\n', '\r'])
+}
+
+/// ASS 颜色 `&HAABBGGRR`。
+fn ass_color_ok(c: &str) -> bool {
+    c.strip_prefix("&H")
+        .is_some_and(|h| h.len() == 8 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn ensure(cond: bool, key: &'static str, reason: &'static str) -> Result<(), Invalid> {
+    if cond {
+        Ok(())
+    } else {
+        Err(Invalid { key, reason })
+    }
+}
+
+fn outline_ok(v: f64) -> bool {
+    (0.0..=100.0).contains(&v)
+}
+
+fn screen_ok(v: u32) -> bool {
+    (1..=10_000).contains(&v)
+}
+
+fn check_danmaku_style(d: &DanmakuStyle) -> Result<(), Invalid> {
+    let secs = 3.0..=15.0;
+    ensure(
+        font_ok(&d.font),
+        "extras.danmaku_style.font",
+        "invalid font name",
+    )?;
+    ensure(
+        (1..=1000).contains(&d.font_size),
+        "extras.danmaku_style.font_size",
+        "must be 1 to 1000",
+    )?;
+    ensure(
+        outline_ok(d.border),
+        "extras.danmaku_style.border",
+        "must be 0 to 100",
+    )?;
+    ensure(
+        outline_ok(d.shadow),
+        "extras.danmaku_style.shadow",
+        "must be 0 to 100",
+    )?;
+    ensure(
+        (10..=100).contains(&d.display_area),
+        "extras.danmaku_style.display_area",
+        "must be 10 to 100",
+    )?;
+    ensure(
+        (10..=100).contains(&d.opacity),
+        "extras.danmaku_style.opacity",
+        "must be 10 to 100",
+    )?;
+    ensure(
+        secs.contains(&d.scroll_duration),
+        "extras.danmaku_style.scroll_duration",
+        "must be 3 to 15",
+    )?;
+    ensure(
+        secs.contains(&d.static_duration),
+        "extras.danmaku_style.static_duration",
+        "must be 3 to 15",
+    )?;
+    ensure(
+        d.min_gap <= 300,
+        "extras.danmaku_style.min_gap",
+        "must be 0 to 300",
+    )?;
+    ensure(
+        screen_ok(d.width),
+        "extras.danmaku_style.width",
+        "must be 1 to 10000",
+    )?;
+    ensure(
+        screen_ok(d.height),
+        "extras.danmaku_style.height",
+        "must be 1 to 10000",
+    )
+}
+
+fn check_subtitle_style(s: &SubtitleStyle) -> Result<(), Invalid> {
+    let color = "must be an ASS color like &H00FFFFFF";
+    ensure(
+        font_ok(&s.font),
+        "extras.subtitle_style.font",
+        "invalid font name",
+    )?;
+    ensure(
+        (1..=1000).contains(&s.font_size),
+        "extras.subtitle_style.font_size",
+        "must be 1 to 1000",
+    )?;
+    ensure(
+        outline_ok(s.border),
+        "extras.subtitle_style.border",
+        "must be 0 to 100",
+    )?;
+    ensure(
+        outline_ok(s.shadow),
+        "extras.subtitle_style.shadow",
+        "must be 0 to 100",
+    )?;
+    ensure(
+        ass_color_ok(&s.primary),
+        "extras.subtitle_style.primary",
+        color,
+    )?;
+    ensure(
+        ass_color_ok(&s.secondary),
+        "extras.subtitle_style.secondary",
+        color,
+    )?;
+    ensure(
+        ass_color_ok(&s.border_color),
+        "extras.subtitle_style.border_color",
+        color,
+    )?;
+    ensure(
+        ass_color_ok(&s.shadow_color),
+        "extras.subtitle_style.shadow_color",
+        color,
+    )?;
+    ensure(
+        s.margin_left <= 1000,
+        "extras.subtitle_style.margin_left",
+        "must be 0 to 1000",
+    )?;
+    ensure(
+        s.margin_right <= 1000,
+        "extras.subtitle_style.margin_right",
+        "must be 0 to 1000",
+    )?;
+    ensure(
+        s.margin_vertical <= 1000,
+        "extras.subtitle_style.margin_vertical",
+        "must be 0 to 1000",
+    )?;
+    ensure(
+        (1..=9).contains(&s.alignment),
+        "extras.subtitle_style.alignment",
+        "must be 1 to 9",
+    )?;
+    ensure(
+        screen_ok(s.width),
+        "extras.subtitle_style.width",
+        "must be 1 to 10000",
+    )?;
+    ensure(
+        screen_ok(s.height),
+        "extras.subtitle_style.height",
+        "must be 1 to 10000",
+    )
 }
 
 /// 合并容器。
@@ -557,6 +896,8 @@ impl Config {
                 reason: "language code must not be empty",
             });
         }
+        check_danmaku_style(&self.extras.danmaku_style)?;
+        check_subtitle_style(&self.extras.subtitle_style)?;
         if self.postprocess.ffmpeg_source == FfmpegSource::Custom
             && self.postprocess.ffmpeg_dir.is_none()
         {

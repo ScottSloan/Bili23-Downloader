@@ -51,6 +51,24 @@ fn failed_checks(r: &DoctorReport) -> Vec<String> {
         .collect()
 }
 
+/// core 计算的默认目录与 Tauri path API 不一致的项（ADR-002 §2：两套算法必须得到同样的根目录）。
+fn path_mismatches(handle: &tauri::AppHandle) -> Vec<String> {
+    let Some(core) = App::system_paths() else {
+        return vec!["paths: no system directories".to_owned()];
+    };
+    let p = handle.path();
+    [
+        ("config", core.config, p.app_config_dir()),
+        ("data", core.data, p.app_data_dir()),
+        ("cache", core.cache, p.app_cache_dir()),
+        ("logs", core.logs, p.app_log_dir()),
+    ]
+    .into_iter()
+    .filter(|(_, core, tauri)| !tauri.as_ref().is_ok_and(|t| t == Path::new(core)))
+    .map(|(name, core, tauri)| format!("path_{name}: core {core}, tauri {tauri:?}"))
+    .collect()
+}
+
 impl SelfCheck {
     /// 命令行要求自检时返回，并开始计时。
     pub fn from_args() -> Option<Self> {
@@ -81,6 +99,7 @@ impl SelfCheck {
             Ok(app) => doctor = Self::check_core(&app, &mut failed).await,
             Err(e) => failed.push(format!("start: {}", e.code)),
         }
+        failed.extend(path_mismatches(&handle));
         let waited = tokio::time::timeout(FRONTEND_TIMEOUT, async {
             while !handle.state::<Core>().frontend_ready() {
                 tokio::time::sleep(Duration::from_millis(100)).await;

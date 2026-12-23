@@ -49,6 +49,7 @@ import { useDesktopSync } from "./useDesktopSync";
 import { CloseDialog } from "../dialogs/CloseDialog";
 import { LegacyDialog } from "../dialogs/LegacyDialog";
 import { LoginDialog } from "../dialogs/LoginDialog";
+import { UpdateDialog } from "../dialogs/UpdateDialog";
 import { FirstRunDialog } from "../dialogs/FirstRunDialog";
 import { AppMark } from "../components/AppMark";
 import { PAGE_PAD } from "../components/PageTitle";
@@ -356,6 +357,7 @@ export function AppShell() {
       <AppearanceDrawer />
       <LoginDialog />
       <FirstRunDialog hydrated={hydrated} />
+      <UpdateDialog />
       <LegacyDialog hydrated={hydrated} />
       <CloseDialog />
     </div>

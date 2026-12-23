@@ -11,16 +11,18 @@
  * 每一项带着可以直接解析的链接。追番、追剧见 `FollowSection`（`account.follows`）。
  * "最近解析"是本机界面偏好里记下的输入历史，没有记录时整块不显示。
  */
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button, Spinner, Text, useRestoreFocusTarget } from "@fluentui/react-components";
 import { Clock20Regular, History20Regular, Star20Regular, Person20Regular, Folder20Regular, Stack20Regular, ArrowClockwise16Regular } from "@fluentui/react-icons";
 import type { FolderKind } from "../../core/types.gen";
-import { fmtWhen } from "../../util/format";
 import { useAccount, useApp, useLoggedIn, useParse, useUi } from "../../store";
 import { useNotify } from "../../components/notify";
-import { kindIcon } from "./kindIcon";
 import { FollowSection } from "./FollowSection";
+import { HistoryDialog, HistoryRow } from "./HistoryDialog";
 import { useStartStyles } from "./startStyles";
+
+/** 起始页列出的解析记录条数，其余在"全部记录"里 */
+const RECENT_SHOWN = 8;
 
 /** 账号里固定有的两个列表（core 的伪链接） */
 export const ACCOUNT_LISTS = [
@@ -42,7 +44,7 @@ export function StartSections() {
   const returnFocus = useRestoreFocusTarget();
   const openUrl = useParse((x) => x.openUrl);
   const recent = useUi((x) => x.recentParses);
-  const clearRecent = useUi((x) => x.clearRecentParses);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const notify = useNotify();
   const open = (url: string) => void openUrl(url).catch((e: unknown) => notify.error(e, "无法开始解析"));
   const folders = useAccount((x) => x.folders);
@@ -132,22 +134,16 @@ export function StartSections() {
           <div className={s.head}>
             <span className={s.headTitle}>最近解析</span>
             <span style={{ flex: 1 }} />
-            <Button size="small" appearance="subtle" onClick={clearRecent}>
-              清除记录
+            <Button size="small" appearance="subtle" onClick={() => setHistoryOpen(true)}>
+              全部记录
             </Button>
           </div>
           <div className={s.recent}>
-            {recent.map((r, i) => (
-              <button key={`${i}-${r.url}`} className={s.recentRow} onClick={() => open(r.url)} title={r.title}>
-                <span className={s.recentIcon}>{kindIcon(r.kind)}</span>
-                <span className={s.title}>{r.title}</span>
-                <span className={s.muted}>{r.kind}</span>
-                <span className={s.muted} style={{ minWidth: 72, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                  {fmtWhen(r.time)}
-                </span>
-              </button>
+            {recent.slice(0, RECENT_SHOWN).map((r) => (
+              <HistoryRow key={r.url} r={r} onOpen={() => open(r.url)} />
             ))}
           </div>
+          <HistoryDialog open={historyOpen} onClose={() => setHistoryOpen(false)} onOpen={open} />
         </section>
       )}
     </div>

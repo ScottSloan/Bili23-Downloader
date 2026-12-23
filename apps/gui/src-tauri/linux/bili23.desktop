@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Bili23 Downloader Next
+Comment=Bilibili video downloader
+Comment[zh_CN]=哔哩哔哩视频下载
+Comment[zh_TW]=嗶哩嗶哩影片下載
+Exec={{exec}}
+Icon={{icon}}
+StartupWMClass={{exec}}
+Categories=AudioVideo;Network;
+Terminal=false

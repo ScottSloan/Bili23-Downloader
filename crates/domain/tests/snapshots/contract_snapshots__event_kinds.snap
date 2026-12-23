@@ -14,7 +14,7 @@ TaskStateChanged task.state_changed state
 TaskProgress task.progress progress
 TasksRemoved task.removed state
 TaskCountsChanged task.counts_changed aggregate
-TaskQueueDrained task.queue_drained state
+TaskQueueDrained task.queue_drained notification
 AuthStateChanged auth.state_changed state
 LoginQrStateChanged login.qr_state_changed state
 Notice notice notification

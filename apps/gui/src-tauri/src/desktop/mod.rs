@@ -8,6 +8,7 @@
 
 pub mod geometry;
 pub mod notify;
+mod text;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -225,12 +226,12 @@ fn create_tray(app: &AppHandle) -> bool {
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", text::TRAY_SHOW, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let exit = MenuItem::with_id(app, "exit", "退出", true, None::<&str>)?;
+    let exit = MenuItem::with_id(app, "exit", text::TRAY_EXIT, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &separator, &exit])?;
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("Bili23 Downloader")
+        .tooltip(text::TRAY_TOOLTIP)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {

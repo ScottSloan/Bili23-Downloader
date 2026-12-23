@@ -34,6 +34,8 @@ pub enum EngineStatus {
 /// 宿主状态：启动是否成功、任务服务是否在运行、是否处于风控暂停。
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct AppStatus {
+    /// 界面语言：`zh-CN`、`zh-TW` 或 `en-US`（core 没有启动时按系统语言）
+    pub language: String,
     /// `App::start` 失败时的错误；有值时其余命令都不可用
     pub start_error: Option<CoreError>,
     /// 任务服务
@@ -55,7 +57,12 @@ pub fn app_status(core: State<'_, Core>) -> AppStatus {
         EngineState::Failed(e) => (EngineStatus::Failed, Some(e)),
     };
     let app = core.app().ok();
+    let language = app.map_or_else(
+        || bili23_app::startup_language(None),
+        bili23_app::App::language,
+    );
     AppStatus {
+        language: language.tag().to_owned(),
         start_error: core.start_error(),
         engine,
         engine_error,

@@ -3,8 +3,8 @@
 //! 树：课程（根）→ 章节 → 课时；没有课时的章节不出现。序号与集号都是来源内的全局计数。
 
 use bili23_domain::{
-    CheeseRef, ContentKind, CoreError, LinkKind, NodeKind, ParsedGroup, ParsedItem, ParsedNode,
-    ParsedSource, TargetKey,
+    CheeseRef, ContentKind, CoreError, ItemFlags, LinkKind, NodeKind, ParsedGroup, ParsedItem,
+    ParsedNode, ParsedSource, TargetKey,
 };
 use serde_json::{Map, Value, json};
 
@@ -77,6 +77,15 @@ fn badge(ep: &Value) -> String {
     .to_owned()
 }
 
+/// 接口没有单独的试看字段，由角标文字（`label` 或 `status` 的对照）得出。
+fn flags(badge: &str) -> ItemFlags {
+    if badge.contains("试看") {
+        ItemFlags::TRIAL
+    } else {
+        ItemFlags::empty()
+    }
+}
+
 /// 建树（2.x `episode/cheese.py:28-82`）。
 fn sections(data: &Value) -> ParsedGroup {
     let course = s(data, "title");
@@ -102,6 +111,7 @@ fn sections(data: &Value) -> ParsedGroup {
                 duration: episode_duration(ep),
                 pubtime: i(ep, "release_date"),
                 cover: s(ep, "cover"),
+                flags: flags(&badge(ep)),
                 badge: badge(ep),
                 episode_number: order,
                 episode_plot: format!("{} · {}", s(ep, "play_way_subtitle"), s(ep, "subtitle")),
@@ -183,6 +193,9 @@ mod tests {
         assert_eq!(badge(&json!({"status": 2})), "付费");
         assert_eq!(badge(&json!({"status": 3})), "部分试看");
         assert_eq!(badge(&json!({"status": 9})), "");
+        assert_eq!(flags("全集试看"), ItemFlags::TRIAL);
+        assert_eq!(flags("部分试看"), ItemFlags::TRIAL);
+        assert!(flags("付费").is_empty());
     }
 
     #[test]

@@ -143,7 +143,12 @@ async fn description(api: &ApiClient, bvid: &str) -> Result<String, CoreError> {
     }
 }
 
-async fn tags(api: &ApiClient, bvid: &str) -> Result<Tags, CoreError> {
+/// 稿件的标签（D05）。
+///
+/// # Errors
+///
+/// 网络、风控与接口错误。
+pub async fn tags(api: &ApiClient, bvid: &str) -> Result<Tags, CoreError> {
     let v = api
         .json(&ApiRequest::new(&endpoints::VIDEO_TAGS).param("bvid", bvid))
         .await?;

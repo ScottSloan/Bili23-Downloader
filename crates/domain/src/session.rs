@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::content::{Availability, ItemAccess, NodeKind, code_enum};
 use crate::error::CoreError;
-use crate::ids::{NodeId, SessionId, SourceId, TaskId};
+use crate::ids::{NodeId, OperationId, SessionId, SourceId, TaskId};
 use crate::library::ItemStatus;
 use crate::link::LinkKind;
 use crate::parse::ParsedItem;
@@ -50,6 +50,32 @@ code_enum! {
     }
 }
 
+code_enum! {
+    /// 互动视频剧情图的探查状态（草案 01 §8）。
+    ExploreStatus {
+        /// 还没有探查
+        Unexplored => "unexplored",
+        /// 正在探查
+        Exploring => "exploring",
+        /// 只探查了一部分（取消、出错或到达节点上限）
+        Partial => "partial",
+        /// 已探查完
+        Complete => "complete",
+    }
+}
+
+/// 互动视频来源的探查情况。刷新界面、恢复会话之后也能看出来源需要探查。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct InteractiveState {
+    /// 剧情图根分组的节点 ID，探查时传入
+    pub node_id: NodeId,
+    /// 状态
+    pub status: ExploreStatus,
+    /// 正在进行的探查，可以取消
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation_id: Option<OperationId>,
+}
+
 /// 目标定位的状态（草案 01 §5）。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -79,6 +105,10 @@ pub struct SourceSummary {
     pub url: String,
     /// 链接类型（识别失败时为 `None`）
     pub link_kind: Option<LinkKind>,
+    /// 正在按哪个关键词搜索这个来源的全部内容（空串为没有搜索）；接口不支持搜索的来源为 `None`。
+    /// 换关键词用 `parse.search_url`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_keyword: Option<String>,
     /// 标题
     pub title: String,
     /// 来源类别（2.x 的键，例如 `USER_UPLOADS`）
@@ -104,6 +134,9 @@ pub struct SourceSummary {
     pub suggested: Vec<NodeId>,
     /// 解析中经过的跳转
     pub redirects: Vec<String>,
+    /// 互动视频的探查情况；其他来源省略
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interactive: Option<InteractiveState>,
 }
 
 /// 条目节点的内容。

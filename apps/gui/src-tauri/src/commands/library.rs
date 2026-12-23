@@ -4,8 +4,9 @@
 use std::path::PathBuf;
 
 use bili23_domain::{
-    CheckScope, ItemDetail, LibraryListQuery, LibraryPage, LookupEntry, MediaItemId, OperationId,
-    RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView,
+    CheckScope, DedupCase, DedupChoice, ItemDetail, LibraryListQuery, LibraryPage, LookupEntry,
+    MediaItemId, OperationId, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome,
+    RevealTarget, RootView,
 };
 use tauri::State;
 
@@ -18,6 +19,12 @@ pub async fn library_lookup(
     source_keys: Vec<String>,
 ) -> CmdResult<Vec<LookupEntry>> {
     core.app()?.library_lookup(source_keys).await
+}
+
+/// 查重各情形允许的动作（固定的表，不需要 core 已启动）。
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_dedup_cases() -> Vec<DedupChoice> {
+    DedupCase::choices()
 }
 
 #[tauri::command(rename_all = "snake_case")]

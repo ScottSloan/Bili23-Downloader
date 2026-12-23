@@ -73,6 +73,8 @@ export interface Task {
   /** 当前阶段的说明，例如"正在取流""正在合并" */
   stage?: string;
   error?: string;
+  /** 失败后会自动重试：重试的时刻与第几次（2.x 的重试倒计时） */
+  autoRetry?: { at: number; attempt: number };
   /** 完成但有警告时的说明 */
   warning?: string;
   /** 跳过的原因 */
@@ -83,6 +85,10 @@ export interface Task {
   finalPath?: string;
   /** 封面地址（B 站图床，建任务时的快照） */
   cover?: string;
+  /** UP 主（建任务时的快照） */
+  uploader?: string;
+  /** 时长（秒） */
+  duration?: number;
   createdAt: number;
   completedAt?: number;
 }
@@ -103,8 +109,8 @@ function str(v: unknown): string | undefined {
 
 function warningText(v: unknown): string | undefined {
   if (!Array.isArray(v) || !v.length) return undefined;
-  const codes = v.map((w) => str(obj(w)?.code) ?? "").filter(Boolean);
-  return codes.length ? `完成，但有 ${v.length} 条警告（${codes.join("、")}）` : `完成，但有 ${v.length} 条警告`;
+  const texts = [...new Set(v.flatMap((w) => (str(obj(w)?.code) ? [describeError(w as CoreError)] : [])))];
+  return texts.length ? `完成，但有 ${v.length} 条警告：${texts.join("；")}` : `完成，但有 ${v.length} 条警告`;
 }
 
 const SKIP_TEXT: Record<string, string> = {
@@ -134,12 +140,19 @@ export function taskOf(t: TaskSummary): Task {
     speed: 0,
     stage: STAGE_OF[t.state],
     error: err?.code ? describeError(err) : undefined,
+    // 时刻已过说明是上次运行留下的，不会再自动重试
+    autoRetry:
+      t.state === "failed" && typeof o.auto_retry_at_ms === "number" && o.auto_retry_at_ms > Date.now()
+        ? { at: o.auto_retry_at_ms, attempt: Number(o.attempt ?? 1) }
+        : undefined,
     warning: warningText(o.warnings),
     skipReason: reason ? (SKIP_TEXT[str(reason.kind) ?? ""] ?? "已跳过") : t.state === "skipped" ? "已跳过" : undefined,
     question: t.state === "awaiting_decision" ? (obj(o.question) as DedupQuestion | undefined) : undefined,
     interrupted: o.interrupted === true || undefined,
     finalPath: t.final_path ?? undefined,
     cover: t.cover ?? undefined,
+    uploader: t.uploader ?? undefined,
+    duration: t.duration ?? undefined,
     createdAt: t.created_at_ms,
     completedAt: t.completed_at_ms ?? undefined,
   };

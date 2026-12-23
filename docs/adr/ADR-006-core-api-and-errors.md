@@ -231,7 +231,7 @@ CoreError {
 | 事件 | 类别 | 载荷 |
 |---|---|---|
 | `task.created` | 状态迁移 | `{"items": [TaskTransition…]}`（`from` 为空） |
-| `task.state_changed` | 状态迁移 | `{"items": [TaskTransition…]}`；`detail`：失败时 `{"error", "auto_retry_in_secs"?, "attempt"?}`，`completed_with_warnings` 时 `{"warnings": [...]}`，`awaiting_decision` 时为查重问题，`skipped` 时为原因 |
+| `task.state_changed` | 状态迁移 | `{"items": [TaskTransition…]}`；`detail`：失败时 `{"error", "auto_retry_in_secs"?, "auto_retry_at_ms"?, "attempt"?}`，`completed_with_warnings` 时 `{"warnings": [...]}`，`awaiting_decision` 时为查重问题，`skipped` 时为原因 |
 | `task.progress` | 进度 | `{"items": [TaskProgress…]}`（每任务至多 4 Hz，最后一个值必定送达） |
 | `task.counts_changed` | 聚合值 | `{"counts": {...}}`（只含非 0 的状态） |
 | `task.removed` / `task.queue_drained` | 状态迁移 / 通知 | `{"ids": [...]}` / `{}` |

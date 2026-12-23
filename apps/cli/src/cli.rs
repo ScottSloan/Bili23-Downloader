@@ -404,6 +404,8 @@ pub enum ConfigCmd {
     Schema,
     /// 配置文件与各目录的位置
     Path,
+    /// 列出命名规则可以用的变量（名称、示例值、可用的内容类型）
+    NamingVariables,
     /// 导出配置（不含任何凭据）
     Export {
         /// 写到文件；省略时输出到标准输出

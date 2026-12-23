@@ -64,6 +64,15 @@ pub async fn run(ctx: &mut Ctx, c: ConfigCmd) -> Result<u8, CoreError> {
                 c.out(&format!("日志目录  {}", p.logs));
             });
         }
+        ConfigCmd::NamingVariables => {
+            let vars = app.naming_variables().await;
+            ctx.result(&vars, |c| {
+                for v in &vars {
+                    let sample = pretty(&serde_json::to_value(&v.sample).unwrap_or_default());
+                    c.out(&format!("{{{}}}  {sample}", v.name));
+                }
+            });
+        }
         ConfigCmd::Export { output } => {
             let text = app.config_export().await;
             if let Some(path) = output {

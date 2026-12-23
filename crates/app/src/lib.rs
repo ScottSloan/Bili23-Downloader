@@ -50,7 +50,7 @@ use bili23_api::net::{
     ApiClient, CookieStore, HttpConfig, HttpTransport, ProxyConfig, Purpose, RiskSignal, Transport,
 };
 use bili23_api::risk::RiskManager;
-use bili23_domain::{CoreError, ErrorCode, NoticeSeverity, Scope, SessionId};
+use bili23_domain::{CoreError, ErrorCode, Lang, NoticeSeverity, Scope, SessionId};
 use bili23_platform::paths::AppPaths;
 use bili23_platform::secret::SecretStore;
 use bili23_store::Config;
@@ -62,6 +62,7 @@ pub use bili23_api::net::Transport as DevTransport;
 pub use bili23_domain::{AuthStatus, Captcha, GeetestResult, QrStart, SizeClass, SmsSent};
 /// 从文字中找链接的规则（纯函数；宿主只直接依赖本 crate，D4）。
 pub mod links {
+    pub use bili23_api::parse::flat::search_url;
     pub use bili23_api::url::{auto_link, find_links};
 }
 /// 命名引擎的数据结构（`naming.*` 用例的参数与返回值；宿主只直接依赖本 crate，D4）
@@ -73,12 +74,27 @@ pub use bili23_platform::desktop;
 pub use bili23_platform::secret::MemoryStore as MemorySecrets;
 pub use events::{Event, EventHub, Filter, Subscription};
 
+/// 启动 core 之前要用的界面语言（CLI 的帮助文本、启动失败的说明）：先看已有的配置，再看系统语言。
+/// 只读，不建目录和文件；取不到数据目录时按系统语言。
+pub fn startup_language(data_dir: Option<PathBuf>) -> Lang {
+    bili23_platform::paths::resolve(data_dir)
+        .ok()
+        .and_then(|p| {
+            bili23_store::ConfigStore::new(&p.config)
+                .peek_language()
+                .chosen()
+        })
+        .unwrap_or_else(|| {
+            Lang::from_locale(&bili23_platform::locale::system_locale().unwrap_or_default())
+        })
+}
+
 /// 启动选项。
 #[derive(Default)]
 pub struct AppOptions {
     /// `--data-dir`（覆盖数据根目录，ADR-002）
     pub data_dir: Option<PathBuf>,
-    /// 界面语言（首次运行时决定附加文件限定词的默认值，W4）
+    /// 系统语言（配置里没有指定界面语言时使用；首次运行时决定附加文件限定词的默认值，W4）。留空时取系统设置
     pub locale: String,
     /// 凭据库（测试时传入内存实现；默认使用系统凭据库或便携模式的 DPAPI 文件）
     pub secrets: Option<Arc<dyn SecretStore>>,
@@ -140,7 +156,7 @@ pub(crate) struct Inner {
     pub engine_lock: Mutex<Option<bili23_platform::lock::EngineLock>>,
     /// 程序名（锁的诊断信息）
     pub program: String,
-    /// 界面语言（检查更新时的语言偏好）
+    /// 系统语言（配置的界面语言为"跟随系统"时使用）
     pub locale: String,
     /// 检查更新用的传输层（测试注入）
     pub update_transport: Option<Arc<dyn Transport>>,
@@ -195,15 +211,14 @@ impl App {
     /// 取不到用户目录（`IO_NOT_FOUND`）、配置无效或版本过新（`CFG_*`）、凭据库不可用（`IO_SECRET_UNAVAILABLE`，
     /// 只在需要读凭据时）、HTTP 客户端初始化失败。
     #[allow(clippy::too_many_lines)] // 按顺序组装各适配器
-    pub fn start(opts: AppOptions) -> Result<Self, CoreError> {
+    pub fn start(mut opts: AppOptions) -> Result<Self, CoreError> {
+        if opts.locale.is_empty() {
+            opts.locale = bili23_platform::locale::system_locale().unwrap_or_default();
+        }
         let paths = bili23_platform::paths::resolve(opts.data_dir.clone())
             .map_err(|e| CoreError::new(ErrorCode::IoNotFound, e.to_string()))?;
         let store = bili23_store::ConfigStore::new(&paths.config);
-        let loaded = store.load_or_init(if opts.locale.is_empty() {
-            "en"
-        } else {
-            &opts.locale
-        })?;
+        let loaded = store.load_or_init(&opts.locale)?;
         let mut config = loaded.config;
         let mut proxy_override = None;
         if let Some(url) = &opts.proxy_override {
@@ -433,6 +448,33 @@ impl App {
     /// 地址不属于图床、网络错误、写盘失败。
     pub async fn cover_thumbnail(&self, url: &str, size: SizeClass) -> Result<PathBuf, CoreError> {
         self.inner.covers.get(&self.inner.api, url, size).await
+    }
+
+    /// 把封面存成文件（`cover.save`），格式由扩展名决定（jpg、png、webp、avif），由图床转换。已有的文件会被覆盖。
+    ///
+    /// # Errors
+    ///
+    /// 扩展名不支持（`ARG_INVALID`）；地址不属于图床、网络错误、写盘失败。
+    pub async fn save_cover(&self, url: &str, path: &std::path::Path) -> Result<(), CoreError> {
+        let ext = match path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("jpg" | "jpeg") => "jpg",
+            Some("png") => "png",
+            Some("webp") => "webp",
+            Some("avif") => "avif",
+            _ => {
+                return Err(
+                    CoreError::new(ErrorCode::ArgInvalid, "unsupported image format")
+                        .with("path", path.to_string_lossy().into_owned()),
+                );
+            }
+        };
+        let bytes = bili23_api::extras::fetch_cover(&self.inner.api, url, ext).await?;
+        std::fs::write(path, bytes).map_err(|e| cover_cache::io(&e, path))
     }
 
     /// 收藏夹封面的缩略图：先查出真实地址，未设置封面时取第一个视频的封面（2.22 `d98f76a5`）；确实没有封面时为 `None`。

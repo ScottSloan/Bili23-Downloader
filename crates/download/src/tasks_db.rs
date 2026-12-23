@@ -129,9 +129,11 @@ fn like_pattern(text: &str) -> String {
     p
 }
 
-/// 摘要中的封面地址：取自 app 写入的任务规格（`spec.cover`，`bili23-app` 的 `TaskSpec`）。
-/// 规格对本 crate 是不透明的 JSON，这里只读这一个约定的键。
-const COVER_COL: &str = "json_extract(spec, '$.cover') AS cover";
+/// 摘要中的封面、UP 主与时长：取自 app 写入的任务规格（`bili23-app` 的 `TaskSpec`）。
+/// 规格对本 crate 是不透明的 JSON，这里只读这几个约定的键。
+const SPEC_COLS: &str = "json_extract(spec, '$.cover') AS cover, \
+     json_extract(spec, '$.item.uploader.name') AS uploader, \
+     json_extract(spec, '$.item.duration') AS duration";
 
 fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<(TaskSummary, i64, Value)> {
     let id: String = row.get("task_id")?;
@@ -162,6 +164,13 @@ fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<(TaskSummary, i64
         cover: row
             .get::<_, Option<String>>("cover")?
             .filter(|c| !c.is_empty()),
+        uploader: row
+            .get::<_, Option<String>>("uploader")?
+            .filter(|c| !c.is_empty()),
+        duration: row
+            .get::<_, Option<i64>>("duration")?
+            .and_then(|d| u64::try_from(d).ok())
+            .filter(|d| *d > 0),
     };
     let rid: i64 = row.get("rid")?;
     let key = match row.get_ref("sort_key")? {
@@ -269,7 +278,7 @@ impl TaskStore {
             .read(move |conn| {
                 conn.query_row(
                     &format!(
-                        "SELECT *, rid AS sort_key, {COVER_COL} FROM tasks WHERE task_id = ?1"
+                        "SELECT *, rid AS sort_key, {SPEC_COLS} FROM tasks WHERE task_id = ?1"
                     ),
                     [id.to_string()],
                     row_to_summary,
@@ -750,7 +759,7 @@ fn list_blocking(conn: &rusqlite::Connection, q: &TaskListQuery) -> Result<TaskP
     };
     let sql = format!(
         "SELECT rid, task_id, state, title, content_kind, source_key, created_at, completed_at,
-                total_bytes, done_bytes, final_path, outcome, {COVER_COL}, {key_col} AS sort_key
+                total_bytes, done_bytes, final_path, outcome, {SPEC_COLS}, {key_col} AS sort_key
          FROM tasks {where_sql} ORDER BY {order} LIMIT {}",
         q.limit + 1
     );

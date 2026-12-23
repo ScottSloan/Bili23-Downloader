@@ -36,6 +36,44 @@ pub fn keyword(url: &str, param: &str, opts: &ParseOptions) -> String {
         .unwrap_or_default()
 }
 
+/// 这类来源的接口用哪个参数传关键词（2.x `search_url.py:9-14`）；接口不支持搜索的为 `None`。
+fn keyword_param(kind: LinkKind) -> Option<&'static str> {
+    match kind {
+        LinkKind::Space | LinkKind::Favlist | LinkKind::History => Some("keyword"),
+        LinkKind::WatchLater => Some("key"),
+        _ => None,
+    }
+}
+
+/// 链接里带的搜索关键词；来源不支持搜索时为 `None`，没有搜索时为空串。
+pub fn search_keyword(kind: LinkKind, url: &str) -> Option<String> {
+    keyword_param(kind).map(|p| keyword(url, p, &ParseOptions::default()))
+}
+
+/// 把搜索关键词写进链接（2.x `build_search_url`）；关键词为空时去掉它，恢复为完整列表。来源不支持搜索时为 `None`。
+pub fn search_url(kind: LinkKind, link: &str, keyword: &str) -> Option<String> {
+    let param = keyword_param(kind)?;
+    // 用户可以只写域名开头的链接
+    let mut u = url::Url::parse(link)
+        .or_else(|_| url::Url::parse(&format!("https://{link}")))
+        .ok()?;
+    let rest: Vec<(String, String)> = u
+        .query_pairs()
+        .filter(|(k, _)| k != param)
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    u.set_query(None);
+    let keyword = keyword.trim();
+    if !rest.is_empty() || !keyword.is_empty() {
+        let mut q = u.query_pairs_mut();
+        q.extend_pairs(&rest);
+        if !keyword.is_empty() {
+            q.append_pair(param, keyword);
+        }
+    }
+    Some(u.into())
+}
+
 /// 在来源标题中标注搜索关键词（2.x `parse/episode/base.py:17-27` 的 `with_search_keyword`）。
 /// 文案取 2.x `Translator.TIP_MESSAGES("SEARCH_KEYWORD")` 的英文原文，只用于复刻 2.x 的来源标题。
 pub fn with_keyword(title: &str, keyword: &str) -> String {
@@ -157,6 +195,33 @@ mod tests {
             }),
             3
         );
+    }
+
+    #[test]
+    fn search_urls_round_trip() {
+        let fav = "https://space.bilibili.com/1/favlist?fid=2&keyword=old";
+        let u = search_url(LinkKind::Favlist, fav, " 罗 翔&a ").unwrap();
+        assert!(u.contains("fid=2") && !u.contains("old"), "{u}");
+        assert_eq!(
+            search_keyword(LinkKind::Favlist, &u).as_deref(),
+            Some("罗 翔&a")
+        );
+        assert_eq!(
+            search_url(LinkKind::Favlist, &u, "").unwrap(),
+            "https://space.bilibili.com/1/favlist?fid=2"
+        );
+        let wl = search_url(LinkKind::WatchLater, "bili23://watch_later", "k").unwrap();
+        assert_eq!(wl, "bili23://watch_later?key=k");
+        assert_eq!(
+            search_keyword(LinkKind::WatchLater, "bili23://watch_later").as_deref(),
+            Some("")
+        );
+        assert_eq!(
+            search_url(LinkKind::Space, "space.bilibili.com/1", "k").as_deref(),
+            Some("https://space.bilibili.com/1?keyword=k")
+        );
+        assert_eq!(search_url(LinkKind::List, fav, "k"), None);
+        assert_eq!(search_keyword(LinkKind::Video, fav), None);
     }
 
     #[test]

@@ -144,6 +144,12 @@ pub struct TaskSummary {
     /// 封面地址（建任务时条目的封面快照；没有封面时省略。P5 起提供）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<String>,
+    /// UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploader: Option<String>,
+    /// 时长（秒；未知时省略）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<u64>,
 }
 
 /// `task.list` 的一页结果。
@@ -167,7 +173,7 @@ pub struct TaskTransition {
     /// 新状态
     pub to: TaskState,
     /// 附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，
-    /// 自动重试排队时为 `{"auto_retry_in_secs": n, "attempt": k}`
+    /// 自动重试排队时为 `{"auto_retry_in_secs": n, "auto_retry_at_ms": t, "attempt": k}`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<serde_json::Value>,
 }

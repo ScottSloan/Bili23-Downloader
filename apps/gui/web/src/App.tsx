@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FluentProvider } from "@fluentui/react-components";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { MotionConfig } from "motion/react";
 import { buildTheme, extraVars, getDirection, type ColorMode } from "./theme/directions";
 import { useApp, useConfig, useDownloads, useMicaSupported, useNotices, useParse, useUi } from "./store";
@@ -41,6 +43,10 @@ export function App() {
         useParse.getState().init();
       });
   }, []);
+  const zoom = useUi((s) => s.zoom);
+  useEffect(() => {
+    if (isTauri()) void getCurrentWebview().setZoom(zoom).catch((e: unknown) => console.warn("界面缩放没有生效", e));
+  }, [zoom]);
   const sysDark = useMedia("(prefers-color-scheme: dark)");
   const sysReduce = useMedia("(prefers-reduced-motion: reduce)");
   const mode: ColorMode = modePref === "system" ? (sysDark ? "dark" : "light") : modePref;
