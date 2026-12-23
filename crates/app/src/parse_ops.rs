@@ -247,6 +247,8 @@ impl App {
     /// 添加一个或多个来源（`parse.add_sources`，长操作）。批量添加时按会话的展开策略：`TargetOnly` 下，
     /// 投稿链接只保留目标稿件（分P稿件保留全部分P，2.22 `21829991`）。各来源的元数据快照互相隔离（#498）。
     ///
+    /// 输入可以是带标题的分享文案或多行文字，一条输入可能得到多个来源（`url::split_inputs`）。
+    ///
     /// # Errors
     ///
     /// 会话不存在（`ARG_INVALID`）。单条链接的失败体现在该来源的状态中，不影响其他来源。
@@ -256,6 +258,10 @@ impl App {
         inputs: Vec<String>,
     ) -> Result<(OperationId, Vec<SourceId>), CoreError> {
         let s = self.session(session)?;
+        let inputs: Vec<String> = inputs
+            .iter()
+            .flat_map(|x| bili23_api::url::split_inputs(x))
+            .collect();
         let mut ids_out = Vec::new();
         {
             let mut sources = lock(&s.sources);
