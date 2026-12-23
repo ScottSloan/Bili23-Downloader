@@ -49,6 +49,16 @@ pub struct Session {
     pub(crate) background_failed: Mutex<HashSet<NodeId>>,
 }
 
+impl Session {
+    /// 标题还是用户输入的链接时，换成解析到的标题；打开时指定的、恢复出来的标题不动。
+    fn adopt_title(&self, input: &str, parsed: &str) {
+        let mut title = lock(&self.title);
+        if !parsed.is_empty() && *title == input {
+            parsed.clone_into(&mut title);
+        }
+    }
+}
+
 impl std::fmt::Debug for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
@@ -580,6 +590,7 @@ impl App {
                 .ok_or_else(|| not_found("source", source))?;
             match result {
                 Ok(Outcome::Source(parsed)) => {
+                    s.adopt_title(&e.input, &parsed.title);
                     e.pages.insert(page, *parsed);
                     e.state = SourceState::Loaded;
                     e.error = None;
@@ -599,6 +610,7 @@ impl App {
                             bili23_api::interactive::placeholder(&info, Vec::new()),
                         );
                     }
+                    s.adopt_title(&e.input, &info.title);
                     e.interactive = Some(info.clone());
                     hint = Some(
                         json!({"interactive_explorable": {"aid": info.aid, "bvid": info.bvid, "cid": info.cid, "title": info.title}}),

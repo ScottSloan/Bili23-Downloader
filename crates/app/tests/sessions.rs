@@ -1193,6 +1193,11 @@ async fn background_resolve_is_opt_in_and_does_not_retry() {
     };
     assert_eq!(unresolved().await, 2);
     let before = t.count("P01");
+    assert_eq!(
+        app.list_sessions().await[0].title,
+        "合集",
+        "标签标题换成解析到的标题"
+    );
     assert!(!app.background_resolve_step().await, "默认关闭");
     assert_eq!(t.count("P01"), before);
 
