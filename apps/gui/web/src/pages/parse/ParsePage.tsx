@@ -34,7 +34,9 @@ import {
   Add16Regular,
   ArrowDownload16Filled,
   CheckmarkCircle16Filled,
+  ArrowClockwise20Regular,
   ErrorCircle16Filled,
+  ErrorCircle24Regular,
   MoreHorizontal16Regular,
   Checkmark16Regular,
   ArrowDownload20Filled,
@@ -761,6 +763,10 @@ export function ParsePage() {
   });
 
   const chips = useOptionChips();
+  const retrySource = useParse((x) => x.retrySource);
+  // 批量解析时每个来源各有一行，失败原因与重试按钮在那一行里；只有一个来源时没有那一行，单独提示
+  const onlySource = session?.sources.length === 1 ? session.sources[0] : undefined;
+  const onlyFailed = onlySource?.state === "failed" ? onlySource : undefined;
 
   return (
     <div className={s.root}>
@@ -962,7 +968,19 @@ export function ParsePage() {
             }}
           />
           <div className={s.results}>
-            {noHit ? (
+            {onlyFailed ? (
+              <div className={s.viewLayer}>
+                <EmptyHint
+                  icon={<ErrorCircle24Regular />}
+                  text={onlyFailed.error ?? "解析失败"}
+                  action={
+                    <Button icon={<ArrowClockwise20Regular />} onClick={() => void retrySource(session.id, onlyFailed.id).catch((e: unknown) => notify.error(e, "重新解析失败"))}>
+                      重试
+                    </Button>
+                  }
+                />
+              </div>
+            ) : noHit ? (
               <div className={s.viewLayer}>
                 <EmptyHint
                   icon={<Filter24Regular />}
