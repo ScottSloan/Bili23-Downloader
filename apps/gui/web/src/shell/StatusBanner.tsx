@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Button, MessageBar, MessageBarActions, MessageBarBody, MessageBarTitle, makeStyles } from "@fluentui/react-components";
 import { describeError, errorText } from "../core/errors";
 import { useApp } from "../store";
+import { tr } from "../i18n";
 
 const useStyles = makeStyles({
   wrap: {
@@ -36,8 +37,8 @@ export function StatusBanner() {
     bars.push(
       <MessageBar key="start" intent="error" layout="multiline">
         <MessageBarBody>
-          <MessageBarTitle>程序没有正常启动</MessageBarTitle>
-          {describeError(status.start_error)}。请检查配置文件与数据目录，或查看日志。
+          <MessageBarTitle>{tr`程序没有正常启动`}</MessageBarTitle>
+          {tr`${describeError(status.start_error)}。请检查配置文件与数据目录，或查看日志。`}
         </MessageBarBody>
       </MessageBar>,
     );
@@ -46,9 +47,9 @@ export function StatusBanner() {
     bars.push(
       <MessageBar key="engine" intent="warning" layout="multiline">
         <MessageBarBody>
-          <MessageBarTitle>下载功能暂不可用</MessageBarTitle>
+          <MessageBarTitle>{tr`下载功能暂不可用`}</MessageBarTitle>
           {describeError(status.engine_error)}
-          {holder && status.engine_error.code === "IO_ENGINE_BUSY" ? `。请先退出 ${holder.program}（PID ${holder.pid}），然后点“重试”。` : "。"}
+          {holder && status.engine_error.code === "IO_ENGINE_BUSY" ? tr`。请先退出 ${holder.program}（PID ${holder.pid}），然后点“重试”。` : tr`。`}
         </MessageBarBody>
         <MessageBarActions>
           <Button
@@ -60,7 +61,7 @@ export function StatusBanner() {
                 .finally(() => setBusy(false));
             }}
           >
-            重试
+            {tr`重试`}
           </Button>
         </MessageBarActions>
       </MessageBar>,
@@ -70,8 +71,8 @@ export function StatusBanner() {
     bars.push(
       <MessageBar key="risk" intent="warning" layout="multiline">
         <MessageBarBody>
-          <MessageBarTitle>请求被 B 站风控拦截</MessageBarTitle>
-          自动加载与新下载已暂停，正在进行的下载不受影响。可以稍后再试，或更换网络环境后点“继续”。
+          <MessageBarTitle>{tr`请求被 B 站风控拦截`}</MessageBarTitle>
+          {tr`自动加载与新下载已暂停，正在进行的下载不受影响。可以稍后再试，或更换网络环境后点“继续”。`}
           {error && <div>{error}</div>}
         </MessageBarBody>
         <MessageBarActions>
@@ -86,7 +87,7 @@ export function StatusBanner() {
                 .finally(() => setBusy(false));
             }}
           >
-            继续
+            {tr`继续`}
           </Button>
         </MessageBarActions>
       </MessageBar>,

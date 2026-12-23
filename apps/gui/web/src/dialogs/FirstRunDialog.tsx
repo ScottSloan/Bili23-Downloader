@@ -12,6 +12,7 @@ import {
 import { useLoggedIn, useUi } from "../store";
 import { useSurfaceMotion } from "../theme/context";
 import { AppMark } from "../components/AppMark";
+import { tr } from "../i18n";
 
 export function FirstRunDialog({ hydrated }: { hydrated: boolean }) {
   const seen = useUi((s) => s.firstRunSeen);
@@ -26,18 +27,18 @@ export function FirstRunDialog({ hydrated }: { hydrated: boolean }) {
         <DialogBody>
           <DialogTitle>
             <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <AppMark size={28} /> 欢迎使用 Bili23 Downloader
+              <AppMark size={28} />{tr` 欢迎使用 Bili23 Downloader`}
             </span>
           </DialogTitle>
           <DialogContent>
             <div style={{ display: "grid", gap: 8 }}>
-              <Text>这是全新的版本，不沿用旧版（2.x）的设置、下载记录和登录状态，需要重新登录。</Text>
-              <Text>旧版的数据都原样保留，不会被删除；两个版本可以同时安装和使用。</Text>
-              <Text>以前下载的文件，在媒体库中添加所在的文件夹就能继续管理。</Text>
+              <Text>{tr`这是全新的版本，不沿用旧版（2.x）的设置、下载记录和登录状态，需要重新登录。`}</Text>
+              <Text>{tr`旧版的数据都原样保留，不会被删除；两个版本可以同时安装和使用。`}</Text>
+              <Text>{tr`以前下载的文件，在媒体库中添加所在的文件夹就能继续管理。`}</Text>
             </div>
           </DialogContent>
           <DialogActions>
-            <Button appearance="secondary" onClick={setSeen}>{loggedIn ? "开始使用" : "稍后登录"}</Button>
+            <Button appearance="secondary" onClick={setSeen}>{loggedIn ? tr`开始使用` : tr`稍后登录`}</Button>
             {!loggedIn && (
               <Button
                 appearance="primary"
@@ -46,7 +47,7 @@ export function FirstRunDialog({ hydrated }: { hydrated: boolean }) {
                   setLoginOpen(true);
                 }}
               >
-                扫码登录
+                {tr`扫码登录`}
               </Button>
             )}
           </DialogActions>

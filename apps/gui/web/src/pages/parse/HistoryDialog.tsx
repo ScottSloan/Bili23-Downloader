@@ -23,13 +23,15 @@ import { useSurfaceMotion } from "../../theme/context";
 import { fmtWhen } from "../../util/format";
 import { kindIcon } from "./kindIcon";
 import { useStartStyles } from "./startStyles";
+import { tr } from "../../i18n";
 
 const ALL = "all";
 
 export function HistoryRow({ r, onOpen }: { r: RecentParse; onOpen: () => void }) {
   const s = useStartStyles();
   return (
-    <button className={s.recentRow} onClick={onOpen} title={`${r.title}\n${r.url}`}>
+    <button className={s.recentRow} onClick={onOpen} title={`${r.title}
+${r.url}`}>
       <span className={s.recentIcon}>{kindIcon(r.kind)}</span>
       <span className={s.title}>{r.title}</span>
       <span className={s.muted}>{kindLabelOf(r.kind)}</span>
@@ -57,25 +59,25 @@ export function HistoryDialog({ open, onClose, onOpen }: { open: boolean; onClos
     <Dialog open={open} onOpenChange={(_, d) => !d.open && onClose()} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 720 }}>
         <DialogBody>
-          <DialogTitle>解析记录</DialogTitle>
+          <DialogTitle>{tr`解析记录`}</DialogTitle>
           <DialogContent style={{ display: "grid", gap: 10, gridTemplateRows: "auto minmax(0,1fr)" }}>
             <div style={{ display: "flex", gap: 8 }}>
               <Input
                 style={{ flex: 1 }}
                 contentBefore={<Search16Regular />}
-                placeholder="搜索标题或链接"
-                aria-label="搜索解析记录"
+                placeholder={tr`搜索标题或链接`}
+                aria-label={tr`搜索解析记录`}
                 value={query}
                 onChange={(_, d) => setQuery(d.value)}
               />
               <Dropdown
-                aria-label="来源类型"
+                aria-label={tr`来源类型`}
                 style={{ minWidth: 130 }}
-                value={kind === ALL ? "全部类型" : kind}
+                value={kind === ALL ? tr`全部类型` : kind}
                 selectedOptions={[kind]}
                 onOptionSelect={(_, d) => setKind(d.optionValue ?? ALL)}
               >
-                <Option value={ALL}>全部类型</Option>
+                <Option value={ALL}>{tr`全部类型`}</Option>
                 {kinds.map((k) => (
                   <Option key={k} value={k}>
                     {k}
@@ -93,14 +95,14 @@ export function HistoryDialog({ open, onClose, onOpen }: { open: boolean; onClos
                       onOpen(r.url);
                     }}
                   />
-                  <Tooltip content="删除这条记录" relationship="label">
+                  <Tooltip content={tr`删除这条记录`} relationship="label">
                     <Button size="small" appearance="subtle" icon={<Delete16Regular />} onClick={() => remove(r.url)} />
                   </Tooltip>
                 </div>
               ))}
               {!shown.length && (
                 <Text block align="center" style={{ padding: 32, color: tokens.colorNeutralForeground3 }}>
-                  没有符合条件的记录
+                  {tr`没有符合条件的记录`}
                 </Text>
               )}
             </div>
@@ -112,10 +114,10 @@ export function HistoryDialog({ open, onClose, onOpen }: { open: boolean; onClos
                 onClose();
               }}
             >
-              清除全部记录
+              {tr`清除全部记录`}
             </Button>
             <Button appearance="primary" onClick={onClose}>
-              关闭
+              {tr`关闭`}
             </Button>
           </DialogActions>
         </DialogBody>

@@ -28,6 +28,7 @@ import { motion } from "motion/react";
 import { Cover } from "../components/Cover";
 import { DUR, enter } from "../theme/motion";
 import { PROVIDERS, linkResult, type GroupId, type SearchCtx, type SearchResult } from "./providers";
+import { tr } from "../i18n";
 
 const useStyles = makeStyles({
   panel: {
@@ -199,7 +200,7 @@ export default function SearchPanel({ q, ctx, listId, onActive, onDone, ref }: P
   // 展平成可用键盘移动的条目序列（分组顺序固定，后到的分组只会追加在后面）
   const sections = useMemo(() => {
     const out: { group: GroupId; label: string; entries: Entry[]; pending: boolean }[] = [];
-    if (link) out.push({ group: "link", label: "链接", entries: [{ type: "item", r: link }], pending: false });
+    if (link) out.push({ group: "link", label: tr`链接`, entries: [{ type: "item", r: link }], pending: false });
     for (const p of PROVIDERS) {
       const list = results[p.group];
       const isPending = pending.has(p.group);
@@ -263,18 +264,18 @@ export default function SearchPanel({ q, ctx, listId, onActive, onDone, ref }: P
       animate={{ opacity: 1, y: 0, transition: { ...enter, duration: DUR.fast } }}
       onMouseDown={(e) => e.preventDefault() /* 点击结果时不让搜索框失焦 */}
     >
-      <div ref={listRef} id={listId} className={s.list} role="listbox" aria-label="搜索结果" aria-busy={pending.size > 0} hidden={none}>
+      <div ref={listRef} id={listId} className={s.list} role="listbox" aria-label={tr`搜索结果`} aria-busy={pending.size > 0} hidden={none}>
         {sections.map((sec) => (
           <div key={sec.group} role="group" aria-label={sec.label} aria-hidden={sec.pending || undefined}>
             {/* 链接只有一项，标题已经说明是什么，不写组名 */}
             {sec.group !== "link" && (
               <div className={s.group} aria-hidden>
-                {query ? sec.label : "常用功能"}
+                {query ? sec.label : tr`常用功能`}
               </div>
             )}
             {sec.pending ? (
               <div className={s.pending}>
-                <Spinner size="extra-tiny" /> 正在搜索{sec.label}…
+                <Spinner size="extra-tiny" />{tr` 正在搜索${sec.label}…`}
               </div>
             ) : (
               sec.entries.map((e) => {
@@ -287,7 +288,7 @@ export default function SearchPanel({ q, ctx, listId, onActive, onDone, ref }: P
                       <span className={s.icon}>
                         <ChevronDown16Regular />
                       </span>
-                      <span>显示更多（还有 {e.left} 项）</span>
+                      <span>{tr`显示更多（还有 ${e.left} 项）`}</span>
                     </div>
                   );
                 const r = e.r;
@@ -330,8 +331,8 @@ export default function SearchPanel({ q, ctx, listId, onActive, onDone, ref }: P
       <div role="status">
         {none && (
           <div className={s.empty}>
-            <div className={s.emptyTitle}>没有找到“{query}”</div>
-            可以搜索功能、设置、解析结果、下载任务、收藏和媒体库
+            <div className={s.emptyTitle}>{tr`没有找到“${query}”`}</div>
+            {tr`可以搜索功能、设置、解析结果、下载任务、收藏和媒体库`}
           </div>
         )}
       </div>
@@ -340,15 +341,15 @@ export default function SearchPanel({ q, ctx, listId, onActive, onDone, ref }: P
           <>
             <span>
               <kbd className={s.kbd}>↑</kbd>
-              <kbd className={s.kbd}>↓</kbd>选择
+              <kbd className={s.kbd}>↓</kbd>{tr`选择`}
             </span>
             <span>
-              <kbd className={s.kbd}>Enter</kbd>打开
+              <kbd className={s.kbd}>Enter</kbd>{tr`打开`}
             </span>
           </>
         )}
         <span>
-          <kbd className={s.kbd}>Esc</kbd>关闭
+          <kbd className={s.kbd}>Esc</kbd>{tr`关闭`}
         </span>
       </div>
     </motion.div>

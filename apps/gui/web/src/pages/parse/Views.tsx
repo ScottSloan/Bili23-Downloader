@@ -28,6 +28,7 @@ import { useNotify } from "../../components/notify";
 import { COLUMN_GAP, TreeHeader, durationOf, gridTemplate, sortItems } from "./treeColumns";
 import { cardRows, rowIndexOf, selectableIds, treeRows, triState, type Row } from "./rows";
 import { layoutSpring } from "../../theme/motion";
+import { tr } from "../../i18n";
 
 const useStyles = makeStyles({
   cardsRow: { display: "grid", gap: "14px", height: "100%", paddingBottom: "14px" },
@@ -218,7 +219,7 @@ const useStyles = makeStyles({
 
 interface ViewProps {
   session: ParseSession;
-  selection: Set<string>;
+  selection: ReadonlySet<string>;
   onToggle: (ids: string[], on: boolean) => void;
   /** 点击单个条目：普通点击只选这一项、Ctrl 切换、Shift 连续选择；toggle 表示点的是复选框 */
   onPick: (id: string, m: PickMods) => void;
@@ -282,7 +283,7 @@ function Chevron({ title, collapsed, onClick }: { title: string; collapsed: bool
       type="button"
       className={s.chev}
       aria-expanded={!collapsed}
-      aria-label={`${collapsed ? "展开" : "收起"}：${title}`}
+      aria-label={tr`${collapsed ? tr`展开` : tr`收起`}：${title}`}
       onClick={(e) => {
         e.stopPropagation();
         onClick();
@@ -363,7 +364,7 @@ const ItemCard = memo(function ItemCard({
         </Morph>
         <CoverPill style={{ top: 6, left: 6 }}>#{it.order}</CoverPill>
         {it.isTarget && (
-          <Tooltip content="链接指向的条目" relationship="label">
+          <Tooltip content={tr`链接指向的条目`} relationship="label">
             <span className={s.target} style={{ left: String(it.order).length * 7 + 30 }}>
               <Location16Filled style={{ width: 13, height: 13 }} />
             </span>
@@ -395,7 +396,7 @@ const ItemCard = memo(function ItemCard({
 function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onCollapse }: {
   src: ParseSource;
   leaves: ParseItem[];
-  selection: Set<string>;
+  selection: ReadonlySet<string>;
   onToggle: ViewProps["onToggle"];
   sessionId: string;
   collapsed: boolean;
@@ -413,7 +414,7 @@ function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onC
       {empty ? (
         <span style={{ width: 32, flexShrink: 0 }} />
       ) : (
-        <Checkbox checked={st} disabled={!ids.length} onChange={() => onToggle(ids, st !== true)} aria-label={`全选：${src.title}`} />
+        <Checkbox checked={st} disabled={!ids.length} onChange={() => onToggle(ids, st !== true)} aria-label={tr`全选：${src.title}`} />
       )}
       <Chevron title={src.title} collapsed={collapsed} onClick={empty ? undefined : onCollapse} />
       <div className={s.sourceThumb}>
@@ -436,9 +437,9 @@ function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onC
             <>
               {src.kindLabel}
               {src.upName && ` · ${src.upName}`}
-              {!empty && ` · ${leaves.length} 项`}
-              {src.interactive && !src.interactive.count && " · 互动视频，要先读取剧情分支"}
-              {!empty && src.state !== "loaded" && ` · 已加载 ${src.pagesLoaded}/${src.pagesTotal} 页`}
+              {!empty && tr` · ${leaves.length} 项`}
+              {src.interactive && !src.interactive.count && tr` · 互动视频，要先读取剧情分支`}
+              {!empty && src.state !== "loaded" && tr` · 已加载 ${src.pagesLoaded ?? 0}/${src.pagesTotal ?? "?"} 页`}
             </>
           )}
         </div>
@@ -446,8 +447,8 @@ function SourceRow({ src, leaves, selection, onToggle, sessionId, collapsed, onC
       {isPaged(src) && <Pager src={src} sessionId={sessionId} compact />}
       {src.state !== "failed" && <InteractiveBar src={src} sessionId={sessionId} compact />}
       {src.state === "failed" && (
-        <Button size="small" icon={<ArrowClockwise16Regular />} onClick={() => void retrySource(sessionId, src.id).catch((e: unknown) => notify.error(e, "重新解析失败"))}>
-          重试
+        <Button size="small" icon={<ArrowClockwise16Regular />} onClick={() => void retrySource(sessionId, src.id).catch((e: unknown) => notify.error(e, tr`重新解析失败`))}>
+          {tr`重试`}
         </Button>
       )}
     </div>
@@ -459,7 +460,7 @@ function GroupHead({ title, count, ids, selection, onToggle, stuck, tree, collap
   /** 上一行的来源信息里已经有同样的数量时不传 */
   count?: number;
   ids: string[];
-  selection: Set<string>;
+  selection: ReadonlySet<string>;
   onToggle: ViewProps["onToggle"];
   stuck: boolean;
   /** 列表视图：可以展开 / 收起 */
@@ -471,10 +472,10 @@ function GroupHead({ title, count, ids, selection, onToggle, stuck, tree, collap
   const st = triState(ids, selection);
   return (
     <div className={mergeClasses(s.groupHead, tree && s.groupHeadTree, stuck && s.groupHeadStuck)} data-no-marquee>
-      <Checkbox checked={st} disabled={!ids.length} onChange={() => onToggle(ids, st !== true)} aria-label={`全选：${title}`} />
+      <Checkbox checked={st} disabled={!ids.length} onChange={() => onToggle(ids, st !== true)} aria-label={tr`全选：${title}`} />
       {tree && <Chevron title={title} collapsed={collapsed} onClick={onCollapse} />}
       <span className={mergeClasses(s.groupTitle, s.ellipsis)}>{title}</span>
-      {count !== undefined && <span className={mergeClasses(s.muted, s.fixed)}>{count} 项</span>}
+      {count !== undefined && <span className={mergeClasses(s.muted, s.fixed)}>{tr`${count} 项`}</span>}
     </div>
   );
 }
@@ -569,11 +570,11 @@ export function CardView({ session, selection, onToggle, onPick, onBox, onMenu, 
               const st = triState(ids, selection);
               return (
                 <div className={s.parentHead} onContextMenu={menuProps(r.item, onMenu).onContextMenu} onKeyDown={(e) => void menuKey(e, r.item, onMenu)}>
-                  <Checkbox checked={st} disabled={!ids.length} onChange={() => onToggle(ids, st !== true)} aria-label={`全选：${r.item.title}`} />
+                  <Checkbox checked={st} disabled={!ids.length} onChange={() => onToggle(ids, st !== true)} aria-label={tr`全选：${r.item.title}`} />
                   <Text weight="semibold" truncate wrap={false} title={r.item.title} style={{ minWidth: 0 }}>
                     {r.item.title}
                   </Text>
-                  <span className={mergeClasses(s.muted, s.fixed)}>{r.leaves.length} 个分P</span>
+                  <span className={mergeClasses(s.muted, s.fixed)}>{tr`${r.leaves.length} 个分P`}</span>
                   <LibIcon status={r.item.lib} note={r.item.libNote} progress={r.item.progress} />
                   <QualityBadge quality={r.item.quality} />
                 </div>
@@ -628,7 +629,7 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, onMenu, 
   // "时间"列的含义随来源变化：收藏夹是收藏时间、历史记录是观看时间……混在一起时就叫"时间"
   const timeLabel = useMemo(() => {
     const labels = [...new Set(session.sources.map(timeLabelOf))];
-    return labels.length === 1 ? labels[0] : "时间";
+    return labels.length === 1 ? labels[0] : tr`时间`;
   }, [session]);
   const q = query.trim().toLowerCase();
   const rows = useMemo(() => treeRows(sorted, collapsed, q), [sorted, collapsed, q]);
@@ -659,13 +660,13 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, onMenu, 
               </Morph>
               <span className={mergeClasses(s.treeTitle, s.ellipsis, opts.parent && s.treeParentTitle)} title={it.title}>
                 {it.isTarget && (
-                  <Tooltip content="链接指向的条目" relationship="label">
+                  <Tooltip content={tr`链接指向的条目`} relationship="label">
                     <Location16Filled color="var(--b23-brand-fg)" style={{ verticalAlign: "-3px", marginRight: 4 }} />
                   </Tooltip>
                 )}
                 {it.title}
               </span>
-              {opts.parent && <span className={mergeClasses(s.muted, s.fixed)}>{opts.partCount} 个分P</span>}
+              {opts.parent && <span className={mergeClasses(s.muted, s.fixed)}>{opts.partCount}{tr` 个分P`}</span>}
             </span>
           );
         case "flags":
@@ -761,7 +762,7 @@ export function TreeView({ session, selection, onToggle, onPick, onBox, onMenu, 
                         onKeyDown={(e) => void menuKey(e, r.item, onMenu)}
                       >
                         <span className={s.treeCheck} onClick={(e) => e.stopPropagation()}>
-                          <Checkbox checked={st} disabled={!ids.length} onChange={() => onToggle(ids, st !== true)} aria-label={`全选：${r.item.title}`} />
+                          <Checkbox checked={st} disabled={!ids.length} onChange={() => onToggle(ids, st !== true)} aria-label={tr`全选：${r.item.title}`} />
                         </span>
                         {cells(r.item, r.depth, { parent: true, partCount: r.leaves.length })}
                       </div>

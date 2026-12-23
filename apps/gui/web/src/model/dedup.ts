@@ -6,23 +6,24 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { library } from "../core/api";
 import type { DedupAction, DedupCase, DedupChoice } from "../core/types.gen";
+import { tr } from "../i18n";
 
 export const DEDUP_ACTION_LABEL: Record<DedupAction, string> = {
-  ask: "每次询问",
-  skip: "跳过",
-  download_anyway: "仍然下载",
-  overwrite: "覆盖",
-  new_variant: "另存为新版本",
-  replace: "替换旧版本",
-  proceed: "照常下载",
-  find_first: "先查找文件",
+  ask: tr`每次询问`,
+  skip: tr`跳过`,
+  download_anyway: tr`仍然下载`,
+  overwrite: tr`覆盖`,
+  new_variant: tr`另存为新版本`,
+  replace: tr`替换旧版本`,
+  proceed: tr`照常下载`,
+  find_first: tr`先查找文件`,
 };
 
 const TEXT: Partial<Record<DedupCase, { label: string; desc: string }>> = {
-  same_variant_present: { label: "相同版本已在库中", desc: "媒体库里已经有同样画质与编码的文件" },
-  other_variant: { label: "库中有其他画质或编码的版本", desc: "媒体库里有这个条目的另一个版本" },
-  missing: { label: "库中有记录但文件缺失", desc: "文件已不在原来的位置，可能被移动或删除" },
-  unreachable: { label: "文件所在的磁盘未接入", desc: "无法确认文件是否还在" },
+  same_variant_present: { label: tr`相同版本已在库中`, desc: tr`媒体库里已经有同样画质与编码的文件` },
+  other_variant: { label: tr`库中有其他画质或编码的版本`, desc: tr`媒体库里有这个条目的另一个版本` },
+  missing: { label: tr`库中有记录但文件缺失`, desc: tr`文件已不在原来的位置，可能被移动或删除` },
+  unreachable: { label: tr`文件所在的磁盘未接入`, desc: tr`无法确认文件是否还在` },
 };
 
 export interface DedupCaseDef extends DedupChoice {

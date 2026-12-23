@@ -7,6 +7,7 @@ import { useNotify } from "../../components/notify";
 import { useSurfaceMotion } from "../../theme/context";
 import { Hint } from "./PreviewCard";
 import { importIssueText } from "./rules";
+import { tr } from "../../i18n";
 
 export function ImportDialog({ open, onClose, onImport }: { open: boolean; onClose: () => void; onImport: (t: Template) => void }) {
   const surfaceMotion = useSurfaceMotion();
@@ -18,15 +19,15 @@ export function ImportDialog({ open, onClose, onImport }: { open: boolean; onClo
     setResult(null);
     onClose();
   };
-  const convert = () => naming.importV2(source.trim()).then(setResult).catch((e: unknown) => notify.error(e, "转换失败"));
+  const convert = () => naming.importV2(source.trim()).then(setResult).catch((e: unknown) => notify.error(e, tr`转换失败`));
   const template = result?.template;
   return (
     <Dialog open={open} onOpenChange={(_, d) => !d.open && close()} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 560 }}>
         <DialogBody>
-          <DialogTitle>从 2.x 规则转换</DialogTitle>
+          <DialogTitle>{tr`从 2.x 规则转换`}</DialogTitle>
           <DialogContent style={{ display: "grid", gap: 12 }}>
-            <Field label="2.x 的命名规则" hint="在 2.x 的命名规则设置里复制，一次一条">
+            <Field label={tr`2.x 的命名规则`} hint={tr`在 2.x 的命名规则设置里复制，一次一条`}>
               <Textarea
                 value={source}
                 onChange={(_, d) => {
@@ -41,7 +42,7 @@ export function ImportDialog({ open, onClose, onImport }: { open: boolean; onClo
             </Field>
             {result && (
               <div aria-live="polite" style={{ display: "grid", gap: 6 }}>
-                <Text weight="semibold">{template ? "转换结果" : "这条规则不能自动转换"}</Text>
+                <Text weight="semibold">{template ? tr`转换结果` : tr`这条规则不能自动转换`}</Text>
                 {result.text && <Text style={{ fontFamily: tokens.fontFamilyMonospace, wordBreak: "break-all" }}>{result.text}</Text>}
                 {result.issues.map((i, n) => (
                   <Hint key={n} {...importIssueText(i)} />
@@ -50,7 +51,7 @@ export function ImportDialog({ open, onClose, onImport }: { open: boolean; onClo
             )}
           </DialogContent>
           <DialogActions>
-            <Button onClick={close}>取消</Button>
+            <Button onClick={close}>{tr`取消`}</Button>
             {template ? (
               <Button
                 appearance="primary"
@@ -59,11 +60,11 @@ export function ImportDialog({ open, onClose, onImport }: { open: boolean; onClo
                   close();
                 }}
               >
-                新建为规则
+                {tr`新建为规则`}
               </Button>
             ) : (
               <Button appearance="primary" disabled={!source.trim()} onClick={() => void convert()}>
-                转换
+                {tr`转换`}
               </Button>
             )}
           </DialogActions>

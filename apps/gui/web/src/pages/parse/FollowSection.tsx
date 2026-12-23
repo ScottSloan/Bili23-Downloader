@@ -5,8 +5,9 @@ import { ArrowClockwise16Regular, MoviesAndTv20Regular } from "@fluentui/react-i
 import type { FollowKind } from "../../core/types.gen";
 import { useAccount } from "../../store";
 import { useStartStyles } from "./startStyles";
+import { tr } from "../../i18n";
 
-const KINDS: readonly (readonly [FollowKind, string])[] = [["bangumi", "追番"], ["cinema", "追剧"]];
+const KINDS: readonly (readonly [FollowKind, string])[] = [["bangumi", tr`追番`], ["cinema", tr`追剧`]];
 
 export function FollowSection({ onOpen }: { onOpen: (url: string) => void }) {
   const s = useStartStyles();
@@ -21,7 +22,7 @@ export function FollowSection({ onOpen }: { onOpen: (url: string) => void }) {
   const label = KINDS.find(([k]) => k === kind)![1];
 
   return (
-    <section className={s.section} aria-label="追番追剧">
+    <section className={s.section} aria-label={tr`追番追剧`}>
       <div className={s.head}>
         <TabList size="small" selectedValue={kind} onTabSelect={(_, d) => setKind(d.value as FollowKind)} style={{ marginLeft: -8 }}>
           {KINDS.map(([k, t]) => (
@@ -33,7 +34,7 @@ export function FollowSection({ onOpen }: { onOpen: (url: string) => void }) {
         {data?.loading && <Spinner size="extra-tiny" />}
         <span style={{ flex: 1 }} />
         <Button size="small" appearance="subtle" icon={<ArrowClockwise16Regular />} disabled={!data || data.loading} onClick={() => void load(kind, true)}>
-          刷新
+          {tr`刷新`}
         </Button>
       </div>
       {!!data?.entries.length && (
@@ -53,21 +54,21 @@ export function FollowSection({ onOpen }: { onOpen: (url: string) => void }) {
           ))}
         </div>
       )}
-      {data && !data.loading && !data.error && !data.entries.length && <span className={s.muted}>还没有{label}</span>}
+      {data && !data.loading && !data.error && !data.entries.length && <span className={s.muted}>{tr`还没有${label}`}</span>}
       {data?.error && (
         <div className={s.login}>
           <div style={{ flex: 1 }}>
             <Text weight="semibold" block>
-              {label}列表没有取到
+              {tr`${label}列表没有取到`}
             </Text>
             <span className={s.muted}>{data.error}</span>
           </div>
-          <Button onClick={() => void (data.page ? more(kind) : load(kind, true))}>重试</Button>
+          <Button onClick={() => void (data.page ? more(kind) : load(kind, true))}>{tr`重试`}</Button>
         </div>
       )}
       {data?.hasMore && !data.error && (
         <Button disabled={data.loading} onClick={() => void more(kind)} style={{ justifySelf: "center" }}>
-          加载更多（{data.entries.length} / {data.total}）
+          {tr`加载更多（${data.entries.length} / ${data.total}）`}
         </Button>
       )}
     </section>

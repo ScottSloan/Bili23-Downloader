@@ -9,6 +9,8 @@
     "dev": "vite",
     "build": "tsc -p . --noEmit && vite build",
     "typecheck": "tsc -p . --noEmit",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "lint": "oxlint && node scripts/check-i18n.mjs",
     "preview": "vite preview",
     "tauri": "cd ../src-tauri && tauri",
     "gen:types": "node scripts/gen-types.mjs"
@@ -34,6 +36,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "json-schema-to-typescript": "^16.0.0",
+    "oxlint": "^1.99.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   }

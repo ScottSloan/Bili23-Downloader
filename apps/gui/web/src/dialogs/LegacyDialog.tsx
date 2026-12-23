@@ -10,6 +10,7 @@ import { inTauri } from "../core/invoke";
 import type { LegacyInstall } from "../core/types.gen";
 import { useApp, useUi } from "../store";
 import { useSurfaceMotion } from "../theme/context";
+import { tr } from "../i18n";
 
 export function LegacyDialog({ hydrated }: { hydrated: boolean }) {
   const wanted = useUi((x) => hydrated && x.firstRunSeen && !x.legacyPromptOff);
@@ -41,9 +42,9 @@ export function LegacyDialog({ hydrated }: { hydrated: boolean }) {
     close();
     try {
       await system.legacyTrash();
-      notify.info("旧版已移到废纸篓", undefined, "success");
+      notify.info(tr`旧版已移到废纸篓`, undefined, "success");
     } catch (e) {
-      notify.error(e, "旧版没有移到废纸篓");
+      notify.error(e, tr`旧版没有移到废纸篓`);
     }
   };
   const command = found?.uninstall_command;
@@ -51,33 +52,33 @@ export function LegacyDialog({ hydrated }: { hydrated: boolean }) {
     navigator.clipboard
       .writeText(command ?? "")
       .then(() => setCopied(true))
-      .catch((e: unknown) => notify.error(e, "没有复制成功"));
+      .catch((e: unknown) => notify.error(e, tr`没有复制成功`));
 
   return (
     <Dialog open={!!found && !loginOpen} onOpenChange={(_, d) => !d.open && close()} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 480 }}>
         <DialogBody>
-          <DialogTitle>检测到旧版 Bili23 Downloader{found?.version ? `（版本 ${found.version}）` : ""}</DialogTitle>
+          <DialogTitle>{tr`检测到旧版 Bili23 Downloader${found?.version ? tr`（版本 ${found.version}）` : ""}`}</DialogTitle>
           <DialogContent>
             <div style={{ display: "grid", gap: 10 }}>
-              <Text>新版不沿用旧版的设置、下载记录和登录状态。不再需要旧版时可以卸载，它的数据会保留；不卸载也没关系，两个版本互不影响。</Text>
-              {found?.path && <Text>旧版的位置：{found.path}</Text>}
+              <Text>{tr`新版不沿用旧版的设置、下载记录和登录状态。不再需要旧版时可以卸载，它的数据会保留；不卸载也没关系，两个版本互不影响。`}</Text>
+              {found?.path && <Text>{tr`旧版的位置：${found.path}`}</Text>}
               {command && (
                 <>
-                  <Text>在终端中运行下面的命令卸载：</Text>
+                  <Text>{tr`在终端中运行下面的命令卸载：`}</Text>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <Input readOnly value={command} aria-label="卸载命令" style={{ flex: 1 }} />
-                    <Button onClick={() => void copy()}>{copied ? "已复制" : "复制"}</Button>
+                    <Input readOnly value={command} aria-label={tr`卸载命令`} style={{ flex: 1 }} />
+                    <Button onClick={() => void copy()}>{copied ? tr`已复制` : tr`复制`}</Button>
                   </div>
                 </>
               )}
-              <Checkbox label="不再提示" checked={never} onChange={(_, d) => setNever(!!d.checked)} />
+              <Checkbox label={tr`不再提示`} checked={never} onChange={(_, d) => setNever(!!d.checked)} />
             </div>
           </DialogContent>
           <DialogActions>
-            {found?.can_trash && <Button onClick={() => void moveToTrash()}>移到废纸篓</Button>}
+            {found?.can_trash && <Button onClick={() => void moveToTrash()}>{tr`移到废纸篓`}</Button>}
             <Button appearance="primary" onClick={close}>
-              {found?.can_trash ? "保留旧版" : "知道了"}
+              {found?.can_trash ? tr`保留旧版` : tr`知道了`}
             </Button>
           </DialogActions>
         </DialogBody>

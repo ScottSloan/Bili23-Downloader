@@ -4,6 +4,7 @@ import { Input, SpinButton } from "@fluentui/react-components";
 import { CONTROL_WIDTH_WIDE, OptionRow } from "../../components/OptionList";
 import { useNotify } from "../../components/notify";
 import { useConfig, useConfigValue } from "../../store/config";
+import { tr } from "../../i18n";
 
 export type SaveConfig = (key: string, value: unknown) => void;
 
@@ -22,7 +23,7 @@ export function TextItem({ configKey, label, desc, onSave, placeholder, resetWhe
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     const next = draft?.trim();
-    if (next === "" && resetWhenEmpty) reset(configKey).catch((e) => notify.error(e, "设置没有保存"));
+    if (next === "" && resetWhenEmpty) reset(configKey).catch((e) => notify.error(e, tr`设置没有保存`));
     else if (next !== undefined && next !== saved) onSave(configKey, next);
     setDraft(null);
   };

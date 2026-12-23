@@ -12,6 +12,7 @@ import { leaves, selectable, type ParseSession, type ParseSource } from "../../m
 import { LOAD_ALL_CAP, useParse, useUi } from "../../store";
 import { useNotify } from "../../components/notify";
 import { useDownloadAfter } from "./useDownloadAfter";
+import { tr } from "../../i18n";
 
 const useStyles = makeStyles({
   bar: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", rowGap: "6px" },
@@ -59,7 +60,7 @@ function RangeButton({ src, onLoad }: { src: ParseSource; onLoad: (from: number,
   const total = src.pagesTotal;
   const a = Number(from);
   const b = Number(to);
-  const problem = a < 1 || b < 1 || (total !== undefined && Math.max(a, b) > total) ? (total !== undefined ? `页码应在 1 到 ${total} 之间` : "页码从 1 开始") : a > b ? "起始页不能大于结束页" : b - a >= LOAD_ALL_CAP ? `一次最多加载 ${LOAD_ALL_CAP} 页` : undefined;
+  const problem = a < 1 || b < 1 || (total !== undefined && Math.max(a, b) > total) ? (total !== undefined ? tr`页码应在 1 到 ${total} 之间` : tr`页码从 1 开始`) : a > b ? tr`起始页不能大于结束页` : b - a >= LOAD_ALL_CAP ? tr`一次最多加载 ${LOAD_ALL_CAP} 页` : undefined;
   const submit = () => {
     if (problem) return;
     setOpen(false);
@@ -91,24 +92,24 @@ function RangeButton({ src, onLoad }: { src: ParseSource; onLoad: (from: number,
     >
       <PopoverTrigger disableButtonEnhancement>
         <Button size="small" appearance="subtle">
-          加载指定页…
+          {tr`加载指定页…`}
         </Button>
       </PopoverTrigger>
-      <PopoverSurface aria-label="加载指定页">
+      <PopoverSurface aria-label={tr`加载指定页`}>
         <div className={s.range}>
           <div className={s.rangeRow}>
-            <Text size={200}>第</Text>
-            {field("起始页", from, setFrom)}
-            <Text size={200}>到</Text>
-            {field("结束页", to, setTo)}
-            <Text size={200}>页</Text>
+            <Text size={200}>{tr`第`}</Text>
+            {field(tr`起始页`, from, setFrom)}
+            <Text size={200}>{tr`到`}</Text>
+            {field(tr`结束页`, to, setTo)}
+            <Text size={200}>{tr`页（含）`}</Text>
             <Button size="small" appearance="primary" disabled={!!problem} onClick={submit}>
-              加载
+              {tr`加载`}
             </Button>
           </div>
-          <Checkbox size="medium" checked={autoDownload} onChange={(_, d) => setAutoDownload(d.checked === true)} label="加载后直接加入下载" />
+          <Checkbox size="medium" checked={autoDownload} onChange={(_, d) => setAutoDownload(d.checked === true)} label={tr`加载后直接加入下载`} />
           <Text size={200} className={s.muted} role="status">
-            {problem ?? "已加载的页会跳过"}
+            {problem ?? tr`已加载的页会跳过`}
           </Text>
         </div>
       </PopoverSurface>
@@ -132,7 +133,7 @@ export function Pager({ src, sessionId, compact = false }: { src: ParseSource; s
   // 连续加载时，两页之间的间隔里来源不是"加载中"，同样不能翻页
   const loading = src.state === "loading" || !!loadOp;
   const downloadAfter = useDownloadAfter();
-  const run = (p: Promise<unknown>) => void p.catch((e: unknown) => notify.error(e, "加载失败"));
+  const run = (p: Promise<unknown>) => void p.catch((e: unknown) => notify.error(e, tr`加载失败`));
   const onRange = async (from: number, to: number) => {
     const before = new Set(src.loadedPages);
     const op = await loadRange(sessionId, src.id, from, to);
@@ -159,9 +160,9 @@ export function Pager({ src, sessionId, compact = false }: { src: ParseSource; s
   const left = total !== undefined ? total - src.loadedPages.length : undefined;
 
   return (
-    <nav className={s.bar} aria-label={`${src.title} 的分页`} data-no-marquee>
+    <nav className={s.bar} aria-label={tr`${src.title} 的分页`} data-no-marquee>
       <Button size="small" icon={<ChevronLeft16Regular />} disabled={loading || at <= 1} onClick={() => go(all ? 1 : at - 1)}>
-        {compact ? undefined : "上一页"}
+        {compact ? undefined : tr`上一页`}
       </Button>
       {total !== undefined && !compact ? (
         pageSlots(all ? 0 : cur, total).map((p, i) =>
@@ -185,29 +186,29 @@ export function Pager({ src, sessionId, compact = false }: { src: ParseSource; s
         )
       ) : (
         <Text size={200} className={s.muted}>
-          {all ? `已加载 ${src.loadedPages.length} 页` : `第 ${cur}${total !== undefined ? ` / ${total}` : ""} 页`}
+          {all ? tr`已加载 ${src.loadedPages.length} 页` : tr`第 ${cur}${total !== undefined ? ` / ${total}` : ""} 页`}
         </Text>
       )}
       <Button size="small" icon={<ChevronRight16Regular />} iconPosition="after" disabled={loading || atEnd} onClick={() => go(all ? (src.loadedPages.at(-1) ?? 1) + 1 : at + 1)}>
-        {compact ? undefined : "下一页"}
+        {compact ? undefined : tr`下一页`}
       </Button>
       {total !== undefined && !compact && (
         <>
           <Text size={200} className={s.muted}>
-            共 {total} 页，跳至
+            {tr`共 ${total} 页，跳至`}
           </Text>
-          <Input size="small" className={s.jump} value={jump} inputMode="numeric" aria-label="跳转到的页码" onChange={(_, d) => setJump(d.value.replace(/\D/g, ""))} onKeyDown={onJump} />
+          <Input size="small" className={s.jump} value={jump} inputMode="numeric" aria-label={tr`跳转到的页码`} onChange={(_, d) => setJump(d.value.replace(/\D/g, ""))} onKeyDown={onJump} />
           <Text size={200} className={s.muted}>
-            页
+            {tr`页`}
           </Text>
         </>
       )}
       {loading ? (
         <>
-          <Spinner size="tiny" label={loadOp ? `正在加载，已有 ${src.loadedPages.length} 页` : "正在加载…"} labelPosition="after" />
+          <Spinner size="tiny" label={loadOp ? tr`正在加载，已有 ${src.loadedPages.length} 页` : tr`正在加载…`} labelPosition="after" />
           {loadOp && (
-            <Button size="small" onClick={() => void cancelOperation(loadOp).catch((e: unknown) => notify.error(e, "取消失败"))}>
-              取消
+            <Button size="small" onClick={() => void cancelOperation(loadOp).catch((e: unknown) => notify.error(e, tr`取消失败`))}>
+              {tr`取消`}
             </Button>
           )}
         </>
@@ -215,12 +216,12 @@ export function Pager({ src, sessionId, compact = false }: { src: ParseSource; s
         <>
           {src.loadedPages.length > 1 && (
             <Button size="small" appearance="subtle" onClick={() => run(goPage(sessionId, src.id, all ? (src.loadedPages[0] ?? 1) : 0))}>
-              {all ? "分页查看" : `合并查看已加载的 ${src.loadedPages.length} 页`}
+              {all ? tr`分页查看` : tr`合并查看已加载的 ${src.loadedPages.length} 页`}
             </Button>
           )}
           {src.state === "partial" && (
             <Button size="small" appearance="subtle" onClick={() => run(loadAll(sessionId, src.id))}>
-              {left !== undefined && left <= LOAD_ALL_CAP ? `加载全部（剩 ${left} 页）` : `连续加载（最多 ${LOAD_ALL_CAP} 页）`}
+              {left !== undefined && left <= LOAD_ALL_CAP ? tr`加载全部（剩 ${left} 页）` : tr`连续加载（最多 ${LOAD_ALL_CAP} 页）`}
             </Button>
           )}
           {src.state === "partial" && <RangeButton src={src} onLoad={(from, to) => run(onRange(from, to))} />}

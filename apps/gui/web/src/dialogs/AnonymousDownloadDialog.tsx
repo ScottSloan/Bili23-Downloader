@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle } from "@fluentui/react-components";
 import { useSurfaceMotion } from "../theme/context";
 import { useUi } from "../store";
+import { tr } from "../i18n";
 
 interface Props {
   open: boolean;
@@ -26,23 +27,23 @@ export function AnonymousDownloadDialog({ open, onLogin, onContinue, onCancel }:
     <Dialog open={open} modalType="alert" onOpenChange={(_, d) => !d.open && onCancel()} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 440 }}>
         <DialogBody>
-          <DialogTitle>还没有登录</DialogTitle>
+          <DialogTitle>{tr`还没有登录`}</DialogTitle>
           <DialogContent>
-            <p style={{ margin: "0 0 12px" }}>未登录时只能下载较低的画质，部分内容不能下载。登录后会接着下载。</p>
-            <Checkbox label="以后不再提示，直接下载" checked={never} onChange={(_, d) => setNever(!!d.checked)} />
+            <p style={{ margin: "0 0 12px" }}>{tr`未登录时只能下载较低的画质，部分内容不能下载。登录后会接着下载。`}</p>
+            <Checkbox label={tr`以后不再提示，直接下载`} checked={never} onChange={(_, d) => setNever(!!d.checked)} />
           </DialogContent>
           <DialogActions fluid>
-            <Button onClick={onCancel}>取消</Button>
+            <Button onClick={onCancel}>{tr`取消`}</Button>
             <Button
               onClick={() => {
                 if (never) setConfirm(false);
                 onContinue();
               }}
             >
-              仍然下载
+              {tr`仍然下载`}
             </Button>
             <Button appearance="primary" onClick={onLogin}>
-              登录
+              {tr`登录`}
             </Button>
           </DialogActions>
         </DialogBody>

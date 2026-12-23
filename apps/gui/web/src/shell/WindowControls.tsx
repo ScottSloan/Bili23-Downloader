@@ -10,6 +10,7 @@ import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Dismiss16Regular, Square16Regular, SquareMultiple16Regular, Subtract16Regular } from "@fluentui/react-icons";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inTauri } from "../core/invoke";
+import { tr } from "../i18n";
 
 export type Platform = "windows" | "mac";
 
@@ -60,13 +61,13 @@ export function WindowsButtons() {
   };
   return (
     <div className={s.win}>
-      <button type="button" className={s.winBtn} title="最小化" aria-label="最小化" onClick={act((w) => w.minimize())}>
+      <button type="button" className={s.winBtn} title={tr`最小化`} aria-label={tr`最小化`} onClick={act((w) => w.minimize())}>
         <Subtract16Regular />
       </button>
-      <button type="button" className={s.winBtn} title={maximized ? "向下还原" : "最大化"} aria-label={maximized ? "向下还原" : "最大化"} onClick={act((w) => w.toggleMaximize())}>
+      <button type="button" className={s.winBtn} title={maximized ? tr`向下还原` : tr`最大化`} aria-label={maximized ? tr`向下还原` : tr`最大化`} onClick={act((w) => w.toggleMaximize())}>
         {maximized ? <SquareMultiple16Regular /> : <Square16Regular />}
       </button>
-      <button type="button" className={mergeClasses(s.winBtn, s.winClose)} title="关闭" aria-label="关闭" onClick={act((w) => w.close())}>
+      <button type="button" className={mergeClasses(s.winBtn, s.winClose)} title={tr`关闭`} aria-label={tr`关闭`} onClick={act((w) => w.close())}>
         <Dismiss16Regular />
       </button>
     </div>

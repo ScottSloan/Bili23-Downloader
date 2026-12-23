@@ -11,6 +11,7 @@ import { inTauri } from "../core/invoke";
 import { useDownloads, useUi } from "../store";
 import { flushUiPrefs } from "../store/uiPrefsStorage";
 import { useSurfaceMotion } from "../theme/context";
+import { tr } from "../i18n";
 
 export function CloseDialog() {
   const [open, setOpen] = useState(false);
@@ -35,27 +36,27 @@ export function CloseDialog() {
       // 程序马上要退出，等不到延迟写盘
       await flushUiPrefs();
     }
-    await desktop.close(action).catch((e: unknown) => notify.error(e, "窗口没有关闭"));
+    await desktop.close(action).catch((e: unknown) => notify.error(e, tr`窗口没有关闭`));
   };
 
   return (
     <Dialog open={open} modalType="alert" onOpenChange={(_, d) => !d.open && setOpen(false)} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 460 }}>
         <DialogBody>
-          <DialogTitle>要退出程序吗？</DialogTitle>
+          <DialogTitle>{tr`要退出程序吗？`}</DialogTitle>
           <DialogContent>
             <p style={{ margin: "0 0 12px" }}>
               {active > 0
-                ? `有 ${active} 个任务正在下载。退出后会暂停，下次打开程序时自动接着下载；最小化到托盘会继续下载。`
-                : "也可以最小化到托盘，需要时点托盘图标打开。"}
+                ? tr`有 ${active} 个任务正在下载。退出后会暂停，下次打开程序时自动接着下载；最小化到托盘会继续下载。`
+                : tr`也可以最小化到托盘，需要时点托盘图标打开。`}
             </p>
-            <Checkbox label="记住选择，以后不再询问" checked={remember} onChange={(_, d) => setRemember(!!d.checked)} />
+            <Checkbox label={tr`记住选择，以后不再询问`} checked={remember} onChange={(_, d) => setRemember(!!d.checked)} />
           </DialogContent>
           <DialogActions fluid>
-            <Button onClick={() => setOpen(false)}>取消</Button>
-            <Button onClick={() => void choose("exit")}>退出程序</Button>
+            <Button onClick={() => setOpen(false)}>{tr`取消`}</Button>
+            <Button onClick={() => void choose("exit")}>{tr`退出程序`}</Button>
             <Button appearance="primary" onClick={() => void choose("tray")}>
-              最小化到托盘
+              {tr`最小化到托盘`}
             </Button>
           </DialogActions>
         </DialogBody>

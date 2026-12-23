@@ -3,8 +3,9 @@ import { Dropdown, Option, Switch } from "@fluentui/react-components";
 import { CONTROL_WIDTH, OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
 import type { CloseAction, DesktopPrefs } from "../../core/types.gen";
 import { useDesktop, useUi } from "../../store";
+import { tr } from "../../i18n";
 
-const CLOSE_LABEL: Record<CloseAction, string> = { ask: "每次询问", tray: "最小化到托盘", exit: "退出程序" };
+const CLOSE_LABEL: Record<CloseAction, string> = { ask: tr`每次询问`, tray: tr`最小化到托盘`, exit: tr`退出程序` };
 
 function Toggle({ name, label, desc, disabled }: { name: Exclude<keyof DesktopPrefs, "close_action">; label: string; desc?: string; disabled?: boolean }) {
   const on = useUi((x) => x.desktop[name]);
@@ -14,7 +15,7 @@ function Toggle({ name, label, desc, disabled }: { name: Exclude<keyof DesktopPr
 
 /** 只在支持的系统上显示（useMicaSupported） */
 export function MicaItem() {
-  return <Toggle name="mica" label="云母效果" desc="让窗口背景透出桌面壁纸的颜色" />;
+  return <Toggle name="mica" label={tr`云母效果`} desc={tr`让窗口背景透出桌面壁纸的颜色`} />;
 }
 
 export function DesktopSection({ className }: { className?: string }) {
@@ -22,11 +23,11 @@ export function DesktopSection({ className }: { className?: string }) {
   const set = useUi((x) => x.setDesktop);
   const noTray = useDesktop((x) => x.status !== null && !x.status.tray);
   return (
-    <OptionGroup id="set-desktop" title="窗口与通知" className={className}>
+    <OptionGroup id="set-desktop" title={tr`窗口与通知`} className={className}>
       <OptionRow
-        label="关闭窗口时"
-        desc={noTray ? "当前桌面环境没有系统托盘，关闭窗口会直接退出" : undefined}
-        anchor="关闭窗口时"
+        label={tr`关闭窗口时`}
+        desc={noTray ? tr`当前桌面环境没有系统托盘，关闭窗口会直接退出` : undefined}
+        anchor={tr`关闭窗口时`}
         control={
           <Dropdown
             {...fitListbox}
@@ -44,10 +45,10 @@ export function DesktopSection({ className }: { className?: string }) {
           </Dropdown>
         }
       />
-      <Toggle name="silent_start" label="启动时隐藏到托盘" desc="打开程序时不显示窗口，点托盘图标再打开" disabled={noTray} />
-      <Toggle name="remember_window" label="记住窗口的位置和大小" />
-      <Toggle name="always_on_top" label="窗口置顶" />
-      <Toggle name="notify" label="下载结束时发送系统通知" desc="任务全部完成或有任务失败时通知，窗口在前台时不发" />
+      <Toggle name="silent_start" label={tr`启动时隐藏到托盘`} desc={tr`打开程序时不显示窗口，点托盘图标再打开`} disabled={noTray} />
+      <Toggle name="remember_window" label={tr`记住窗口的位置和大小`} />
+      <Toggle name="always_on_top" label={tr`窗口置顶`} />
+      <Toggle name="notify" label={tr`下载结束时发送系统通知`} desc={tr`任务全部完成或有任务失败时通知，窗口在前台时不发`} />
     </OptionGroup>
   );
 }

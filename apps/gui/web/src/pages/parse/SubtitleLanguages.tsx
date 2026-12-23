@@ -5,6 +5,7 @@ import { CONTROL_WIDTH, OptionRow, fitListbox } from "../../components/OptionLis
 import { media } from "../../core/api";
 import { errorText } from "../../core/errors";
 import type { SubtitleOption } from "../../core/types.gen";
+import { tr } from "../../i18n";
 
 const ALL = "";
 
@@ -26,25 +27,25 @@ export function SubtitleLanguages({ sessionId, nodeId, value, onChange }: { sess
   const tracks = now?.tracks ?? [];
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   // 设置里选过、但这一项没有的语言也列出来，否则没法取消
-  const extra = value.filter((v) => !tracks.some((t) => same(t.language, v))).map((language) => ({ language, name: `${language}（这一项没有）` }));
+  const extra = value.filter((v) => !tracks.some((t) => same(t.language, v))).map((language) => ({ language, name: tr`${language}（这一项没有）` }));
   const options = [...tracks, ...extra];
   const selected = options.filter((o) => value.some((v) => same(v, o.language)));
-  const desc = now?.error ?? (!now ? "正在读取这一项的字幕…" : tracks.length ? "可以多选；其他条目没有所选语言时不保存字幕" : "这一项没有字幕，或者要登录后才能看到");
+  const desc = now?.error ?? (!now ? tr`正在读取这一项的字幕…` : tracks.length ? tr`可以多选；其他条目没有所选语言时不保存字幕` : tr`这一项没有字幕，或者要登录后才能看到`);
 
   return (
     <OptionRow
-      label="语言"
+      label={tr`语言`}
       desc={desc}
       control={
         <Dropdown
           {...fitListbox}
           multiselect
-          value={selected.length ? selected.map((o) => o.name).join("、") : "全部"}
+          value={selected.length ? selected.map((o) => o.name).join(tr`、`) : tr`全部`}
           selectedOptions={selected.length ? selected.map((o) => o.language) : [ALL]}
           onOptionSelect={(_, x) => onChange(x.optionValue === ALL ? [] : x.selectedOptions.filter((v) => v !== ALL))}
           style={{ minWidth: 0, width: CONTROL_WIDTH }}
         >
-          <Option value={ALL}>全部</Option>
+          <Option value={ALL}>{tr`全部`}</Option>
           {options.map((o) => (
             <Option key={o.language} value={o.language} text={o.name}>
               {o.name}

@@ -1,5 +1,5 @@
 /** 右下角的提示（Fluent Toast）：错误按 core 的错误码给出文案，详情里带诊断信息。 */
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { Toast, ToastBody, ToastTitle, useToastController } from "@fluentui/react-components";
 import { errorDetail, errorText } from "../core/errors";
 import { TOASTER_ID } from "./toaster";
@@ -32,5 +32,5 @@ export function useNotify() {
     },
     [dispatchToast],
   );
-  return { error, info };
+  return useMemo(() => ({ error, info }), [error, info]);
 }

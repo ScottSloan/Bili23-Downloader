@@ -121,6 +121,7 @@ import { fitListbox } from "../../components/OptionList";
 import { useNotify } from "../../components/notify";
 import { PaneItem, TwoPane } from "../../components/TwoPane";
 import { zhDndA11y } from "../../components/dndA11y";
+import { tr } from "../../i18n";
 
 const useStyles = makeStyles({
   // 侧栏底部的操作：字重与规则条目一致
@@ -229,10 +230,10 @@ const varDef = (name: string) => useNaming.getState().variables.find((v) => v.na
 
 /** 弹窗里能编辑的参数：名称、单位、读屏名称；digits 表示只能填数字，最多几位 */
 const FORMATTER_FIELD: Record<EditableKind, { label: string; unit?: string; aria: string; digits?: number }> = {
-  pad: { label: "补零到", unit: "位", aria: "补零到的位数", digits: 2 },
-  truncate: { label: "最多", unit: "字", aria: "最多保留的字数", digits: 3 },
-  date: { label: "日期格式", aria: "日期格式" },
-  default: { label: "为空时用", aria: "变量为空时使用的文字" },
+  pad: { label: tr`补零到`, unit: tr`位`, aria: tr`补零到的位数`, digits: 2 },
+  truncate: { label: tr`最多`, unit: tr`字`, aria: tr`最多保留的字数`, digits: 3 },
+  date: { label: tr`日期格式`, aria: tr`日期格式` },
+  default: { label: tr`为空时用`, aria: tr`变量为空时使用的文字` },
 };
 
 /** 输入框里的值 ↔ 格式的参数；数字清空时记为 0，显示为空 */
@@ -273,11 +274,11 @@ const NumberCtx = createContext<{ value: NumberAlias; set: (v: NumberAlias) => v
 
 /** 片段的读屏名字 */
 function segName(seg?: Segment): string {
-  if (!seg) return "片段";
-  if (seg.type === "var") return `“${varLabel(seg.name)}”片段`;
-  if (seg.type === "text") return `文字“${seg.value}”`;
+  if (!seg) return tr`片段`;
+  if (seg.type === "var") return tr`“${varLabel(seg.name)}”片段`;
+  if (seg.type === "text") return tr`文字“${seg.value}”`;
   if (seg.type === "raw") return rawLabel(seg.fragment);
-  return "可选段";
+  return tr`可选段`;
 }
 
 function FormatterEditor({ seg, onChange }: { seg: Extract<Segment, { type: "var" }>; onChange: (s: Segment) => void }) {
@@ -300,7 +301,7 @@ function FormatterEditor({ seg, onChange }: { seg: Extract<Segment, { type: "var
         <Text weight="semibold">{varLabel(seg.name)}</Text>
         <Text size={200} block style={{ color: tokens.colorNeutralForeground3 }}>
           {`{${seg.name}}`}
-          {def && ` · 示例：${sampleText(def)}`}
+          {def && tr` · 示例：${sampleText(def)}`}
         </Text>
         {reason && (
           <Text size={200} block style={{ color: tokens.colorStatusWarningForeground1 }}>
@@ -309,7 +310,7 @@ function FormatterEditor({ seg, onChange }: { seg: Extract<Segment, { type: "var
         )}
       </div>
       {seg.name === "number" && (
-        <Field label="编号取自" hint="对整条规则生效" size="small">
+        <Field label={tr`编号取自`} hint={tr`对整条规则生效`} size="small">
           <Dropdown
             {...fitListbox}
             size="small"
@@ -328,7 +329,7 @@ function FormatterEditor({ seg, onChange }: { seg: Extract<Segment, { type: "var
       )}
       <Divider />
       <Text size={200} weight="semibold">
-        格式化
+        {tr`格式化`}
       </Text>
       {seg.formatters.map((f, i) => {
         const field = f.type in FORMATTER_FIELD ? FORMATTER_FIELD[f.type as EditableKind] : undefined;
@@ -357,7 +358,7 @@ function FormatterEditor({ seg, onChange }: { seg: Extract<Segment, { type: "var
                 set(i, null);
                 focusOn("[data-add]");
               }}
-              aria-label={`移除${formatterLabel(f.type)}`}
+              aria-label={tr`移除${formatterLabel(f.type)}`}
             />
           </div>
         );
@@ -410,7 +411,7 @@ function SortableChip({ seg, onChange, onRemove }: { seg: Segment; onChange: (s:
     ...attributes,
     ...listeners,
     "data-seg": seg.id,
-    "aria-roledescription": "可拖动的片段",
+    "aria-roledescription": tr`可拖动的片段`,
     "aria-keyshortcuts": "Control+Shift+ArrowLeft Control+Shift+ArrowRight Delete",
     onKeyDown: (e: React.KeyboardEvent) => {
       // 只处理焦点就在这个片段上的按键：弹窗、输入框、内层片段里的按键也会冒泡上来，不归这一层管
@@ -446,7 +447,7 @@ function SortableChip({ seg, onChange, onRemove }: { seg: Segment; onChange: (s:
           <span aria-hidden className={s.textMirror}>
             {seg.value || " "}
           </span>
-          <input className={s.textInput} size={1} value={seg.value} onChange={(e) => onChange({ ...seg, value: e.target.value })} aria-label="文字内容" />
+          <input className={s.textInput} size={1} value={seg.value} onChange={(e) => onChange({ ...seg, value: e.target.value })} aria-label={tr`文字内容`} />
         </span>
         {removeBtn}
       </motion.span>
@@ -463,8 +464,8 @@ function SortableChip({ seg, onChange, onRemove }: { seg: Segment; onChange: (s:
         role="group"
         aria-label={segName(seg)}
       >
-        <Tooltip content="里面任意一个变量为空时，整段省略" relationship="description">
-          <span style={{ fontSize: 11, color: tokens.colorNeutralForeground3 }}>可选</span>
+        <Tooltip content={tr`里面任意一个变量为空时，整段省略`} relationship="description">
+          <span style={{ fontSize: 11, color: tokens.colorNeutralForeground3 }}>{tr`可选`}</span>
         </Tooltip>
         <span onPointerDown={(e) => e.stopPropagation() /* 拖里面的片段时不带动整个可选段 */}>
           <ChipList containerId={seg.id} compact segments={seg.children} onChange={(children) => onChange({ ...seg, children })} />
@@ -476,7 +477,7 @@ function SortableChip({ seg, onChange, onRemove }: { seg: Segment; onChange: (s:
   if (seg.type === "raw")
     return (
       <motion.span ref={setNodeRef} style={style} {...layoutProps} className={mergeClasses("b23-chip", s.chip, s.focusRing, s.chipOpt)} {...drag} role="group" aria-label={segName(seg)}>
-        <Tooltip content="在“文本”视图里修改" relationship="description">
+        <Tooltip content={tr`在“文本”视图里修改`} relationship="description">
           <span>{rawLabel(seg.fragment)}</span>
         </Tooltip>
         {removeBtn}
@@ -531,7 +532,7 @@ function ChipList({ containerId, segments, onChange, compact, tail }: { containe
             onRemove={() => onChange(segments.filter((_, j) => j !== i))}
           />
         ))}
-        {compact && !segments.length && <span className={s.dropHint}>拖入片段</span>}
+        {compact && !segments.length && <span className={s.dropHint}>{tr`拖入片段`}</span>}
         {tail}
       </span>
     </SortableContext>
@@ -547,7 +548,7 @@ function ChipPreview({ seg }: { seg: Segment }) {
   if (seg.type === "optional")
     return (
       <span className={mergeClasses(s.chip, s.chipOpt, s.chipLifted)}>
-        <span style={{ fontSize: 11, color: tokens.colorNeutralForeground3 }}>可选</span>
+        <span style={{ fontSize: 11, color: tokens.colorNeutralForeground3 }}>{tr`可选`}</span>
         {seg.children.map((c) => (c.type === "var" ? varLabel(c.name) : c.type === "text" ? c.value : "…")).join("")}
       </span>
     );
@@ -727,22 +728,22 @@ function RowChips({ segments, onChange }: { segments: Segment[]; onChange: (segs
     const beside = list[i + dir];
     const rest = list.filter((x) => x.id !== id);
     let next: Segment[];
-    let how = "移到了";
+    let how = tr`移到了`;
     if (beside?.type === "optional" && item.type !== "optional") {
       // 从左边进放在开头，从右边进放在末尾
       next = withChildren(rest, beside.id, dir > 0 ? [item, ...beside.children] : [...beside.children, item]);
-      how = "移进了可选段，排在";
+      how = tr`移进了可选段，排在`;
     } else if (beside) {
       next = withChildren(segs, from, arrayMove(list, i, i + dir));
     } else if (from !== ROOT) {
       const outer = withChildren(segs, from, rest);
       const at = outer.findIndex((x) => x.id === from) + (dir > 0 ? 1 : 0);
       next = [...outer.slice(0, at), item, ...outer.slice(at)];
-      how = "移出了可选段，排在";
+      how = tr`移出了可选段，排在`;
     } else return;
     commit(next);
     const now = childrenOf(next, findContainer(next, id) ?? ROOT);
-    setAnnounce(`${segName(item)}${how}第 ${now.findIndex((x) => x.id === id) + 1} 个，共 ${now.length} 个`);
+    setAnnounce(tr`${segName(item)}${how}第 ${now.findIndex((x) => x.id === id) + 1} 个，共 ${now.length} 个`);
     focusSeg(id);
   };
 
@@ -755,7 +756,7 @@ function RowChips({ segments, onChange }: { segments: Segment[]; onChange: (segs
     const i = list.findIndex((x) => x.id === id);
     const rest = list.filter((x) => x.id !== id);
     commit(withChildren(segs, from, rest));
-    setAnnounce(`删除了${segName(list[i])}`);
+    setAnnounce(tr`删除了${segName(list[i])}`);
     focusSeg((list[i + 1] ?? list[i - 1])?.id ?? (from === ROOT ? undefined : from));
   };
 
@@ -763,7 +764,7 @@ function RowChips({ segments, onChange }: { segments: Segment[]; onChange: (segs
   return (
     <DndContext
       sensors={sensors}
-      accessibility={zhDndA11y("这个片段", (id) => segName(find(segments, String(id))), "按住鼠标拖动可以移动片段；用键盘时按 Ctrl+Shift+左右方向键移动当前片段，按 Delete 删除。")}
+      accessibility={zhDndA11y(tr`这个片段`, (id) => segName(find(segments, String(id))), tr`按住鼠标拖动可以移动片段；用键盘时按 Ctrl+Shift+左右方向键移动当前片段，按 Delete 删除。`)}
       collisionDetection={collision}
       onDragStart={(e) => setActiveId(String(e.active.id))}
       onDragOver={tryMove}
@@ -806,20 +807,20 @@ function InsertMenu({ ref, onInsert }: { ref?: React.Ref<HTMLButtonElement>; onI
     <Menu hasIcons>
       <MenuTrigger disableButtonEnhancement>
         <Button ref={ref} size="small" appearance="subtle" icon={<Add20Regular />}>
-          插入
+          {tr`插入`}
         </Button>
       </MenuTrigger>
       <MenuPopover style={{ maxHeight: 420, overflow: "auto" }}>
         <MenuList>
           <MenuItem icon={<TextT20Regular />} onClick={() => onInsert({ id: segId(), type: "text", value: " - " })}>
-            文字
+            {tr`文字`}
           </MenuItem>
           <MenuItem
             icon={<SquareHint20Regular />}
-            subText="变量为空时，整段省略"
+            subText={tr`变量为空时，整段省略`}
             onClick={() => onInsert({ id: segId(), type: "optional", children: [{ id: segId(), type: "text", value: " - " }] })}
           >
-            可选段
+            {tr`可选段`}
           </MenuItem>
           {groups.map((g) => (
             <MenuGroup key={g}>
@@ -854,9 +855,9 @@ function RuleRowCard({ row, index, last, onChange, onRemove }: { row: RuleRow; i
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.id, disabled: last });
   const [tip, setTip] = useState(false);
   const label = (
-    <span className={mergeClasses(s.rowLabel, !last && s.rowLabelDrag, !last && s.focusRing)} {...(last ? {} : { ...attributes, ...listeners, "aria-roledescription": "可拖动的目录层" })}>
+    <span className={mergeClasses(s.rowLabel, !last && s.rowLabelDrag, !last && s.focusRing)} {...(last ? {} : { ...attributes, ...listeners, "aria-roledescription": tr`可拖动的目录层` })}>
       {last ? <Document20Regular /> : <Folder20Regular />}
-      {last ? "文件名" : `第 ${index + 1} 层目录`}
+      {last ? tr`文件名` : tr`第 ${index + 1} 层目录`}
     </span>
   );
   return (
@@ -876,7 +877,7 @@ function RuleRowCard({ row, index, last, onChange, onRemove }: { row: RuleRow; i
         label
       ) : (
         // 拖动中指针一直在标签上，不让提示挡着
-        <Tooltip content="拖动调整层级" relationship="description" visible={tip && !isDragging} onVisibleChange={(_, d) => setTip(d.visible)}>
+        <Tooltip content={tr`拖动调整层级`} relationship="description" visible={tip && !isDragging} onVisibleChange={(_, d) => setTip(d.visible)}>
           {label}
         </Tooltip>
       )}
@@ -885,12 +886,12 @@ function RuleRowCard({ row, index, last, onChange, onRemove }: { row: RuleRow; i
       </div>
       <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
         {!last && (
-          <Tooltip content="这一层里任意一个变量为空时，不创建这层目录" relationship="description">
-            <Switch checked={row.optional} onChange={(_, d) => onChange({ ...row, optional: d.checked })} label="可选" />
+          <Tooltip content={tr`这一层里任意一个变量为空时，不创建这层目录`} relationship="description">
+            <Switch checked={row.optional} onChange={(_, d) => onChange({ ...row, optional: d.checked })} label={tr`可选`} />
           </Tooltip>
         )}
         {!last && (
-          <Tooltip content="删除这一层" relationship="label">
+          <Tooltip content={tr`删除这一层`} relationship="label">
             <Button size="small" appearance="subtle" icon={<Delete16Regular />} onClick={onRemove} data-remove-row />
           </Tooltip>
         )}
@@ -910,14 +911,14 @@ function usePreview(rule: EditorRule | undefined, context: NamingContext) {
       naming
         .preview(toTemplate(rule.rows), rule.options, [context])
         .then((p) => alive && setPreview(p))
-        .catch((e: unknown) => alive && notify.error(e, "预览失败"));
+        .catch((e: unknown) => alive && notify.error(e, tr`预览失败`));
     }, 150);
     return () => {
       alive = false;
       clearTimeout(t);
     };
     // rule 来自 store 或 useMemo，内容不变时引用不变
-  }, [rule, context, notify.error]);
+  }, [rule, context, notify]);
   return preview;
 }
 
@@ -950,9 +951,9 @@ function TextView({ rule, text, onChange, onValid }: { rule: EditorRule; text: s
     [onValid],
   );
   return (
-    <Field validationMessage={error ?? undefined} validationState={error ? "error" : "none"} hint="{变量|格式}，<可选段>，[选项1|选项2]，用 / 分隔文件夹">
+    <Field validationMessage={error ?? undefined} validationState={error ? "error" : "none"} hint={tr`{变量|格式}，<可选段>，[选项1|选项2]，用 / 分隔文件夹`}>
       <Textarea
-        aria-label="规则文本"
+        aria-label={tr`规则文本`}
         value={typed ?? text}
         readOnly={rule.builtin}
         onChange={(_, d) => input(d.value)}
@@ -975,14 +976,14 @@ export function NamingPage() {
   useEffect(reload, [load]);
   if (ready) return <RuleEditor />;
   return (
-    <TwoPane title="命名规则" sideLabel="规则库" back={{ label: "设置", onClick: () => useUi.getState().setPage("settings") }} side={null}>
+    <TwoPane title={tr`命名规则`} sideLabel={tr`规则库`} back={{ label: tr`设置`, onClick: () => useUi.getState().setPage("settings") }} side={null}>
       {error ? (
         <div style={{ display: "grid", gap: 12, justifyItems: "start" }}>
-          <Text>读取命名规则失败：{error}</Text>
-          <Button onClick={reload}>重试</Button>
+          <Text>{tr`读取命名规则失败：${error}`}</Text>
+          <Button onClick={reload}>{tr`重试`}</Button>
         </div>
       ) : (
-        <Spinner size="small" label="正在读取命名规则…" />
+        <Spinner size="small" label={tr`正在读取命名规则…`} />
       )}
     </TwoPane>
   );
@@ -1063,7 +1064,7 @@ function RuleEditor() {
 
   const paneItem = (id: string, name: string) => {
     const used = boundContexts(book, id);
-    const note = [used.length ? `用于${used.map(contextLabel).join("、")}` : "", drafts[id] ? "未保存" : ""].filter(Boolean).join(" · ");
+    const note = [used.length ? tr`用于${used.map(contextLabel).join(tr`、`)}` : "", drafts[id] ? tr`未保存` : ""].filter(Boolean).join(" · ");
     return (
       <PaneItem key={id} active={id === rule.id} onClick={() => setActive(id)}>
         <span style={{ display: "grid", gap: 2 }}>
@@ -1087,48 +1088,48 @@ function RuleEditor() {
 
   return (
     <TwoPane
-      title="命名规则"
-      sideLabel="规则库"
-      back={{ label: "设置", onClick: () => useUi.getState().setPage("settings") }}
+      title={tr`命名规则`}
+      sideLabel={tr`规则库`}
+      back={{ label: tr`设置`, onClick: () => useUi.getState().setPage("settings") }}
       contentClassName={s.main}
       side={
         <>
-          {custom.length + unsaved.length > 0 && heading("我的规则")}
+          {custom.length + unsaved.length > 0 && heading(tr`我的规则`)}
           {custom.map((r) => paneItem(r.rule.id, drafts[r.rule.id]?.name ?? r.rule.name))}
           {unsaved.map((d) => paneItem(d.id, d.name))}
           <Button
             appearance="subtle"
             icon={<Add20Regular />}
             className={s.sideAction}
-            onClick={() => startNew("新规则", [{ id: segId(), optional: false, segments: [newVar("leaf_title")] }])}
+            onClick={() => startNew(tr`新规则`, [{ id: segId(), optional: false, segments: [newVar("leaf_title")] }])}
           >
-            新建规则
+            {tr`新建规则`}
           </Button>
           <Button appearance="subtle" icon={<ArrowImport20Regular />} className={s.sideAction} onClick={() => setImportOpen(true)}>
-            从 2.x 规则转换…
+            {tr`从 2.x 规则转换…`}
           </Button>
-          {heading("内置规则")}
+          {heading(tr`内置规则`)}
           {book.rules.filter((r) => r.builtin).map((r) => paneItem(r.rule.id, r.rule.name))}
         </>
       }
     >
       <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
         {/* 窗口窄时由名称让出宽度，这一行不折行 */}
-        <Field label="规则名称" style={{ flex: "1 1 140px", minWidth: 0, maxWidth: 280 }}>
+        <Field label={tr`规则名称`} style={{ flex: "1 1 140px", minWidth: 0, maxWidth: 280 }}>
           <Input ref={nameInput} value={rule.builtin ? ruleName(rule.id, rule.name) : rule.name} readOnly={rule.builtin} onChange={(_, d) => update({ ...rule, name: d.value })} />
         </Field>
-        <Field label="下载时用于">
+        <Field label={tr`下载时用于`}>
           {/* 一个类型只用一条规则：在这里选上，就不再用原来那条；取消则改回内置规则 */}
           <Dropdown
             {...fitListbox}
             multiselect
             disabled={rule.isNew || busy}
-            placeholder={rule.isNew ? "保存后可以设置" : "没有在用"}
-            value={bound.map(contextLabel).join("、")}
+            placeholder={rule.isNew ? tr`保存后可以设置` : tr`没有在用`}
+            value={bound.map(contextLabel).join(tr`、`)}
             selectedOptions={bound}
             onOptionSelect={(_, d) => {
               const c = d.optionValue as NamingContext | undefined;
-              if (c) void run("设置失败", () => bind(c, d.selectedOptions.includes(c) ? rule.id : null));
+              if (c) void run(tr`设置失败`, () => bind(c, d.selectedOptions.includes(c) ? rule.id : null));
             }}
             style={{ minWidth: 0, width: 180 }}
           >
@@ -1140,20 +1141,20 @@ function RuleEditor() {
           </Dropdown>
         </Field>
         <div style={{ display: "flex", alignItems: "center", gap: 4, marginLeft: "auto" }}>
-          <Tooltip content="复制为新规则" relationship="label">
-            <Button appearance="subtle" icon={<Copy20Regular />} onClick={() => startNew(`${ruleName(rule.id, rule.name)} 副本`, toRows(toTemplate(rule.rows)), rule.options)} />
+          <Tooltip content={tr`复制为新规则`} relationship="label">
+            <Button appearance="subtle" icon={<Copy20Regular />} onClick={() => startNew(tr`${ruleName(rule.id, rule.name)} 副本`, toRows(toTemplate(rule.rows)), rule.options)} />
           </Tooltip>
           {!rule.builtin && !rule.isNew && (
-            <Tooltip content="删除规则" relationship="label">
+            <Tooltip content={tr`删除规则`} relationship="label">
               <Button appearance="subtle" icon={<Delete20Regular />} onClick={() => setConfirmDelete(true)} />
             </Tooltip>
           )}
           <TabList size="small" selectedValue={mode} onTabSelect={(_, d) => setMode(d.value as typeof mode)}>
             <Tab value="visual" icon={<DesignIdeas20Regular />}>
-              可视化
+              {tr`可视化`}
             </Tab>
             <Tab value="text" icon={<Code20Regular />}>
-              文本
+              {tr`文本`}
             </Tab>
           </TabList>
         </div>
@@ -1161,7 +1162,7 @@ function RuleEditor() {
 
       {rule.builtin && (
         <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-          内置规则不能修改，可以复制为新规则再改。
+          {tr`内置规则不能修改，可以复制为新规则再改。`}
         </Text>
       )}
 
@@ -1173,7 +1174,7 @@ function RuleEditor() {
             <RuleTypeCtx.Provider value={context}>
               <DndContext
                 sensors={rowSensors}
-                accessibility={zhDndA11y("这一层目录", (id) => `第 ${rule.rows.findIndex((r) => r.id === id) + 1} 层目录`)}
+                accessibility={zhDndA11y(tr`这一层目录`, (id) => tr`第 ${rule.rows.findIndex((r) => r.id === id) + 1} 层目录`)}
                 collisionDetection={closestCenter}
                 onDragEnd={onRowDragEnd}
               >
@@ -1194,7 +1195,7 @@ function RuleEditor() {
               // 加在文件名上面，也就是最深的一层目录
               onClick={() => update({ ...rule, rows: [...rule.rows.slice(0, -1), { id: segId(), optional: false, segments: [] }, rule.rows[rule.rows.length - 1]] })}
             >
-              添加目录层
+              {tr`添加目录层`}
             </Button>
           )}
         </div>
@@ -1214,30 +1215,30 @@ function RuleEditor() {
               focusActiveRule();
             }}
           >
-            {rule.isNew ? "放弃" : "撤销修改"}
+            {rule.isNew ? tr`放弃` : tr`撤销修改`}
           </Button>
-          <Button appearance="primary" disabled={busy || !textValid || !preview?.valid} onClick={() => void run("没有保存命名规则", () => save(rule.id))}>
-            保存
+          <Button appearance="primary" disabled={busy || !textValid || !preview?.valid} onClick={() => void run(tr`没有保存命名规则`, () => save(rule.id))}>
+            {tr`保存`}
           </Button>
         </div>
       )}
 
-      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImport={(t) => startNew("从 2.x 转换的规则", toRows(t))} />
+      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImport={(t) => startNew(tr`从 2.x 转换的规则`, toRows(t))} />
       <Dialog modalType="alert" open={confirmDelete} onOpenChange={(_, d) => setConfirmDelete(d.open)} {...surfaceMotion}>
         <DialogSurface style={{ maxWidth: 440 }}>
           <DialogBody>
-            <DialogTitle>删除“{ruleName(rule.id, rule.name)}”？</DialogTitle>
-            <DialogContent>{bound.length ? `${bound.map(contextLabel).join("、")}会改用内置规则。` : ""}已经在下载列表里的任务不受影响。删除后不能恢复。</DialogContent>
+            <DialogTitle>{tr`删除“${ruleName(rule.id, rule.name)}”？`}</DialogTitle>
+            <DialogContent>{tr`${bound.length ? tr`${bound.map(contextLabel).join(tr`、`)}会改用内置规则。` : ""}已经在下载列表里的任务不受影响。删除后不能恢复。`}</DialogContent>
             <DialogActions>
-              <Button onClick={() => setConfirmDelete(false)}>取消</Button>
+              <Button onClick={() => setConfirmDelete(false)}>{tr`取消`}</Button>
               <Button
                 appearance="primary"
                 onClick={() => {
                   setConfirmDelete(false);
-                  void run("没有删除命名规则", () => remove(rule.id)).then(focusActiveRule);
+                  void run(tr`没有删除命名规则`, () => remove(rule.id)).then(focusActiveRule);
                 }}
               >
-                删除
+                {tr`删除`}
               </Button>
             </DialogActions>
           </DialogBody>

@@ -5,6 +5,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import type { CoreError } from "./types.gen";
+import { tr } from "../i18n";
 
 /** core 返回的错误。`error.code` 是稳定的错误码（ADR-006 §6）。 */
 export class CoreFailure extends Error {
@@ -32,7 +33,7 @@ export async function call<T>(command: string, args?: Record<string, unknown>): 
       category: "INTERNAL",
       retryable: false,
       context: {},
-      dev_message: "请在 Tauri 窗口中运行（pnpm tauri dev），浏览器中没有 core",
+      dev_message: tr`请在 Tauri 窗口中运行（pnpm tauri dev），浏览器中没有 core`,
     });
   }
   try {

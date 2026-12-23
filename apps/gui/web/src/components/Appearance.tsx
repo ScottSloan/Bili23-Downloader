@@ -6,6 +6,7 @@ import { Checkmark16Filled, Eyedropper20Regular } from "@fluentui/react-icons";
 import { ACCENT_PRESETS, DIRECTIONS, brandRamp, getDirection, hexToHueSat, onColor, shadowFor, surfacesFor } from "../theme/directions";
 import { useUi } from "../store";
 import { useEffective } from "../theme/context";
+import { tr } from "../i18n";
 
 const useStyles = makeStyles({
   // 三张并排，窄的地方（抽屉）一起变窄，不换行
@@ -113,7 +114,7 @@ export function AccentPicker() {
   const step = mode === "light" ? 80 : 110;
   // 第一个色块是主题默认色（不单独记颜色，换主题时跟着变），预设里与它相同的不再重复出现
   const swatches = [
-    { name: "主题默认", ...dir.brand, value: null },
+    { name: tr`主题默认`, ...dir.brand, value: null },
     ...ACCENT_PRESETS.filter((p) => !sameColor(p, dir.brand)).map((p) => ({ ...p, value: brandRamp(p.hue, p.sat)[80] })),
   ];
   const custom = accent && !swatches.some((p) => sameColor(p, current)) ? accent : null;
@@ -130,10 +131,10 @@ export function AccentPicker() {
           </Tooltip>
         );
       })}
-      <Tooltip content="自定义颜色" relationship="label">
+      <Tooltip content={tr`自定义颜色`} relationship="label">
         <label className={mergeClasses(s.picker, !!custom && s.swatchOn)} style={custom ? { background: custom, color: onColor(custom), border: "none" } : undefined}>
           <Eyedropper20Regular />
-          <input type="color" className={s.pickerInput} value={accent ?? brandRamp(dir.brand.hue, dir.brand.sat)[80]} onChange={(e) => setAccent(e.target.value)} aria-label="自定义颜色" />
+          <input type="color" className={s.pickerInput} value={accent ?? brandRamp(dir.brand.hue, dir.brand.sat)[80]} onChange={(e) => setAccent(e.target.value)} aria-label={tr`自定义颜色`} />
         </label>
       </Tooltip>
     </div>
@@ -147,9 +148,9 @@ export function CardStylePicker() {
   const setCardStyle = useUi((x) => x.setCardStyle);
   const dir = getDirection(useUi((x) => x.direction));
   const opts = [
-    { id: "auto" as const, name: "跟随主题风格" },
-    { id: "overlay" as const, name: "标题叠在封面上" },
-    { id: "below" as const, name: "标题在封面下方" },
+    { id: "auto" as const, name: tr`跟随主题风格` },
+    { id: "overlay" as const, name: tr`标题叠在封面上` },
+    { id: "below" as const, name: tr`标题在封面下方` },
   ];
   return (
     <div className={s.row}>

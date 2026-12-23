@@ -47,6 +47,7 @@ import { SubtitleLanguages } from "./SubtitleLanguages";
 import { DirPicker } from "../../components/DirPicker";
 import { useNotify } from "../../components/notify";
 import { CONTROL_WIDTH, CONTROL_WIDTH_WIDE, OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
+import { tr } from "../../i18n";
 
 // ---------- 这一次下载的选项 ----------
 
@@ -71,10 +72,10 @@ interface Draft {
 }
 
 const STREAM_CHOICES: [StreamSelection, string][] = [
-  ["av", "视频和音频"],
-  ["video_only", "仅视频"],
-  ["audio_only", "仅音频"],
-  ["none", "只下载附加内容"],
+  ["av", tr`视频和音频`],
+  ["video_only", tr`仅视频`],
+  ["audio_only", tr`仅音频`],
+  ["none", tr`只下载附加内容`],
 ];
 
 /** 配置里的附加内容默认值 */
@@ -101,12 +102,12 @@ export function useOptionChips(): string[] {
   const codec = useConfigValue<string[]>("stream.video_codec_priority", []);
   const extras = useExtrasDefaults();
   const q = firstChoice(VIDEO_QUALITIES, vq);
-  const chips = [q ? VIDEO_QUALITY_LABEL[q] : "最高可用画质"];
+  const chips = [q ? VIDEO_QUALITY_LABEL[q] : tr`最高可用画质`];
   if (codec[0] && codec[0] !== VIDEO_CODECS[0]) chips.push(codec[0]);
-  if (extras.danmaku_formats.length) chips.push("弹幕");
-  if (extras.subtitles) chips.push("字幕");
-  if (extras.cover) chips.push("封面");
-  if (extras.nfo) chips.push("元数据");
+  if (extras.danmaku_formats.length) chips.push(tr`弹幕`);
+  if (extras.subtitles) chips.push(tr`字幕`);
+  if (extras.cover) chips.push(tr`封面`);
+  if (extras.nfo) chips.push(tr`元数据`);
   return chips;
 }
 
@@ -172,9 +173,9 @@ const useStyles = makeStyles({
 });
 
 const CODEC_TIP: Record<string, string> = {
-  AVC: "体积大，兼容性最好",
-  HEVC: "体积小，兼容性一般",
-  AV1: "体积最小，兼容性差",
+  AVC: tr`体积大，兼容性最好`,
+  HEVC: tr`体积小，兼容性一般`,
+  AV1: tr`体积最小，兼容性差`,
 };
 
 // ---------- 组件 ----------
@@ -233,8 +234,9 @@ export function DownloadOptionsDialog({
       .streamPreference()
       .then(setPref)
       .catch(() => setPref(null));
-    loadNaming().catch((e: unknown) => notify.error(e, "读取命名规则失败"));
+    loadNaming().catch((e: unknown) => notify.error(e, tr`读取命名规则失败`));
     // 只在打开时取一次初值
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialPreview]);
 
   // 取预览条目的可用流
@@ -253,7 +255,7 @@ export function DownloadOptionsDialog({
       })
       .then(([r]) => {
         if (!alive) return;
-        setInfo({ id: previewId, info: r?.info ?? undefined, error: r?.error ? errorText(r.error) : r?.info ? undefined : "没有可用的流" });
+        setInfo({ id: previewId, info: r?.info ?? undefined, error: r?.error ? errorText(r.error) : r?.info ? undefined : tr`没有可用的流` });
       })
       .catch((e: unknown) => alive && setInfo({ id: previewId, error: errorText(e) }));
     return () => {
@@ -313,7 +315,7 @@ export function DownloadOptionsDialog({
   const confirm = () => {
     if (nothing) return;
     const o = buildOptions();
-    if (asDefault) void saveAsDefault().catch((e: unknown) => notify.error(e, "保存为全局设置失败"));
+    if (asDefault) void saveAsDefault().catch((e: unknown) => notify.error(e, tr`保存为全局设置失败`));
     onConfirm(o);
   };
 
@@ -325,16 +327,16 @@ export function DownloadOptionsDialog({
     if (!e.repeat) confirm();
   };
 
-  const autoQuality = si && pick?.qn != null ? `按设置（${qualityLabel(si.video_qualities.find((v) => v.qn === pick.qn) ?? { qn: pick.qn })}）` : "按设置";
-  const autoAudio = pick?.audio ? `按设置（${audioLabel(pick.audio)}）` : "按设置";
+  const autoQuality = si && pick?.qn != null ? tr`按设置（${qualityLabel(si.video_qualities.find((v) => v.qn === pick.qn) ?? { qn: pick.qn })}）` : tr`按设置`;
+  const autoAudio = pick?.audio ? tr`按设置（${audioLabel(pick.audio)}）` : tr`按设置`;
 
   const mediaPage = (
     <>
       {items.length > 1 && (
         <OptionGroup>
           <OptionRow
-            label="预览条目"
-            desc="画质和体积以这一项为例"
+            label={tr`预览条目`}
+            desc={tr`画质和体积以这一项为例`}
             control={
               <Dropdown
                 {...fitListbox}
@@ -347,7 +349,7 @@ export function DownloadOptionsDialog({
                 {items.slice(0, 50).map((i) => (
                   <Option key={i.id} value={i.id} text={`#${i.order} ${i.title}`}>
                     #{i.order} {i.title}
-                    {i.isTarget ? "（链接指向）" : ""}
+                    {i.isTarget ? tr`（链接指向）` : ""}
                   </Option>
                 ))}
               </Dropdown>
@@ -358,7 +360,7 @@ export function DownloadOptionsDialog({
 
       <OptionGroup>
         <OptionRow
-          label="下载内容"
+          label={tr`下载内容`}
           control={
             <Dropdown {...fitListbox} value={STREAM_CHOICES.find(([v]) => v === d.streams)?.[1]} selectedOptions={[d.streams]} onOptionSelect={(_, x) => x.optionValue && patch({ streams: x.optionValue as StreamSelection })} style={{ minWidth: 0, width: CONTROL_WIDTH }}>
               {STREAM_CHOICES.map(([v, t]) => (
@@ -371,19 +373,19 @@ export function DownloadOptionsDialog({
           desc={
             d.streams === "video_only" && (
               <span className={s.warn}>
-                <Warning16Filled /> 视频流通常不包含声音
+                <Warning16Filled />{tr` 视频流通常不包含声音`}
               </span>
             )
           }
         />
-        {d.streams === "av" && <OptionRow label="合并视频与音频" desc="关闭后分别保存视频文件和音频文件" control={<Switch checked={d.merge} onChange={(_, x) => patch({ merge: x.checked })} />} />}
+        {d.streams === "av" && <OptionRow label={tr`合并视频与音频`} desc={tr`关闭后分别保存视频文件和音频文件`} control={<Switch checked={d.merge} onChange={(_, x) => patch({ merge: x.checked })} />} />}
         <OptionRow
           label={
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-              画质{fetching && <Spinner size="extra-tiny" />}
+              {tr`画质`}{fetching && <Spinner size="extra-tiny" />}
             </span>
           }
-          desc="其他条目没有这个画质时，按设置里的优先级换用最接近的"
+          desc={tr`其他条目没有这个画质时，按设置里的优先级换用最接近的`}
           control={
             <Dropdown
               {...fitListbox}
@@ -404,8 +406,7 @@ export function DownloadOptionsDialog({
                       <span>{qualityLabel(v)}</span>
                       {best && (
                         <span style={{ opacity: 0.6, fontSize: 12 }}>
-                          {best.width}×{best.height} · 约 {fmtBytes(streamBytes(best, ms))}
-                        </span>
+                          {tr`${best.width}×${best.height} · 约 ${fmtBytes(streamBytes(best, ms))}`}</span>
                       )}
                     </span>
                   </Option>
@@ -415,12 +416,12 @@ export function DownloadOptionsDialog({
           }
         />
         <OptionRow
-          label="编码"
-          desc={d.codecid == null ? "按设置里的编码优先级" : "这一档没有这种编码时，按优先级换用其他编码"}
+          label={tr`编码`}
+          desc={d.codecid == null ? tr`按设置里的编码优先级` : tr`这一档没有这种编码时，按优先级换用其他编码`}
           control={
             <RadioGroup layout="horizontal" value={d.codecid == null ? "auto" : "manual"} onChange={(_, x) => patch({ codecid: x.value === "auto" ? null : (pick?.video?.codecid ?? null) })}>
-              <Radio value="auto" label="按设置" disabled={!wantVideo} />
-              <Radio value="manual" label="指定" disabled={!wantVideo || !pick?.codecs.length} />
+              <Radio value="auto" label={tr`按设置`} disabled={!wantVideo} />
+              <Radio value="manual" label={tr`指定`} disabled={!wantVideo || !pick?.codecs.length} />
             </RadioGroup>
           }
           below={
@@ -435,7 +436,7 @@ export function DownloadOptionsDialog({
                       {CODEC_TIP[c]}
                     </Text>
                     <Text size={200} style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {st ? `约 ${fmtBytes(streamBytes(st, ms))}` : "这一档没有"}
+                      {st ? tr`约 ${fmtBytes(streamBytes(st, ms))}` : tr`这一档没有`}
                     </Text>
                   </button>
                 );
@@ -444,7 +445,7 @@ export function DownloadOptionsDialog({
           }
         />
         <OptionRow
-          label="音质"
+          label={tr`音质`}
           control={
             <Dropdown
               {...fitListbox}
@@ -459,8 +460,7 @@ export function DownloadOptionsDialog({
               </Option>
               {si?.audio.map((a) => (
                 <Option key={a.id} value={String(a.id)} text={audioLabel(a)}>
-                  {audioLabel(a)} · 约 {fmtBytes(streamBytes(a, ms))}
-                </Option>
+                  {tr`${audioLabel(a)} · 约 ${fmtBytes(streamBytes(a, ms))}`}</Option>
               ))}
             </Dropdown>
           }
@@ -472,13 +472,13 @@ export function DownloadOptionsDialog({
   const extrasPage = (
     <OptionGroup>
       <OptionRow
-        label="弹幕"
+        label={tr`弹幕`}
         control={<Switch checked={d.extras.danmaku_formats.length > 0} onChange={(_, x) => patchExtras({ danmaku_formats: x.checked ? ["ass"] : [] })} />}
         subOpen={d.extras.danmaku_formats.length > 0}
       >
         <OptionRow
-          label="格式"
-          desc="可以多选"
+          label={tr`格式`}
+          desc={tr`可以多选`}
           control={
             <div className={s.formats}>
               {DANMAKU_FORMATS.map(([v, t]) => (
@@ -496,16 +496,16 @@ export function DownloadOptionsDialog({
           }
         />
       </OptionRow>
-      <OptionRow label="字幕" desc="UP 主上传的字幕与自动生成的字幕" control={<Switch checked={d.extras.subtitles} onChange={(_, x) => patchExtras({ subtitles: x.checked })} />} subOpen={d.extras.subtitles}>
-        <OptionRow label="格式" control={<FormatDropdown options={SUBTITLE_FORMATS} value={d.extras.subtitle_format} onChange={(v) => patchExtras({ subtitle_format: v })} />} />
+      <OptionRow label={tr`字幕`} desc={tr`UP 主上传的字幕与自动生成的字幕`} control={<Switch checked={d.extras.subtitles} onChange={(_, x) => patchExtras({ subtitles: x.checked })} />} subOpen={d.extras.subtitles}>
+        <OptionRow label={tr`格式`} control={<FormatDropdown options={SUBTITLE_FORMATS} value={d.extras.subtitle_format} onChange={(v) => patchExtras({ subtitle_format: v })} />} />
         <SubtitleLanguages sessionId={session.id} nodeId={previewNode} value={d.extras.subtitle_languages} onChange={(v) => patchExtras({ subtitle_languages: v })} />
       </OptionRow>
-      <OptionRow label="封面图片" desc="与视频同名保存" control={<Switch checked={d.extras.cover} onChange={(_, x) => patchExtras({ cover: x.checked })} />} subOpen={d.extras.cover}>
-        <OptionRow label="格式" control={<FormatDropdown options={COVER_FORMATS} value={d.extras.cover_format} onChange={(v) => patchExtras({ cover_format: v })} />} />
+      <OptionRow label={tr`封面图片`} desc={tr`与视频同名保存`} control={<Switch checked={d.extras.cover} onChange={(_, x) => patchExtras({ cover: x.checked })} />} subOpen={d.extras.cover}>
+        <OptionRow label={tr`格式`} control={<FormatDropdown options={COVER_FORMATS} value={d.extras.cover_format} onChange={(v) => patchExtras({ cover_format: v })} />} />
       </OptionRow>
-      <OptionRow label="章节" desc="有分段章节的视频，写入视频文件的章节信息" control={<Switch checked={d.extras.chapters} onChange={(_, x) => patchExtras({ chapters: x.checked })} />} />
-      <OptionRow label="媒体服务器元数据（NFO）" desc="让 Jellyfin、Kodi 等识别标题、简介和海报" control={<Switch checked={d.extras.nfo} onChange={(_, x) => patchExtras({ nfo: x.checked })} />} />
-      <OptionRow label="JSON 元数据" control={<Switch checked={d.extras.json_metadata} onChange={(_, x) => patchExtras({ json_metadata: x.checked })} />} />
+      <OptionRow label={tr`章节`} desc={tr`有分段章节的视频，写入视频文件的章节信息`} control={<Switch checked={d.extras.chapters} onChange={(_, x) => patchExtras({ chapters: x.checked })} />} />
+      <OptionRow label={tr`媒体服务器元数据（NFO）`} desc={tr`让 Jellyfin、Kodi 等识别标题、简介和海报`} control={<Switch checked={d.extras.nfo} onChange={(_, x) => patchExtras({ nfo: x.checked })} />} />
+      <OptionRow label={tr`JSON 元数据`} control={<Switch checked={d.extras.json_metadata} onChange={(_, x) => patchExtras({ json_metadata: x.checked })} />} />
     </OptionGroup>
   );
 
@@ -513,23 +513,23 @@ export function DownloadOptionsDialog({
     <>
       <OptionGroup>
         <OptionRow
-          label="保存到"
-          desc={d.outputDir ? undefined : configuredDir ? "设置里的默认保存位置" : defaultDir ? "系统的“下载”文件夹（可以在设置里另选默认位置）" : <span className={s.warn}>找不到默认保存位置，请选择一个文件夹</span>}
-          control={<DirPicker value={d.outputDir ?? defaultDir} placeholder="选择保存位置" clearable={d.outputDir !== null} onChange={(p) => patch({ outputDir: p })} width={CONTROL_WIDTH_WIDE} />}
+          label={tr`保存到`}
+          desc={d.outputDir ? undefined : configuredDir ? tr`设置里的默认保存位置` : defaultDir ? tr`系统的“下载”文件夹（可以在设置里另选默认位置）` : <span className={s.warn}>{tr`找不到默认保存位置，请选择一个文件夹`}</span>}
+          control={<DirPicker value={d.outputDir ?? defaultDir} placeholder={tr`选择保存位置`} clearable={d.outputDir !== null} onChange={(p) => patch({ outputDir: p })} width={CONTROL_WIDTH_WIDE} />}
         />
         <OptionRow
-          label="命名规则"
-          desc={d.namingRule ? "这一次的所有条目都用这条规则" : "按内容类型使用设置里的规则"}
+          label={tr`命名规则`}
+          desc={d.namingRule ? tr`这一次的所有条目都用这条规则` : tr`按内容类型使用设置里的规则`}
           control={
             <Dropdown
               {...fitListbox}
               disabled={!book}
-              value={d.namingRule && book ? savedRuleName(book, d.namingRule) : "按设置"}
+              value={d.namingRule && book ? savedRuleName(book, d.namingRule) : tr`按设置`}
               selectedOptions={[d.namingRule ?? "auto"]}
               onOptionSelect={(_, x) => x.optionValue && patch({ namingRule: x.optionValue === "auto" ? null : x.optionValue })}
               style={{ minWidth: 0, width: CONTROL_WIDTH_WIDE }}
             >
-              <Option value="auto">按设置</Option>
+              <Option value="auto">{tr`按设置`}</Option>
               {book?.rules
                 .filter((r) => !r.builtin || r.rule.id === SINGLE_VIDEO_RULE)
                 .map((r) => (
@@ -541,14 +541,14 @@ export function DownloadOptionsDialog({
           }
           below={
             <Text size={200} style={{ color: named?.error ? tokens.colorStatusDangerForeground1 : tokens.colorNeutralForeground3, wordBreak: "break-all" }}>
-              {named?.error ?? (named?.value ? `例如：${localizePlaceholders(named.value.segments.join("/"))}` : "")}
-              {named?.value && !d.namingRule && `（${savedRuleName(book!, named.value.rule_id)}）`}
+              {named?.error ?? (named?.value ? tr`例如：${localizePlaceholders(named.value.segments.join("/"))}` : "")}
+              {named?.value && !d.namingRule && tr`（${savedRuleName(book!, named.value.rule_id)}）`}
             </Text>
           }
         />
       </OptionGroup>
       <OptionGroup>
-        <OptionRow label="保存为全局设置" desc="以后的下载都从这些选项开始；命名规则除外，在“设置 › 命名”里设置" control={<Switch checked={asDefault} onChange={(_, x) => setAsDefault(x.checked)} />} />
+        <OptionRow label={tr`保存为全局设置`} desc={tr`以后的下载都从这些选项开始；命名规则除外，在“设置 › 命名”里设置`} control={<Switch checked={asDefault} onChange={(_, x) => setAsDefault(x.checked)} />} />
       </OptionGroup>
     </>
   );
@@ -559,17 +559,17 @@ export function DownloadOptionsDialog({
     <Dialog open={open} onOpenChange={(_, x) => !x.open && onCancel()} {...surfaceMotion}>
       <DialogSurface className={s.surface} onKeyDownCapture={onKeyDownCapture}>
         <DialogBody>
-          <DialogTitle>下载选项</DialogTitle>
+          <DialogTitle>{tr`下载选项`}</DialogTitle>
           <DialogContent>
             <TabList selectedValue={tab} onTabSelect={(_, x) => setTab(x.value as typeof tab)} style={{ margin: "0 0 12px -12px" }}>
               <Tab value="media" icon={<MoviesAndTv20Regular />}>
-                媒体
+                {tr`媒体`}
               </Tab>
               <Tab value="extras" icon={<Attach20Regular />}>
-                附加内容
+                {tr`附加内容`}
               </Tab>
               <Tab value="save" icon={<Save20Regular />}>
-                保存
+                {tr`保存`}
               </Tab>
             </TabList>
             <div className={s.body}>
@@ -577,7 +577,7 @@ export function DownloadOptionsDialog({
                 {tab === "media" ? mediaPage : tab === "extras" ? extrasPage : savePage}
               </div>
               {/* 右侧：媒体信息预览，三页都可见 */}
-              <aside className={s.side} aria-label="媒体信息预览">
+              <aside className={s.side} aria-label={tr`媒体信息预览`}>
                 <div style={{ borderRadius: "var(--b23-r-m)", overflow: "hidden", aspectRatio: "16 / 9" }}>
                   <Cover url={preview?.cover} />
                 </div>
@@ -585,7 +585,7 @@ export function DownloadOptionsDialog({
                   {preview ? `#${preview.order} ${preview.title}` : "—"}
                 </Text>
                 {fetching ? (
-                  <Spinner size="tiny" label="正在获取媒体信息…" />
+                  <Spinner size="tiny" label={tr`正在获取媒体信息…`} />
                 ) : info?.error ? (
                   <Text size={200} style={{ color: tokens.colorStatusDangerForeground1 }}>
                     {info.error}
@@ -594,20 +594,20 @@ export function DownloadOptionsDialog({
                   <>
                     {si?.preview_only && (
                       <Badge appearance="tint" color="warning" shape="rounded">
-                        仅试看片段
+                        {tr`仅试看片段`}
                       </Badge>
                     )}
                     <div className={s.kv}>
-                      <span className={s.k}>分辨率</span>
+                      <span className={s.k}>{tr`分辨率`}</span>
                       <span className={s.v}>{wantVideo && pick?.video ? `${pick.video.width}×${pick.video.height}` : "—"}</span>
-                      <span className={s.k}>帧率</span>
+                      <span className={s.k}>{tr`帧率`}</span>
                       <span className={s.v}>{wantVideo && pick?.video?.frame_rate ? `${Number(pick.video.frame_rate).toFixed(0)} fps` : "—"}</span>
-                      <span className={s.k}>视频</span>
-                      <span className={s.v}>{wantVideo && pick?.video ? `${pick.video.codec ?? pick.video.codecs} · ${(pick.video.bandwidth / 1e6).toFixed(1)} Mbps` : "不下载"}</span>
-                      <span className={s.k}>音频</span>
-                      <span className={s.v}>{wantAudio && pick?.audio ? `${audioLabel(pick.audio)} · ${Math.round(pick.audio.bandwidth / 1000)} kbps` : "不下载"}</span>
-                      <span className={s.k}>体积</span>
-                      <span className={s.v}>{bytes ? `约 ${fmtBytes(bytes)}` : "—"}</span>
+                      <span className={s.k}>{tr`视频`}</span>
+                      <span className={s.v}>{wantVideo && pick?.video ? `${pick.video.codec ?? pick.video.codecs} · ${(pick.video.bandwidth / 1e6).toFixed(1)} Mbps` : tr`不下载`}</span>
+                      <span className={s.k}>{tr`音频`}</span>
+                      <span className={s.v}>{wantAudio && pick?.audio ? `${audioLabel(pick.audio)} · ${Math.round(pick.audio.bandwidth / 1000)} kbps` : tr`不下载`}</span>
+                      <span className={s.k}>{tr`体积`}</span>
+                      <span className={s.v}>{bytes ? tr`约 ${fmtBytes(bytes)}` : "—"}</span>
                     </div>
                   </>
                 )}
@@ -617,16 +617,16 @@ export function DownloadOptionsDialog({
           <DialogActions fluid position="start" style={{ gridColumn: "1 / -1", width: "100%", justifyContent: "space-between", alignItems: "center" }}>
             <span style={{ display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
               {/* 它管的是以后弹不弹，不属于这一次的选项，改了立即生效 */}
-              <Tooltip content="关闭后直接按设置下载，可在“设置 › 解析”中重新打开" relationship="description" positioning="above-start">
-                <Switch checked={ask} onChange={(_, x) => setAsk(x.checked)} label="每次下载前弹出" indicator={{ style: { marginLeft: 0 } }} />
+              <Tooltip content={tr`关闭后直接按设置下载，可在“设置 › 解析”中重新打开`} relationship="description" positioning="above-start">
+                <Switch checked={ask} onChange={(_, x) => setAsk(x.checked)} label={tr`每次下载前弹出`} indicator={{ style: { marginLeft: 0 } }} />
               </Tooltip>
             </span>
             <span style={{ display: "flex", gap: 8 }}>
               <Button appearance="secondary" onClick={onCancel}>
-                取消
+                {tr`取消`}
               </Button>
               <Button appearance="primary" icon={<ArrowDownload20Filled />} disabled={nothing || noDir} onClick={confirm}>
-                下载 {items.length} 项
+                {tr`下载 ${items.length} 项`}
               </Button>
             </span>
           </DialogActions>

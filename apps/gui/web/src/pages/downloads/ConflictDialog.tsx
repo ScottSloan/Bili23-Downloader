@@ -12,6 +12,7 @@ import { useConfig } from "../../store";
 import { useSurfaceMotion } from "../../theme/context";
 import { useNotify } from "../../components/notify";
 import { CONTROL_WIDTH_WIDE, OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
+import { tr } from "../../i18n";
 
 /** 先列出的条目数，其余的点"展开"再看 */
 const PREVIEW = 3;
@@ -28,7 +29,7 @@ function CaseItems({ items }: { items: Task[] }) {
       </ul>
       {more > 0 && (
         <Link onClick={() => setOpen(!open)} aria-expanded={open} style={{ justifySelf: "start", marginLeft: 20, fontSize: 12 }}>
-          {open ? "收起" : `展开其余 ${more} 项`}
+          {open ? tr`收起` : tr`展开其余 ${more} 项`}
         </Link>
       )}
     </>
@@ -57,7 +58,7 @@ export function ConflictDialog({ tasks, onClose, onResolve }: { tasks: Task[]; o
       if (remember) for (const { c } of groups) await setConfig(`library.dedup.${c.key}`, value(c));
       onClose();
     } catch (e) {
-      notify.error(e, "没有完成处理");
+      notify.error(e, tr`没有完成处理`);
     } finally {
       setBusy(false);
     }
@@ -67,13 +68,13 @@ export function ConflictDialog({ tasks, onClose, onResolve }: { tasks: Task[]; o
     <Dialog open onOpenChange={(_, d) => !d.open && onClose()} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 600 }}>
         <DialogBody style={{ maxHeight: "calc(100vh - 88px)" }}>
-          <DialogTitle>有 {tasks.length} 项可能已经下载过</DialogTitle>
+          <DialogTitle>{tr`有 ${tasks.length} 项可能已经下载过`}</DialogTitle>
           <DialogContent>
             <OptionGroup>
               {groups.map(({ c, items }) => (
                 <OptionRow
                   key={c.case}
-                  label={`${c.label}（${items.length}）`}
+                  label={tr`${c.label}（${items.length}）`}
                   desc={c.desc}
                   control={
                     <Dropdown
@@ -96,13 +97,13 @@ export function ConflictDialog({ tasks, onClose, onResolve }: { tasks: Task[]; o
             </OptionGroup>
           </DialogContent>
           <DialogActions fluid position="start" style={{ gridColumn: "1 / -1", width: "100%", justifyContent: "space-between", alignItems: "center" }}>
-            <Checkbox label="以后都这样处理" checked={remember} onChange={(_, d) => setRemember(!!d.checked)} style={{ marginLeft: -8 }} />
+            <Checkbox label={tr`以后都这样处理`} checked={remember} onChange={(_, d) => setRemember(!!d.checked)} style={{ marginLeft: -8 }} />
             <span style={{ display: "flex", gap: 8 }}>
               <Button appearance="secondary" onClick={onClose}>
-                稍后处理
+                {tr`稍后处理`}
               </Button>
               <Button appearance="primary" disabled={busy || !groups.length} onClick={() => void confirm()}>
-                确定
+                {tr`确定`}
               </Button>
             </span>
           </DialogActions>

@@ -21,6 +21,7 @@ import { onEvent } from "../core/events";
 import type { Notice, NoticeSeverity } from "../core/types.gen";
 import { useNotices, useUi } from "../store";
 import { fmtWhen } from "../util/format";
+import { tr } from "../i18n";
 
 const useStyles = makeStyles({
   trigger: { position: "relative" },
@@ -50,7 +51,7 @@ const ICON: Record<NoticeSeverity, React.ReactElement> = {
 /** 能在设置里解决的通知：对应的设置项 */
 function settingOf(n: Notice): { section: string; label: string } | null {
   if (n.code === "MEDIA_FFMPEG_MISSING") return { section: "advanced", label: "FFmpeg" };
-  if (n.context?.field === "output_dir") return { section: "download", label: "默认保存位置" };
+  if (n.context?.field === "output_dir") return { section: "download", label: tr`默认保存位置` };
   return null;
 }
 
@@ -70,8 +71,8 @@ export function NoticeCenter() {
     [info],
   );
 
-  const close = (ids: string[]) => void dismiss(ids).catch((e: unknown) => error(e, "无法关闭通知"));
-  const label = items.length ? `通知（${items.length}）` : "通知";
+  const close = (ids: string[]) => void dismiss(ids).catch((e: unknown) => error(e, tr`无法关闭通知`));
+  const label = items.length ? tr`通知（${items.length}）` : tr`通知`;
 
   return (
     <Popover open={open} onOpenChange={(_, d) => setOpen(d.open)} positioning="below-end" trapFocus>
@@ -89,14 +90,14 @@ export function NoticeCenter() {
           />
         </Tooltip>
       </PopoverTrigger>
-      <PopoverSurface className={s.surface} aria-label="通知">
+      <PopoverSurface className={s.surface} aria-label={tr`通知`}>
         <div className={s.head}>
           <Text weight="semibold" size={400}>
-            通知
+            {tr`通知`}
           </Text>
           {items.length > 1 && (
             <Button appearance="subtle" size="small" onClick={() => close(items.map((n) => n.notice_id))}>
-              全部关闭
+              {tr`全部关闭`}
             </Button>
           )}
         </div>
@@ -111,7 +112,7 @@ export function NoticeCenter() {
                     <Text>{describeNotice(n)}</Text>
                     <Text size={200} className={s.meta}>
                       {fmtWhen(n.at_ms)}
-                      {n.count > 1 && ` · ${n.count} 次`}
+                      {n.count > 1 && tr` · ${n.count} 次`}
                     </Text>
                     {setting && (
                       <Button
@@ -122,11 +123,11 @@ export function NoticeCenter() {
                           useUi.getState().setPage("settings");
                         }}
                       >
-                        前往设置
+                        {tr`前往设置`}
                       </Button>
                     )}
                   </div>
-                  <Tooltip content="关闭" relationship="label">
+                  <Tooltip content={tr`关闭`} relationship="label">
                     <Button appearance="subtle" size="small" icon={<Dismiss16Regular />} onClick={() => close([n.notice_id])} />
                   </Tooltip>
                 </li>
@@ -134,7 +135,7 @@ export function NoticeCenter() {
             })}
           </ul>
         ) : (
-          <Text className={s.empty}>没有新通知</Text>
+          <Text className={s.empty}>{tr`没有新通知`}</Text>
         )}
       </PopoverSurface>
     </Popover>

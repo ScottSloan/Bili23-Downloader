@@ -4,6 +4,7 @@ import { ErrorCircle16Filled, Info16Regular, Warning16Filled } from "@fluentui/r
 import type { NamingContext, NamingPreview } from "../../core/types.gen";
 import { fitListbox } from "../../components/OptionList";
 import { CONTEXTS, contextLabel, highlight, localizePlaceholders, sampleHints, templateHints, type HintText } from "./rules";
+import { tr } from "../../i18n";
 
 const useStyles = makeStyles({
   card: { display: "grid", gap: "10px", padding: "14px", borderRadius: "var(--b23-r-l)", background: "var(--b23-card)", border: "1px solid var(--b23-stroke)" },
@@ -41,15 +42,15 @@ export function PreviewCard({ preview, layers, context, onContext }: { preview: 
   const s = useStyles();
   const hints = preview ? templateHints(preview.diagnostics, layers, context) : [];
   // 没有诊断却不能保存，只有一种情况：文件名一行是空的
-  if (preview && !preview.valid && !hints.some((h) => h.level === "error")) hints.push({ level: "error", text: "文件名不能为空" });
+  if (preview && !preview.valid && !hints.some((h) => h.level === "error")) hints.push({ level: "error", text: tr`文件名不能为空` });
   return (
     <div className={s.card}>
       <div className={s.head}>
-        <Text weight="semibold">预览</Text>
+        <Text weight="semibold">{tr`预览`}</Text>
         <Dropdown
           {...fitListbox}
           size="small"
-          aria-label="按哪种内容预览"
+          aria-label={tr`按哪种内容预览`}
           value={contextLabel(context)}
           selectedOptions={[context]}
           onOptionSelect={(_, d) => d.optionValue && onContext(d.optionValue as NamingContext)}

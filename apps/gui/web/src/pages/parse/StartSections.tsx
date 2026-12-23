@@ -20,14 +20,15 @@ import { useNotify } from "../../components/notify";
 import { FollowSection } from "./FollowSection";
 import { HistoryDialog, HistoryRow } from "./HistoryDialog";
 import { useStartStyles } from "./startStyles";
+import { tr } from "../../i18n";
 
 /** 起始页列出的解析记录条数，其余在"全部记录"里 */
 const RECENT_SHOWN = 8;
 
 /** 账号里固定有的两个列表（core 的伪链接） */
 export const ACCOUNT_LISTS = [
-  { id: "watch_later", title: "稍后再看", url: "bili23://watch_later", icon: <Clock20Regular /> },
-  { id: "history", title: "历史记录", url: "bili23://history", icon: <History20Regular /> },
+  { id: "watch_later", title: tr`稍后再看`, url: "bili23://watch_later", icon: <Clock20Regular /> },
+  { id: "history", title: tr`历史记录`, url: "bili23://history", icon: <History20Regular /> },
 ] as const;
 
 const FOLDER_ICON: Record<FolderKind, ReactNode> = {
@@ -35,7 +36,7 @@ const FOLDER_ICON: Record<FolderKind, ReactNode> = {
   collected_favorites: <Folder20Regular />,
   season: <Stack20Regular />,
 };
-const FOLDER_KIND: Record<FolderKind, string> = { favorites: "收藏夹", collected_favorites: "订阅的收藏夹", season: "订阅的合集" };
+const FOLDER_KIND: Record<FolderKind, string> = { favorites: tr`收藏夹`, collected_favorites: tr`订阅的收藏夹`, season: tr`订阅的合集` };
 
 export function StartSections() {
   const s = useStartStyles();
@@ -46,7 +47,7 @@ export function StartSections() {
   const recent = useUi((x) => x.recentParses);
   const [historyOpen, setHistoryOpen] = useState(false);
   const notify = useNotify();
-  const open = (url: string) => void openUrl(url).catch((e: unknown) => notify.error(e, "无法开始解析"));
+  const open = (url: string) => void openUrl(url).catch((e: unknown) => notify.error(e, tr`无法开始解析`));
   const folders = useAccount((x) => x.folders);
   const loading = useAccount((x) => x.foldersLoading);
   const error = useAccount((x) => x.foldersError);
@@ -58,14 +59,14 @@ export function StartSections() {
 
   return (
     <div className={s.root}>
-      <section className={s.section} aria-label="我的收藏">
+      <section className={s.section} aria-label={tr`我的收藏`}>
         <div className={s.head}>
-          <span className={s.headTitle}>我的收藏</span>
+          <span className={s.headTitle}>{tr`我的收藏`}</span>
           {loading && <Spinner size="extra-tiny" />}
           <span style={{ flex: 1 }} />
           {loggedIn && !loading && (
             <Button size="small" appearance="subtle" icon={<ArrowClockwise16Regular />} onClick={() => void loadFolders(true)}>
-              刷新
+              {tr`刷新`}
             </Button>
           )}
         </div>
@@ -76,12 +77,12 @@ export function StartSections() {
             </span>
             <div style={{ flex: 1 }}>
               <Text weight="semibold" block>
-                登录后在这里打开你的收藏
+                {tr`登录后在这里打开你的收藏`}
               </Text>
-              <span className={s.muted}>稍后再看、历史记录、收藏夹、订阅的合集、追番追剧</span>
+              <span className={s.muted}>{tr`稍后再看、历史记录、收藏夹、订阅的合集、追番追剧`}</span>
             </div>
             <Button appearance="primary" onClick={() => setLoginOpen(true)} {...returnFocus}>
-              扫码登录
+              {tr`扫码登录`}
             </Button>
           </div>
         ) : (
@@ -102,8 +103,7 @@ export function StartSections() {
                     <span className={s.text}>
                       <span className={s.title}>{f.title}</span>
                       <span className={s.sub}>
-                        {FOLDER_KIND[f.kind]} · {f.media_count} 个内容{f.owner ? ` · ${f.owner}` : ""}
-                      </span>
+                        {tr`${FOLDER_KIND[f.kind]} · ${f.media_count} 个内容${f.owner ? ` · ${f.owner}` : ""}`}</span>
                     </span>
                   </button>
                 </div>
@@ -116,11 +116,11 @@ export function StartSections() {
                 </span>
                 <div style={{ flex: 1 }}>
                   <Text weight="semibold" block>
-                    收藏夹列表没有取到
+                    {tr`收藏夹列表没有取到`}
                   </Text>
-                  <span className={s.muted}>{error}；也可以把收藏夹或合集的链接粘贴到上面解析</span>
+                  <span className={s.muted}>{tr`${error}；也可以把收藏夹或合集的链接粘贴到上面解析`}</span>
                 </div>
-                <Button onClick={() => void loadFolders(true)}>重试</Button>
+                <Button onClick={() => void loadFolders(true)}>{tr`重试`}</Button>
               </div>
             )}
           </>
@@ -130,12 +130,12 @@ export function StartSections() {
       {loggedIn && <FollowSection onOpen={open} />}
 
       {recent.length > 0 && (
-        <section className={s.section} aria-label="最近解析">
+        <section className={s.section} aria-label={tr`最近解析`}>
           <div className={s.head}>
-            <span className={s.headTitle}>最近解析</span>
+            <span className={s.headTitle}>{tr`最近解析`}</span>
             <span style={{ flex: 1 }} />
             <Button size="small" appearance="subtle" onClick={() => setHistoryOpen(true)}>
-              全部记录
+              {tr`全部记录`}
             </Button>
           </div>
           <div className={s.recent}>

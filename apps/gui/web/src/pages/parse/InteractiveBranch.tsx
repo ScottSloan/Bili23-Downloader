@@ -10,6 +10,7 @@ import type { ParseSource } from "../../model/parse";
 import { useParse } from "../../store";
 import { EmptyHint } from "../../components/EmptyHint";
 import { useNotify } from "../../components/notify";
+import { tr } from "../../i18n";
 
 const useStyles = makeStyles({
   bar: { display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 },
@@ -24,13 +25,13 @@ function useExplore(src: ParseSource, sessionId: string) {
   const [cancelling, setCancelling] = useState<string>();
   const op = src.interactive?.operationId;
   return {
-    start: () => void exploreInteractive(sessionId, src.id).catch((e: unknown) => notify.error(e, "没有读完剧情分支")),
+    start: () => void exploreInteractive(sessionId, src.id).catch((e: unknown) => notify.error(e, tr`没有读完剧情分支`)),
     cancel: () => {
       if (!op) return;
       setCancelling(op);
       void cancelOperation(op).catch((e: unknown) => {
         setCancelling(undefined);
-        notify.error(e, "取消失败");
+        notify.error(e, tr`取消失败`);
       });
     },
     cancelling: !!op && cancelling === op,
@@ -46,9 +47,9 @@ export function InteractiveBar({ src, sessionId, compact = false }: { src: Parse
   if (it.status === "exploring")
     return (
       <div className={s.bar} role="status" data-no-marquee>
-        <Spinner size="tiny" label={cancelling ? "正在取消…" : `正在读取剧情分支，已找到 ${it.count} 个`} labelPosition="after" />
+        <Spinner size="tiny" label={cancelling ? tr`正在取消…` : tr`正在读取剧情分支，已找到 ${it.count} 个`} labelPosition="after" />
         <Button size="small" disabled={cancelling} onClick={cancel}>
-          取消
+          {tr`取消`}
         </Button>
       </div>
     );
@@ -56,11 +57,11 @@ export function InteractiveBar({ src, sessionId, compact = false }: { src: Parse
     <div className={s.bar} data-no-marquee>
       {it.status === "partial" && !compact && (
         <Text size={200} className={s.muted}>
-          剧情分支没有读完，已找到 {it.count} 个
+          {tr`剧情分支没有读完，已找到 ${it.count} 个`}
         </Text>
       )}
       <Button size="small" icon={<BranchFork20Regular />} onClick={start}>
-        {it.status === "partial" ? "重新读取剧情分支" : "读取剧情分支"}
+        {it.status === "partial" ? tr`重新读取剧情分支` : tr`读取剧情分支`}
       </Button>
     </div>
   );
@@ -73,10 +74,10 @@ export function InteractiveHint({ src, sessionId }: { src: ParseSource; sessionI
     return (
       <EmptyHint
         icon={<Spinner />}
-        text={cancelling ? "正在取消…" : "正在读取剧情分支…"}
+        text={cancelling ? tr`正在取消…` : tr`正在读取剧情分支…`}
         action={
           <Button disabled={cancelling} onClick={cancel}>
-            取消
+            {tr`取消`}
           </Button>
         }
       />
@@ -84,10 +85,10 @@ export function InteractiveHint({ src, sessionId }: { src: ParseSource; sessionI
   return (
     <EmptyHint
       icon={<BranchFork24Regular />}
-      text="这是互动视频，要先读取剧情分支才能选择和下载。分支较多时需要一些时间，可以随时取消。"
+      text={tr`这是互动视频，要先读取剧情分支才能选择和下载。分支较多时需要一些时间，可以随时取消。`}
       action={
         <Button appearance="primary" onClick={start}>
-          读取剧情分支
+          {tr`读取剧情分支`}
         </Button>
       }
     />

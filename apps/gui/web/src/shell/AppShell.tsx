@@ -57,6 +57,7 @@ import { TOASTER_ID } from "../components/toaster";
 import { getDirection } from "../theme/directions";
 import { useEffective } from "../theme/context";
 import { coverUrl } from "../core/cover";
+import { tr } from "../i18n";
 
 const useStyles = makeStyles({
   root: {
@@ -156,12 +157,12 @@ const useStyles = makeStyles({
   mainSidebar: { borderTopLeftRadius: 0, borderTop: "none", borderLeft: "none" },
 });
 
-const PAGE_TITLE: Record<Page, string> = { parse: "解析", downloads: "下载", library: "媒体库", naming: "设置 › 命名规则", settings: "设置" };
+const PAGE_TITLE: Record<Page, string> = { parse: tr`解析`, downloads: tr`下载`, library: tr`媒体库`, naming: tr`设置 › 命名规则`, settings: tr`设置` };
 
 const NAV: { id: Page; label: string; icon: React.ReactElement; iconOn: React.ReactElement }[] = [
-  { id: "parse", label: "解析", icon: <Search24Regular />, iconOn: <Search24Filled /> },
-  { id: "library", label: "媒体库", icon: <Library24Regular />, iconOn: <Library24Filled /> },
-  { id: "downloads", label: "下载", icon: <ArrowDownload24Regular />, iconOn: <ArrowDownload24Filled /> },
+  { id: "parse", label: tr`解析`, icon: <Search24Regular />, iconOn: <Search24Filled /> },
+  { id: "library", label: tr`媒体库`, icon: <Library24Regular />, iconOn: <Library24Filled /> },
+  { id: "downloads", label: tr`下载`, icon: <ArrowDownload24Regular />, iconOn: <ArrowDownload24Filled /> },
 ];
 // 命名规则不在导航栏：它是设置的子页面（设置 → 命名 → 命名规则），打开时导航栏高亮"设置"
 
@@ -195,7 +196,7 @@ export function AppShell() {
   const setMode = useUi((x) => x.setMode);
   const loggedIn = useLoggedIn();
   const auth = useApp((x) => x.auth);
-  const accountName = auth?.uname ?? "账号";
+  const accountName = auth?.uname ?? tr`账号`;
   const setLoginOpen = useUi((x) => x.setLoginOpen);
   const setSearchFocus = useUi((x) => x.setSearchFocus);
   const setAppearanceOpen = useUi((x) => x.setAppearanceOpen);
@@ -215,7 +216,7 @@ export function AppShell() {
   // 已登录：打开设置里的账号一节（退出登录在那里）；未登录：扫码登录
   const openAccount = () => {
     if (!loggedIn) return setLoginOpen(true);
-    setSearchFocus({ kind: "setting", section: "account", label: "登录账号" });
+    setSearchFocus({ kind: "setting", section: "account", label: tr`登录账号` });
     setPage("settings");
   };
 
@@ -264,12 +265,12 @@ export function AppShell() {
   const controls = (
     <div className={s.titleRight}>
       <NoticeCenter />
-      <Tooltip content="外观" relationship="label">
+      <Tooltip content={tr`外观`} relationship="label">
         <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setAppearanceOpen(true)} {...returnFocus} />
       </Tooltip>
       {/* 明暗：点一下在 跟随系统（默认，电脑图标）→ 浅色 → 深色 之间轮换；图标显示当前选择 */}
       <Tooltip
-        content={`明暗：${mode === "system" ? `跟随系统（当前${isDark ? "深色" : "浅色"}）` : mode === "dark" ? "深色" : "浅色"}，点击切换为${mode === "system" ? "浅色" : mode === "light" ? "深色" : "跟随系统"}`}
+        content={tr`明暗：${mode === "system" ? tr`跟随系统（当前${isDark ? tr`深色` : tr`浅色`}）` : mode === "dark" ? tr`深色` : tr`浅色`}，点击切换为${mode === "system" ? tr`浅色` : mode === "light" ? tr`深色` : tr`跟随系统`}`}
         relationship="label"
       >
         <Button
@@ -311,7 +312,7 @@ export function AppShell() {
         </header>
       )}
 
-      <nav className={mergeClasses(s.nav, pill ? s.navPill : s.navRail, sidebar && s.navSidebar)} aria-label="主导航">
+      <nav className={mergeClasses(s.nav, pill ? s.navPill : s.navRail, sidebar && s.navSidebar)} aria-label={tr`主导航`}>
         {sidebar && (
           <div className={s.sideBrand} style={pill ? undefined : { justifyContent: "center", padding: 0 }} {...dragRegion}>
             {/* macOS：侧栏顶部只放红绿灯，应用名由系统菜单栏显示 */}
@@ -335,9 +336,9 @@ export function AppShell() {
             color={loggedIn ? "colorful" : "neutral"}
             aria-hidden
           />
-          {pill ? <span>{loggedIn ? accountName : "登录"}</span> : <span>{loggedIn ? "账号" : "登录"}</span>}
+          {pill ? <span>{loggedIn ? accountName : tr`登录`}</span> : <span>{loggedIn ? tr`账号` : tr`登录`}</span>}
         </button>
-        {navButton({ id: "settings", label: "设置", icon: <Settings24Regular />, iconOn: <Settings24Filled /> })}
+        {navButton({ id: "settings", label: tr`设置`, icon: <Settings24Regular />, iconOn: <Settings24Filled /> })}
       </nav>
 
       <main className={mergeClasses(s.main, sidebar && s.mainSidebar)}>

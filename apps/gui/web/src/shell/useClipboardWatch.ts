@@ -8,6 +8,7 @@ import { useNotify } from "../components/notify";
 import { clipboard } from "../core/api";
 import { inTauri } from "../core/invoke";
 import { useApp, useParse, useUi } from "../store";
+import { tr } from "../i18n";
 
 const warn = (e: unknown) => console.warn("识别剪贴板失败", e);
 
@@ -32,7 +33,7 @@ export function useClipboardWatch() {
       if (opened || parsed) return;
       useUi.getState().setPage("parse");
       const r = await useParse.getState().openUrl(link);
-      notify.info("已解析剪贴板中的链接", link);
+      notify.info(tr`已解析剪贴板中的链接`, link);
       if (!r || !useUi.getState().clipboardOptions) return;
       await useParse.getState().settle(r.sessionId, r.op);
       useParse.getState().setOptionsFor(r.sessionId);
@@ -46,5 +47,5 @@ export function useClipboardWatch() {
       alive = false;
       void unlisten.then((off) => off());
     };
-  }, [enabled, ready, notify.info]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, ready, notify]);
 }

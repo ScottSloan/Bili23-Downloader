@@ -75,6 +75,7 @@ import {
   firstChoice,
   priorityFrom,
 } from "../../model/quality";
+import { tr } from "../../i18n";
 
 const useStyles = makeStyles({
   section: { marginBottom: "28px", scrollMarginTop: "12px" },
@@ -89,7 +90,7 @@ const useStyles = makeStyles({
 type LanguagePref = "auto" | "zh-CN" | "zh-TW" | "en-US";
 /** 语言名用各自的文字写，换错语言也认得出来 */
 const LANGUAGES = [
-  ["auto", "跟随系统"],
+  ["auto", tr`跟随系统`],
   ["zh-CN", "简体中文"], // i18n-ignore
   ["zh-TW", "繁體中文"], // i18n-ignore
   ["en-US", "English"],
@@ -97,17 +98,17 @@ const LANGUAGES = [
 const ZOOMS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2].map((z) => [String(z), `${Math.round(z * 100)}%`] as const);
 
 const SECTIONS = [
-  { id: "appearance", title: "外观", icon: <PaintBrush20Regular /> },
-  { id: "desktop", title: "窗口与通知", icon: <Desktop20Regular /> },
-  { id: "parse", title: "解析", icon: <Search20Regular /> },
-  { id: "download", title: "下载", icon: <ArrowDownload20Regular /> },
-  { id: "extras", title: "附加内容", icon: <Attach20Regular /> },
-  { id: "naming", title: "命名", icon: <Rename20Regular /> },
-  { id: "library", title: "媒体库", icon: <Library20Regular /> },
-  { id: "network", title: "网络", icon: <Globe20Regular /> },
-  { id: "account", title: "账号", icon: <Person20Regular /> },
-  { id: "advanced", title: "高级", icon: <Wrench20Regular /> },
-  { id: "about", title: "关于", icon: <Info20Regular /> },
+  { id: "appearance", title: tr`外观`, icon: <PaintBrush20Regular /> },
+  { id: "desktop", title: tr`窗口与通知`, icon: <Desktop20Regular /> },
+  { id: "parse", title: tr`解析`, icon: <Search20Regular /> },
+  { id: "download", title: tr`下载`, icon: <ArrowDownload20Regular /> },
+  { id: "extras", title: tr`附加内容`, icon: <Attach20Regular /> },
+  { id: "naming", title: tr`命名`, icon: <Rename20Regular /> },
+  { id: "library", title: tr`媒体库`, icon: <Library20Regular /> },
+  { id: "network", title: tr`网络`, icon: <Globe20Regular /> },
+  { id: "account", title: tr`账号`, icon: <Person20Regular /> },
+  { id: "advanced", title: tr`高级`, icon: <Wrench20Regular /> },
+  { id: "about", title: tr`关于`, icon: <Info20Regular /> },
 ];
 
 /** 设置项与分组：统一用 OptionRow / OptionGroup（与下载选项等所有配置项同一样式） */
@@ -146,7 +147,7 @@ function Dd<T extends string>({ options, value, onChange, width = CONTROL_WIDTH,
 function useSave() {
   const set = useConfig((s) => s.set);
   const notify = useNotify();
-  return useCallback((key: string, value: unknown) => void set(key, value).catch((e) => notify.error(e, "设置没有保存")), [set, notify]);
+  return useCallback((key: string, value: unknown) => void set(key, value).catch((e) => notify.error(e, tr`设置没有保存`)), [set, notify]);
 }
 
 
@@ -240,13 +241,13 @@ export function SettingsPage() {
   const proxyShown = proxyDraft ? "manual" : proxyMode;
   const ffmpegSource = useConfigValue<"bundled" | "system" | "custom">("postprocess.ffmpeg_source", "bundled");
   const chooseFfmpegDir = async () => {
-    const dir = await pickDirectory("选择 FFmpeg 所在的文件夹", ffmpegDir);
+    const dir = await pickDirectory(tr`选择 FFmpeg 所在的文件夹`, ffmpegDir);
     if (!dir) return;
     try {
       await setConfig("postprocess.ffmpeg_dir", dir);
       await setConfig("postprocess.ffmpeg_source", "custom");
     } catch (e) {
-      notify.error(e, "设置没有保存");
+      notify.error(e, tr`设置没有保存`);
     }
   };
   const ffmpegDir = useConfigOptional<string>("postprocess.ffmpeg_dir");
@@ -260,7 +261,7 @@ export function SettingsPage() {
       await setConfig("ui.language", v);
       location.reload();
     } catch (e) {
-      notify.error(e, "设置没有保存");
+      notify.error(e, tr`设置没有保存`);
     }
   };
 
@@ -287,21 +288,21 @@ export function SettingsPage() {
   const [bundling, setBundling] = useState(false);
   const exportDiagnostics = async () => {
     const day = new Date().toLocaleDateString("sv");
-    const path = await saveFile({ title: "导出诊断包", defaultPath: `bili23-diagnostics-${day}.zip`, filters: [{ name: "ZIP", extensions: ["zip"] }] });
+    const path = await saveFile({ title: tr`导出诊断包`, defaultPath: `bili23-diagnostics-${day}.zip`, filters: [{ name: "ZIP", extensions: ["zip"] }] });
     if (!path) return;
     setBundling(true);
     try {
       const r = await system.doctorBundle(path);
-      notify.info("诊断包已导出", "日志里可能有视频标题和链接，公开发送前请先看一遍", "success");
+      notify.info(tr`诊断包已导出`, tr`日志里可能有视频标题和链接，公开发送前请先看一遍`, "success");
       await revealItemInDir(r.path);
     } catch (e) {
-      notify.error(e, "诊断包没有导出");
+      notify.error(e, tr`诊断包没有导出`);
     } finally {
       setBundling(false);
     }
   };
   const openLogs = () =>
-    system.openFolder("logs").catch((e) => notify.error(e, "打不开日志文件夹"));
+    system.openFolder("logs").catch((e) => notify.error(e, tr`打不开日志文件夹`));
 
   // 点侧栏或从搜索跳过来时，左侧高亮直接定在目标分组上；滚动停下（150 毫秒没有滚动事件）之前不按位置重算，
   // 否则平滑滚动途中高亮会逐组跳过去，末尾几个滚不到顶部的分组也永远不会高亮
@@ -357,8 +358,8 @@ export function SettingsPage() {
   return (
     <TwoPane
       ref={scroller}
-      title="设置"
-      sideLabel="设置分组"
+      title={tr`设置`}
+      sideLabel={tr`设置分组`}
       smooth
       side={SECTIONS.map((x) => (
         <PaneItem
@@ -377,105 +378,105 @@ export function SettingsPage() {
     >
       {configError && (
         <MessageBar intent="error" style={{ marginBottom: 16 }}>
-          <MessageBarBody>读取配置失败：{configError}</MessageBarBody>
+          <MessageBarBody>{tr`读取配置失败：${configError}`}</MessageBarBody>
         </MessageBar>
       )}
       {restartRequired && (
         <MessageBar intent="info" style={{ marginBottom: 16 }}>
-          <MessageBarBody>部分修改（网络、并发参数等）要重新打开程序后才生效。</MessageBarBody>
+          <MessageBarBody>{tr`部分修改（网络、并发参数等）要重新打开程序后才生效。`}</MessageBarBody>
         </MessageBar>
       )}
-      <Section id="appearance" title="外观">
-        <Item label="主题风格" stacked>
+      <Section id="appearance" title={tr`外观`}>
+        <Item label={tr`主题风格`} stacked>
           <StylePicker />
         </Item>
-        <Item label="明暗">
+        <Item label={tr`明暗`}>
           <RadioGroup layout="horizontal" value={mode} onChange={(_, d) => setMode(d.value as typeof mode)}>
-            <Radio value="system" label="跟随系统" />
-            <Radio value="light" label="浅色" />
-            <Radio value="dark" label="深色" />
+            <Radio value="system" label={tr`跟随系统`} />
+            <Radio value="light" label={tr`浅色`} />
+            <Radio value="dark" label={tr`深色`} />
           </RadioGroup>
         </Item>
-        <Item label="强调色" desc="用于按钮、选中状态和进度条" stacked>
+        <Item label={tr`强调色`} desc={tr`用于按钮、选中状态和进度条`} stacked>
           <AccentPicker />
         </Item>
-        <Item label="卡片样式" desc="解析结果中标题的位置" stacked>
+        <Item label={tr`卡片样式`} desc={tr`解析结果中标题的位置`} stacked>
           <CardStylePicker />
         </Item>
-        <Item label="导航栏" desc="窗口较窄时自动收成窄栏">
+        <Item label={tr`导航栏`} desc={tr`窗口较窄时自动收成窄栏`}>
           <RadioGroup layout="horizontal" value={navStyle} onChange={(_, d) => setNavStyle(d.value as typeof navStyle)}>
-            <Radio value="auto" label="跟随主题风格" />
-            <Radio value="rail" label="窄栏" />
-            <Radio value="expanded" label="展开" />
+            <Radio value="auto" label={tr`跟随主题风格`} />
+            <Radio value="rail" label={tr`窄栏`} />
+            <Radio value="expanded" label={tr`宽栏`} />
           </RadioGroup>
         </Item>
-        <Item label="语言" desc="更改后界面会重新载入">
+        <Item label={tr`语言`} desc={tr`更改后界面会重新载入`}>
           <Dd options={LANGUAGES} value={language} disabled={!configLoaded} onChange={(v) => void changeLanguage(v)} />
         </Item>
-        <Item label="界面缩放">
+        <Item label={tr`界面缩放`}>
           <Dd options={ZOOMS} value={String(zoom)} onChange={(v) => setZoom(Number(v))} />
         </Item>
         {mica && <MicaItem />}
-        <Item label="减少动态效果">
+        <Item label={tr`减少动态效果`}>
           <RadioGroup layout="horizontal" value={motionPref} onChange={(_, d) => setMotion(d.value as typeof motionPref)}>
-            <Radio value="system" label="跟随系统" />
-            <Radio value="reduce" label="开" />
-            <Radio value="full" label="关" />
+            <Radio value="system" label={tr`跟随系统`} />
+            <Radio value="reduce" label={tr`开`} />
+            <Radio value="full" label={tr`关`} />
           </RadioGroup>
         </Item>
       </Section>
       <DesktopSection className={s.section} />
-      <Section id="parse" title="解析">
-        <Item label="默认视图" desc="新开的标签页使用">
+      <Section id="parse" title={tr`解析`}>
+        <Item label={tr`默认视图`} desc={tr`新开的标签页使用`}>
           <RadioGroup layout="horizontal" value={defaultView} onChange={(_, d) => setDefaultView(d.value as typeof defaultView)}>
-            <Radio value="cards" label="卡片" />
-            <Radio value="tree" label="列表" />
+            <Radio value="cards" label={tr`卡片`} />
+            <Radio value="tree" label={tr`列表`} />
           </RadioGroup>
         </Item>
-        <Item label="列表视图的列" stacked>
+        <Item label={tr`列表视图的列`} stacked>
           <ColumnEditor />
         </Item>
-        <Item label="默认勾选" desc="解析完成后自动勾选哪些条目">
+        <Item label={tr`默认勾选`} desc={tr`解析完成后自动勾选哪些条目`}>
           <Dd
             disabled={!configLoaded}
             width={CONTROL_WIDTH_WIDE}
-            options={[["target", "链接指向的条目"], ["main", "全部，番剧只选正片"], ["all", "全部"], ["none", "不勾选"]]}
+            options={[["target", tr`链接指向的条目`], ["main", tr`全部，番剧只选正片`], ["all", tr`全部`], ["none", tr`不勾选`]]}
             value={defaultSelection}
             onChange={(v) => save("parse.default_selection", v)}
           />
         </Item>
-        <Item label="每次下载前弹出下载选项" desc="关闭后直接按下面的默认设置下载">
+        <Item label={tr`每次下载前弹出下载选项`} desc={tr`关闭后直接按下面的默认设置下载`}>
           <Switch checked={askOptions} onChange={(_, d) => setAskOptions(d.checked)} />
         </Item>
-        <Item label="未登录时下载前先确认" desc="未登录只能下载较低的画质">
+        <Item label={tr`未登录时下载前先确认`} desc={tr`未登录只能下载较低的画质`}>
           <Switch checked={confirmAnonymous} onChange={(_, d) => setConfirmAnonymous(d.checked)} />
         </Item>
-        <Item label="识别剪贴板中的链接" desc="复制 B 站链接、分享文案或 BV 号后，回到窗口时在新标签页中解析">
+        <Item label={tr`识别剪贴板中的链接`} desc={tr`复制 B 站链接、分享文案或 BV 号后，回到窗口时在新标签页中解析`}>
           <Switch checked={clipboardWatch} onChange={(_, d) => void toggleClipboardWatch(d.checked)} />
         </Item>
-        <Item label="剪贴板中的链接解析后弹出下载选项">
+        <Item label={tr`剪贴板中的链接解析后弹出下载选项`}>
           <Switch disabled={!clipboardWatch} checked={clipboardWatch && clipboardOptions} onChange={(_, d) => setClipboardOptions(d.checked)} />
         </Item>
-        <Item label="保留解析记录" desc="在新标签页里列出解析过的链接；关闭时清除已有的记录">
+        <Item label={tr`保留解析记录`} desc={tr`在新标签页里列出解析过的链接；关闭时清除已有的记录`}>
           <Switch checked={keepHistory} onChange={(_, d) => setKeepHistory(d.checked)} />
         </Item>
-        <Item label="重新打开程序时恢复解析标签页" desc="只恢复链接与已加载的页，内容会重新解析">
+        <Item label={tr`重新打开程序时恢复解析标签页`} desc={tr`只恢复链接与已加载的页，内容会重新解析`}>
           <Switch disabled={!configLoaded} checked={restoreSessions} onChange={(_, d) => save("parse.restore_sessions", d.checked)} />
         </Item>
-        <Item label="空闲时在后台展开收藏夹等条目" desc="提前取得分P等信息，建任务更快">
+        <Item label={tr`空闲时在后台展开收藏夹等条目`} desc={tr`提前取得分P等信息，建任务更快`}>
           <Switch disabled={!configLoaded} checked={backgroundResolve} onChange={(_, d) => save("parse.background_resolve", d.checked)} />
         </Item>
       </Section>
-      <Section id="download" title="下载">
-        <Item label="默认保存位置" desc={defaultDir ? undefined : `未设置时保存到系统的“下载”文件夹${systemDownloads ? `：${systemDownloads}` : ""}`}>
-          <DirPicker value={defaultDir} placeholder={systemDownloads ?? "系统的“下载”文件夹"} clearable onChange={(p) => save("download.default_dir", p)} />
+      <Section id="download" title={tr`下载`}>
+        <Item label={tr`默认保存位置`} desc={defaultDir ? undefined : tr`未设置时保存到系统的“下载”文件夹${systemDownloads ? tr`：${systemDownloads}` : ""}`}>
+          <DirPicker value={defaultDir} placeholder={systemDownloads ?? tr`系统的“下载”文件夹`} clearable onChange={(p) => save("download.default_dir", p)} />
         </Item>
-        <Item label="同时下载的任务数">
+        <Item label={tr`同时下载的任务数`}>
           <NumberBox disabled={!configLoaded} value={maxTasks} min={1} max={10} onChange={(v) => save("download.max_concurrent_tasks", v)} />
         </Item>
-        <NumberItem configKey="download.connections_per_task" fallback={4} min={1} max={10} label="每个任务的连接数" desc="分成几段同时下载" onSave={save} />
-        <NumberItem configKey="download.auto_retry_max_attempts" fallback={5} min={0} max={20} label="下载失败时自动重试的次数" desc="0 表示不自动重试" onSave={save} />
-        <Item label="限速" desc={speedShown ? `${speedShown} MB/s` : "不限速"}>
+        <NumberItem configKey="download.connections_per_task" fallback={4} min={1} max={10} label={tr`每个任务的连接数`} desc={tr`分成几段同时下载`} onSave={save} />
+        <NumberItem configKey="download.auto_retry_max_attempts" fallback={5} min={0} max={20} label={tr`下载失败时自动重试的次数`} desc={tr`0 表示不自动重试`} onSave={save} />
+        <Item label={tr`限速`} desc={speedShown ? `${speedShown} MB/s` : tr`不限速`}>
           <Slider
             disabled={!configLoaded}
             min={0}
@@ -495,30 +496,30 @@ export function SettingsPage() {
             style={{ width: CONTROL_WIDTH }}
           />
         </Item>
-        <Item label="默认画质" desc="没有这个画质时，用最接近的较低画质；只会下载账号能播放的画质">
+        <Item label={tr`默认画质`} desc={tr`没有这个画质时，用最接近的较低画质；只会下载账号能播放的画质`}>
           <Dd
             disabled={!configLoaded}
-            options={[["auto", "最高可用"], ...VIDEO_QUALITIES.map((q) => [q, VIDEO_QUALITY_LABEL[q]] as const)]}
+            options={[["auto", tr`最高可用`], ...VIDEO_QUALITIES.map((q) => [q, VIDEO_QUALITY_LABEL[q]] as const)]}
             value={videoFirst ?? "auto"}
             onChange={(v) => save("stream.video_quality_priority", priorityFrom(VIDEO_QUALITIES, v === "auto" ? null : v))}
           />
         </Item>
-        <Item label="默认音质">
+        <Item label={tr`默认音质`}>
           <Dd
             disabled={!configLoaded}
-            options={[["auto", "最高可用"], ...AUDIO_QUALITIES.map((q) => [q, AUDIO_QUALITY_LABEL[q]] as const)]}
+            options={[["auto", tr`最高可用`], ...AUDIO_QUALITIES.map((q) => [q, AUDIO_QUALITY_LABEL[q]] as const)]}
             value={audioFirst ?? "auto"}
             onChange={(v) => save("stream.audio_quality_priority", priorityFrom(AUDIO_QUALITIES, v === "auto" ? null : v))}
           />
         </Item>
-        <Item label="只下载音频时转成 MP3" desc="关闭时保存原来的格式，不损失音质">
+        <Item label={tr`只下载音频时转成 MP3`} desc={tr`关闭时保存原来的格式，不损失音质`}>
           <Switch disabled={!configLoaded} checked={m4aToMp3} onChange={(_, d) => save("postprocess.m4a_to_mp3", d.checked)} />
         </Item>
         <Item
-          label="优先编码"
+          label={tr`优先编码`}
           subOpen
           subs={
-            <Item label="没有这种编码时换用其他编码">
+            <Item label={tr`没有这种编码时换用其他编码`}>
               <Switch disabled={!configLoaded} checked={fallbackCodec} onChange={(_, d) => save("download.fallback_other_codec", d.checked)} />
             </Item>
           }
@@ -530,24 +531,24 @@ export function SettingsPage() {
             onChange={(v) => save("stream.video_codec_priority", [v, ...VIDEO_CODECS.filter((c) => c !== v)])}
           />
         </Item>
-        <Item label="合并视频与音频" desc="关闭后分别保存视频文件和音频文件" subOpen={merge} subs={[
-          <Item key="container" label="容器格式">
+        <Item label={tr`合并视频与音频`} desc={tr`关闭后分别保存视频文件和音频文件`} subOpen={merge} subs={[
+          <Item key="container" label={tr`容器格式`}>
             <Dd options={[["mp4", "MP4"], ["mkv", "MKV"]]} value={container} onChange={(v) => save("postprocess.container", v)} />
           </Item>,
-          <Item key="original" label="另外保留原始文件" desc="合并后把下载到的视频流、音频流（M4S）也放在旁边">
-            <Dd options={[["none", "不保留"], ["video", "视频流"], ["audio", "音频流"], ["both", "视频流和音频流"]]} value={keepOriginal} onChange={(v) => save("postprocess.keep_original_streams", v)} />
+          <Item key="original" label={tr`另外保留原始文件`} desc={tr`合并后把下载到的视频流、音频流（M4S）也放在旁边`}>
+            <Dd options={[["none", tr`不保留`], ["video", tr`视频流`], ["audio", tr`音频流`], ["both", tr`视频流和音频流`]]} value={keepOriginal} onChange={(v) => save("postprocess.keep_original_streams", v)} />
           </Item>,
         ]}>
           <Switch disabled={!configLoaded} checked={merge} onChange={(_, d) => save("postprocess.merge", d.checked)} />
         </Item>
       </Section>
-      <Section id="extras" title="附加内容">
+      <Section id="extras" title={tr`附加内容`}>
         <Item
-          label="弹幕"
-          desc="可以同时保存多种格式"
+          label={tr`弹幕`}
+          desc={tr`可以同时保存多种格式`}
           subOpen={danmakuFormats.length > 0}
           subs={[
-            <Item key="fmt" label="格式">
+            <Item key="fmt" label={tr`格式`}>
               <div style={{ display: "flex", gap: 4 }}>
                 {DANMAKU_FORMATS.map(([v, t]) => (
                   <Checkbox
@@ -562,87 +563,87 @@ export function SettingsPage() {
                 ))}
               </div>
             </Item>,
-            <TextItem key="suffix" configKey="naming.qualifiers.danmaku" label="弹幕文件名的后缀" desc="留空时与视频同名，播放器更容易自动加载" onSave={save} />,
+            <TextItem key="suffix" configKey="naming.qualifiers.danmaku" label={tr`弹幕文件名的后缀`} desc={tr`留空时与视频同名，播放器更容易自动加载`} onSave={save} />,
           ]}
         >
           <Switch disabled={!configLoaded} checked={danmakuFormats.length > 0} onChange={(_, d) => save("extras.danmaku_formats", d.checked ? ["ass"] : [])} />
         </Item>
-        <Item label="把弹幕嵌入视频文件" desc="只在输出 MKV 时生效；播放时在字幕轨里打开">
+        <Item label={tr`把弹幕嵌入视频文件`} desc={tr`只在输出 MKV 时生效；播放时在字幕轨里打开`}>
           <Switch disabled={!configLoaded} checked={embedDanmaku} onChange={(_, d) => save("extras.embed_danmaku", d.checked)} />
         </Item>
-        <Item label="弹幕样式" desc="用于 ASS 格式和嵌入的弹幕">
+        <Item label={tr`弹幕样式`} desc={tr`用于 ASS 格式和嵌入的弹幕`}>
           <AssStyleButton kind="danmaku" />
         </Item>
         <Item
-          label="字幕"
-          desc="UP 主上传的字幕与自动生成的字幕"
+          label={tr`字幕`}
+          desc={tr`UP 主上传的字幕与自动生成的字幕`}
           subOpen={subtitles}
           subs={[
-            <Item key="fmt" label="格式">
+            <Item key="fmt" label={tr`格式`}>
               <Dd options={SUBTITLE_FORMATS} value={subtitleFormat as (typeof SUBTITLE_FORMATS)[number][0]} onChange={(v) => save("extras.subtitle_format", v)} />
             </Item>,
-            <TextItem key="suffix" configKey="naming.qualifiers.subtitle" label="字幕文件名的后缀" desc="加在语言代码之前，一般留空" onSave={save} />,
+            <TextItem key="suffix" configKey="naming.qualifiers.subtitle" label={tr`字幕文件名的后缀`} desc={tr`加在语言代码之前，一般留空`} onSave={save} />,
           ]}
         >
           <Switch disabled={!configLoaded} checked={subtitles} onChange={(_, d) => save("extras.subtitles", d.checked)} />
         </Item>
-        <Item label="把字幕嵌入视频文件" desc="只在输出 MKV 时生效；不需要另外保存字幕文件">
+        <Item label={tr`把字幕嵌入视频文件`} desc={tr`只在输出 MKV 时生效；不需要另外保存字幕文件`}>
           <Switch disabled={!configLoaded} checked={embedSubtitles} onChange={(_, d) => save("extras.embed_subtitles", d.checked)} />
         </Item>
-        <ListItem configKey="extras.subtitle_languages" label="字幕语言" desc="语言代码，用逗号分隔，例如 zh-CN, ai-zh；留空保存全部语言" placeholder="全部" onSave={save} />
-        <Item label="字幕样式" desc="用于 ASS 格式和嵌入的字幕">
+        <ListItem configKey="extras.subtitle_languages" label={tr`字幕语言`} desc={tr`语言代码，用逗号分隔，例如 zh-CN, ai-zh；留空保存全部语言`} placeholder={tr`全部`} onSave={save} />
+        <Item label={tr`字幕样式`} desc={tr`用于 ASS 格式和嵌入的字幕`}>
           <AssStyleButton kind="subtitle" />
         </Item>
         <Item
-          label="封面图片"
-          desc="与视频同名保存"
+          label={tr`封面图片`}
+          desc={tr`与视频同名保存`}
           subOpen={cover}
           subs={
-            <Item label="格式">
+            <Item label={tr`格式`}>
               <Dd options={COVER_FORMATS} value={coverFormat as (typeof COVER_FORMATS)[number][0]} onChange={(v) => save("extras.cover_format", v)} />
             </Item>
           }
         >
           <Switch disabled={!configLoaded} checked={cover} onChange={(_, d) => save("extras.cover", d.checked)} />
         </Item>
-        <Item label="把封面嵌入视频文件">
+        <Item label={tr`把封面嵌入视频文件`}>
           <Switch disabled={!configLoaded} checked={embedCover} onChange={(_, d) => save("extras.embed_cover", d.checked)} />
         </Item>
-        <Item label="章节" desc="有分段章节的视频，写入视频文件的章节信息">
+        <Item label={tr`章节`} desc={tr`有分段章节的视频，写入视频文件的章节信息`}>
           <Switch disabled={!configLoaded} checked={chapters} onChange={(_, d) => save("extras.chapters", d.checked)} />
         </Item>
-        <Item label="媒体服务器元数据（NFO）" desc="让 Jellyfin、Kodi 等识别标题、简介和海报">
+        <Item label={tr`媒体服务器元数据（NFO）`} desc={tr`让 Jellyfin、Kodi 等识别标题、简介和海报`}>
           <Switch disabled={!configLoaded} checked={nfo} onChange={(_, d) => save("extras.nfo", d.checked)} />
         </Item>
-        <Item label="JSON 元数据">
+        <Item label={tr`JSON 元数据`}>
           <Switch disabled={!configLoaded} checked={jsonMetadata} onChange={(_, d) => save("extras.json_metadata", d.checked)} />
         </Item>
       </Section>
-      <Section id="naming" title="命名">
-        <Item label="命名规则" desc="文件夹和文件名的格式，可以按内容类型分别设置">
+      <Section id="naming" title={tr`命名`}>
+        <Item label={tr`命名规则`} desc={tr`文件夹和文件名的格式，可以按内容类型分别设置`}>
           <Button icon={<ChevronRight16Regular />} iconPosition="after" onClick={() => setPage("naming")}>
-            管理规则
+            {tr`管理规则`}
           </Button>
         </Item>
-        <Item label="兼容 260 字符的路径长度限制" desc="路径过长时自动截短，旧版 Windows 程序也能打开">
+        <Item label={tr`兼容 260 字符的路径长度限制`} desc={tr`路径过长时自动截短，旧版 Windows 程序也能打开`}>
           <Switch disabled={!configLoaded} checked={compat260} onChange={(_, d) => save("naming.compat_260", d.checked)} />
         </Item>
       </Section>
-      <Section id="library" title="媒体库">
+      <Section id="library" title={tr`媒体库`}>
         <Item
-          label="媒体库文件夹"
+          label={tr`媒体库文件夹`}
           desc={
             roots === null
-              ? "正在读取…"
+              ? tr`正在读取…`
               : roots.length
-                ? roots.map((r) => r.label ?? r.path).join("；")
-                : "下载的文件会自动加入媒体库"
+                ? roots.map((r) => r.label ?? r.path).join(tr`；`)
+                : tr`下载的文件会自动加入媒体库`
           }
         >
-          <Button onClick={() => setPage("library")}>管理文件夹</Button>
+          <Button onClick={() => setPage("library")}>{tr`管理文件夹`}</Button>
         </Item>
         {dedupCases.map((c) => (
-          <Item key={c.key} label={c.label} desc="下载前检查">
+          <Item key={c.key} label={c.label} desc={tr`下载前检查`}>
             <Dd
               disabled={!configLoaded}
               options={c.actions.map((a) => [a, DEDUP_ACTION_LABEL[a]] as const)}
@@ -652,16 +653,16 @@ export function SettingsPage() {
           </Item>
         ))}
       </Section>
-      <Section id="network" title="网络">
+      <Section id="network" title={tr`网络`}>
         <Item
-          label="代理"
-          desc="修改后重新打开程序生效"
+          label={tr`代理`}
+          desc={tr`修改后重新打开程序生效`}
           subOpen={proxyShown === "manual"}
           subs={<ProxyFields onSaved={() => setProxyDraft(false)} />}
         >
           <Dd
             disabled={!configLoaded}
-            options={[["system", "跟随系统"], ["disabled", "不使用代理"], ["manual", "自定义"]]}
+            options={[["system", tr`跟随系统`], ["disabled", tr`不使用代理`], ["manual", tr`自定义`]]}
             value={proxyShown}
             onChange={(v) => {
               setProxyDraft(v === "manual" && !proxyUrl);
@@ -669,62 +670,62 @@ export function SettingsPage() {
             }}
           />
         </Item>
-        <ListItem configKey="download.cdn_mirrors" label="备用下载节点" desc="B 站给出的地址都连不上时，依次换用这些节点；留空使用内置列表" placeholder="内置列表" empty={null} onSave={save} />
-        <TextItem configKey="network.user_agent" label="User-Agent" desc="请求 B 站时使用的浏览器标识，一般不用改；清空恢复默认" resetWhenEmpty onSave={save} />
-        <NumberItem configKey="network.api_max_concurrency" fallback={4} min={1} max={16} label="同时进行的接口请求数" desc="调大会增加触发风控的可能" onSave={save} />
+        <ListItem configKey="download.cdn_mirrors" label={tr`备用下载节点`} desc={tr`B 站给出的地址都连不上时，依次换用这些节点；留空使用内置列表`} placeholder={tr`内置列表`} empty={null} onSave={save} />
+        <TextItem configKey="network.user_agent" label="User-Agent" desc={tr`请求 B 站时使用的浏览器标识，一般不用改；清空恢复默认`} resetWhenEmpty onSave={save} />
+        <NumberItem configKey="network.api_max_concurrency" fallback={4} min={1} max={16} label={tr`同时进行的接口请求数`} desc={tr`调大会增加触发风控的可能`} onSave={save} />
       </Section>
-      <Section id="account" title="账号">
+      <Section id="account" title={tr`账号`}>
         <Item
-          label={loggedIn ? (auth?.uname ?? "已登录") : "未登录"}
-          desc={loggedIn ? `${auth?.vip ? "大会员 · " : ""}登录信息保存在系统凭据库中` : "登录后可以下载账号能播放的更高画质"}
+          label={loggedIn ? (auth?.uname ?? tr`已登录`) : tr`未登录`}
+          desc={loggedIn ? tr`${auth?.vip ? tr`大会员 · ` : ""}登录信息保存在系统凭据库中` : tr`登录后可以下载账号能播放的更高画质`}
         >
           {loggedIn ? (
             // 与"扫码登录"是同一个位置的按钮：登录成功、对话框关闭后，焦点回到这里
-            <Button onClick={() => void logout().catch((e) => notify.error(e, "退出登录失败"))} {...returnFocus}>
-              退出登录
+            <Button onClick={() => void logout().catch((e) => notify.error(e, tr`退出登录失败`))} {...returnFocus}>
+              {tr`退出登录`}
             </Button>
           ) : (
             <Button appearance="primary" onClick={() => setLoginOpen(true)} {...returnFocus}>
-              登录
+              {tr`登录`}
             </Button>
           )}
         </Item>
       </Section>
-      <Section id="advanced" title="高级">
+      <Section id="advanced" title={tr`高级`}>
         <Item
           label="FFmpeg"
-          desc="用于合并视频和音频"
+          desc={tr`用于合并视频和音频`}
           subOpen={ffmpegSource === "custom"}
           subs={
-            <Item label="FFmpeg 所在的文件夹" desc="ffprobe 也在这个文件夹中查找">
-              <DirPicker value={ffmpegDir} placeholder="选择文件夹" onChange={(p) => save("postprocess.ffmpeg_dir", p)} />
+            <Item label={tr`FFmpeg 所在的文件夹`} desc={tr`ffprobe 也在这个文件夹中查找`}>
+              <DirPicker value={ffmpegDir} placeholder={tr`选择文件夹`} onChange={(p) => save("postprocess.ffmpeg_dir", p)} />
             </Item>
           }
         >
           <Dd
             disabled={!configLoaded}
-            options={[["bundled", "随应用附带"], ["system", "系统中已安装的"], ["custom", "指定文件夹"]]}
+            options={[["bundled", tr`随应用附带`], ["system", tr`系统中已安装的`], ["custom", tr`指定文件夹`]]}
             value={ffmpegSource}
             onChange={(v) => (v === "custom" && !ffmpegDir ? void chooseFfmpegDir() : save("postprocess.ffmpeg_source", v))}
           />
         </Item>
-        <NumberItem configKey="postprocess.max_concurrent_ffmpeg" fallback={1} min={1} max={4} label="同时进行的合并数" onSave={save} />
+        <NumberItem configKey="postprocess.max_concurrent_ffmpeg" fallback={1} min={1} max={4} label={tr`同时进行的合并数`} onSave={save} />
         <ConfigTransfer />
-        <Item label="诊断" desc="检查网络、凭据库、FFmpeg 与数据目录；诊断包和日志不含登录信息">
-          <Button onClick={runDoctor}>运行自检</Button>
-          <Button onClick={() => void openLogs()}>打开日志文件夹</Button>
+        <Item label={tr`诊断`} desc={tr`检查网络、凭据库、FFmpeg 与数据目录；诊断包和日志不含登录信息`}>
+          <Button onClick={runDoctor}>{tr`运行自检`}</Button>
+          <Button onClick={() => void openLogs()}>{tr`打开日志文件夹`}</Button>
           <Button disabled={bundling} onClick={() => void exportDiagnostics()}>
-            {bundling ? "正在导出…" : "导出诊断包"}
+            {bundling ? tr`正在导出…` : tr`导出诊断包`}
           </Button>
         </Item>
       </Section>
-      <Section id="about" title="关于">
+      <Section id="about" title={tr`关于`}>
         <Item
           label="Bili23 Downloader"
-          desc={`版本 ${version?.version ?? "…"}${version ? ` · ${version.os} ${version.arch}` : ""} · 开源许可：GPL-3.0`}
+          desc={tr`版本 ${version?.version ?? "…"}${version ? ` · ${version.os} ${version.arch}` : ""} · 开源许可：GPL-3.0`}
           subOpen
           subs={
-            <Item label="检查预发布版本">
+            <Item label={tr`检查预发布版本`}>
               <Switch disabled={!configLoaded} checked={includePrerelease} onChange={(_, d) => save("update.include_prerelease", d.checked)} />
             </Item>
           }
@@ -732,7 +733,7 @@ export function SettingsPage() {
           {update.busy ? <Spinner size="tiny" /> : null}
           {update.info && (
             <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-              {update.info.should_update ? `有新版本 ${update.info.version}` : "已是最新版本"}
+              {update.info.should_update ? tr`有新版本 ${update.info.version}` : tr`已是最新版本`}
             </Text>
           )}
           {update.error && (
@@ -741,7 +742,7 @@ export function SettingsPage() {
             </Text>
           )}
           <Button disabled={update.busy} onClick={runUpdateCheck}>
-            检查更新
+            {tr`检查更新`}
           </Button>
         </Item>
       </Section>
@@ -750,16 +751,16 @@ export function SettingsPage() {
   );
 }
 
-const DOCTOR_STATUS: Record<CheckStatus, string> = { ok: "正常", warn: "注意", fail: "异常", skipped: "已跳过" };
+const DOCTOR_STATUS: Record<CheckStatus, string> = { ok: tr`正常`, warn: tr`注意`, fail: tr`异常`, skipped: tr`已跳过` };
 const DOCTOR_NAME: Record<string, string> = {
-  secret_store: "系统凭据库",
-  engine_lock: "数据目录",
-  network: "网络连接",
-  update: "更新服务",
+  secret_store: tr`系统凭据库`,
+  engine_lock: tr`数据目录`,
+  network: tr`网络连接`,
+  update: tr`更新服务`,
   ffmpeg: "FFmpeg",
-  ffmpeg_components: "FFmpeg 组件",
+  ffmpeg_components: tr`FFmpeg 组件`,
   ffprobe: "ffprobe",
-  proxy: "代理",
+  proxy: tr`代理`,
 };
 
 function DoctorDialog({ state, onClose }: { state: { open: boolean; report?: DoctorReport; error?: string }; onClose: () => void }) {
@@ -767,9 +768,9 @@ function DoctorDialog({ state, onClose }: { state: { open: boolean; report?: Doc
     <Dialog open={state.open} onOpenChange={(_, d) => !d.open && onClose()}>
       <DialogSurface style={{ maxWidth: 560 }}>
         <DialogBody>
-          <DialogTitle>自检</DialogTitle>
+          <DialogTitle>{tr`自检`}</DialogTitle>
           <DialogContent>
-            {!state.report && !state.error && <Spinner label="正在检查…" />}
+            {!state.report && !state.error && <Spinner label={tr`正在检查…`} />}
             {state.error && <Text>{state.error}</Text>}
             {state.report && (
               <div style={{ display: "grid", gap: 6 }}>
@@ -778,7 +779,7 @@ function DoctorDialog({ state, onClose }: { state: { open: boolean; report?: Doc
                     <Text weight="semibold">{DOCTOR_STATUS[c.status]}</Text>
                     <Text>
                       {DOCTOR_NAME[c.id] ?? c.id}
-                      {c.error ? `：${describeError(c.error)}` : ""}
+                      {c.error ? tr`：${describeError(c.error)}` : ""}
                     </Text>
                   </div>
                 ))}
@@ -787,7 +788,7 @@ function DoctorDialog({ state, onClose }: { state: { open: boolean; report?: Doc
           </DialogContent>
           <DialogActions>
             <Button appearance="primary" onClick={onClose}>
-              关闭
+              {tr`关闭`}
             </Button>
           </DialogActions>
         </DialogBody>

@@ -19,6 +19,7 @@ import { Code20Regular } from "@fluentui/react-icons";
 import type { ParseSession } from "../../model/parse";
 import { useSurfaceMotion } from "../../theme/context";
 import { EXPR_HINTS, useResolvedExpr } from "./selectExpr";
+import { tr } from "../../i18n";
 
 const useStyles = makeStyles({
   body: { display: "grid", gap: "12px" },
@@ -59,10 +60,10 @@ export function ExprDialog({
   const ref = useRef<HTMLInputElement>(null);
   const r = useResolvedExpr(session.id, expr) ?? { ids: new Set<string>() };
   const ok = !r.error && r.ids.size > 0;
-  const note = [r.needsLoading && "还有未加载的页，只按已加载的部分选择", r.libraryUnavailable && "媒体库查不了，未按库内状态过滤"].filter(Boolean).join("；");
+  const note = [r.needsLoading && tr`还有未加载的页，只按已加载的部分选择`, r.libraryUnavailable && tr`媒体库查不了，未按库内状态过滤`].filter(Boolean).join(tr`；`);
   const status = !expr.trim()
-    ? "多个条件用空格分隔，! 表示排除"
-    : (r.error ?? (r.ids.size ? `将选中 ${r.ids.size} 项，替换当前选择${note ? `（${note}）` : ""}` : "没有符合条件的条目"));
+    ? tr`多个条件用空格分隔，! 表示排除`
+    : (r.error ?? (r.ids.size ? tr`将选中 ${r.ids.size} 项，替换当前选择${note ? tr`（${note}）` : ""}` : tr`没有符合条件的条目`));
 
   useEffect(() => {
     if (open) setTimeout(() => ref.current?.focus(), 0);
@@ -74,7 +75,7 @@ export function ExprDialog({
     <Dialog open={open} onOpenChange={(_, d) => !d.open && onCancel()} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 520 }}>
         <DialogBody>
-          <DialogTitle>用表达式选择</DialogTitle>
+          <DialogTitle>{tr`用表达式选择`}</DialogTitle>
           <DialogContent className={s.body}>
             <Input
               ref={ref}
@@ -82,14 +83,14 @@ export function ExprDialog({
               onChange={(_, d) => setExpr(d.value)}
               onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), apply())}
               contentBefore={<Code20Regular />}
-              placeholder="例如 1-12 !5"
-              aria-label="选择表达式"
+              placeholder={tr`例如 1-12 !5`}
+              aria-label={tr`选择表达式`}
               style={{ fontFamily: tokens.fontFamilyMonospace }}
             />
             <div className={s.status} role="status" style={{ color: r.error ? tokens.colorStatusDangerForeground1 : tokens.colorNeutralForeground3 }}>
               {status}
             </div>
-            <div className={s.label}>常用写法</div>
+            <div className={s.label}>{tr`常用写法`}</div>
             <div className={s.hints}>
               {EXPR_HINTS.map((h) => (
                 <button
@@ -108,10 +109,10 @@ export function ExprDialog({
           </DialogContent>
           <DialogActions>
             <Button appearance="secondary" onClick={onCancel}>
-              取消
+              {tr`取消`}
             </Button>
             <Button appearance="primary" disabled={!ok} onClick={apply}>
-              选择
+              {tr`选择`}
             </Button>
           </DialogActions>
         </DialogBody>

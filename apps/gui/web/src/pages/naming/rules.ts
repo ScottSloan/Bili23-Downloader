@@ -23,6 +23,7 @@ import type {
   VariableView,
 } from "../../core/types.gen";
 import { currentLang } from "../../i18n";
+import { tr } from "../../i18n";
 
 // ---------- 视图模型 ----------
 
@@ -96,18 +97,18 @@ export const toEditor = (v: RuleView): EditorRule => ({
 // ---------- 文案 ----------
 
 export const CONTEXTS: [NamingContext, string][] = [
-  ["normal", "单个视频"],
-  ["part", "多P视频"],
-  ["collection", "合集"],
-  ["interactive", "互动视频"],
-  ["bangumi", "番剧影视"],
-  ["course", "课程"],
-  ["favorite", "收藏夹"],
-  ["space", "个人空间"],
-  ["history", "历史记录"],
-  ["watch_later", "稍后再看"],
-  ["weekly", "每周必看"],
-  ["audio", "音频"],
+  ["normal", tr`单个视频`],
+  ["part", tr`多P视频`],
+  ["collection", tr`合集`],
+  ["interactive", tr`互动视频`],
+  ["bangumi", tr`番剧影视`],
+  ["course", tr`课程`],
+  ["favorite", tr`收藏夹`],
+  ["space", tr`个人空间`],
+  ["history", tr`历史记录`],
+  ["watch_later", tr`稍后再看`],
+  ["weekly", tr`每周必看`],
+  ["audio", tr`音频`],
 ];
 
 export const contextLabel = (c: NamingContext) => CONTEXTS.find(([v]) => v === c)?.[1] ?? c;
@@ -119,69 +120,69 @@ export const builtinContext = (id: string): NamingContext | undefined => CONTEXT
 
 /** 规则在界面上的名字 */
 export function ruleName(id: string, name: string): string {
-  if (id === SINGLE_VIDEO_RULE) return "只用标题";
+  if (id === SINGLE_VIDEO_RULE) return tr`只用标题`;
   const c = builtinContext(id);
-  return c ? `默认 · ${contextLabel(c)}` : name.trim() || "未命名";
+  return c ? tr`默认 · ${contextLabel(c)}` : name.trim() || tr`未命名`;
 }
 
 export const GROUP_LABEL: Record<VarGroup, string> = {
-  common: "常用",
-  title: "标题",
-  index: "序号",
-  time: "时间",
+  common: tr`常用`,
+  title: tr`标题`,
+  index: tr`序号`,
+  time: tr`时间`,
   id: "ID",
-  source: "来源",
-  media: "媒体参数",
+  source: tr`来源`,
+  media: tr`媒体参数`,
 };
 
 const VAR_LABEL: Record<string, string> = {
-  leaf_title: "标题",
-  parent_title: "稿件标题",
-  source_title: "来源标题",
-  collection_title: "合集名",
-  section_title: "章节名",
-  series_title: "课程名",
-  season_title: "番剧名",
-  episode_title: "单集标题",
-  number: "编号",
-  order: "列表序号",
-  index_in_group: "组内序号",
-  batch_index: "本次下载序号",
-  p: "分P序号",
-  episode_number: "集数",
-  season_number: "季序号",
-  section_index: "章节序号",
-  index_in_section: "章节内序号",
-  section_count: "章节总数",
-  pub_time: "发布时间",
-  pub_ts: "发布时间戳",
-  create_time: "下载时间",
-  create_ts: "下载时间戳",
-  fav_time: "收藏时间",
-  fav_ts: "收藏时间戳",
-  last_watched_time: "观看时间",
-  last_watched_ts: "观看时间戳",
-  aid: "AV 号",
-  bvid: "BV 号",
+  leaf_title: tr`标题`,
+  parent_title: tr`稿件标题`,
+  source_title: tr`来源标题`,
+  collection_title: tr`合集名`,
+  section_title: tr`章节名`,
+  series_title: tr`课程名`,
+  season_title: tr`番剧名`,
+  episode_title: tr`单集标题`,
+  number: tr`编号`,
+  order: tr`列表序号`,
+  index_in_group: tr`组内序号`,
+  batch_index: tr`本次下载序号`,
+  p: tr`分P序号`,
+  episode_number: tr`集数`,
+  season_number: tr`季序号`,
+  section_index: tr`章节序号`,
+  index_in_section: tr`章节内序号`,
+  section_count: tr`章节总数`,
+  pub_time: tr`发布时间`,
+  pub_ts: tr`发布时间戳`,
+  create_time: tr`下载时间`,
+  create_ts: tr`下载时间戳`,
+  fav_time: tr`收藏时间`,
+  fav_ts: tr`收藏时间戳`,
+  last_watched_time: tr`观看时间`,
+  last_watched_ts: tr`观看时间戳`,
+  aid: tr`AV 号`,
+  bvid: tr`BV 号`,
   cid: "cid",
-  ep_id: "ep 号",
-  season_id: "ss 号",
-  course_id: "课程 ID",
-  lesson_id: "课时 ID",
-  item_id: "商品 ID",
-  lesson_section_id: "课程章节 ID",
-  content_kind: "内容类型",
-  uploader: "UP 主",
-  uploader_uid: "UP 主 UID",
-  favorites_name: "收藏夹名",
-  favorites_id: "收藏夹 ID",
-  favorites_owner: "收藏夹主人",
-  favorites_owner_id: "收藏夹主人 UID",
-  space_owner: "空间主人",
-  space_owner_id: "空间主人 UID",
-  video_quality: "画质",
-  video_codec: "视频编码",
-  audio_quality: "音质",
+  ep_id: tr`ep 号`,
+  season_id: tr`ss 号`,
+  course_id: tr`课程 ID`,
+  lesson_id: tr`课时 ID`,
+  item_id: tr`商品 ID`,
+  lesson_section_id: tr`课程章节 ID`,
+  content_kind: tr`内容类型`,
+  uploader: tr`UP 主`,
+  uploader_uid: tr`UP 主 UID`,
+  favorites_name: tr`收藏夹名`,
+  favorites_id: tr`收藏夹 ID`,
+  favorites_owner: tr`收藏夹主人`,
+  favorites_owner_id: tr`收藏夹主人 UID`,
+  space_owner: tr`空间主人`,
+  space_owner_id: tr`空间主人 UID`,
+  video_quality: tr`画质`,
+  video_codec: tr`视频编码`,
+  audio_quality: tr`音质`,
 };
 
 export const varLabel = (name: string) => VAR_LABEL[name] ?? name;
@@ -190,10 +191,10 @@ export const varLabel = (name: string) => VAR_LABEL[name] ?? name;
 export const localizePlaceholders = (s: string) => s.replace(/\{(video_quality|video_codec|audio_quality)\}/g, (_, name: string) => `{${varLabel(name)}}`);
 
 export const NUMBER_ALIASES: [NumberAlias, string][] = [
-  ["order", "列表序号"],
-  ["index_in_group", "组内序号"],
-  ["episode_number", "集数"],
-  ["batch_index", "本次下载序号"],
+  ["order", tr`列表序号`],
+  ["index_in_group", tr`组内序号`],
+  ["episode_number", tr`集数`],
+  ["batch_index", tr`本次下载序号`],
 ];
 
 /** 示例值的显示文字 */
@@ -203,19 +204,19 @@ export function sampleText(v: VariableView): string {
 
 /** 变量在某个上下文里不可用的原因；可用时返回 undefined */
 export function unavailableReason(v: VariableView | undefined, ctx: NamingContext): string | undefined {
-  return v?.availability[ctx] === "never" ? `${contextLabel(ctx)}没有“${varLabel(v.name)}”` : undefined;
+  return v?.availability[ctx] === "never" ? tr`${contextLabel(ctx)}没有“${varLabel(v.name)}”` : undefined;
 }
 
 const FORMATTER_LABEL: Record<Formatter["type"], string> = {
-  pad: "补零",
-  truncate: "截断",
-  date: "日期格式",
-  default: "为空时",
-  tz: "时区",
-  offset: "加减",
-  replace: "替换",
-  upper: "转大写",
-  lower: "转小写",
+  pad: tr`补零`,
+  truncate: tr`截断`,
+  date: tr`日期格式`,
+  default: tr`为空时`,
+  tz: tr`时区`,
+  offset: tr`加减`,
+  replace: tr`替换`,
+  upper: tr`转大写`,
+  lower: tr`转小写`,
 };
 export const formatterLabel = (k: Formatter["type"]) => FORMATTER_LABEL[k];
 
@@ -223,7 +224,7 @@ export const formatterLabel = (k: Formatter["type"]) => FORMATTER_LABEL[k];
 export function formatterArg(f: Formatter): string {
   switch (f.type) {
     case "pad":
-      return `${f.width}${f.fill === "0" ? "" : `（${f.fill}）`}`;
+      return `${f.width}${f.fill === "0" ? "" : tr`（${f.fill}）`}`;
     case "truncate":
       return String(f.max);
     case "date":
@@ -233,9 +234,9 @@ export function formatterArg(f: Formatter): string {
     case "offset":
       return f.delta >= 0 ? `+${f.delta}` : String(f.delta);
     case "replace":
-      return `“${f.from}”为“${f.to}”`;
+      return tr`“${f.from}”为“${f.to}”`;
     case "tz":
-      return f.tz.type === "local" ? "本地" : `UTC${f.tz.seconds < 0 ? "−" : "+"}${Math.abs(f.tz.seconds) / 3600}`;
+      return f.tz.type === "local" ? tr`本地` : `UTC${f.tz.seconds < 0 ? "−" : "+"}${Math.abs(f.tz.seconds) / 3600}`;
     default:
       return "";
   }
@@ -255,7 +256,7 @@ export function newFormatter(k: EditableKind): Formatter {
     case "date":
       return { type: "date", pattern: "YYYY-MM-DD" };
     case "default":
-      return { type: "default", text: "未知" };
+      return { type: "default", text: tr`未知` };
   }
 }
 
@@ -263,7 +264,7 @@ export function newFormatter(k: EditableKind): Formatter {
 export function rawLabel(f: Fragment): string {
   const brief = (x: Fragment): string =>
     x.type === "literal" ? x.text : x.type === "var" ? varLabel(x.name) : x.type === "optional" ? x.fragments.map(brief).join("") : x.alternatives.map((a) => a.map(brief).join("")).join(" / ");
-  return f.type === "first_of" ? `取第一个有值的：${brief(f)}` : brief(f);
+  return f.type === "first_of" ? tr`取第一个有值的：${brief(f)}` : brief(f);
 }
 
 export interface HintText {
@@ -273,42 +274,42 @@ export interface HintText {
 
 const where = (d: Diagnostic, layers: number) => {
   const i = d.path?.[0];
-  return i == null ? "" : i === layers - 1 ? "文件名：" : `第 ${i + 1} 层目录：`;
+  return i == null ? "" : i === layers - 1 ? tr`文件名：` : tr`第 ${i + 1} 层目录：`;
 };
 
 function diagnosticText(d: Diagnostic, ctx: NamingContext): string | undefined {
   switch (d.code) {
     case "unknown_variable":
-      return `没有“${d.name}”这个变量`;
+      return tr`没有“${d.name}”这个变量`;
     case "formatter":
       return {
-        type_mismatch: "有一种格式不适用于这个变量",
-        time_without_date: "时间变量必须设置日期格式",
-        illegal_char_in_pattern: "日期格式里有不能用在文件名中的字符",
-        tz_after_date: "时区要写在日期格式之前",
+        type_mismatch: tr`有一种格式不适用于这个变量`,
+        time_without_date: tr`时间变量必须设置日期格式`,
+        illegal_char_in_pattern: tr`日期格式里有不能用在文件名中的字符`,
+        tz_after_date: tr`时区要写在日期格式之前`,
       }[d.kind];
     case "literal_separator":
-      return "文字里不能有“/”，要分文件夹请添加目录层";
+      return tr`文字里不能有“/”，要分文件夹请添加目录层`;
     case "first_of_arity":
-      return "“取第一个有值的”至少要有两个选项，而且都不能为空";
+      return tr`“取第一个有值的”至少要有两个选项，而且都不能为空`;
     case "too_deep":
-      return "可选段嵌套得太深";
+      return tr`可选段嵌套得太深`;
     case "optional_without_variable":
-      return "可选的部分里没有变量，永远不会被省略";
+      return tr`可选的部分里没有变量，永远不会被省略`;
     case "unavailable_variable":
-      return `${contextLabel(ctx)}没有“${varLabel(d.name)}”，用到它的地方总是空的`;
+      return tr`${contextLabel(ctx)}没有“${varLabel(d.name)}”，用到它的地方总是空的`;
     case "empty_variable":
-      return `“${varLabel(d.name)}”为空，对应位置留空；放进可选段可以一起省略`;
+      return tr`“${varLabel(d.name)}”为空，对应位置留空；放进可选段可以一起省略`;
     case "empty_result":
-      return "内容为空，用“_”代替";
+      return tr`内容为空，用“_”代替`;
     case "sanitized":
-      return `有 ${d.count} 个不能用在文件名中的字符，已替换`;
+      return tr`有 ${d.count} 个不能用在文件名中的字符，已替换`;
     case "reserved_name":
-      return "是 Windows 的保留名，已改写";
+      return tr`是 Windows 的保留名，已改写`;
     case "truncated":
-      return `太长，已从 ${d.from_chars} 字截断到 ${d.kept_chars} 字`;
+      return tr`太长，已从 ${d.from_chars} 字截断到 ${d.kept_chars} 字`;
     case "root_too_long":
-      return "保存位置本身的路径太长，完整路径可能超过 Windows 的 260 字符限制";
+      return tr`保存位置本身的路径太长，完整路径可能超过 Windows 的 260 字符限制`;
     default:
       return undefined;
   }
@@ -335,7 +336,7 @@ export function sampleHints(s: SamplePreview, layers: number): HintText[] {
     // 只提示省略的目录层；段内的可选部分省略后，从结果就能看出来
     ...s.dropped
       .filter((d) => d.path.length === 1)
-      .map((d): HintText => ({ level: "info", text: `${d.because.map((n) => `“${varLabel(n)}”`).join("")}为空，已省略第 ${d.path[0] + 1} 层目录` })),
+      .map((d): HintText => ({ level: "info", text: tr`${d.because.map((n) => tr`“${varLabel(n)}”`).join("")}为空，已省略第 ${d.path[0] + 1} 层目录` })),
   ]);
 }
 
@@ -365,26 +366,26 @@ export function highlight(s: SamplePreview): { text: string; isVar: boolean }[][
 export function importIssueText(i: ImportIssue): HintText {
   switch (i.code) {
     case "unknown_variable":
-      return { level: "error", text: `没有“${i.name}”这个变量` };
+      return { level: "error", text: tr`没有“${i.name}”这个变量` };
     case "unsupported": {
       const why = {
-        bad_braces: "花括号没有成对出现",
-        conversion: "不支持“!r”这类转换符",
-        nested_spec: "不支持嵌套的格式",
-        format_spec: "不支持这种格式",
-        strftime: "不支持这种日期格式",
-        cross_layer_optional: "可选段不能跨越多层文件夹",
-        too_deep: "可选段嵌套得太深",
+        bad_braces: tr`花括号没有成对出现`,
+        conversion: tr`不支持“!r”这类转换符`,
+        nested_spec: tr`不支持嵌套的格式`,
+        format_spec: tr`不支持这种格式`,
+        strftime: tr`不支持这种日期格式`,
+        cross_layer_optional: tr`可选段不能跨越多层文件夹`,
+        too_deep: tr`可选段嵌套得太深`,
       }[i.reason];
-      return { level: "error", text: `“${i.text}”要手动改写：${why}` };
+      return { level: "error", text: tr`“${i.text}”要手动改写：${why}` };
     }
     case "renamed":
-      return { level: "info", text: `变量 ${i.from} 已改名为 ${i.to}` };
+      return { level: "info", text: tr`变量 ${i.from} 已改名为 ${i.to}` };
     case "timestamp_unit":
-      return { level: "warn", text: `“${varLabel(i.name)}”的单位从毫秒改成了秒` };
+      return { level: "warn", text: tr`“${varLabel(i.name)}”的单位从毫秒改成了秒` };
     case "dropped_delimiter":
-      return { level: "info", text: `第 ${i.offset + 1} 个字符是多余的尖括号，已去掉` };
+      return { level: "info", text: tr`第 ${i.offset + 1} 个字符是多余的尖括号，已去掉` };
     case "pattern_sanitized":
-      return { level: "info", text: `“${varLabel(i.name)}”的日期格式里有不能用在文件名中的字符，已换成“_”` };
+      return { level: "info", text: tr`“${varLabel(i.name)}”的日期格式里有不能用在文件名中的字符，已换成“_”` };
   }
 }

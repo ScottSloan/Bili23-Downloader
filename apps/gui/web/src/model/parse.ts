@@ -17,6 +17,7 @@ import type {
   TaskState,
 } from "../core/types.gen";
 import { VIDEO_QUALITY_LABEL } from "./quality";
+import { tr } from "../i18n";
 
 /** 库内状态；queued = 已在下载队列中排队，downloading = 正在下载（带进度） */
 export type LibStatus = "none" | "complete" | "missing" | "offline" | "partial" | "queued" | "downloading";
@@ -111,44 +112,44 @@ export interface ParseSession {
 }
 
 const LINK_KIND_LABEL: Record<LinkKind, string> = {
-  video: "视频",
-  bangumi: "番剧",
-  cheese: "课程",
-  lesson: "课程",
-  list: "合集",
-  favlist: "收藏夹",
-  space: "个人空间",
-  popular: "热门",
-  watch_later: "稍后再看",
-  history: "历史记录",
-  festival: "活动页",
-  b23: "短链",
-  audio: "音频",
+  video: tr`视频`,
+  bangumi: tr`番剧`,
+  cheese: tr`课程`,
+  lesson: tr`课程`,
+  list: tr`合集`,
+  favlist: tr`收藏夹`,
+  space: tr`个人空间`,
+  popular: tr`热门`,
+  watch_later: tr`稍后再看`,
+  history: tr`历史记录`,
+  festival: tr`活动页`,
+  b23: tr`短链`,
+  audio: tr`音频`,
 };
 
-export const kindLabelOf = (k: LinkKind | null | undefined) => (k ? LINK_KIND_LABEL[k] : "链接");
+export const kindLabelOf = (k: LinkKind | null | undefined) => (k ? LINK_KIND_LABEL[k] : tr`链接`);
 
 /** 列表视图"时间"列在这个来源里代表什么（2.x 的 dyn_time：发布 / 收藏 / 观看时间） */
 export function timeLabelOf(src: { linkKind?: LinkKind }): string {
-  if (src.linkKind === "favlist") return "收藏时间";
-  if (src.linkKind === "history") return "观看时间";
-  if (src.linkKind === "watch_later") return "添加时间";
-  return "发布时间";
+  if (src.linkKind === "favlist") return tr`收藏时间`;
+  if (src.linkKind === "history") return tr`观看时间`;
+  if (src.linkKind === "watch_later") return tr`添加时间`;
+  return tr`发布时间`;
 }
 
 const AVAILABILITY_NOTE: Record<Availability, string | undefined> = {
   available: undefined,
-  expired: "已失效",
-  needs_login: "需要登录",
-  paid_only: "付费内容",
-  vip_only: "大会员专享",
-  charge_only: "充电专属",
-  region_locked: "地区限制",
+  expired: tr`已失效`,
+  needs_login: tr`需要登录`,
+  paid_only: tr`付费内容`,
+  vip_only: tr`大会员专享`,
+  charge_only: tr`充电专属`,
+  region_locked: tr`地区限制`,
   unknown: undefined,
 };
 
 /** `ItemFlags` 按名字以 ` | ` 连接 */
-const FLAG_LABEL: Record<string, string> = { PREVIEW: "预告", TRIAL: "试看", COOPERATION: "合作", CHARGING: "充电专属", UNION: "联合投稿" };
+const FLAG_LABEL: Record<string, string> = { PREVIEW: tr`预告`, TRIAL: tr`试看`, COOPERATION: tr`合作`, CHARGING: tr`充电专属`, UNION: tr`联合投稿` };
 
 function flagLabels(flags: string | undefined, badge: string): string[] {
   const labels = (flags ?? "")
@@ -172,20 +173,20 @@ const WAITING: TaskState[] = ["queued", "awaiting_decision", "paused"];
 
 /** 节点上的任务状态与库内状态 → 一个图标：有进行中或等待的任务时显示任务，否则显示库内状态 */
 function libStatus({ library_state: l, task_state: t }: ItemView, hints: Hints): Pick<ParseItem, "lib" | "libNote" | "quality" | "progress" | "taskId"> {
-  if (t && ACTIVE.includes(t.state)) return { lib: "downloading", taskId: t.task_id, progress: hints.progress.get(t.task_id), libNote: "正在下载" };
-  if (t && WAITING.includes(t.state)) return { lib: "queued", taskId: t.task_id, libNote: t.state === "paused" ? "已暂停" : "排队中" };
+  if (t && ACTIVE.includes(t.state)) return { lib: "downloading", taskId: t.task_id, progress: hints.progress.get(t.task_id), libNote: tr`正在下载` };
+  if (t && WAITING.includes(t.state)) return { lib: "queued", taskId: t.task_id, libNote: t.state === "paused" ? tr`已暂停` : tr`排队中` };
   if (!l) return { lib: "none" };
   const code = l.video_quality;
   const quality = code ? (VIDEO_QUALITY_LABEL[code as keyof typeof VIDEO_QUALITY_LABEL] ?? code).replace(/ .*/, "") : undefined;
   switch (l.status) {
     case "complete":
-      return { lib: "complete", libNote: "已下载", quality };
+      return { lib: "complete", libNote: tr`已下载`, quality };
     case "partial":
-      return { lib: "partial", libNote: l.parts_complete ? `已下载 ${l.parts_complete} 个分P` : "部分已下载", quality };
+      return { lib: "partial", libNote: l.parts_complete ? tr`已下载 ${l.parts_complete} 个分P` : tr`部分已下载`, quality };
     case "missing":
-      return { lib: "missing", libNote: "文件缺失" };
+      return { lib: "missing", libNote: tr`文件缺失` };
     case "unreachable":
-      return { lib: "offline", libNote: "磁盘未接入" };
+      return { lib: "offline", libNote: tr`磁盘未接入` };
   }
 }
 
@@ -234,11 +235,11 @@ function sourceState(s: SourceSummary): SourceState {
 function withParts(parent: ParseItem, parts: ParseItem[]): ParseItem {
   const done = parts.filter((p) => p.lib === "complete").length;
   const active = parts.find((p) => p.lib === "downloading");
-  if (active) return { ...parent, parts, lib: "downloading", progress: active.progress, libNote: "正在下载" };
-  if (parts.some((p) => p.lib === "queued")) return { ...parent, parts, lib: "queued", libNote: "排队中" };
+  if (active) return { ...parent, parts, lib: "downloading", progress: active.progress, libNote: tr`正在下载` };
+  if (parts.some((p) => p.lib === "queued")) return { ...parent, parts, lib: "queued", libNote: tr`排队中` };
   if (!done) return { ...parent, parts };
-  if (done < parts.length) return { ...parent, parts, lib: "partial", libNote: `已下载 ${done}/${parts.length} 个分P` };
-  return { ...parent, parts, lib: "complete", libNote: "已下载", quality: parts[0].quality };
+  if (done < parts.length) return { ...parent, parts, lib: "partial", libNote: tr`已下载 ${done}/${parts.length} 个分P` };
+  return { ...parent, parts, lib: "complete", libNote: tr`已下载`, quality: parts[0].quality };
 }
 
 const GROUP_KIND: Partial<Record<NodeView["kind"], ParseGroup["kind"]>> = {
@@ -334,7 +335,7 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
     };
   });
   // 会话没有标题时：单个来源用来源标题，多个来源是"批量解析"
-  const title = snap.title || (sources.length === 1 ? sources[0].title : sources.length ? `批量解析（${sources.length} 个来源）` : "正在解析…");
+  const title = snap.title || (sources.length === 1 ? sources[0].title : sources.length ? tr`批量解析（${sources.length} 个来源）` : tr`正在解析…`);
   return { id: snap.session_id, title, dormant: snap.dormant, sources };
 }
 

@@ -12,6 +12,7 @@ import { useParse } from "../../store";
 import { useNotify } from "../../components/notify";
 import { CoverDialog, DetailDialog } from "./ItemDialogs";
 import { locate } from "./rows";
+import { tr } from "../../i18n";
 
 export interface MenuTarget {
   it: ParseItem;
@@ -80,8 +81,8 @@ export function ItemMenu({ session, target, onClose, onDownloadSingle }: { sessi
       >
         <MenuPopover onContextMenu={(e) => e.preventDefault()}>
           <MenuList>
-            <MenuItem icon={<Open20Regular />} disabled={!url} onClick={() => url && void openInBrowser(url).catch((e: unknown) => notify.error(e, "没有打开浏览器"))}>
-              在浏览器中打开
+            <MenuItem icon={<Open20Regular />} disabled={!url} onClick={() => url && void openInBrowser(url).catch((e: unknown) => notify.error(e, tr`没有打开浏览器`))}>
+              {tr`在浏览器中打开`}
             </MenuItem>
             <MenuItem
               icon={<Copy20Regular />}
@@ -89,29 +90,29 @@ export function ItemMenu({ session, target, onClose, onDownloadSingle }: { sessi
               onClick={() =>
                 url &&
                 void navigator.clipboard.writeText(url).then(
-                  () => notify.info("链接已复制", undefined, "success"),
-                  (e: unknown) => notify.error(e, "链接没有复制"),
+                  () => notify.info(tr`链接已复制`, undefined, "success"),
+                  (e: unknown) => notify.error(e, tr`链接没有复制`),
                 )
               }
             >
-              复制链接
+              {tr`复制链接`}
             </MenuItem>
             <MenuDivider />
             {/* 剧情节点的链接就是整个互动视频，单独解析没有意义 */}
-            <MenuItem icon={<DocumentSearch20Regular />} disabled={!url || interactive} subText="在新标签页里打开，不展开所在的合集" onClick={() => url && void openUrl(url, "target_only").catch((e: unknown) => notify.error(e, "解析失败"))}>
-              只解析此项
+            <MenuItem icon={<DocumentSearch20Regular />} disabled={!url || interactive} subText={tr`在新标签页里打开，不展开所在的合集`} onClick={() => url && void openUrl(url, "target_only").catch((e: unknown) => notify.error(e, tr`解析失败`))}>
+              {tr`只解析此项`}
             </MenuItem>
             {it && !it.parts && (
-              <MenuItem icon={<ArrowDownload20Regular />} disabled={!selectable(it)} subText="立即下载，只用标题命名，不分目录" onClick={() => onDownloadSingle(it)}>
-                作为单个视频下载
+              <MenuItem icon={<ArrowDownload20Regular />} disabled={!selectable(it)} subText={tr`立即下载，只用标题命名，不分目录`} onClick={() => onDownloadSingle(it)}>
+                {tr`作为单个视频下载`}
               </MenuItem>
             )}
             <MenuDivider />
             <MenuItem icon={<Image20Regular />} disabled={!it?.cover} onClick={() => target && setDialog({ kind: "cover", target })}>
-              查看封面
+              {tr`查看封面`}
             </MenuItem>
             <MenuItem icon={<Info20Regular />} onClick={() => target && setDialog({ kind: "detail", target })}>
-              查看详细信息
+              {tr`查看详细信息`}
             </MenuItem>
           </MenuList>
         </MenuPopover>

@@ -15,6 +15,7 @@ import type { ExpandPolicy, SessionSnapshot } from "../core/types.gen";
 import { buildSession, leaves, type Hints, type ParseSession } from "../model/parse";
 import { useDownloads } from "./tasks";
 import { useUi, type SortState, type ViewMode } from "./ui";
+import { tr } from "../i18n";
 
 /** "加载全部"一次最多加载的页数（与 CLI 的默认上限一致） */
 export const LOAD_ALL_CAP = 50;
@@ -94,8 +95,10 @@ const pendingOps = new Map<string, string>();
 const finishedOps = new Set<string>();
 /** 本次新解析、还没记进"最近解析"的来源 */
 const freshSources = new Set<string>();
-/** 已经按 core 的建议设过默认勾选的会话 */
+/** 已经按 core 的建议设过默认勾选的来源；批量解析时各来源先后读完，分别勾选 */
 const selInit = new Set<string>();
+/** 重启后恢复的会话：不再改勾选 */
+const restored = new Set<string>();
 /** 正在读取剧情分支的来源：读完后按 core 的建议勾选读到的节点 */
 const exploreInit = new Set<string>();
 const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -135,12 +138,13 @@ export const useParse = create<ParseState>((set, get) => {
       sessions: s.sessions.map((x) => (x.id === sessionId ? view : x)),
       loadingIds,
     };
-    // 第一次有结果时，按 core 的建议设默认勾选（目标条目；没有目标时是 core 的默认策略）
+    // 来源第一次有结果时，按 core 的建议设默认勾选（目标条目；没有目标时是 core 的默认策略）
     // 剧情分支要等读完，否则只勾选到先出现的几个节点
     const ready = view.sources.filter((src) => src.suggested.length && src.interactive?.status !== "exploring");
-    if (!selInit.has(sessionId) && ready.length) {
-      selInit.add(sessionId);
-      patch.selection = { ...s.selection, [sessionId]: new Set(ready.flatMap((src) => src.suggested)) };
+    const fresh = restored.has(sessionId) ? [] : ready.filter((src) => !selInit.has(src.id));
+    if (fresh.length) {
+      fresh.forEach((src) => selInit.add(src.id));
+      patch.selection = { ...s.selection, [sessionId]: new Set([...(s.selection[sessionId] ?? []), ...fresh.flatMap((src) => src.suggested)]) };
     }
     const explored = ready.filter((src) => exploreInit.delete(src.id));
     if (explored.length) {
@@ -185,7 +189,7 @@ export const useParse = create<ParseState>((set, get) => {
 
   const addTab = (sessionId: string, activate: boolean) => {
     set((s) => ({
-      sessions: s.sessions.some((x) => x.id === sessionId) ? s.sessions : [...s.sessions, { id: sessionId, title: "正在解析…", dormant: false, sources: [] }],
+      sessions: s.sessions.some((x) => x.id === sessionId) ? s.sessions : [...s.sessions, { id: sessionId, title: tr`正在解析…`, dormant: false, sources: [] }],
       view: { ...s.view, [sessionId]: s.view[sessionId] ?? useUi.getState().defaultView },
       loadingIds: new Set(s.loadingIds).add(sessionId),
       ...(activate ? { activeId: sessionId, lastActiveId: s.activeId || s.lastActiveId } : {}),
@@ -203,8 +207,9 @@ export const useParse = create<ParseState>((set, get) => {
 
   const forget = (ids: string[]) => {
     for (const id of ids) {
+      snaps.get(id)?.sources.forEach((src) => selInit.delete(src.source_id));
       snaps.delete(id);
-      selInit.delete(id);
+      restored.delete(id);
       clearTimeout(refreshTimers.get(id));
       refreshTimers.delete(id);
       for (const [op, sid] of pendingOps) if (sid === id) pendingOps.delete(op);
@@ -280,7 +285,7 @@ export const useParse = create<ParseState>((set, get) => {
         .then((list) => {
           for (const s of list) {
             addTab(s.session_id, false);
-            selInit.add(s.session_id); // 恢复的会话不再改勾选
+            restored.add(s.session_id);
             void refresh(s.session_id);
           }
           if (list.length && !get().activeId) set({ activeId: list[0].session_id });

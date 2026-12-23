@@ -3,6 +3,7 @@ import { Button, Input } from "@fluentui/react-components";
 import { Dismiss16Regular, FolderOpen20Regular } from "@fluentui/react-icons";
 import { open } from "@tauri-apps/plugin-dialog";
 import { CONTROL_WIDTH_WIDE } from "./OptionList";
+import { tr } from "../i18n";
 
 /** 弹出系统的选择文件夹对话框；取消时为 null。 */
 export async function pickDirectory(title: string, defaultPath?: string | null): Promise<string | null> {
@@ -15,7 +16,7 @@ export function DirPicker({
   placeholder,
   onChange,
   clearable,
-  title = "选择文件夹",
+  title = tr`选择文件夹`,
   width = CONTROL_WIDTH_WIDE,
 }: {
   value: string | null;
@@ -39,13 +40,13 @@ export function DirPicker({
         style={{ width }}
         contentAfter={
           clearable && value ? (
-            <Button appearance="transparent" size="small" icon={<Dismiss16Regular />} aria-label="恢复默认" onClick={() => onChange(null)} />
+            <Button appearance="transparent" size="small" icon={<Dismiss16Regular />} aria-label={tr`恢复默认`} onClick={() => onChange(null)} />
           ) : undefined
         }
         onClick={() => void choose()}
       />
       <Button icon={<FolderOpen20Regular />} onClick={() => void choose()}>
-        选择…
+        {tr`选择…`}
       </Button>
     </div>
   );

@@ -11,6 +11,7 @@ import { useParse } from "../../store";
 import { useNotify } from "../../components/notify";
 import { useSurfaceMotion } from "../../theme/context";
 import { fmtDuration, fmtTime } from "../../util/format";
+import { tr } from "../../i18n";
 
 const useStyles = makeStyles({
   imgBox: { display: "grid", placeItems: "center", minHeight: "240px", background: "var(--b23-inset)", borderRadius: "var(--b23-r-m)", overflow: "hidden" },
@@ -22,7 +23,8 @@ const useStyles = makeStyles({
 });
 
 /** 文件名里不能用的字符换掉，作为另存对话框里的默认名字 */
-const fileName = (title: string) => title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim().slice(0, 120) || "封面";
+// oxlint-disable-next-line no-control-regex -- 控制字符正是要换掉的
+const fileName = (title: string) => title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim().slice(0, 120) || tr`封面`;
 
 export function CoverDialog({ it, onClose }: { it: ParseItem; onClose: () => void }) {
   const s = useStyles();
@@ -34,20 +36,20 @@ export function CoverDialog({ it, onClose }: { it: ParseItem; onClose: () => voi
     if (!it.cover) return;
     try {
       const path = await save({
-        title: "封面另存为",
+        title: tr`封面另存为`,
         defaultPath: `${fileName(it.title)}.jpg`,
         filters: [
-          { name: "JPEG 图片", extensions: ["jpg"] },
-          { name: "PNG 图片", extensions: ["png"] },
-          { name: "WebP 图片", extensions: ["webp"] },
+          { name: tr`JPEG 图片`, extensions: ["jpg"] },
+          { name: tr`PNG 图片`, extensions: ["png"] },
+          { name: tr`WebP 图片`, extensions: ["webp"] },
         ],
       });
       if (!path) return;
       setSaving(true);
       await media.saveCover(it.cover, path);
-      notify.info("封面已保存", path, "success");
+      notify.info(tr`封面已保存`, path, "success");
     } catch (e) {
-      notify.error(e, "封面没有保存");
+      notify.error(e, tr`封面没有保存`);
     } finally {
       setSaving(false);
     }
@@ -56,21 +58,21 @@ export function CoverDialog({ it, onClose }: { it: ParseItem; onClose: () => voi
     <Dialog open onOpenChange={(_, d) => !d.open && onClose()} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: "min(960px, 90vw)" }}>
         <DialogBody>
-          <DialogTitle>封面</DialogTitle>
+          <DialogTitle>{tr`封面`}</DialogTitle>
           <DialogContent>
             <div className={s.imgBox}>
-              {state === "loading" && <Spinner label="正在加载…" />}
+              {state === "loading" && <Spinner label={tr`正在加载…`} />}
               {state === "failed" ? (
-                <Text>封面没有加载出来</Text>
+                <Text>{tr`封面没有加载出来`}</Text>
               ) : (
-                <img className={s.img} src={coverUrl(it.cover, "original")} alt={`${it.title} 的封面`} style={{ display: state === "ready" ? undefined : "none" }} onLoad={() => setState("ready")} onError={() => setState("failed")} />
+                <img className={s.img} src={coverUrl(it.cover, "original")} alt={tr`${it.title} 的封面`} style={{ display: state === "ready" ? undefined : "none" }} onLoad={() => setState("ready")} onError={() => setState("failed")} />
               )}
             </div>
           </DialogContent>
           <DialogActions>
-            <Button onClick={onClose}>关闭</Button>
+            <Button onClick={onClose}>{tr`关闭`}</Button>
             <Button appearance="primary" disabled={saving || !it.cover} onClick={() => void onSave()}>
-              {saving ? "正在保存…" : "另存为…"}
+              {saving ? tr`正在保存…` : tr`另存为…`}
             </Button>
           </DialogActions>
         </DialogBody>
@@ -79,7 +81,7 @@ export function CoverDialog({ it, onClose }: { it: ParseItem; onClose: () => voi
   );
 }
 
-const text = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" && v ? String(v) : Array.isArray(v) ? v.map(text).filter(Boolean).join("、") : "");
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" && v ? String(v) : Array.isArray(v) ? v.map(text).filter(Boolean).join(tr`、`) : "");
 const time = (sec: number) => (sec > 0 ? fmtTime(sec * 1000) : "");
 
 /** 要显示的各行；没有内容的不列。parent 是多P稿件本身，不列分P自己的信息 */
@@ -90,27 +92,27 @@ function detailRows({ node, meta }: NodeDetail, tags: string[] | undefined, pare
   const up = it.uploader?.name || text(m.uploader);
   const uid = it.uploader?.uid || Number(m.uploader_uid) || 0;
   const rows: [string, string][] = [
-    ["UP 主", up && uid ? `${up}（UID ${uid}）` : up],
-    ["发布时间", time(it.pubtime)],
-    ["首播时间", time(Number(m.premiered) || 0)],
-    ["收藏时间", time(it.favtime)],
-    ["观看时间", time(it.viewtime)],
-    ["时长", parent ? `${fmtDuration(parent.duration)}（${parent.parts!.length} 个分P）` : it.duration > 0 ? fmtDuration(it.duration) : ""],
-    ["合集", it.titles.collection_title ?? ""],
-    ["所属视频", parent ? "" : (it.titles.parent_title ?? "")],
-    ["剧集", it.titles.season_title ?? it.titles.series_title ?? ""],
-    ["章节", it.titles.section_title ?? ""],
-    ["标签", tags?.join("、") ?? ""],
-    ["风格", text(m.styles)],
-    ["演员", text(m.actors)],
-    ["评分", text(m.rating)],
-    ["简介", text(m.description)],
-    ["BV 号", it.bvid],
-    ["AV 号", it.aid ? `av${it.aid}` : ""],
+    [tr`UP 主`, up && uid ? tr`${up}（UID ${uid}）` : up],
+    [tr`发布时间`, time(it.pubtime)],
+    [tr`首播时间`, time(Number(m.premiered) || 0)],
+    [tr`收藏时间`, time(it.favtime)],
+    [tr`观看时间`, time(it.viewtime)],
+    [tr`时长`, parent ? tr`${fmtDuration(parent.duration)}（${parent.parts!.length} 个分P）` : it.duration > 0 ? fmtDuration(it.duration) : ""],
+    [tr`合集`, it.titles.collection_title ?? ""],
+    [tr`所属视频`, parent ? "" : (it.titles.parent_title ?? "")],
+    [tr`剧集`, it.titles.season_title ?? it.titles.series_title ?? ""],
+    [tr`章节`, it.titles.section_title ?? ""],
+    [tr`标签`, tags?.join(tr`、`) ?? ""],
+    [tr`风格`, text(m.styles)],
+    [tr`演员`, text(m.actors)],
+    [tr`评分`, text(m.rating)],
+    [tr`简介`, text(m.description)],
+    [tr`BV 号`, it.bvid],
+    [tr`AV 号`, it.aid ? `av${it.aid}` : ""],
     ["CID", !parent && it.cid ? String(it.cid) : ""],
-    ["EP 号", it.ep_id ? `ep${it.ep_id}` : ""],
-    ["音频号", it.sid ? `au${it.sid}` : ""],
-    ["链接", parent?.url ?? it.url],
+    [tr`EP 号`, it.ep_id ? `ep${it.ep_id}` : ""],
+    [tr`音频号`, it.sid ? `au${it.sid}` : ""],
+    [tr`链接`, parent?.url ?? it.url],
   ];
   return rows.filter(([, v]) => v);
 }
@@ -132,7 +134,7 @@ export function DetailDialog({ it, sessionId, onClose }: { it: ParseItem; sessio
         try {
           id = (await prepareDownload(sessionId, [it.id]))[0] ?? id;
         } catch (e) {
-          if (live) setNote(`没有读到完整的信息：${errorText(e)}`);
+          if (live) setNote(tr`没有读到完整的信息：${errorText(e)}`);
         }
       }
       const d = await parseApi.nodeDetail(sessionId, id);
@@ -163,7 +165,7 @@ export function DetailDialog({ it, sessionId, onClose }: { it: ParseItem; sessio
             {error ? (
               <Text>{error}</Text>
             ) : !detail ? (
-              <Spinner label="正在读取…" />
+              <Spinner label={tr`正在读取…`} />
             ) : (
               <dl className={s.list}>
                 {detailRows(detail, tags, it.parts ? it : undefined).map(([k, v]) => (
@@ -177,7 +179,7 @@ export function DetailDialog({ it, sessionId, onClose }: { it: ParseItem; sessio
           </DialogContent>
           <DialogActions>
             <Button appearance="primary" onClick={onClose}>
-              关闭
+              {tr`关闭`}
             </Button>
           </DialogActions>
         </DialogBody>

@@ -5,6 +5,7 @@ import { OptionRow } from "../../components/OptionList";
 import { useNotify } from "../../components/notify";
 import { config } from "../../core/api";
 import { useConfig, useConfigOptional } from "../../store/config";
+import { tr } from "../../i18n";
 
 interface Draft {
   url: string;
@@ -33,7 +34,7 @@ export function ProxyFields({ onSaved }: { onSaved?: () => void }) {
     try {
       await f();
     } catch (e) {
-      notify.error(e, "代理设置没有保存");
+      notify.error(e, tr`代理设置没有保存`);
     } finally {
       setBusy(false);
     }
@@ -62,25 +63,25 @@ export function ProxyFields({ onSaved }: { onSaved?: () => void }) {
   return (
     <>
       <OptionRow
-        label="代理服务器"
-        desc="HTTP 代理，例如 http://127.0.0.1:7890"
-        anchor="代理服务器"
-        control={<Input placeholder="http://主机:端口" value={now.url} onChange={(_, d) => edit({ url: d.value })} style={{ width: 220 }} />}
+        label={tr`代理服务器`}
+        desc={tr`HTTP 代理，例如 http://127.0.0.1:7890`}
+        anchor={tr`代理服务器`}
+        control={<Input placeholder={tr`http://主机:端口`} value={now.url} onChange={(_, d) => edit({ url: d.value })} style={{ width: 220 }} />}
       />
       <OptionRow
-        label="代理用户名"
-        desc="代理需要验证时填写"
-        control={<Input placeholder="可选" autoComplete="off" value={now.user} onChange={(_, d) => edit({ user: d.value })} style={{ width: 220 }} />}
+        label={tr`代理用户名`}
+        desc={tr`代理需要验证时填写`}
+        control={<Input placeholder={tr`可选`} autoComplete="off" value={now.user} onChange={(_, d) => edit({ user: d.value })} style={{ width: 220 }} />}
       />
       <OptionRow
-        label="代理密码"
-        desc="保存在系统凭据库中，不写进配置文件"
-        anchor="代理密码"
+        label={tr`代理密码`}
+        desc={tr`保存在系统凭据库中，不写进配置文件`}
+        anchor={tr`代理密码`}
         control={
           <div style={{ display: "flex", gap: 6 }}>
             <Input
               type="password"
-              placeholder={saved ? "已保存" : "可选"}
+              placeholder={saved ? tr`已保存` : tr`可选`}
               autoComplete="new-password"
               value={now.password}
               onChange={(_, d) => edit({ password: d.value })}
@@ -88,11 +89,11 @@ export function ProxyFields({ onSaved }: { onSaved?: () => void }) {
             />
             {saved && (
               <Button disabled={busy} onClick={() => void clear()}>
-                清除密码
+                {tr`清除密码`}
               </Button>
             )}
             <Button appearance="primary" disabled={!draft || busy} onClick={() => void save()}>
-              保存
+              {tr`保存`}
             </Button>
           </div>
         }

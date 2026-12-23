@@ -8,6 +8,7 @@ import { task } from "../../core/api";
 import type { ParseSession } from "../../model/parse";
 import { useParse, useUi } from "../../store";
 import { DEFAULT_CREATE_OPTIONS } from "./DownloadOptionsDialog";
+import { tr } from "../../i18n";
 
 export function useDownloadAfter() {
   const notify = useNotify();
@@ -20,11 +21,11 @@ export function useDownloadAfter() {
         if (!ids.length) return;
         const report = await task.create(sessionId, await prepareDownload(sessionId, ids), DEFAULT_CREATE_OPTIONS);
         useUi.getState().pulseDownload();
-        notify.info(`已加入下载队列：${report.tasks.length} 项`, undefined, "success");
+        notify.info(tr`已加入下载队列：${report.tasks.length} 项`, undefined, "success");
       } catch (e) {
-        notify.error(e, "没有自动加入下载");
+        notify.error(e, tr`没有自动加入下载`);
       }
     },
-    [notify.error, notify.info], // eslint-disable-line react-hooks/exhaustive-deps
+    [notify],
   );
 }

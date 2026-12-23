@@ -16,6 +16,7 @@ import { Dismiss24Regular } from "@fluentui/react-icons";
 import { AccentPicker, CardStylePicker, StylePicker } from "../components/Appearance";
 import { useUi } from "../store";
 import { useSurfaceMotion } from "../theme/context";
+import { tr } from "../i18n";
 
 const useStyles = makeStyles({
   // 放得下三张并排的风格卡片
@@ -39,38 +40,38 @@ export function AppearanceDrawer() {
     <OverlayDrawer open={open} onOpenChange={(_, d) => setOpen(d.open)} position="end" size="small" className={s.drawer} {...surfaceMotion}>
       <DrawerHeader>
         <DrawerHeaderTitle
-          action={<Button appearance="subtle" icon={<Dismiss24Regular />} onClick={() => setOpen(false)} aria-label="关闭" />}
+          action={<Button appearance="subtle" icon={<Dismiss24Regular />} onClick={() => setOpen(false)} aria-label={tr`关闭`} />}
         >
-          外观
+          {tr`外观`}
         </DrawerHeaderTitle>
       </DrawerHeader>
       <DrawerBody>
         <div className={s.section}>
-          <Text weight="semibold">主题风格</Text>
+          <Text weight="semibold">{tr`主题风格`}</Text>
           <StylePicker />
         </div>
         <div className={s.section}>
-          <Text weight="semibold">明暗</Text>
-          <RadioGroup className={s.radios} layout="horizontal" aria-label="明暗" value={mode} onChange={(_, d) => setMode(d.value as typeof mode)}>
-            <Radio value="system" label="跟随系统" />
-            <Radio value="light" label="浅色" />
-            <Radio value="dark" label="深色" />
+          <Text weight="semibold">{tr`明暗`}</Text>
+          <RadioGroup className={s.radios} layout="horizontal" aria-label={tr`明暗`} value={mode} onChange={(_, d) => setMode(d.value as typeof mode)}>
+            <Radio value="system" label={tr`跟随系统`} />
+            <Radio value="light" label={tr`浅色`} />
+            <Radio value="dark" label={tr`深色`} />
           </RadioGroup>
         </div>
         <div className={s.section}>
-          <Text weight="semibold">强调色</Text>
+          <Text weight="semibold">{tr`强调色`}</Text>
           <AccentPicker />
         </div>
         <div className={s.section}>
-          <Text weight="semibold">卡片样式</Text>
+          <Text weight="semibold">{tr`卡片样式`}</Text>
           <CardStylePicker />
         </div>
         <div className={s.section}>
-          <Text weight="semibold">减少动态效果</Text>
-          <RadioGroup className={s.radios} layout="horizontal" aria-label="减少动态效果" value={motionPref} onChange={(_, d) => setMotion(d.value as typeof motionPref)}>
-            <Radio value="system" label="跟随系统" />
-            <Radio value="reduce" label="开" />
-            <Radio value="full" label="关" />
+          <Text weight="semibold">{tr`减少动态效果`}</Text>
+          <RadioGroup className={s.radios} layout="horizontal" aria-label={tr`减少动态效果`} value={motionPref} onChange={(_, d) => setMotion(d.value as typeof motionPref)}>
+            <Radio value="system" label={tr`跟随系统`} />
+            <Radio value="reduce" label={tr`开`} />
+            <Radio value="full" label={tr`关`} />
           </RadioGroup>
         </div>
       </DrawerBody>
