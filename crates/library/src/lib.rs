@@ -268,12 +268,27 @@ pub(crate) struct RootRow {
     pub root_id: i64,
     pub path: String,
     pub volume_id: Option<String>,
+    pub volume_mount: Option<String>,
     pub reachable: Option<bool>,
+}
+
+/// 根目录所在的卷现在挂在别的位置时，根目录现在的路径（要真的在那里）。阻塞。
+fn moved_path(root: &RootRow, mounted: &[VolumeId]) -> Option<String> {
+    let id = root.volume_id.as_ref()?;
+    let rel = Path::new(&root.path)
+        .strip_prefix(root.volume_mount.as_ref()?)
+        .ok()?;
+    mounted
+        .iter()
+        .filter(|v| v.id == *id)
+        .map(|v| Path::new(&v.mount).join(rel))
+        .find(|p| *p != Path::new(&root.path) && p.is_dir())
+        .map(|p| p.to_string_lossy().into_owned())
 }
 
 pub(crate) fn load_roots(conn: &rusqlite::Connection) -> Result<Vec<RootRow>, CoreError> {
     let mut stmt = conn
-        .prepare_cached("SELECT root_id, path, volume_id, reachable FROM roots")
+        .prepare_cached("SELECT root_id, path, volume_id, reachable, volume_mount FROM roots")
         .map_err(|e| err(&e))?;
     let rows = stmt
         .query_map([], |r| {
@@ -282,6 +297,7 @@ pub(crate) fn load_roots(conn: &rusqlite::Connection) -> Result<Vec<RootRow>, Co
                 path: r.get(1)?,
                 volume_id: r.get(2)?,
                 reachable: r.get::<_, Option<i64>>(3)?.map(|v| v != 0),
+                volume_mount: r.get(4)?,
             })
         })
         .map_err(|e| err(&e))?;
@@ -996,8 +1012,10 @@ impl Library {
     ///
     /// 读库失败。
     pub async fn roots(&self) -> Result<Vec<RootView>, CoreError> {
-        self.db
+        let (mut views, rows) = self
+            .db
             .read(|conn| {
+                let rows = load_roots(conn)?;
                 let mut stmt = conn
                     .prepare(
                         "SELECT r.root_id, r.path, r.label, r.last_reachable_at, r.path_history,
@@ -1017,13 +1035,50 @@ impl Library {
                         last_reachable_at_ms: r.get(3)?,
                         path_history: hist.into_iter().map(|h| h.path).collect(),
                         file_count: u64_of(r.get(5)?),
+                        moved_to: None,
                     })
                 })
                 .map_err(|e| err(&e))?
-                .collect::<Result<_, _>>()
+                .collect::<Result<Vec<_>, _>>()
+                .map(|views| (views, rows))
                 .map_err(|e| err(&e))
             })
-            .await
+            .await?;
+        let lost: Vec<RootRow> = rows
+            .into_iter()
+            .filter(|r| r.reachable == Some(false) && r.volume_id.is_some())
+            .collect();
+        if !lost.is_empty() {
+            let volume = self.ports.volume.clone();
+            let search = tokio::task::spawn_blocking(move || {
+                let mounted = volume.mounted();
+                lost.iter()
+                    .filter_map(|r| Some((r.root_id, moved_path(r, &mounted)?)))
+                    .collect::<HashMap<_, _>>()
+            });
+            // 找不到或太慢时不提示，不影响列表
+            if let Ok(Ok(mut found)) = tokio::time::timeout(self.cfg.root_timeout, search).await {
+                for v in &mut views {
+                    v.moved_to = found.remove(&v.root_id);
+                }
+            }
+        }
+        Ok(views)
+    }
+
+    /// 全部根目录的 ID、路径与上次检查时的可达性。比 [`Library::roots`] 轻，供监听使用。
+    ///
+    /// # Errors
+    ///
+    /// 读库失败。
+    pub async fn root_paths(&self) -> Result<Vec<(i64, String, Option<bool>)>, CoreError> {
+        Ok(self
+            .db
+            .read(load_roots)
+            .await?
+            .into_iter()
+            .map(|r| (r.root_id, r.path, r.reachable))
+            .collect())
     }
 
     /// 给根目录起名（`library.roots.rename`）。
@@ -1054,6 +1109,9 @@ impl Library {
 pub(crate) struct PathHistory {
     pub path: String,
     pub at: i64,
+    /// 当时所在的卷：撤销时一起恢复，那个位置现在可能是另一块盘
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<VolumeId>,
 }
 
 fn lookup_blocking(

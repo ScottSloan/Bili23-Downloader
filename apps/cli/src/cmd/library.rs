@@ -156,6 +156,14 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                         },
                         t!(c.lang, "{0} 个文件", x.file_count)
                     ));
+                    if let Some(to) = &x.moved_to {
+                        c.note(&t!(
+                            c.lang,
+                            "这个文件夹所在的磁盘现在的位置是 {0}，更新位置：bili23 library relocate {1} \"{0}\"",
+                            to,
+                            x.root_id
+                        ));
+                    }
                 }
             });
         }

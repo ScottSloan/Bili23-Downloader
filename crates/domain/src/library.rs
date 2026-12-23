@@ -335,6 +335,9 @@ pub struct RootView {
     pub path_history: Vec<String>,
     /// 其下登记的文件数
     pub file_count: u64,
+    /// 文件夹不能访问，但它所在的磁盘接在别的位置（换了盘符）：文件夹现在的路径，可以直接用来重新指定位置
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved_to: Option<String>,
 }
 
 /// `library.list` 的查询。

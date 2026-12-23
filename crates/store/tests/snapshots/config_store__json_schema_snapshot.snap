@@ -467,6 +467,11 @@ expression: config_schema()
     "Library": {
       "description": "媒体库（草案 03 §11）。",
       "properties": {
+        "background_check": {
+          "default": false,
+          "description": "空闲时在后台轮流检查全部文件。只在图形界面运行时有效",
+          "type": "boolean"
+        },
         "dedup": {
           "$ref": "#/$defs/DedupPolicy",
           "default": {
@@ -476,6 +481,11 @@ expression: config_schema()
             "unreachable": "ask"
           },
           "description": "下载前查重的策略（草案 03 §6.2；取值为 `DedupAction` 的代码，各情形允许的取值见 `DedupCase::allowed_actions`）"
+        },
+        "watch": {
+          "default": true,
+          "description": "监听本地磁盘上的媒体库文件夹，文件改名、移走、删除后及时更新状态。只在图形界面运行时有效",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -999,12 +1009,14 @@ expression: config_schema()
     "library": {
       "$ref": "#/$defs/Library",
       "default": {
+        "background_check": false,
         "dedup": {
           "missing": "proceed",
           "other_variant": "ask",
           "same_variant": "ask",
           "unreachable": "ask"
-        }
+        },
+        "watch": true
       },
       "description": "媒体库（P4：查重策略）"
     },

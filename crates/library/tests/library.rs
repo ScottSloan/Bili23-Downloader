@@ -37,6 +37,9 @@ impl FakeVolumes {
             .unwrap()
             .push((mount.to_path_buf(), id.to_owned(), true));
     }
+    fn remove(&self, id: &str) {
+        self.disks.lock().unwrap().retain(|d| d.1 != id);
+    }
     fn set_online(&self, id: &str, online: bool) {
         for d in self.disks.lock().unwrap().iter_mut() {
             if d.1 == id {
@@ -63,6 +66,19 @@ impl VolumeProbe for FakeVolumes {
             id: "local".into(),
             mount: "/".into(),
         })
+    }
+
+    fn mounted(&self) -> Vec<VolumeId> {
+        self.disks
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|d| d.2)
+            .map(|(mount, id, _)| VolumeId {
+                id: id.clone(),
+                mount: mount.to_string_lossy().into_owned(),
+            })
+            .collect()
     }
 }
 
@@ -818,6 +834,161 @@ async fn unplugged_disk_is_unreachable_with_timeout() {
         e.lib.item(&o.item_id.to_string()).await.unwrap().status,
         ItemStatus::Complete
     );
+}
+
+/// P6 第 4 项：换了盘符、原来的位置被别的盘占用、没有接入、卷标识变了。用文件夹代表盘。
+#[tokio::test(flavor = "multi_thread")]
+async fn drive_letter_changes() {
+    let e = env();
+    let (d, f) = (e.base.join("D"), e.base.join("F"));
+    let root = d.join("lib");
+    e.volumes.add(&d, "disk-1");
+    let file = root.join("a.mp4");
+    write(&file, b"movie");
+    let (o, _) = e
+        .lib
+        .register(reg(
+            40,
+            "bili:ugc:20:1",
+            &root,
+            vec![(file.clone(), FileRole::Main)],
+            profile("1080p"),
+        ))
+        .await
+        .unwrap();
+    let id = o.item_id.to_string();
+    let status = || async { e.lib.item(&id).await.unwrap().status };
+    let root_of = || async { e.lib.roots().await.unwrap().remove(0) };
+    check_all(&e.lib).await;
+    assert_eq!(root_of().await.moved_to, None);
+
+    // 没有接入：没有可以提示的位置
+    std::fs::rename(&d, &f).unwrap();
+    e.volumes.remove("disk-1");
+    check_all(&e.lib).await;
+    let r = root_of().await;
+    assert_eq!((r.reachable, r.moved_to), (Some(false), None));
+    assert_eq!(status().await, ItemStatus::Unreachable);
+
+    // 接在 F：只提示，不自动改
+    e.volumes.add(&f, "disk-1");
+    check_all(&e.lib).await;
+    let r = root_of().await;
+    assert_eq!(r.path, root.to_string_lossy());
+    let moved = PathBuf::from(r.moved_to.expect("应提示新位置"));
+    assert_eq!(moved, f.join("lib"));
+
+    // 原来的位置被另一块盘占用，连同名文件夹都有：不能判成文件丢失，仍提示新位置
+    e.volumes.add(&d, "disk-2");
+    write(&root.join("other.mp4"), b"another disk");
+    check_all(&e.lib).await;
+    assert_eq!(status().await, ItemStatus::Unreachable);
+    assert_eq!(
+        root_of().await.moved_to,
+        Some(moved.to_string_lossy().into())
+    );
+
+    // 确认：先抽样核对，再更新；能撤销，也能再改回来
+    let report = e.lib.relocate_preview(r.root_id, &moved).await.unwrap();
+    assert!(report.passed && report.matched == 1, "{report:?}");
+    for undo in [true, false] {
+        e.lib
+            .relocate_commit(r.root_id, &moved, false)
+            .await
+            .unwrap();
+        check_all(&e.lib).await;
+        let now = root_of().await;
+        assert_eq!((now.reachable, now.moved_to), (Some(true), None));
+        assert_eq!(status().await, ItemStatus::Complete);
+        if undo {
+            e.lib.undo_relocate(r.root_id).await.unwrap();
+            check_all(&e.lib).await;
+            assert_eq!(status().await, ItemStatus::Unreachable);
+        }
+    }
+
+    // 只是标识变了，内容对得上：照常可用，并记下新标识（之后目录被删时能判成丢失）
+    e.volumes.remove("disk-1");
+    e.volumes.add(&f, "disk-1b");
+    check_all(&e.lib).await;
+    assert_eq!(status().await, ItemStatus::Complete);
+    std::fs::remove_dir_all(f.join("lib")).unwrap();
+    check_all(&e.lib).await;
+    assert_eq!(status().await, ItemStatus::Missing);
+}
+
+/// P6 第 3 项：按路径检查只碰到相关的文件；后台检查按根目录分批，检查过的不重复。
+#[tokio::test(flavor = "multi_thread")]
+async fn check_by_path_and_stale_batches() {
+    let e = env();
+    let mut files = Vec::new();
+    for (i, rel) in ["one/s/a.mp4", "one/s/b.mp4", "one/s2/c.mp4", "two/d.mp4"]
+        .iter()
+        .enumerate()
+    {
+        let f = e.base.join(rel);
+        write(&f, rel.as_bytes());
+        let root = e.base.join(rel.split('/').next().unwrap());
+        let n = 50 + i as u128;
+        e.lib
+            .register(reg(
+                n,
+                &format!("bili:ugc:{n}:1"),
+                &root,
+                vec![(f.clone(), FileRole::Main)],
+                profile("1080p"),
+            ))
+            .await
+            .unwrap();
+        files.push(f);
+    }
+    let cancel = CancellationToken::new();
+    let by_path = |p: PathBuf, tree: bool| {
+        let (lib, cancel) = (e.lib.clone(), cancel.clone());
+        async move {
+            lib.check_paths(vec![(p, tree)], &cancel)
+                .await
+                .unwrap()
+                .files
+                .len()
+        }
+    };
+    for f in &files {
+        std::fs::remove_file(f).unwrap();
+    }
+    let s = e.base.join("one").join("s");
+    assert_eq!(by_path(e.base.join("elsewhere.mp4"), true).await, 0);
+    assert_eq!(
+        by_path(s.clone(), false).await,
+        0,
+        "文件夹自己的变化不检查里面的文件"
+    );
+    assert_eq!(by_path(files[0].clone(), false).await, 1);
+    assert_eq!(by_path(s, true).await, 1, "只剩 b；名字相近的 s2 不算");
+    assert_eq!(
+        by_path(e.base.clone(), true).await,
+        2,
+        "上级变化时检查整个根目录"
+    );
+
+    // 时钟是真实时间：有效期取 0 时刚检查过的也算过期，这里只看分批与"没有需要检查的"
+    let day = Duration::from_hours(24);
+    assert!(e.lib.check_stale(day, 10, &cancel).await.unwrap().is_none());
+    for f in &files {
+        write(f, b"new content");
+    }
+    std::thread::sleep(Duration::from_millis(20));
+    let mut batches = Vec::new();
+    for _ in 0..3 {
+        let ch = e
+            .lib
+            .check_stale(Duration::from_millis(10), 2, &cancel)
+            .await
+            .unwrap();
+        batches.push(ch.map_or(0, |c| c.files.len()));
+    }
+    assert_eq!(batches[0], 2, "{batches:?}");
+    assert_eq!(batches.iter().sum::<usize>(), 4, "{batches:?}");
 }
 
 /// §12-10：产物组冲突：两个不同条目渲染出同一个基名时，整组改名为 `(1)`；磁盘上已有同名附加文件也算冲突。

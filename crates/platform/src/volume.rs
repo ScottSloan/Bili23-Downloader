@@ -4,7 +4,7 @@
 //!
 //! | 平台 | 标识 | 挂载位置 |
 //! |---|---|---|
-//! | Windows | 卷 GUID（`\\?\Volume{…}\`）；没有 GUID 时（`subst` 盘符等）用卷序列号；网络共享用 UNC | 盘符或挂载目录 |
+//! | Windows | 卷 GUID（`\\?\Volume{…}\`）；没有 GUID 时（`subst` 盘符）用卷序列号与指向的文件夹；网络共享用 UNC | 盘符或挂载目录 |
 //! | macOS | 设备号 + `statfs` 的 `f_mntfromname`（来源设备） | `f_mntonname`（例如 `/Volumes/<名称>`） |
 //! | Linux | mountinfo 中的文件系统 UUID（`/dev/disk/by-uuid`），没有时用设备号与文件系统类型 | 挂载点 |
 //!
@@ -43,14 +43,53 @@ pub fn volume_of(path: &Path) -> Option<VolumeInfo> {
     imp::volume_of(&existing)
 }
 
+/// 当前接入的本地卷（硬盘、U 盘等；不含网络共享与光驱），用来找"换了盘符的那块盘"。
+/// 只列出有自己盘符或挂载点的卷。
+pub fn mounted() -> Vec<VolumeInfo> {
+    imp::mounted()
+}
+
+/// `path` 是否在固定安装的本地磁盘上。监听文件只用于这种磁盘：监听要一直打开文件夹，
+/// 在 USB 硬盘、U 盘、虚拟磁盘上会让系统无法安全弹出，网络盘上则不可靠。判断不了时返回 `false`。
+pub fn is_fixed_disk(path: &Path) -> bool {
+    existing_ancestor(path).is_some_and(|p| imp::is_fixed_disk(&real_path(&p)))
+}
+
+/// 解析链接、短文件名（`PROGRA~1`）之后的路径；Windows 上去掉 `\\?\` 前缀。解析不了时原样返回。
+pub(crate) fn real_path(path: &Path) -> PathBuf {
+    let Ok(real) = std::fs::canonicalize(path) else {
+        return path.to_path_buf();
+    };
+    if cfg!(windows)
+        && let Some(s) = real.to_str().and_then(|s| s.strip_prefix(r"\\?\"))
+        && s.as_bytes().get(1) == Some(&b':')
+    {
+        return PathBuf::from(s);
+    }
+    real
+}
+
 #[cfg(windows)]
 mod imp {
     use std::os::windows::ffi::OsStrExt;
-    use std::path::Path;
+    use std::path::{Component, Path, Prefix};
 
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
+        BusType1394, BusTypeFileBackedVirtual, BusTypeMmc, BusTypeSd, BusTypeUsb, BusTypeVirtual,
+        CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW, GetLogicalDrives,
         GetVolumeInformationW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW,
+        OPEN_EXISTING,
     };
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    use windows_sys::Win32::System::Ioctl::{
+        IOCTL_STORAGE_QUERY_PROPERTY, PropertyStandardQuery, STORAGE_DEVICE_DESCRIPTOR,
+        STORAGE_PROPERTY_QUERY, StorageDeviceProperty,
+    };
+
+    /// `GetDriveTypeW` 的返回值（windows-sys 把这几个常量放在另一个 feature 里）。
+    const DRIVE_REMOVABLE: u32 = 2;
+    const DRIVE_FIXED: u32 = 3;
 
     use super::VolumeInfo;
 
@@ -70,7 +109,7 @@ mod imp {
         // SAFETY: 缓冲区长度与传入的长度一致，字符串以 0 结尾
         let ok = unsafe { GetVolumePathNameW(p.as_ptr(), mount.as_mut_ptr(), 1024) };
         if ok == 0 {
-            return None;
+            return subst_drive(path);
         }
         let mount_s = from_wide(&mount);
         if mount_s.starts_with("\\\\") && !mount_s.starts_with("\\\\?\\") {
@@ -89,12 +128,26 @@ mod imp {
                 mount: mount_s,
             });
         }
-        // subst 盘符等没有卷 GUID：用卷序列号
+        subst_drive(path)
+    }
+
+    /// `subst` 盘符没有卷 GUID，对它问挂载点得到的也不是盘符：用盘符根目录的卷序列号，加上它指向的文件夹
+    /// （同一块盘上可以有几个 `subst` 盘符，序列号都一样）。
+    #[allow(unsafe_code)] // 同上
+    fn subst_drive(path: &Path) -> Option<VolumeInfo> {
+        let Some(Component::Prefix(prefix)) = path.components().next() else {
+            return None;
+        };
+        let Prefix::Disk(letter) = prefix.kind() else {
+            return None;
+        };
+        let mount = format!("{}:\\", char::from(letter).to_ascii_uppercase());
+        let root = wide(std::ffi::OsStr::new(&mount));
         let mut serial = 0u32;
         // SAFETY: 不需要的输出都传空指针与 0 长度
         let ok = unsafe {
             GetVolumeInformationW(
-                mount.as_ptr(),
+                root.as_ptr(),
                 std::ptr::null_mut(),
                 0,
                 &raw mut serial,
@@ -104,10 +157,103 @@ mod imp {
                 0,
             )
         };
+        let target = super::real_path(Path::new(&mount));
         (ok != 0).then(|| VolumeInfo {
-            id: format!("serial:{serial:08x}"),
-            mount: mount_s,
+            id: format!(
+                "serial:{serial:08x}:{}",
+                target.to_string_lossy().to_lowercase()
+            ),
+            mount,
         })
+    }
+
+    #[allow(unsafe_code)] // 同上
+    fn drive_type(root: &str) -> u32 {
+        let r = wide(std::ffi::OsStr::new(root));
+        // SAFETY: 以 0 结尾的字符串
+        unsafe { GetDriveTypeW(r.as_ptr()) }
+    }
+
+    #[allow(unsafe_code)] // 同上
+    pub(super) fn mounted() -> Vec<VolumeInfo> {
+        // SAFETY: 没有参数
+        let mask = unsafe { GetLogicalDrives() };
+        (0u8..26)
+            .filter(|i| mask & (1 << i) != 0)
+            .map(|i| format!("{}:\\", char::from(b'A' + i)))
+            .filter(|root| matches!(drive_type(root), DRIVE_FIXED | DRIVE_REMOVABLE))
+            .filter_map(|root| volume_of(Path::new(&root)))
+            .collect()
+    }
+
+    pub(super) fn is_fixed_disk(path: &Path) -> bool {
+        let Some(v) = volume_of(path) else {
+            return false;
+        };
+        // USB 硬盘的盘符类型也是"固定"，还要看总线。没有卷 GUID 的（subst、网络共享）不算
+        v.id.starts_with("\\\\?\\volume{")
+            && drive_type(&v.mount) == DRIVE_FIXED
+            && bus_is_internal(&v.id)
+    }
+
+    /// 卷所在的设备是否接在内部总线上。只查询设备属性，不需要管理员权限。
+    #[allow(unsafe_code)] // 同上
+    fn bus_is_internal(volume: &str) -> bool {
+        let name = wide(std::ffi::OsStr::new(volume.trim_end_matches('\\')));
+        // SAFETY: 字符串以 0 结尾；访问权限为 0，只用来查询属性
+        let handle = unsafe {
+            CreateFileW(
+                name.as_ptr(),
+                0,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                0,
+                std::ptr::null_mut(),
+            )
+        };
+        if handle == INVALID_HANDLE_VALUE {
+            return false;
+        }
+        let query = STORAGE_PROPERTY_QUERY {
+            PropertyId: StorageDeviceProperty,
+            QueryType: PropertyStandardQuery,
+            AdditionalParameters: [0],
+        };
+        // 描述符后面跟着变长的厂商信息；用 u64 数组保证对齐
+        let mut buf = [0u64; 128];
+        let mut read = 0u32;
+        // SAFETY: 输入、输出缓冲区的长度与传入的一致，句柄有效
+        let ok = unsafe {
+            DeviceIoControl(
+                handle,
+                IOCTL_STORAGE_QUERY_PROPERTY,
+                (&raw const query).cast(),
+                u32::try_from(size_of::<STORAGE_PROPERTY_QUERY>()).unwrap_or(0),
+                buf.as_mut_ptr().cast(),
+                u32::try_from(size_of_val(&buf)).unwrap_or(0),
+                &raw mut read,
+                std::ptr::null_mut(),
+            )
+        };
+        // SAFETY: 句柄由上面打开，只关闭一次
+        unsafe { CloseHandle(handle) };
+        if ok == 0 || (read as usize) < size_of::<STORAGE_DEVICE_DESCRIPTOR>() {
+            return false;
+        }
+        // SAFETY: 缓冲区足够大、已对齐，内容由系统写入
+        let desc = unsafe { &*buf.as_ptr().cast::<STORAGE_DEVICE_DESCRIPTOR>() };
+        #[allow(non_upper_case_globals)] // 系统头文件中的名字
+        let external = matches!(
+            desc.BusType,
+            BusTypeUsb
+                | BusType1394
+                | BusTypeSd
+                | BusTypeMmc
+                | BusTypeVirtual
+                | BusTypeFileBackedVirtual
+        );
+        !external && !desc.RemovableMedia
     }
 }
 
@@ -144,6 +290,28 @@ mod imp {
             id: format!("dev:{dev:x}:{}", c_text(&st.f_mntfromname)),
             mount: c_text(&st.f_mntonname),
         })
+    }
+
+    pub(super) fn mounted() -> Vec<VolumeInfo> {
+        let mut out: Vec<VolumeInfo> = volume_of(Path::new("/")).into_iter().collect();
+        for e in std::fs::read_dir("/Volumes")
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if let Some(v) = volume_of(&e.path())
+                && v.id.contains(":/dev/")
+                && !out.contains(&v)
+            {
+                out.push(v);
+            }
+        }
+        out
+    }
+
+    /// 外接的盘都挂在 `/Volumes` 下（内部的其他分区也在，一并不监听）。
+    pub(super) fn is_fixed_disk(path: &Path) -> bool {
+        volume_of(path).is_some_and(|v| v.id.contains(":/dev/") && !v.mount.starts_with("/Volumes"))
     }
 }
 
@@ -226,9 +394,73 @@ mod imp {
         Some(VolumeInfo { id, mount })
     }
 
+    /// 来源是块设备的挂载：（挂载点, 设备）。
+    fn block_mounts(mountinfo: &str) -> Vec<(String, String)> {
+        mountinfo
+            .lines()
+            .filter_map(|line| {
+                let (left, right) = line.split_once(" - ")?;
+                let mp = left.split(' ').nth(4)?;
+                let source = unescape(right.split(' ').nth(1)?);
+                source.starts_with("/dev/").then(|| (unescape(mp), source))
+            })
+            .collect()
+    }
+
+    pub(super) fn mounted() -> Vec<VolumeInfo> {
+        let info = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+        block_mounts(&info)
+            .into_iter()
+            .filter_map(|(mp, _)| volume_of(Path::new(&mp)))
+            .collect()
+    }
+
+    pub(super) fn is_fixed_disk(path: &Path) -> bool {
+        let Some(v) = volume_of(path) else {
+            return false;
+        };
+        let info = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+        let Some((_, source)) = block_mounts(&info)
+            .into_iter()
+            .find(|(mp, _)| *mp == v.mount)
+        else {
+            return false;
+        };
+        let Some(dev) = std::fs::canonicalize(source)
+            .ok()
+            .and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned()))
+        else {
+            return false;
+        };
+        // `/sys/class/block/sdb1` 指向 `…/usb2/…/block/sdb/sdb1`；`removable` 在整块盘的目录里
+        std::fs::canonicalize(format!("/sys/class/block/{dev}")).is_ok_and(|p| {
+            let removable = [Some(p.as_path()), p.parent()]
+                .into_iter()
+                .flatten()
+                .any(|d| {
+                    std::fs::read_to_string(d.join("removable")).is_ok_and(|s| s.trim() == "1")
+                });
+            !removable && !p.to_string_lossy().contains("/usb")
+        })
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn block_devices_only() {
+            let m = "22 1 8:1 / / rw shared:1 - ext4 /dev/sda1 rw\n\
+                     40 22 0:45 / /mnt/my\\040disk rw - tmpfs tmpfs rw\n\
+                     41 22 8:17 / /media/my\\040usb rw - ext4 /dev/sdb1 rw\n";
+            assert_eq!(
+                block_mounts(m),
+                [
+                    ("/".to_owned(), "/dev/sda1".to_owned()),
+                    ("/media/my usb".to_owned(), "/dev/sdb1".to_owned())
+                ]
+            );
+        }
 
         #[test]
         fn mountinfo_parsing() {
@@ -263,5 +495,14 @@ mod tests {
         assert_eq!(a, c);
         assert!(!a.id.is_empty() && !a.mount.is_empty());
         assert_eq!(existing_ancestor(Path::new("")), None);
+    }
+
+    #[test]
+    fn mounted_volumes_are_distinct() {
+        // 容器与沙箱里可能一个都没有，所以只检查列出来的能对上
+        for v in mounted() {
+            assert_eq!(volume_of(Path::new(&v.mount)), Some(v));
+        }
+        assert!(!is_fixed_disk(Path::new("")));
     }
 }

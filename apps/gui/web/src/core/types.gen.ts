@@ -2840,6 +2840,10 @@ label?: (string | null)
  */
 last_reachable_at_ms?: (number | null)
 /**
+ * 文件夹不能访问，但它所在的磁盘接在别的位置（换了盘符）：文件夹现在的路径，可以直接用来重新指定位置
+ */
+moved_to?: (string | null)
+/**
  * 当前路径
  */
 path: string

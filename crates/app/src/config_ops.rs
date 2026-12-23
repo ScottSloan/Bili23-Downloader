@@ -167,6 +167,7 @@ impl App {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = effective;
         self.task_apply_limits();
+        self.inner.library_wake.notify_one();
         Ok(ConfigChange {
             key: key.to_owned(),
             value,

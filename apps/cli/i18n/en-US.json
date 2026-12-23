@@ -331,6 +331,7 @@
   "输出目录（不给时用配置 download.default_dir，没有设置时用系统的\"下载\"目录）": "Output folder (defaults to download.default_dir from the config, or the system Downloads folder if not set)",
   "还有更多：--after {0}": "More available: --after {0}",
   "这个位置不支持回收站（不会改为永久删除）": "The recycle bin is not supported at this location (files are never deleted permanently instead)",
+  "这个文件夹所在的磁盘现在的位置是 {0}，更新位置：bili23 library relocate {1} \"{0}\"": "The disk holding this folder is now at {0}. To update the location: bili23 library relocate {1} \"{0}\"",
   "这个条目没有字幕，没有写出字幕文件": "This item has no subtitles, no subtitle file was written",
   "这个条目没有所选语言的字幕，没有写出字幕文件": "This item has no subtitles in the selected languages, no subtitle file was written",
   "这个条目没有章节，没有嵌入章节": "This item has no chapters, none were embedded",

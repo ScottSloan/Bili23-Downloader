@@ -46,6 +46,8 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 blake3 = "1"
 # bili23-platform：回收站（W8-2，三平台）
 trash = "5"
+# 文件监听（草案 03 §4，P6）：只在 bili23-platform 使用
+notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 # bili23-platform：macOS 卷识别（statfs）
 libc = "0.2"
 

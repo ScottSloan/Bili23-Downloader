@@ -34,6 +34,16 @@ impl bili23_library::VolumeProbe for PlatformVolumes {
             mount: v.mount,
         })
     }
+
+    fn mounted(&self) -> Vec<VolumeId> {
+        bili23_platform::volume::mounted()
+            .into_iter()
+            .map(|v| VolumeId {
+                id: v.id,
+                mount: v.mount,
+            })
+            .collect()
+    }
 }
 
 struct PlatformTrash;
@@ -82,6 +92,7 @@ impl App {
     }
 
     pub(crate) fn publish_library_changes(&self, op: Option<OperationId>, ch: &Changes) {
+        self.inner.library_wake.notify_one();
         let scope = Scope {
             operation_id: op,
             ..Scope::default()

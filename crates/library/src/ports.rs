@@ -22,6 +22,11 @@ pub trait VolumeProbe: Send + Sync {
     /// `path` 所在的卷。`path` 本身可以不存在：实现应从最近一个存在的上级目录判断；
     /// 一直到根都不存在（例如盘符已经消失）时返回 `None`。
     fn volume_of(&self, path: &Path) -> Option<VolumeId>;
+
+    /// 当前接入的本地卷，用来找换了盘符的那块盘。
+    fn mounted(&self) -> Vec<VolumeId> {
+        Vec::new()
+    }
 }
 
 /// 回收站（W8-2）。

@@ -211,6 +211,7 @@ bili23 download <合集链接> --select all -j 3
 | `extras.danmaku_style.*`、`extras.subtitle_style.*` | ASS 弹幕、字幕（包括嵌入的）的样式：字体、字号、描边、颜色、画面大小等，全部键见 `config schema` |
 | `network.proxy.mode` / `network.proxy.url` | `system` / `disabled` / `manual`；manual 时先设 url 再设 mode |
 | `library.dedup.same_variant` / `other_variant` / `missing` / `unreachable` | 查重的默认策略 |
+| `library.watch` / `library.background_check` | 监听本地磁盘上的媒体库文件夹（默认开）、空闲时后台检查全部文件（默认关）。只在图形界面运行时有效，命令行不监听、不做后台检查 |
 
 改了 `network.*` 等少数键要重启才生效，输出中会提示。
 
@@ -223,7 +224,7 @@ bili23 download <合集链接> --select all -j 3
 | `library lookup <来源键…>` | 库内状态：`complete` / `partial` / `missing` / `unreachable` / 不在库中 |
 | `library item <条目 ID 或来源键>` | 条目详情：各版本与文件、文件状态 |
 | `library list [--limit N] [--after <游标>]` | 条目列表：ID、状态、首次登记日期、版本数、标题 |
-| `library roots` | 根目录（下载时的输出目录会自动登记为根目录） |
+| `library roots` | 根目录（下载时的输出目录会自动登记为根目录）。检查过后访问不了、而它所在的磁盘接在别的盘符时，提示现在的位置与更新命令；不自动更新 |
 | `library check [--root <ID> \| --item <ID>…] [--force]` | 检查文件是否还在、能否访问 |
 | `library verify [--root … \| --item …]` | 完整校验（读全部内容，较慢） |
 | `library relocate <根目录 ID> <新位置> [--yes] [--force]` | 整个根目录搬家后重新指定；先抽样验证，非交互时要 `--yes` |

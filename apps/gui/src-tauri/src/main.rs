@@ -36,6 +36,8 @@ const PROGRAM: &str = "bili23-gui";
 const SHUTDOWN_BUDGET: Duration = Duration::from_secs(10);
 /// 后台展开条目（`parse.background_resolve`）的间隔，也就是它的速率上限：每次最多展开一个。
 const BACKGROUND_RESOLVE_INTERVAL: Duration = Duration::from_secs(3);
+/// 媒体库后台检查（`library.background_check`）的间隔，每次检查一小批文件。
+const BACKGROUND_CHECK_INTERVAL: Duration = Duration::from_secs(10);
 /// 检查长时间未访问的解析会话、让它们休眠的间隔（草案 01 §9，P5-20 的宿主部分）。
 const DORMANT_SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -169,6 +171,12 @@ fn spawn_startup(core_app: App, handle: tauri::AppHandle) {
                         tracing::warn!(code = %e.code, dev_message = %e.dev_message, "library backfill failed");
                     }
                 }
+                tokio::join!(core_app.library_watch(), async {
+                    loop {
+                        tokio::time::sleep(BACKGROUND_CHECK_INTERVAL).await;
+                        core_app.library_background_check_step().await;
+                    }
+                });
             }
         }
     });

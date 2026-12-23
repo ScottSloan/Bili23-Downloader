@@ -26,6 +26,7 @@ pub mod interactive_ops;
 pub mod item_states;
 pub mod library_meta;
 pub mod library_ops;
+pub mod library_watch;
 pub mod logging;
 pub mod login;
 pub mod media_ops;
@@ -162,6 +163,8 @@ pub(crate) struct Inner {
     /// 检查更新用的传输层（测试注入）
     pub update_transport: Option<Arc<dyn Transport>>,
     pub library: bili23_library::Library,
+    /// 媒体库或配置有变化：监听要重新核对文件夹（[`library_watch`]）
+    pub library_wake: tokio::sync::Notify,
     /// 修改命名规则文件时持有（读、改、写是一个整体）
     pub naming_rules: Mutex<()>,
     /// 本次运行同时下载的任务数（`AppOptions::max_concurrent_tasks`）
@@ -318,6 +321,7 @@ impl App {
             locale: opts.locale.clone(),
             update_transport: opts.update_transport,
             library,
+            library_wake: tokio::sync::Notify::new(),
             naming_rules: Mutex::new(()),
             jobs,
             proxy_override: Mutex::new(proxy_override),

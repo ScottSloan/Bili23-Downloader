@@ -283,3 +283,101 @@ async fn find_missing_files_before_download() {
             .is_empty()
     );
 }
+
+/// P6 第 3 项：监听在 3 秒内更新状态，不收编新文件，不受下载中临时文件影响；关掉开关后不再更新；
+/// 后台检查默认关闭，打开后能发现变化。临时目录不在固定磁盘上时（虚拟机、内存盘）监听部分跳过。
+#[tokio::test(flavor = "multi_thread")]
+#[allow(clippy::too_many_lines)] // 同一套环境里依次验证各种变化
+async fn watch_updates_known_files() {
+    // 不用系统临时目录：在打包成 MSIX 的程序里运行时 AppData 被重定向，从上层监听收不到事件
+    let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let app = start(&dir.path().join("data"));
+    let dl = dir.path().join("dl");
+    let main = dl.join("show").join("v.mp4");
+    std::fs::create_dir_all(main.parent().unwrap()).unwrap();
+    std::fs::write(&main, b"video").unwrap();
+    app.library()
+        .register(Registration {
+            task_id: TaskId::from_u128(1),
+            source_key: "bili:ugc:1:2".into(),
+            content_kind: ContentKind::Ugc,
+            title: "v".into(),
+            groups: vec![],
+            meta: bili23_domain::MediaMeta::default(),
+            profile: VariantProfile::of_kind(VariantKind::Av),
+            embedded: vec![],
+            completed_at_ms: 1,
+            download_root: dl.clone(),
+            files: vec![RegFile {
+                path: main.clone(),
+                role: FileRole::Main,
+                group_key: None,
+            }],
+        })
+        .await
+        .unwrap();
+    // 后台检查默认关闭；刚登记的文件没有检查过
+    assert!(!app.library_background_check_step().await);
+
+    if !bili23_platform::volume::is_fixed_disk(&dl) {
+        eprintln!("临时目录不在固定磁盘上，跳过监听部分");
+        return;
+    }
+    let status = || async { app.library_item("bili:ugc:1:2").await.unwrap().status };
+    let becomes = |want: ItemStatus| async move {
+        let t = std::time::Instant::now();
+        while t.elapsed() < Duration::from_secs(3) {
+            if status().await == want {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        false
+    };
+    let watcher = tokio::spawn({
+        let app = app.clone();
+        async move { app.library_watch().await }
+    });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let renamed = main.with_file_name("renamed.mp4");
+    std::fs::rename(&main, &renamed).unwrap();
+    assert!(becomes(ItemStatus::Missing).await, "改名");
+    std::fs::rename(&renamed, &main).unwrap();
+    assert!(becomes(ItemStatus::Complete).await, "改回来");
+    let show = dl.join("show");
+    std::fs::rename(&show, dl.join("other")).unwrap();
+    assert!(becomes(ItemStatus::Missing).await, "所在的文件夹改名");
+    std::fs::rename(dl.join("other"), &show).unwrap();
+    assert!(becomes(ItemStatus::Complete).await, "文件夹改回来");
+    std::fs::rename(&dl, dir.path().join("dl2")).unwrap();
+    assert!(becomes(ItemStatus::Missing).await, "整个下载文件夹改名");
+    std::fs::rename(dir.path().join("dl2"), &dl).unwrap();
+
+    // 新文件与临时文件不进库
+    let tmp = dl.join(".bili23-tmp");
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::fs::write(tmp.join("x.part"), b"x").unwrap();
+    std::fs::write(dl.join("new.mp4"), b"x").unwrap();
+    // 整个文件夹刚检查过，下一次要等一段时间；用户手动检查不受影响
+    let op = app.library_check(CheckScope::All, true).await.unwrap();
+    app.wait_operation(op).await;
+    assert_eq!(status().await, ItemStatus::Complete);
+    let list = app.library_list(LibraryListQuery::default()).await.unwrap();
+    assert_eq!(list.items.len(), 1);
+
+    // 关掉监听后不再更新
+    app.config_set("library.watch", serde_json::json!(false))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    std::fs::remove_file(&main).unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(status().await, ItemStatus::Complete);
+
+    app.shutdown(Duration::from_secs(5)).await;
+    tokio::time::timeout(Duration::from_secs(5), watcher)
+        .await
+        .expect("退出时监听应结束")
+        .unwrap();
+}

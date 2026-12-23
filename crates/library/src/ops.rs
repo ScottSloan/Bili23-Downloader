@@ -93,12 +93,17 @@ impl Library {
         root_id: i64,
         new: String,
         history: Vec<PathHistory>,
+        known: Option<crate::VolumeId>,
     ) -> Result<Changes, CoreError> {
-        let volume = self.ports.volume.clone();
-        let np = PathBuf::from(&new);
-        let vol = tokio::task::spawn_blocking(move || volume.volume_of(&np))
-            .await
-            .map_err(|e| join_err(&e))?;
+        let vol = if known.is_some() {
+            known
+        } else {
+            let volume = self.ports.volume.clone();
+            let np = PathBuf::from(&new);
+            tokio::task::spawn_blocking(move || volume.volume_of(&np))
+                .await
+                .map_err(|e| join_err(&e))?
+        };
         self.db
             .write_tx(move |tx| {
                 tx.execute(
@@ -144,19 +149,28 @@ impl Library {
             .await
     }
 
-    async fn history(&self, root_id: i64) -> Result<(String, Vec<PathHistory>), CoreError> {
+    /// 当前的路径与所在的卷，以及之前的记录。
+    async fn history(&self, root_id: i64) -> Result<(PathHistory, Vec<PathHistory>), CoreError> {
+        let at = self.now();
         self.db
             .read(move |c| {
-                let (path, hist): (String, String) = c
+                let (current, hist): (PathHistory, String) = c
                     .query_row(
-                        "SELECT path, path_history FROM roots WHERE root_id = ?1",
+                        "SELECT path, path_history, volume_id, volume_mount FROM roots WHERE root_id = ?1",
                         [root_id],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
+                        |r| {
+                            let volume = r
+                                .get::<_, Option<String>>(2)?
+                                .zip(r.get::<_, Option<String>>(3)?)
+                                .map(|(id, mount)| crate::VolumeId { id, mount });
+                            let path = r.get(0)?;
+                            Ok((PathHistory { path, at, volume }, r.get(1)?))
+                        },
                     )
                     .optional()
                     .map_err(|e| err(&e))?
                     .ok_or_else(|| not_found("root", root_id))?;
-                Ok((path, serde_json::from_str(&hist).unwrap_or_default()))
+                Ok((current, serde_json::from_str(&hist).unwrap_or_default()))
             })
             .await
     }
@@ -183,11 +197,8 @@ impl Library {
             .with("sampled", report.sampled));
         }
         let (old, mut hist) = self.history(root_id).await?;
-        hist.push(PathHistory {
-            path: old,
-            at: self.now(),
-        });
-        self.set_root_path(root_id, new_path.to_string_lossy().into_owned(), hist)
+        hist.push(old);
+        self.set_root_path(root_id, new_path.to_string_lossy().into_owned(), hist, None)
             .await
     }
 
@@ -201,7 +212,8 @@ impl Library {
         let prev = hist.pop().ok_or_else(|| {
             CoreError::new(ErrorCode::ArgInvalid, "nothing to undo").with("root_id", root_id)
         })?;
-        self.set_root_path(root_id, prev.path, hist).await
+        self.set_root_path(root_id, prev.path, hist, prev.volume)
+            .await
     }
 
     /// 在 `search_dir` 中查找状态为 Missing 的文件（`library.find_moved`）：按"大小 + 快速哈希"匹配，
