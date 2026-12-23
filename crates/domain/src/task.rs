@@ -144,6 +144,12 @@ pub struct TaskSummary {
     /// 封面地址（建任务时条目的封面快照；没有封面时省略。P5 起提供）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<String>,
+    /// UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploader: Option<String>,
+    /// 时长（秒；未知时省略）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<u64>,
 }
 
 /// `task.list` 的一页结果。

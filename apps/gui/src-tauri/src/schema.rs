@@ -87,6 +87,7 @@ fn generate() -> Value {
         d::ConflictDecision,
         d::DedupCase,
         d::DedupAction,
+        d::DedupChoice,
         // 媒体库
         d::LookupEntry,
         d::ItemDetail,

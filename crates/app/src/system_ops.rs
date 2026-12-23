@@ -55,18 +55,32 @@ fn mode_name(m: bili23_platform::paths::Mode) -> &'static str {
     }
 }
 
+fn paths_view(p: &bili23_platform::paths::AppPaths) -> PathsView {
+    let s = |x: &PathBuf| x.to_string_lossy().into_owned();
+    PathsView {
+        config: s(&p.config),
+        data: s(&p.data),
+        cache: s(&p.cache),
+        logs: s(&p.logs),
+        mode: mode_name(p.mode).to_owned(),
+    }
+}
+
 impl App {
     /// 四个根目录（ADR-002）。
     pub fn paths(&self) -> PathsView {
-        let p = &self.inner.paths;
-        let s = |x: &PathBuf| x.to_string_lossy().into_owned();
-        PathsView {
-            config: s(&p.config),
-            data: s(&p.data),
-            cache: s(&p.cache),
-            logs: s(&p.logs),
-            mode: mode_name(p.mode).to_owned(),
-        }
+        paths_view(&self.inner.paths)
+    }
+
+    /// 不受 `--data-dir`、环境变量与便携模式影响的系统默认目录；取不到系统目录时为 `None`。
+    /// 启动自检用它确认与 Tauri 的 path API 一致（ADR-002 §2）。
+    pub fn system_paths() -> Option<PathsView> {
+        use bili23_platform::paths::{BaseDirs, Os, Overrides, compute};
+        Some(paths_view(&compute(
+            Os::current(),
+            &BaseDirs::system()?,
+            &Overrides::default(),
+        )))
     }
 
     /// 日志目录（日志初始化用）。

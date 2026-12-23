@@ -858,6 +858,36 @@
         }
       ]
     },
+    "DedupChoice": {
+      "description": "一种查重情形可以怎么处理：设置界面与查重问题的选项由它生成。",
+      "properties": {
+        "actions": {
+          "description": "允许的动作，按显示顺序",
+          "items": {
+            "$ref": "#/definitions/DedupAction"
+          },
+          "type": "array"
+        },
+        "case": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/DedupCase"
+            }
+          ],
+          "description": "情形"
+        },
+        "key": {
+          "description": "对应的配置键 `library.dedup.<key>`",
+          "type": "string"
+        }
+      },
+      "required": [
+        "case",
+        "key",
+        "actions"
+      ],
+      "type": "object"
+    },
     "DedupPolicy": {
       "description": "各命中情形的默认策略（草案 03 §11，【已定】）。",
       "properties": {
@@ -5788,6 +5818,15 @@
           "minimum": 0,
           "type": "integer"
         },
+        "duration": {
+          "description": "时长（秒；未知时省略）",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "final_path": {
           "description": "最终路径（取流后定下，不含扩展名的基名；P4 起提供）",
           "type": [
@@ -5828,6 +5867,13 @@
           "minimum": 0,
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "uploader": {
+          "description": "UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）",
+          "type": [
+            "string",
             "null"
           ]
         }
@@ -6775,6 +6821,9 @@
     },
     "DedupCase": {
       "$ref": "#/definitions/DedupCase"
+    },
+    "DedupChoice": {
+      "$ref": "#/definitions/DedupChoice"
     },
     "Diagnostic": {
       "$ref": "#/definitions/Diagnostic"

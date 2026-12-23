@@ -25,6 +25,7 @@ use bili23_domain::{CoreError, ErrorCode, TaskId, TaskProgress, TaskState, TaskT
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
+use tracing::Instrument as _;
 
 use crate::fallback::{FallbackOutcome, StreamResolver, download_with_fallback};
 use crate::fetch::{FetchConfig, FetchError, Fetcher, ProgressSink, ResumeState};
@@ -906,7 +907,9 @@ impl Actor {
         let other_codec = self.cfg.other_codec;
         tokio::spawn(async move {
             let epoch = ctx.generation;
+            let span = tracing::info_span!("task", task_id = %id);
             let outcome = work(&ctx, &deps, &mtx, &fetch, other_codec, &cancel)
+                .instrument(span)
                 .await
                 .unwrap_or_else(Outcome::Failed);
             let _ = mtx.send(Msg::Done(id, epoch, outcome));

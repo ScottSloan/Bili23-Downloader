@@ -1095,6 +1095,111 @@ expression: "sorted(serde_json::Value::Object(all))"
     "title": "CreateReport",
     "type": "object"
   },
+  "d::DedupChoice": {
+    "$defs": {
+      "DedupAction": {
+        "description": "查重之后怎么做（草案 03 §6.2 的\"策略\"）。",
+        "oneOf": [
+          {
+            "const": "proceed",
+            "description": "直接下载",
+            "type": "string"
+          },
+          {
+            "const": "skip",
+            "description": "跳过（任务标记为\"已存在，已跳过\"）",
+            "type": "string"
+          },
+          {
+            "const": "ask",
+            "description": "询问用户（任务进入 `awaiting_decision`）",
+            "type": "string"
+          },
+          {
+            "const": "download_anyway",
+            "description": "仍然下载，作为新的一份（按产物组规则改名，不覆盖）",
+            "type": "string"
+          },
+          {
+            "const": "new_variant",
+            "description": "下载为新变体",
+            "type": "string"
+          },
+          {
+            "const": "replace",
+            "description": "替换：新变体完成后可以把旧变体移入回收站",
+            "type": "string"
+          },
+          {
+            "const": "overwrite",
+            "description": "覆盖：先把旧文件移入回收站再写入",
+            "type": "string"
+          },
+          {
+            "const": "find_first",
+            "description": "先查找移动过的文件",
+            "type": "string"
+          }
+        ]
+      },
+      "DedupCase": {
+        "description": "查重命中的情形（草案 03 §6.2）。",
+        "oneOf": [
+          {
+            "const": "not_in_library",
+            "description": "库中没有这个条目，或者条目没有任何变体",
+            "type": "string"
+          },
+          {
+            "const": "same_variant_present",
+            "description": "已有相同变体，且文件存在",
+            "type": "string"
+          },
+          {
+            "const": "other_variant",
+            "description": "只有其他变体",
+            "type": "string"
+          },
+          {
+            "const": "missing",
+            "description": "曾经下载过（相同变体），但文件缺失",
+            "type": "string"
+          },
+          {
+            "const": "unreachable",
+            "description": "相同变体的文件位于不可达的根目录",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "一种查重情形可以怎么处理：设置界面与查重问题的选项由它生成。",
+    "properties": {
+      "actions": {
+        "description": "允许的动作，按显示顺序",
+        "items": {
+          "$ref": "#/$defs/DedupAction"
+        },
+        "type": "array"
+      },
+      "case": {
+        "$ref": "#/$defs/DedupCase",
+        "description": "情形"
+      },
+      "key": {
+        "description": "对应的配置键 `library.dedup.<key>`",
+        "type": "string"
+      }
+    },
+    "required": [
+      "case",
+      "key",
+      "actions"
+    ],
+    "title": "DedupChoice",
+    "type": "object"
+  },
   "d::DedupPolicy": {
     "$defs": {
       "DedupAction": {
@@ -7304,6 +7409,15 @@ expression: "sorted(serde_json::Value::Object(all))"
             "minimum": 0,
             "type": "integer"
           },
+          "duration": {
+            "description": "时长（秒；未知时省略）",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "final_path": {
             "description": "最终路径（取流后定下，不含扩展名的基名；P4 起提供）",
             "type": [
@@ -7336,6 +7450,13 @@ expression: "sorted(serde_json::Value::Object(all))"
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "uploader": {
+            "description": "UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）",
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -7975,6 +8096,15 @@ expression: "sorted(serde_json::Value::Object(all))"
         "minimum": 0,
         "type": "integer"
       },
+      "duration": {
+        "description": "时长（秒；未知时省略）",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "final_path": {
         "description": "最终路径（取流后定下，不含扩展名的基名；P4 起提供）",
         "type": [
@@ -8007,6 +8137,13 @@ expression: "sorted(serde_json::Value::Object(all))"
         "minimum": 0,
         "type": [
           "integer",
+          "null"
+        ]
+      },
+      "uploader": {
+        "description": "UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）",
+        "type": [
+          "string",
           "null"
         ]
       }

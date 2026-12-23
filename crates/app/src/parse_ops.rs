@@ -538,6 +538,7 @@ impl App {
     }
 
     /// 加载一页并发出事件。
+    #[tracing::instrument(name = "parse", skip_all, fields(session_id = %s.id, source_id = %source))]
     #[allow(clippy::too_many_lines)] // 加载 → 合并 → 依次发出四类事件，拆开反而难以看清事件顺序
     async fn load_one(
         &self,
@@ -581,6 +582,16 @@ impl App {
             () = cancel.cancelled() => Err(CoreError::new(ErrorCode::Internal, "cancelled").with("cancelled", true)),
             r = bili23_api::parse::parse(&self.inner.api, &input, &opts) => r,
         };
+        match &result {
+            Ok(Outcome::Source(p)) => {
+                tracing::info!(page, url_kind = ?p.link_kind, items = p.root.items().len(), "source loaded");
+            }
+            Ok(_) => tracing::info!(page, "source loaded"),
+            Err(e) if e.context.contains_key("cancelled") => {}
+            Err(e) => {
+                tracing::warn!(page, code = %e.code, dev_message = %e.dev_message, "source failed");
+            }
+        }
         let mut hint = None;
         let outcome = {
             let mut sources = lock(&s.sources);

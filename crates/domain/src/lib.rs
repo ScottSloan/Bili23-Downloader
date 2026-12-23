@@ -62,10 +62,10 @@ pub use ids::{
     IdParseError, LoginId, MediaItemId, NodeId, NoticeId, OperationId, SessionId, SourceId, TaskId,
 };
 pub use library::{
-    AdoptReport, CheckScope, DedupAction, DedupCase, DedupPolicy, FileRole, FileState, FileView,
-    FindMovedReport, ItemDetail, ItemStatus, LibraryListItem, LibraryListQuery, LibraryPage,
-    LookupEntry, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView,
-    VariantKind, VariantProfile, VariantSummary, VariantView,
+    AdoptReport, CheckScope, DedupAction, DedupCase, DedupChoice, DedupPolicy, FileRole, FileState,
+    FileView, FindMovedReport, ItemDetail, ItemStatus, LibraryListItem, LibraryListQuery,
+    LibraryPage, LookupEntry, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome,
+    RevealTarget, RootView, VariantKind, VariantProfile, VariantSummary, VariantView,
 };
 pub use link::{
     AudioRef, BangumiRef, CheeseRef, LinkKind, LinkTarget, ListRef, RecognizedLink, VideoRef,

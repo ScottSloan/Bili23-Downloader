@@ -46,6 +46,7 @@ import { StatusBanner } from "./StatusBanner";
 import { NoticeCenter } from "./NoticeCenter";
 import { useClipboardWatch } from "./useClipboardWatch";
 import { LoginDialog } from "../dialogs/LoginDialog";
+import { UpdateDialog } from "../dialogs/UpdateDialog";
 import { FirstRunDialog } from "../dialogs/FirstRunDialog";
 import { AppMark } from "../components/AppMark";
 import { PAGE_PAD } from "../components/PageTitle";
@@ -352,6 +353,7 @@ export function AppShell() {
       <AppearanceDrawer />
       <LoginDialog />
       <FirstRunDialog hydrated={hydrated} />
+      <UpdateDialog />
     </div>
   );
 }

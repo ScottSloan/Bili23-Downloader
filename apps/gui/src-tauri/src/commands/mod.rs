@@ -108,6 +108,7 @@ macro_rules! all_commands {
             $crate::commands::task::task_resolve_conflicts,
             $crate::commands::task::task_default_output_dir,
             $crate::commands::library::library_lookup,
+            $crate::commands::library::library_dedup_cases,
             $crate::commands::library::library_item,
             $crate::commands::library::library_list,
             $crate::commands::library::library_check,

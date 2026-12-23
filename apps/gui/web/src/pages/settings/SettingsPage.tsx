@@ -47,7 +47,7 @@ import { save as saveFile } from "@tauri-apps/plugin-dialog";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useApp, useLoggedIn, useUi } from "../../store";
 import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/extras";
-import { DEDUP_ACTION_LABEL, DEDUP_CASES } from "../../model/dedup";
+import { DEDUP_ACTION_LABEL, useDedupCases } from "../../model/dedup";
 import { useConfig, useConfigOptional, useConfigValue } from "../../store/config";
 import { PaneItem, TwoPane } from "../../components/TwoPane";
 import { CONTROL_WIDTH, CONTROL_WIDTH_WIDE, OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
@@ -57,6 +57,7 @@ import { DirPicker, pickDirectory } from "../../components/DirPicker";
 import { useNotify } from "../../components/notify";
 import { clipboard, library, system, task } from "../../core/api";
 import { describeError, errorText } from "../../core/errors";
+import { checkUpdate } from "../../dialogs/UpdateDialog";
 import { ConfigTransfer } from "./ConfigTransfer";
 import { ProxyFields } from "./ProxyFields";
 import { AssStyleButton } from "./AssStyleDialog";
@@ -215,6 +216,7 @@ export function SettingsPage() {
   const defaultSelection = useConfigValue<"target" | "main" | "all" | "none">("parse.default_selection", "target");
   const restoreSessions = useConfigValue("parse.restore_sessions", false);
   const backgroundResolve = useConfigValue("parse.background_resolve", false);
+  const dedupCases = useDedupCases();
   const dedup = useConfigValue<Record<string, DedupAction>>("library.dedup", {});
   const proxyMode = useConfigValue<"system" | "disabled" | "manual">("network.proxy.mode", "system");
   // 选了"自定义"但还没填地址时 core 不接受，先只在界面上展开填写的位置
@@ -241,10 +243,9 @@ export function SettingsPage() {
   }, []);
 
   const [update, setUpdate] = useState<{ busy: boolean; info?: UpdateInfo; error?: string }>({ busy: false });
-  const checkUpdate = () => {
+  const runUpdateCheck = () => {
     setUpdate({ busy: true });
-    system
-      .checkUpdate(true)
+    checkUpdate(true)
       .then((info) => setUpdate({ busy: false, info }))
       .catch((e) => setUpdate({ busy: false, error: errorText(e) }));
   };
@@ -602,7 +603,7 @@ export function SettingsPage() {
         >
           <Button onClick={() => setPage("library")}>管理文件夹</Button>
         </Item>
-        {DEDUP_CASES.map((c) => (
+        {dedupCases.map((c) => (
           <Item key={c.key} label={c.label} desc="下载前检查">
             <Dd
               disabled={!configLoaded}
@@ -701,7 +702,7 @@ export function SettingsPage() {
               {update.error}
             </Text>
           )}
-          <Button disabled={update.busy} onClick={checkUpdate}>
+          <Button disabled={update.busy} onClick={runUpdateCheck}>
             检查更新
           </Button>
         </Item>

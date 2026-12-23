@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Link, Option, tokens } from "@fluentui/react-components";
 import type { ConflictDecision, DedupAction } from "../../core/types.gen";
 import type { Task } from "../../model/task";
-import { DEDUP_ACTION_LABEL, DEDUP_CASES, dedupCaseOf, type DedupCaseDef } from "../../model/dedup";
+import { DEDUP_ACTION_LABEL, type DedupCaseDef, useDedupCases } from "../../model/dedup";
 import { useConfig } from "../../store";
 import { useSurfaceMotion } from "../../theme/context";
 import { useNotify } from "../../components/notify";
@@ -45,8 +45,9 @@ export function ConflictDialog({ tasks, onClose, onResolve }: { tasks: Task[]; o
   const [choice, setChoice] = useState<Record<string, DedupAction>>({});
   const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState(false);
-  const groups = DEDUP_CASES.map((c) => ({ c, items: tasks.filter((t) => dedupCaseOf(t.question?.case)?.code === c.code) })).filter((g) => g.items.length);
-  const value = (c: DedupCaseDef) => choice[c.code] ?? answers(c)[0];
+  const cases = useDedupCases();
+  const groups = cases.map((c) => ({ c, items: tasks.filter((t) => t.question?.case === c.case) })).filter((g) => g.items.length);
+  const value = (c: DedupCaseDef) => choice[c.case] ?? answers(c)[0];
 
   const confirm = async () => {
     setBusy(true);
@@ -71,7 +72,7 @@ export function ConflictDialog({ tasks, onClose, onResolve }: { tasks: Task[]; o
             <OptionGroup>
               {groups.map(({ c, items }) => (
                 <OptionRow
-                  key={c.code}
+                  key={c.case}
                   label={`${c.label}（${items.length}）`}
                   desc={c.desc}
                   control={
@@ -79,7 +80,7 @@ export function ConflictDialog({ tasks, onClose, onResolve }: { tasks: Task[]; o
                       {...fitListbox}
                       value={DEDUP_ACTION_LABEL[value(c)]}
                       selectedOptions={[value(c)]}
-                      onOptionSelect={(_, d) => d.optionValue && setChoice({ ...choice, [c.code]: d.optionValue as DedupAction })}
+                      onOptionSelect={(_, d) => d.optionValue && setChoice({ ...choice, [c.case]: d.optionValue as DedupAction })}
                       style={{ minWidth: 0, width: CONTROL_WIDTH_WIDE }}
                     >
                       {answers(c).map((a) => (

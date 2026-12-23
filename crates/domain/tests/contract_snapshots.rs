@@ -177,6 +177,7 @@ fn dto_schemas() {
         d::RevealOutcome,
         d::AdoptReport,
         d::DedupPolicy,
+        d::DedupChoice,
         d::PathsView,
         d::ConfigChange,
         d::ConfigImport,

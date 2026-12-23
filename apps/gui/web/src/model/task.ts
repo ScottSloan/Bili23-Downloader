@@ -83,6 +83,10 @@ export interface Task {
   finalPath?: string;
   /** 封面地址（B 站图床，建任务时的快照） */
   cover?: string;
+  /** UP 主（建任务时的快照） */
+  uploader?: string;
+  /** 时长（秒） */
+  duration?: number;
   createdAt: number;
   completedAt?: number;
 }
@@ -103,8 +107,8 @@ function str(v: unknown): string | undefined {
 
 function warningText(v: unknown): string | undefined {
   if (!Array.isArray(v) || !v.length) return undefined;
-  const codes = v.map((w) => str(obj(w)?.code) ?? "").filter(Boolean);
-  return codes.length ? `完成，但有 ${v.length} 条警告（${codes.join("、")}）` : `完成，但有 ${v.length} 条警告`;
+  const texts = [...new Set(v.flatMap((w) => (str(obj(w)?.code) ? [describeError(w as CoreError)] : [])))];
+  return texts.length ? `完成，但有 ${v.length} 条警告：${texts.join("；")}` : `完成，但有 ${v.length} 条警告`;
 }
 
 const SKIP_TEXT: Record<string, string> = {
@@ -140,6 +144,8 @@ export function taskOf(t: TaskSummary): Task {
     interrupted: o.interrupted === true || undefined,
     finalPath: t.final_path ?? undefined,
     cover: t.cover ?? undefined,
+    uploader: t.uploader ?? undefined,
+    duration: t.duration ?? undefined,
     createdAt: t.created_at_ms,
     completedAt: t.completed_at_ms ?? undefined,
   };

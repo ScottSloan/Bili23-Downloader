@@ -805,6 +805,7 @@ CreateOptions?: CreateOptions
 CreateReport?: CreateReport
 DedupAction?: DedupAction
 DedupCase?: DedupCase
+DedupChoice?: DedupChoice
 Diagnostic?: Diagnostic
 DiagnosticsBundle?: DiagnosticsBundle
 DoctorReport?: DoctorReport
@@ -1263,6 +1264,26 @@ reused?: TaskId[]
  * 新任务，顺序与去重后的节点顺序相同
  */
 tasks: TaskId[]
+}
+/**
+ * 一种查重情形可以怎么处理：设置界面与查重问题的选项由它生成。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "DedupChoice".
+ */
+export interface DedupChoice {
+/**
+ * 允许的动作，按显示顺序
+ */
+actions: DedupAction[]
+/**
+ * 情形
+ */
+case: DedupCase
+/**
+ * 对应的配置键 `library.dedup.<key>`
+ */
+key: string
 }
 /**
  * 诊断包（`system.doctor_bundle`）。
@@ -3060,6 +3081,10 @@ created_at_ms: number
  */
 done_bytes: number
 /**
+ * 时长（秒；未知时省略）
+ */
+duration?: (number | null)
+/**
  * 最终路径（取流后定下，不含扩展名的基名；P4 起提供）
  */
 final_path?: (string | null)
@@ -3091,6 +3116,10 @@ title: string
  * 总字节数（取流后才知道）
  */
 total_bytes?: (number | null)
+/**
+ * UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）
+ */
+uploader?: (string | null)
 }
 /**
  * 一个任务的进度（`task.progress` 的载荷，按 tick 合并后批量推送）。

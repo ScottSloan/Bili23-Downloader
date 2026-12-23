@@ -22,6 +22,7 @@ import type {
   ExpandPolicy,
   GeetestResult,
   ImportResult,
+  DedupChoice,
   ItemDetail,
   LibraryListQuery,
   LibraryPage,
@@ -228,6 +229,7 @@ export const task = {
 
 export const library = {
   lookup: (source_keys: string[]) => call<LookupEntry[]>("library_lookup", { source_keys }),
+  dedupCases: () => call<DedupChoice[]>("library_dedup_cases"),
   item: (id_or_key: string) => call<ItemDetail>("library_item", { id_or_key }),
   list: (query: Partial<LibraryListQuery>) => call<LibraryPage>("library_list", { query }),
   check: (scope: CheckScope, force = false) => call<OperationId>("library_check", { scope, force }),

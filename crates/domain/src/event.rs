@@ -96,7 +96,9 @@ impl EventKind {
             Self::TaskCountsChanged | Self::ConfigChanged | Self::PaginationChanged => {
                 EventClass::Aggregate
             }
-            Self::Notice | Self::UpdateAvailable => EventClass::Notification,
+            Self::Notice | Self::UpdateAvailable | Self::TaskQueueDrained => {
+                EventClass::Notification
+            }
             Self::SourceAdded
             | Self::SourceStateChanged
             | Self::NodesAppended
@@ -105,7 +107,6 @@ impl EventKind {
             | Self::TasksCreated
             | Self::TaskStateChanged
             | Self::TasksRemoved
-            | Self::TaskQueueDrained
             | Self::AuthStateChanged
             | Self::LoginQrStateChanged
             | Self::NoticeDismissed

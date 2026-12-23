@@ -56,11 +56,11 @@ import { openPath } from "@tauri-apps/plugin-opener";
 import { useNotify } from "../../components/notify";
 import { ConflictDialog } from "./ConflictDialog";
 import { errorText } from "../../core/errors";
-import { dedupCaseOf } from "../../model/dedup";
+import { dedupLabelOf } from "../../model/dedup";
 import { PAGE_PAD, PageTitle } from "../../components/PageTitle";
 import { ACTIVE_STATUSES, ATTENTION_STATUSES, DONE_STATUSES, type Task } from "../../model/task";
 import type { TaskRejection } from "../../core/types.gen";
-import { fmtBytes, fmtTime, fmtWhen } from "../../util/format";
+import { fmtBytes, fmtDuration, fmtTime, fmtWhen } from "../../util/format";
 import { Cover, CoverPill } from "../../components/Cover";
 import { EmptyHint } from "../../components/EmptyHint";
 import { VirtualRows } from "../../components/VirtualRows";
@@ -136,6 +136,7 @@ const useStyles = makeStyles({
   // UP 主名放不下时截断，时间保持完整
   sub: { display: "flex", fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums" },
   when: { flexShrink: 0, whiteSpace: "pre" },
+  up: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "pre" },
   // 只显示一行：放不下的标签整个换到第二行并被裁掉，不会压扁或只露出半个；完整内容见悬停提示
   tags: { display: "flex", gap: "4px", flexWrap: "wrap", height: "16px", overflow: "hidden", marginTop: "2px" },
   tag: { flexShrink: 0, whiteSpace: "nowrap" },
@@ -297,11 +298,11 @@ function StatusCell({ t, onResolve }: { t: Task; onResolve: () => void }) {
     );
   }
   if (t.status === "awaiting") {
-    const c = dedupCaseOf(t.question?.case);
+    const label = dedupLabelOf(t.question?.case);
     return (
       <span className={s.result}>
         <Info20Regular color={tokens.colorStatusWarningForeground1} />
-        <span className={s.title}>{c ? `${c.label}，等待你的决定` : "等待你的决定"}</span>
+        <span className={s.title}>{label ? `${label}，等待你的决定` : "等待你的决定"}</span>
         <Link as="button" inline className={s.link} onClick={onResolve}>
           处理
         </Link>
@@ -723,12 +724,14 @@ export function DownloadsPage() {
                   <div className={s.thumb}>
                     <Cover url={r.t.cover} size="small" dim={r.t.status === "failed"} />
                     <CoverPill style={{ top: 4, left: 4 }}>{r.t.kind}</CoverPill>
+                    {r.t.duration && <CoverPill style={{ bottom: 4, right: 4 }}>{fmtDuration(r.t.duration)}</CoverPill>}
                   </div>
                   <div className={s.mid}>
                     <div className={s.taskTitle} title={r.t.title}>
                       {r.t.title}
                     </div>
                     <div className={s.sub} title={`加入于 ${fmtTime(r.t.createdAt)}`}>
+                      {r.t.uploader && <span className={s.up}>{r.t.uploader} · </span>}
                       <span className={s.when}>{`${fmtWhen(r.t.createdAt)} 加入`}</span>
                     </div>
                     <TaskTags t={r.t} />

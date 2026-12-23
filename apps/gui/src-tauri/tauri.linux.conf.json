@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "bili23",
+  "mainBinaryName": "bili23-gui",
+  "bundle": {
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/bili23.desktop"
+      },
+      "rpm": {
+        "desktopTemplate": "linux/bili23.desktop"
+      }
+    }
+  }
+}

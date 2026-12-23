@@ -500,6 +500,17 @@ impl Default for DedupPolicy {
     }
 }
 
+/// 一种查重情形可以怎么处理：设置界面与查重问题的选项由它生成。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DedupChoice {
+    /// 情形
+    pub case: DedupCase,
+    /// 对应的配置键 `library.dedup.<key>`
+    pub key: String,
+    /// 允许的动作，按显示顺序
+    pub actions: Vec<DedupAction>,
+}
+
 impl DedupCase {
     /// 这种情形下可以选的动作（配置、`--on-exists` 与 `task.resolve_conflicts` 的回答都按它校验，草案 03 §6.2）。
     pub const fn allowed_actions(self) -> &'static [DedupAction] {
@@ -511,6 +522,31 @@ impl DedupCase {
             Self::Missing => &[A::Proceed, A::Skip, A::FindFirst],
             Self::Unreachable => &[A::Ask, A::Skip, A::DownloadAnyway],
         }
+    }
+
+    /// 对应的配置键 `library.dedup.<键>`；不可配置的情形为 `None`。
+    pub const fn config_key(self) -> Option<&'static str> {
+        match self {
+            Self::NotInLibrary => None,
+            Self::SameVariantPresent => Some("same_variant"),
+            Self::OtherVariant => Some("other_variant"),
+            Self::Missing => Some("missing"),
+            Self::Unreachable => Some("unreachable"),
+        }
+    }
+
+    /// 可以配置策略的各种情形与允许的动作（`library.dedup_cases`）。
+    pub fn choices() -> Vec<DedupChoice> {
+        Self::ALL
+            .iter()
+            .filter_map(|c| {
+                Some(DedupChoice {
+                    case: *c,
+                    key: c.config_key()?.to_owned(),
+                    actions: c.allowed_actions().to_vec(),
+                })
+            })
+            .collect()
     }
 
     /// `action` 是否可以用于这种情形。
@@ -707,6 +743,11 @@ mod tests {
                 assert!(case.allows(*a));
             }
         }
+        // 每种可配置的情形都对应 `DedupPolicy` 的一个字段
+        let policy = serde_json::to_value(DedupPolicy::default()).unwrap();
+        let keys: Vec<_> = DedupCase::choices().into_iter().map(|c| c.key).collect();
+        assert_eq!(keys.len(), policy.as_object().unwrap().len());
+        assert!(keys.iter().all(|k| policy.get(k).is_some()));
         let bad = DedupPolicy {
             other_variant: A::Overwrite,
             ..DedupPolicy::default()
