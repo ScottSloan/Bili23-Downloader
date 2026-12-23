@@ -2236,6 +2236,107 @@
         }
       ]
     },
+    "FollowEntry": {
+      "description": "登录账号追的一部番剧或影视（`account.follows`；只读本人数据，ADR-000 R6）。",
+      "properties": {
+        "cover": {
+          "description": "封面地址",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "latest": {
+          "description": "更新到哪一集（接口原文，例如\"全 12 话\"）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "progress": {
+          "description": "看到哪里（接口原文）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "season_id": {
+          "description": "季的 ID（ssid）",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "season_type": {
+          "description": "类型的名称（接口原文，例如\"番剧\"\"电影\"）",
+          "type": "string"
+        },
+        "title": {
+          "description": "标题",
+          "type": "string"
+        },
+        "url": {
+          "description": "解析用的链接",
+          "type": "string"
+        }
+      },
+      "required": [
+        "season_id",
+        "title",
+        "season_type",
+        "url"
+      ],
+      "type": "object"
+    },
+    "FollowKind": {
+      "description": "追番列表的两类（`account.follows`）。",
+      "oneOf": [
+        {
+          "const": "bangumi",
+          "description": "追番（番剧、国创）",
+          "type": "string"
+        },
+        {
+          "const": "cinema",
+          "description": "追剧（电影、电视剧、纪录片、综艺等）",
+          "type": "string"
+        }
+      ]
+    },
+    "FollowPage": {
+      "description": "追番列表的一页（`account.follows`）。",
+      "properties": {
+        "entries": {
+          "description": "这一页的内容",
+          "items": {
+            "$ref": "#/definitions/FollowEntry"
+          },
+          "type": "array"
+        },
+        "has_more": {
+          "description": "后面还有没有",
+          "type": "boolean"
+        },
+        "page": {
+          "description": "页码，从 1 开始",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "总数",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "entries",
+        "page",
+        "total",
+        "has_more"
+      ],
+      "type": "object"
+    },
     "FormatErrorKind": {
       "description": "格式化器链的错误（稳定代码）。",
       "oneOf": [
@@ -6625,6 +6726,12 @@
     },
     "FolderKind": {
       "$ref": "#/definitions/FolderKind"
+    },
+    "FollowKind": {
+      "$ref": "#/definitions/FollowKind"
+    },
+    "FollowPage": {
+      "$ref": "#/definitions/FollowPage"
     },
     "Formatter": {
       "$ref": "#/definitions/Formatter"

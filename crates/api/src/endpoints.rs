@@ -163,6 +163,8 @@ pub const GO_URL: &str = "https://www.bilibili.com/";
 pub const VIDEO_PAGE: &str = "https://www.bilibili.com/video/";
 /// 番剧：`BANGUMI_EP_PAGE + ep_id`
 pub const BANGUMI_EP_PAGE: &str = "https://www.bilibili.com/bangumi/play/ep";
+/// 番剧的一季：`BANGUMI_SS_PAGE + season_id`
+pub const BANGUMI_SS_PAGE: &str = "https://www.bilibili.com/bangumi/play/ss";
 /// 课堂：`CHEESE_PAGE + ep_id`（2.x `episode/cheese.py:69`）
 pub const CHEESE_PAGE: &str = "https://www.bilibili.com/cheese/play/";
 /// 音频：`AUDIO_PAGE + sid`（2.x `episode/audio.py:48`）

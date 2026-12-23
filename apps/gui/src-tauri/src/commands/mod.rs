@@ -54,6 +54,7 @@ macro_rules! all_commands {
             $crate::commands::config::proxy_password_set,
             $crate::commands::login::login_status,
             $crate::commands::login::account_folders,
+            $crate::commands::login::account_follows,
             $crate::commands::login::login_qr_start,
             $crate::commands::login::login_qr_cancel,
             $crate::commands::login::login_captcha_start,

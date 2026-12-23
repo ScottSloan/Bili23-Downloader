@@ -244,6 +244,13 @@ export type ExpandPolicy = ("natural" | "target_only")
  */
 export type FolderKind = ("favorites" | "collected_favorites" | "season")
 /**
+ * 追番列表的两类（`account.follows`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "FollowKind".
+ */
+export type FollowKind = ("bangumi" | "cinema")
+/**
  * 格式化器（草案 02 §3）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -800,6 +807,8 @@ ExpandPolicy?: ExpandPolicy
 FindMovedReport?: FindMovedReport
 FolderEntry?: FolderEntry
 FolderKind?: FolderKind
+FollowKind?: FollowKind
+FollowPage?: FollowPage
 Formatter?: Formatter
 Fragment?: Fragment
 GeetestResult?: GeetestResult
@@ -1366,6 +1375,66 @@ media_count: number
  * 创建者（订阅的收藏夹与合集）
  */
 owner?: (string | null)
+/**
+ * 标题
+ */
+title: string
+/**
+ * 解析用的链接
+ */
+url: string
+}
+/**
+ * 追番列表的一页（`account.follows`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "FollowPage".
+ */
+export interface FollowPage {
+/**
+ * 这一页的内容
+ */
+entries: FollowEntry[]
+/**
+ * 后面还有没有
+ */
+has_more: boolean
+/**
+ * 页码，从 1 开始
+ */
+page: number
+/**
+ * 总数
+ */
+total: number
+}
+/**
+ * 登录账号追的一部番剧或影视（`account.follows`；只读本人数据，ADR-000 R6）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "FollowEntry".
+ */
+export interface FollowEntry {
+/**
+ * 封面地址
+ */
+cover?: (string | null)
+/**
+ * 更新到哪一集（接口原文，例如"全 12 话"）
+ */
+latest?: (string | null)
+/**
+ * 看到哪里（接口原文）
+ */
+progress?: (string | null)
+/**
+ * 季的 ID（ssid）
+ */
+season_id: number
+/**
+ * 类型的名称（接口原文，例如"番剧""电影"）
+ */
+season_type: string
 /**
  * 标题
  */

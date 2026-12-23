@@ -474,3 +474,21 @@ async fn proxy_password_only_in_secret_store() {
     a.set_proxy_password(None).await.unwrap();
     assert!(!a.proxy_password_saved().await.unwrap());
 }
+
+/// 账号侧列表只查登录账号自己的数据：没有登录时直接报错，不发请求。
+#[tokio::test]
+async fn account_lists_require_login() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = app(tmp.path(), None);
+    assert_eq!(
+        a.account_folders().await.unwrap_err().code,
+        ErrorCode::AuthRequired
+    );
+    assert_eq!(
+        a.account_follows(bili23_domain::FollowKind::Bangumi, 1)
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::AuthRequired
+    );
+}

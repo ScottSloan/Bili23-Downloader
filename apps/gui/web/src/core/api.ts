@@ -5,6 +5,8 @@
 import { call } from "./invoke";
 import type {
   FolderEntry,
+  FollowKind,
+  FollowPage,
   AddSourcesResult,
   AppStatus,
   AuthStatus,
@@ -141,6 +143,8 @@ export const naming = {
 export const account = {
   /** 自己的收藏夹，以及订阅的收藏夹、合集 */
   folders: () => call<FolderEntry[]>("account_folders"),
+  /** 自己的追番、追剧，按页取（从 1 开始） */
+  follows: (kind: FollowKind, page: number) => call<FollowPage>("account_follows", { kind, page }),
 };
 
 export const login = {

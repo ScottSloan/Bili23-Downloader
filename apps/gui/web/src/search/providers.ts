@@ -4,10 +4,11 @@
  * 分级返回：本地就有的内容立即返回；需要查询的内容（`async`）陆续返回，先到先显示，后到的分组追加在下方，
  * 不打乱已显示的结果（键盘高亮位置也不会跳）。
  *
- * 【未接入】账号的收藏夹列表（P5-08，见 docs/phases/P5-backend-gaps.md），所以没有"收藏"分组。
+ * "收藏"分组搜登录账号的收藏夹、订阅，以及起始页上已经取到的追番追剧（追番要翻很多页，不为搜索去逐页取）。
  */
-import { useApp, useDownloads, useParse, useUi, type Page } from "../store";
+import { useAccount, useApp, useDownloads, useParse, useUi, type Page } from "../store";
 import { library, parse } from "../core/api";
+import type { FolderKind } from "../core/types.gen";
 import { leaves, type ParseItem, type ParseSession } from "../model/parse";
 
 export type GroupId = "link" | "command" | "setting" | "tab" | "parseItem" | "task" | "favorite" | "library";
@@ -306,6 +307,40 @@ const taskProvider: Provider = {
 const CONTENT_LABEL: Record<string, string> = { ugc: "视频", pgc: "番剧", cheese: "课程", lesson: "课程", audio: "音频" };
 const STATUS_LABEL: Record<string, string> = { complete: "完整", partial: "部分下载", missing: "文件缺失", unreachable: "磁盘未接入" };
 
+const FOLDER_LABEL: Record<FolderKind, string> = { favorites: "收藏夹", collected_favorites: "订阅的收藏夹", season: "订阅的合集" };
+
+/** 登录账号的收藏夹、订阅与追番：选中后在新标签页中解析 */
+const favoriteProvider: Provider = {
+  group: "favorite",
+  label: "收藏",
+  async: true,
+  search: async (q) => {
+    if (!q || !useApp.getState().auth?.logged_in) return [];
+    await useAccount.getState().loadFolders();
+    const { folders, follows } = useAccount.getState();
+    const all = [
+      ...(folders ?? []).map((f) => ({ id: `${f.kind}-${f.id}`, title: f.title, sub: `${FOLDER_LABEL[f.kind]} · ${f.media_count} 个内容`, owner: f.owner ?? "", url: f.url })),
+      ...Object.values(follows)
+        .flatMap((x) => x?.entries ?? [])
+        .map((f) => ({ id: `ss-${f.season_id}`, title: f.title, sub: f.season_type, owner: "", url: f.url })),
+    ];
+    return rank(all, q, (x) => [x.title, x.owner]).map((x) => ({
+      id: `fav-${x.id}`,
+      group: "favorite" as const,
+      title: x.title,
+      sub: x.sub,
+      icon: "star",
+      run: () => {
+        void useParse
+          .getState()
+          .openUrl(x.url)
+          .catch((e: unknown) => console.warn("无法开始解析", e));
+        useUi.getState().setPage("parse");
+      },
+    }));
+  },
+};
+
 /** 媒体库：core 的 `library.list`（按标题搜索） */
 const libraryProvider: Provider = {
   group: "library",
@@ -329,7 +364,7 @@ const libraryProvider: Provider = {
 };
 
 /** 按"返回快慢"排列：先到的在上，后到的追加在下方 */
-export const PROVIDERS: Provider[] = [commandProvider, settingProvider, tabProvider, parseItemProvider, taskProvider, libraryProvider];
+export const PROVIDERS: Provider[] = [commandProvider, settingProvider, tabProvider, parseItemProvider, taskProvider, libraryProvider, favoriteProvider];
 
 /** 输入里的链接与编号（可以是带标题的分享文案），由 core 识别 */
 export async function linkResult(q: string): Promise<SearchResult | null> {

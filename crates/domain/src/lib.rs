@@ -49,7 +49,8 @@ pub mod system;
 pub mod task;
 
 pub use account::{
-    AuthStatus, Captcha, FolderEntry, FolderKind, GeetestResult, QrStart, SizeClass, SmsSent,
+    AuthStatus, Captcha, FolderEntry, FolderKind, FollowEntry, FollowKind, FollowPage,
+    GeetestResult, QrStart, SizeClass, SmsSent,
 };
 pub use content::{
     Availability, ContentKind, ItemFlags, NamingContext, NodeKind, Resolution, Shape, SourceKind,

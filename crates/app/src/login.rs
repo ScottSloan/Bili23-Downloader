@@ -3,7 +3,7 @@
 //! 3.0 只有一个活跃账号（P2 清单 Q2）：凭据存在系统凭据库的 `account:{uid}`，当前 uid 记在 `device.json`。
 
 use bili23_api::auth::{self, Captcha, CredentialVault as _, GeetestResult, NavInfo, QrState};
-use bili23_domain::{AuthStatus, FolderEntry, QrStart, SmsSent};
+use bili23_domain::{AuthStatus, FolderEntry, FollowKind, FollowPage, QrStart, SmsSent};
 use bili23_domain::{CoreError, ErrorCode, EventKind, LoginId, Scope};
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
@@ -64,13 +64,7 @@ impl App {
     ///
     /// 未登录（`AUTH_REQUIRED`）；取收藏夹列表时的网络与接口错误。
     pub async fn account_folders(&self) -> Result<Vec<FolderEntry>, CoreError> {
-        let uid = self
-            .inner
-            .api
-            .cookies()
-            .credentials()
-            .and_then(|c| c.dede_user_id.parse::<u64>().ok())
-            .ok_or_else(|| CoreError::new(ErrorCode::AuthRequired, "not logged in"))?;
+        let uid = self.own_uid()?;
         let api = &self.inner.api;
         let (created, collected) = tokio::join!(
             bili23_api::account::created_folders(api, uid),
@@ -82,6 +76,29 @@ impl App {
             Err(e) => tracing::warn!(code = %e.code, "订阅列表取不到：{}", e.dev_message),
         }
         Ok(out)
+    }
+
+    /// `account.follows`：登录账号自己的追番或追剧，按页取（`page` 从 1 开始）。
+    ///
+    /// # Errors
+    ///
+    /// 未登录（`AUTH_REQUIRED`）、接口错误。
+    pub async fn account_follows(
+        &self,
+        kind: FollowKind,
+        page: u32,
+    ) -> Result<FollowPage, CoreError> {
+        bili23_api::account::follows(&self.inner.api, self.own_uid()?, kind, page).await
+    }
+
+    /// 登录账号的 uid。
+    fn own_uid(&self) -> Result<u64, CoreError> {
+        self.inner
+            .api
+            .cookies()
+            .credentials()
+            .and_then(|c| c.dede_user_id.parse().ok())
+            .ok_or_else(|| CoreError::new(ErrorCode::AuthRequired, "not logged in"))
     }
 
     /// 凭据已写进 Cookie 存储之后：存凭据库、记当前账号、取账号信息并发出 `auth.state_changed`。

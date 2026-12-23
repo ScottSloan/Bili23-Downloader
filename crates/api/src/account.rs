@@ -1,9 +1,9 @@
-//! 登录账号自己的收藏夹与订阅（P11、P12；2.x `parse/parser/favorite.py`）。
+//! 登录账号自己的收藏夹、订阅与追番（P11～P13；2.x `parse/parser/favorite.py`）。
 //!
 //! 只查询本人的 uid（ADR-000 R6：不批量采集他人的非公开数据）。每一项给出可以直接解析的链接：
 //! 收藏夹为 `space.bilibili.com/{mid}/favlist?fid={id}`，合集为 `space.bilibili.com/{mid}/lists/{id}?type=season`。
 
-use bili23_domain::{CoreError, FolderEntry, FolderKind};
+use bili23_domain::{CoreError, FolderEntry, FolderKind, FollowEntry, FollowKind, FollowPage};
 use serde_json::Value;
 
 use crate::endpoints;
@@ -12,6 +12,9 @@ use crate::parse::build::{arr, s, schema, u};
 
 /// 订阅列表一次取的条数（2.x `favorite.py:55` 的 `ps=50`）。
 const COLLECTED_PAGE_SIZE: i64 = 50;
+
+/// 追番列表每页的条数（2.x `favorite.py:69` 的 `ps=24`，与网页一致）。
+const FOLLOW_PAGE_SIZE: u32 = 24;
 
 /// `data.list[].type`：合集（其余按收藏夹处理）。
 const TYPE_SEASON: u64 = 21;
@@ -45,6 +48,38 @@ pub async fn collected(api: &ApiClient, uid: u64) -> Result<Vec<FolderEntry>, Co
     let v = api.json(&req).await?;
     let data = v.get("data").ok_or_else(|| schema("P12", "missing data"))?;
     Ok(build_collected(data))
+}
+
+/// 本人的追番或追剧（P13），`page` 从 1 开始。
+///
+/// # Errors
+///
+/// 未登录（`AUTH_REQUIRED`）、接口错误、结构不符。
+pub async fn follows(
+    api: &ApiClient,
+    uid: u64,
+    kind: FollowKind,
+    page: u32,
+) -> Result<FollowPage, CoreError> {
+    let page = page.max(1);
+    let req = ApiRequest::new(&endpoints::BANGUMI_FOLLOW)
+        .param("vmid", uid.to_string())
+        .param(
+            "type",
+            match kind {
+                FollowKind::Bangumi => 1,
+                FollowKind::Cinema => 2,
+            },
+        )
+        .param("follow_status", 0)
+        .param("pn", i64::from(page))
+        .param("ps", i64::from(FOLLOW_PAGE_SIZE))
+        // 参数名就是这样拼的（R5 P13）
+        .param("playform", "web")
+        .param("web_location", "333.1387");
+    let v = api.json(&req).await?;
+    let data = v.get("data").ok_or_else(|| schema("P13", "missing data"))?;
+    Ok(build_follows(data, page))
 }
 
 fn non_empty(v: String) -> Option<String> {
@@ -108,12 +143,56 @@ pub fn build_collected(data: &Value) -> Vec<FolderEntry> {
         .collect()
 }
 
+/// 由 P13 的 `data` 得到一页追番。
+pub fn build_follows(data: &Value, page: u32) -> FollowPage {
+    let total = u(data, "total");
+    FollowPage {
+        entries: arr(data, "list")
+            .iter()
+            .filter(|f| u(f, "season_id") != 0)
+            .map(|f| FollowEntry {
+                season_id: u(f, "season_id"),
+                title: s(f, "title"),
+                season_type: s(f, "season_type_name"),
+                latest: f.get("new_ep").and_then(|e| non_empty(s(e, "index_show"))),
+                progress: non_empty(s(f, "progress")),
+                cover: non_empty(s(f, "cover")),
+                url: format!("{}{}", endpoints::BANGUMI_SS_PAGE, u(f, "season_id")),
+            })
+            .collect(),
+        page,
+        total,
+        has_more: u64::from(page) * u64::from(FOLLOW_PAGE_SIZE) < total,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::url::recognize;
     use bili23_domain::LinkTarget;
     use serde_json::json;
+
+    #[test]
+    fn follow_page() {
+        let data = json!({"total": 25, "list": [
+            {"season_id": 101, "title": "番剧甲", "season_type_name": "番剧", "new_ep": {"index_show": "全12话"}, "progress": "看到第3话", "cover": "c"},
+            {"season_id": 102, "title": "电影乙", "season_type_name": "电影", "progress": ""},
+        ]});
+        let p = build_follows(&data, 1);
+        assert!(p.has_more && !build_follows(&data, 2).has_more);
+        assert_eq!(p.entries[0].latest.as_deref(), Some("全12话"));
+        assert_eq!(
+            (&p.entries[1].latest, &p.entries[1].progress),
+            (&None, &None)
+        );
+        assert!(matches!(
+            recognize(&p.entries[0].url).unwrap().target,
+            LinkTarget::Bangumi { .. }
+        ));
+        let empty = build_follows(&json!({"total": 0, "list": null}), 1);
+        assert!(empty.entries.is_empty() && !empty.has_more);
+    }
 
     #[test]
     fn created_and_collected() {

@@ -1,7 +1,7 @@
 //! `login.*`：扫码、短信（极验在 `WebView` 中完成）、导入 Cookie、退出。扫码的状态经 `login.qr_state_changed` 事件推送。
 
 use bili23_app::{AuthStatus, Captcha, GeetestResult, QrStart, SmsSent};
-use bili23_domain::{FolderEntry, LoginId};
+use bili23_domain::{FolderEntry, FollowKind, FollowPage, LoginId};
 use serde::Serialize;
 use tauri::State;
 
@@ -24,6 +24,16 @@ pub async fn login_status(core: State<'_, Core>) -> CmdResult<AuthStatus> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn account_folders(core: State<'_, Core>) -> CmdResult<Vec<FolderEntry>> {
     core.app()?.account_folders().await
+}
+
+/// `account.follows`：登录账号自己的追番或追剧（按页）。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn account_follows(
+    core: State<'_, Core>,
+    kind: FollowKind,
+    page: u32,
+) -> CmdResult<FollowPage> {
+    core.app()?.account_follows(kind, page).await
 }
 
 #[tauri::command(rename_all = "snake_case")]

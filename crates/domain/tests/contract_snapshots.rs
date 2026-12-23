@@ -146,6 +146,7 @@ fn dto_schemas() {
         d::Captcha,
         d::GeetestResult,
         d::FolderEntry,
+        d::FollowPage,
         d::SessionSummary,
         d::SessionSnapshot,
         d::SelectionResult,
