@@ -38,6 +38,15 @@ impl Transport for Rewriting {
             if req.url.contains("/x/player/wbi/playurl") {
                 return Ok(WireResponse::ok(Payload::Json(self.playurl.clone())));
             }
+            if req.url.contains("/pgc/player/web/playurl") {
+                let mut v = self.playurl.clone();
+                v["result"] = v["data"].take();
+                return Ok(WireResponse::ok(Payload::Json(v)));
+            }
+            // 番剧的海报
+            if req.url.contains("/bfs/bangumi/") {
+                return Ok(WireResponse::ok(Payload::Bytes(b"poster".to_vec())));
+            }
             // 没有录制的请求（附加内容的接口、封面图片）按接口的"资源不存在"作答，附加内容据此降级
             match self.replay.execute(req).await {
                 Ok(r) => Ok(r),
@@ -586,4 +595,88 @@ cover = true
     assert!(!info.damaged && info.duration_ms > 0 && info.audio.len() == 1);
     assert_eq!(info.source_key.as_deref(), Some(task.source_key.as_str()));
     app.shutdown(Duration::from_secs(2)).await;
+}
+
+/// 番剧开了 NFO：`tvshow.nfo` 旁边写 `poster.jpg`，都登记到这一季；下一集不覆盖用户换过的海报。
+#[tokio::test(flavor = "multi_thread")]
+async fn season_poster() {
+    bili23_testkit::require_fixtures!("api/anon");
+    if !ffmpeg_available() {
+        eprintln!("跳过：没有 FFmpeg");
+        return;
+    }
+    let cdn = FakeCdn::start(&["a", "b"]).await;
+    for (name, file) in [("v.m4s", "v_avc.m4s"), ("a.m4s", "a_aac.m4s")] {
+        cdn.put(name, std::fs::read(inputs().join(file)).unwrap(), None);
+    }
+    let replay_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/api/anon");
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    std::fs::create_dir_all(dir.join("config")).unwrap();
+    std::fs::write(
+        dir.join("config").join("config.toml"),
+        "schema_version = 1\n[download]\ncdn_mirrors = []\n[extras]\nnfo = true\n",
+    )
+    .unwrap();
+    let app = App::start(AppOptions {
+        data_dir: Some(dir.to_path_buf()),
+        locale: "zh-CN".into(),
+        secrets: Some(Arc::new(MemoryStore::default())),
+        transport: Some(Arc::new(Rewriting {
+            replay: ReplayTransport::open(&replay_root).unwrap(),
+            playurl: recorded_playurl(&cdn),
+        })),
+        ..AppOptions::default()
+    })
+    .unwrap();
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(
+            s,
+            vec!["https://www.bilibili.com/bangumi/play/ss28324".into()],
+        )
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(30), app.wait_operation(op))
+        .await
+        .unwrap();
+    let snap = app
+        .session_snapshot(s, Projection::Items, None)
+        .await
+        .unwrap();
+    let nodes: Vec<_> = snap
+        .nodes
+        .iter()
+        .filter(|n| n.item.is_some())
+        .map(|n| n.node_id)
+        .take(2)
+        .collect();
+    let mut changed = app.subscribe(
+        Filter {
+            kinds: vec![EventKind::TaskStateChanged],
+            ..Filter::default()
+        },
+        None,
+    );
+    let mut poster = PathBuf::new();
+    for (i, node) in nodes.into_iter().enumerate() {
+        let options = CreateOptions {
+            output_dir: Some(dir.join("downloads")),
+            ..CreateOptions::default()
+        };
+        let id = app.task_create(s, vec![node], options).await.unwrap().tasks[0];
+        wait_state(&mut changed, id, TaskState::Completed).await;
+        let key = app.task_get(id).await.unwrap().unwrap().source_key;
+        let item = app.library_item(&key).await.unwrap();
+        let shared = app.library_work(&item.work_id).await.unwrap().files;
+        let roles: Vec<String> = shared.iter().map(|f| f.role.to_string()).collect();
+        assert_eq!(roles, ["tvshow_nfo", "poster"], "{shared:?}");
+        if i == 0 {
+            poster = PathBuf::from(&shared[1].path);
+            assert_eq!(std::fs::read(&poster).unwrap(), b"poster");
+            assert_eq!(poster.file_name().unwrap(), "poster.jpg");
+            std::fs::write(&poster, b"mine").unwrap();
+        }
+    }
+    assert_eq!(std::fs::read(&poster).unwrap(), b"mine");
 }

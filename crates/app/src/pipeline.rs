@@ -1400,7 +1400,7 @@ impl TaskPipeline for AppPipeline {
 }
 
 /// 把附加内容另存到成品旁边（草案 02 §6 的产物组：与主文件同一个基名），返回写出的文件与角色。
-/// 写不了的项记为警告（#488）。`tvshow.nfo` 已存在时不覆盖（它被同一季的条目共用）。
+/// 写不了的项记为警告（#488）。`tvshow.nfo`、`poster.jpg` 已存在时不覆盖（它们被同一季的条目共用）。
 #[allow(clippy::too_many_lines)] // 每种附加内容一段，按产物组的顺序排列
 async fn write_extras(
     app: &App,
@@ -1548,6 +1548,10 @@ async fn write_extras(
                                 group.clone(),
                             ));
                         }
+                        if let Some(bytes) = poster(app, &dir, &meta, warnings).await {
+                            let name = bili23_naming::group::POSTER.to_owned();
+                            pending.push(write(name, bytes, FileRole::Poster, group.clone()));
+                        }
                     }
                 }
             }
@@ -1566,6 +1570,30 @@ async fn write_extras(
         }
     }
     out
+}
+
+/// `tvshow.nfo` 旁边的海报，供 Jellyfin、Kodi 使用。已有 `poster.jpg`（可能是用户自己放的）或没有海报地址时为 `None`；
+/// 取不到时记为警告。
+async fn poster(
+    app: &App,
+    dir: &Path,
+    meta: &Json,
+    warnings: &mut Vec<CoreError>,
+) -> Option<Vec<u8>> {
+    let url = meta.get("poster")?.as_str().filter(|u| !u.is_empty())?;
+    if tokio::fs::metadata(dir.join(bili23_naming::group::POSTER))
+        .await
+        .is_ok()
+    {
+        return None;
+    }
+    match bili23_api::extras::fetch_cover(&app.inner.api, url, "jpg").await {
+        Ok(bytes) => Some(bytes),
+        Err(e) => {
+            warnings.push(e.with("extra", "poster"));
+            None
+        }
+    }
 }
 
 /// 两份任务参数表达的是不是同一个意图：输出目录、流偏好、流选择、附加内容、后处理、查重策略、
