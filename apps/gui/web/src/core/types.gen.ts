@@ -486,6 +486,13 @@ export type ItemAccess = ("allowed" | "restricted" | "invalid")
  */
 export type Availability = ("available" | "expired" | "needs_login" | "paid_only" | "vip_only" | "charge_only" | "region_locked" | "unknown")
 /**
+ * 条目标记，按名字以 ` | ` 连接，例如 `PREVIEW | TRIAL`；没有标记时为空串
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ItemFlags".
+ */
+export type ItemFlags = string
+/**
  * 条目形态（替代 NORMAL / PART / INTERACTIVE 位）。分P序号放在条目的 `part_number` 字段中。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -623,6 +630,13 @@ target: "file"
  */
 export type NumberAlias = ("order" | "index_in_group" | "episode_number" | "batch_index")
 /**
+ * 互动视频剧情图的探查状态（草案 01 §8）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ExploreStatus".
+ */
+export type ExploreStatus = ("unexplored" | "exploring" | "partial" | "complete")
+/**
  * 13 类链接。代码与 2.x 的解析类型标识一致（`util/common/data/url_pattern.py:4-24`）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -656,12 +670,12 @@ state: "located"
 state: "unresolvable"
 })
 /**
- * 封面缩略图的尺寸档位（`cover.thumbnail`）。只分三档，避免同一张图存出很多尺寸。
+ * 封面缩略图的尺寸档位（`cover.thumbnail`）。只分几档，避免同一张图存出很多尺寸。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
  * via the `definition` "SizeClass".
  */
-export type SizeClass = ("small" | "medium" | "large")
+export type SizeClass = ("small" | "medium" | "large" | "original")
 /**
  * 音频编码。
  * 
@@ -2073,6 +2087,10 @@ fav_multi_part: boolean
  */
 favtime: number
 /**
+ * 由接口字段得出的标记（预告、试看、合作、充电专属）；一个条目可以有多个，角标只有一个
+ */
+flags?: ItemFlags
+/**
  * 属于合集
  */
 in_collection: boolean
@@ -2673,6 +2691,10 @@ exhausted: boolean
  */
 input: string
 /**
+ * 互动视频的探查情况；其他来源省略
+ */
+interactive?: (InteractiveState | null)
+/**
  * 已加载的条目数
  */
 item_count: number
@@ -2725,6 +2747,26 @@ total_items?: (number | null)
  * 展开短链、活动页后的链接
  */
 url: string
+}
+/**
+ * 互动视频来源的探查情况。刷新界面、恢复会话之后也能看出来源需要探查。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "InteractiveState".
+ */
+export interface InteractiveState {
+/**
+ * 剧情图根分组的节点 ID，探查时传入
+ */
+node_id: NodeId
+/**
+ * 正在进行的探查，可以取消
+ */
+operation_id?: (OperationId | null)
+/**
+ * 状态
+ */
+status: ExploreStatus
 }
 /**
  * 会话的摘要（`parse.list_sessions`）。

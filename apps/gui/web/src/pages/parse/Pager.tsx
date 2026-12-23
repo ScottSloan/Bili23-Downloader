@@ -3,10 +3,10 @@
  * 「上一页 1 … 4 5 [6] 7 8 … 60 下一页 共 60 页，跳至 [ ] 页」，外加"加载全部"。
  *
  * 列表一次只显示当前页（`useParse.page`），翻到还没加载的页时由 core 加载（`parse.load_page`）；
- * 勾选跨页保留。不知道总页数的来源（接口不给总数）只有上一页 / 下一页。
+ * 勾选跨页保留。"加载指定页"连续加载其中一段（`parse.load_range`），连续加载时可以取消。不知道总页数的来源（接口不给总数）只有上一页 / 下一页。
  */
 import { useState, type KeyboardEvent } from "react";
-import { Button, Input, Spinner, Text, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { Button, Input, Popover, PopoverSurface, PopoverTrigger, Spinner, Text, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { ChevronLeft16Regular, ChevronRight16Regular } from "@fluentui/react-icons";
 import type { ParseSession, ParseSource } from "../../model/parse";
 import { LOAD_ALL_CAP, useParse } from "../../store";
@@ -19,6 +19,8 @@ const useStyles = makeStyles({
   gap: { color: tokens.colorNeutralForeground3, paddingLeft: "2px", paddingRight: "2px", userSelect: "none" },
   muted: { color: tokens.colorNeutralForeground3, whiteSpace: "nowrap" },
   jump: { width: "56px" },
+  range: { display: "grid", gap: "10px" },
+  rangeRow: { display: "flex", alignItems: "center", gap: "6px" },
 });
 
 /** 当前看的页：没有记录时取已加载的最小页码；0 = 连起来看全部已加载的页 */
@@ -46,17 +48,86 @@ export function pageSlots(cur: number, total: number): (number | "gap")[] {
   return out;
 }
 
+/** 加载其中一段页码。默认从第一个没加载的页到最后一页（一次最多 LOAD_ALL_CAP 页） */
+function RangeButton({ src, onLoad }: { src: ParseSource; onLoad: (from: number, to: number) => void }) {
+  const s = useStyles();
+  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const total = src.pagesTotal;
+  const a = Number(from);
+  const b = Number(to);
+  const problem = a < 1 || b < 1 || (total !== undefined && Math.max(a, b) > total) ? (total !== undefined ? `页码应在 1 到 ${total} 之间` : "页码从 1 开始") : a > b ? "起始页不能大于结束页" : b - a >= LOAD_ALL_CAP ? `一次最多加载 ${LOAD_ALL_CAP} 页` : undefined;
+  const submit = () => {
+    if (problem) return;
+    setOpen(false);
+    onLoad(a, b);
+  };
+  const onEnter = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    submit();
+  };
+  const field = (label: string, value: string, set: (v: string) => void) => (
+    <Input size="small" className={s.jump} value={value} inputMode="numeric" aria-label={label} onChange={(_, d) => set(d.value.replace(/\D/g, ""))} onKeyDown={onEnter} />
+  );
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(_, d) => {
+        if (d.open) {
+          let next = 1;
+          while (src.loadedPages.includes(next)) next++;
+          setFrom(String(next));
+          setTo(String(Math.min(total ?? next, next + LOAD_ALL_CAP - 1)));
+        }
+        setOpen(d.open);
+      }}
+      trapFocus
+      withArrow
+      positioning="above"
+    >
+      <PopoverTrigger disableButtonEnhancement>
+        <Button size="small" appearance="subtle">
+          加载指定页…
+        </Button>
+      </PopoverTrigger>
+      <PopoverSurface aria-label="加载指定页">
+        <div className={s.range}>
+          <div className={s.rangeRow}>
+            <Text size={200}>第</Text>
+            {field("起始页", from, setFrom)}
+            <Text size={200}>到</Text>
+            {field("结束页", to, setTo)}
+            <Text size={200}>页</Text>
+            <Button size="small" appearance="primary" disabled={!!problem} onClick={submit}>
+              加载
+            </Button>
+          </div>
+          <Text size={200} className={s.muted} role="status">
+            {problem ?? "已加载的页会跳过"}
+          </Text>
+        </div>
+      </PopoverSurface>
+    </Popover>
+  );
+}
+
 export function Pager({ src, sessionId, compact = false }: { src: ParseSource; sessionId: string; compact?: boolean }) {
   const s = useStyles();
   const notify = useNotify();
   const pageMap = useParse((x) => x.page);
   const goPage = useParse((x) => x.goPage);
   const loadAll = useParse((x) => x.loadAll);
+  const loadRange = useParse((x) => x.loadRange);
+  const loadOp = useParse((x) => x.loadOps[src.id]);
+  const cancelOperation = useParse((x) => x.cancelOperation);
   const [jump, setJump] = useState("");
   const total = src.pagesTotal;
   const cur = currentPage(src, pageMap);
   const all = cur === 0;
-  const loading = src.state === "loading";
+  // 连续加载时，两页之间的间隔里来源不是"加载中"，同样不能翻页
+  const loading = src.state === "loading" || !!loadOp;
   const run = (p: Promise<void>) => void p.catch((e: unknown) => notify.error(e, "加载失败"));
   const go = (n: number) => {
     if (loading || n < 1 || (total !== undefined && n > total)) return;
@@ -118,7 +189,14 @@ export function Pager({ src, sessionId, compact = false }: { src: ParseSource; s
         </>
       )}
       {loading ? (
-        <Spinner size="tiny" label="正在加载…" labelPosition="after" />
+        <>
+          <Spinner size="tiny" label={loadOp ? `正在加载，已有 ${src.loadedPages.length} 页` : "正在加载…"} labelPosition="after" />
+          {loadOp && (
+            <Button size="small" onClick={() => void cancelOperation(loadOp).catch((e: unknown) => notify.error(e, "取消失败"))}>
+              取消
+            </Button>
+          )}
+        </>
       ) : (
         <>
           {src.loadedPages.length > 1 && (
@@ -131,6 +209,7 @@ export function Pager({ src, sessionId, compact = false }: { src: ParseSource; s
               {left !== undefined && left <= LOAD_ALL_CAP ? `加载全部（剩 ${left} 页）` : `连续加载（最多 ${LOAD_ALL_CAP} 页）`}
             </Button>
           )}
+          {src.state === "partial" && <RangeButton src={src} onLoad={(from, to) => run(loadRange(sessionId, src.id, from, to))} />}
         </>
       )}
     </nav>

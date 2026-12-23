@@ -4935,6 +4935,60 @@ expression: "sorted(serde_json::Value::Object(all))"
           }
         ]
       },
+      "ExploreStatus": {
+        "description": "互动视频剧情图的探查状态（草案 01 §8）。",
+        "oneOf": [
+          {
+            "const": "unexplored",
+            "description": "还没有探查",
+            "type": "string"
+          },
+          {
+            "const": "exploring",
+            "description": "正在探查",
+            "type": "string"
+          },
+          {
+            "const": "partial",
+            "description": "只探查了一部分（取消、出错或到达节点上限）",
+            "type": "string"
+          },
+          {
+            "const": "complete",
+            "description": "已探查完",
+            "type": "string"
+          }
+        ]
+      },
+      "InteractiveState": {
+        "description": "互动视频来源的探查情况。刷新界面、恢复会话之后也能看出来源需要探查。",
+        "properties": {
+          "node_id": {
+            "$ref": "#/$defs/NodeId",
+            "description": "剧情图根分组的节点 ID，探查时传入"
+          },
+          "operation_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OperationId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "正在进行的探查，可以取消"
+          },
+          "status": {
+            "$ref": "#/$defs/ExploreStatus",
+            "description": "状态"
+          }
+        },
+        "required": [
+          "node_id",
+          "status"
+        ],
+        "type": "object"
+      },
       "ItemAccess": {
         "description": "当前登录的账号能不能下载这个条目（由 [`Availability`] 与账号状态换算）。",
         "oneOf": [
@@ -4954,6 +5008,10 @@ expression: "sorted(serde_json::Value::Object(all))"
             "type": "string"
           }
         ]
+      },
+      "ItemFlags": {
+        "description": "条目标记，按名字以 ` | ` 连接，例如 `PREVIEW | TRIAL`；没有标记时为空串",
+        "type": "string"
       },
       "ItemLibraryState": {
         "description": "条目的库内状态（草案 03 §6.3）。",
@@ -5111,6 +5169,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "description": "收藏 / 加入时间",
             "format": "int64",
             "type": "integer"
+          },
+          "flags": {
+            "$ref": "#/$defs/ItemFlags",
+            "default": "",
+            "description": "由接口字段得出的标记（预告、试看、合作、充电专属）；一个条目可以有多个，角标只有一个"
           },
           "in_collection": {
             "description": "属于合集",
@@ -5504,6 +5567,11 @@ expression: "sorted(serde_json::Value::Object(all))"
         ],
         "type": "object"
       },
+      "OperationId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^opr_[0-9a-f]{32}$",
+        "type": "string"
+      },
       "SessionId": {
         "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
         "pattern": "^ses_[0-9a-f]{32}$",
@@ -5639,6 +5707,17 @@ expression: "sorted(serde_json::Value::Object(all))"
           "input": {
             "description": "用户输入的原始链接",
             "type": "string"
+          },
+          "interactive": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/InteractiveState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "互动视频的探查情况；其他来源省略"
           },
           "item_count": {
             "description": "已加载的条目数",

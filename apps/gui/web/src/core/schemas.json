@@ -2007,6 +2007,31 @@
         }
       ]
     },
+    "ExploreStatus": {
+      "description": "互动视频剧情图的探查状态（草案 01 §8）。",
+      "oneOf": [
+        {
+          "const": "unexplored",
+          "description": "还没有探查",
+          "type": "string"
+        },
+        {
+          "const": "exploring",
+          "description": "正在探查",
+          "type": "string"
+        },
+        {
+          "const": "partial",
+          "description": "只探查了一部分（取消、出错或到达节点上限）",
+          "type": "string"
+        },
+        {
+          "const": "complete",
+          "description": "已探查完",
+          "type": "string"
+        }
+      ]
+    },
     "ExtrasOverride": {
       "description": "`task.create` 对附加内容配置（`extras.*`）的覆盖：`None` 表示沿用配置。",
       "properties": {
@@ -2866,6 +2891,43 @@
       ],
       "type": "object"
     },
+    "InteractiveState": {
+      "description": "互动视频来源的探查情况。刷新界面、恢复会话之后也能看出来源需要探查。",
+      "properties": {
+        "node_id": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NodeId"
+            }
+          ],
+          "description": "剧情图根分组的节点 ID，探查时传入"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OperationId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "正在进行的探查，可以取消"
+        },
+        "status": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ExploreStatus"
+            }
+          ],
+          "description": "状态"
+        }
+      },
+      "required": [
+        "node_id",
+        "status"
+      ],
+      "type": "object"
+    },
     "ItemAccess": {
       "description": "当前登录的账号能不能下载这个条目（由 [`Availability`] 与账号状态换算）。",
       "oneOf": [
@@ -2952,6 +3014,10 @@
         "group_files"
       ],
       "type": "object"
+    },
+    "ItemFlags": {
+      "description": "条目标记，按名字以 ` | ` 连接，例如 `PREVIEW | TRIAL`；没有标记时为空串",
+      "type": "string"
     },
     "ItemLibraryState": {
       "description": "条目的库内状态（草案 03 §6.3）。",
@@ -3133,6 +3199,15 @@
           "description": "收藏 / 加入时间",
           "format": "int64",
           "type": "integer"
+        },
+        "flags": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ItemFlags"
+            }
+          ],
+          "default": "",
+          "description": "由接口字段得出的标记（预告、试看、合作、充电专属）；一个条目可以有多个，角标只有一个"
         },
         "in_collection": {
           "description": "属于合集",
@@ -4868,7 +4943,7 @@
       ]
     },
     "SizeClass": {
-      "description": "封面缩略图的尺寸档位（`cover.thumbnail`）。只分三档，避免同一张图存出很多尺寸。",
+      "description": "封面缩略图的尺寸档位（`cover.thumbnail`）。只分几档，避免同一张图存出很多尺寸。",
       "oneOf": [
         {
           "const": "small",
@@ -4883,6 +4958,11 @@
         {
           "const": "large",
           "description": "大图",
+          "type": "string"
+        },
+        {
+          "const": "original",
+          "description": "原图，不缩放、不裁剪（查看封面用）",
           "type": "string"
         }
       ]
@@ -5017,6 +5097,17 @@
         "input": {
           "description": "用户输入的原始链接",
           "type": "string"
+        },
+        "interactive": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/InteractiveState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "互动视频的探查情况；其他来源省略"
         },
         "item_count": {
           "description": "已加载的条目数",

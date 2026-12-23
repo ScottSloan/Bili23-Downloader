@@ -169,6 +169,16 @@ pub async fn parse_node_detail(
     Ok(NodeDetail { node, meta })
 }
 
+/// 条目的标签（投稿才有），查看详细信息时才取。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn parse_node_tags(
+    core: State<'_, Core>,
+    session_id: SessionId,
+    node_id: NodeId,
+) -> CmdResult<Vec<String>> {
+    core.app()?.node_tags(session_id, node_id).await
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn parse_resolve_nodes(
     core: State<'_, Core>,

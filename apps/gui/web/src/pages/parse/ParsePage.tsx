@@ -72,6 +72,9 @@ import { enter, exit, layoutSpring } from "../../theme/motion";
 import { CardView, TreeView, type PickMods } from "./Views";
 import { hasMatch, locate, orderedSelectable } from "./rows";
 import { Pager, isPaged, pageView } from "./Pager";
+import { InteractiveBar, InteractiveHint } from "./InteractiveBranch";
+import { ItemMenu, type MenuTarget } from "./ItemMenu";
+import { SINGLE_VIDEO_RULE } from "../naming/rules";
 import type { MarqueePhase } from "../../components/marquee";
 import { DEFAULT_CREATE_OPTIONS, DownloadOptionsDialog, useOptionChips } from "./DownloadOptionsDialog";
 import { task as taskApi } from "../../core/api";
@@ -763,11 +766,18 @@ export function ParsePage() {
     return () => removeEventListener("keydown", on);
   });
 
+  // 条目的右键菜单；"作为单个视频下载"立即按默认选项建任务，不弹下载选项（2.x 同样）
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  useEffect(() => setMenu(null), [activeId]);
+  const downloadSingle = (it: ParseItem) => confirmThenCommit([it], { ...DEFAULT_CREATE_OPTIONS, naming_rule: SINGLE_VIDEO_RULE });
+
   const chips = useOptionChips();
   const retrySource = useParse((x) => x.retrySource);
   // 批量解析时每个来源各有一行，失败原因与重试按钮在那一行里；只有一个来源时没有那一行，单独提示
   const onlySource = session?.sources.length === 1 ? session.sources[0] : undefined;
   const onlyFailed = onlySource?.state === "failed" ? onlySource : undefined;
+  // 互动视频要先读取剧情分支才有条目
+  const onlyBranch = onlySource?.interactive && !onlySource.interactive.count ? onlySource : undefined;
 
   return (
     <div className={s.root}>
@@ -982,6 +992,10 @@ export function ParsePage() {
                   }
                 />
               </div>
+            ) : onlyBranch ? (
+              <div className={s.viewLayer}>
+                <InteractiveHint src={onlyBranch} sessionId={session.id} />
+              </div>
             ) : noHit ? (
               <div className={s.viewLayer}>
                 <EmptyHint
@@ -1004,11 +1018,11 @@ export function ParsePage() {
               <LayoutGroup id={`views-${session.id}`}>
                 {view === "cards" ? (
                   <motion.div key="cards" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1, transition: enter }}>
-                    <CardView session={shown!} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} flat={dir.flatCards} query={query} />
+                    <CardView session={shown!} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} flat={dir.flatCards} query={query} onMenu={setMenu} />
                   </motion.div>
                 ) : (
                   <motion.div key="tree" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1, transition: enter }}>
-                    <TreeView session={shown!} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} query={query} />
+                    <TreeView session={shown!} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} query={query} onMenu={setMenu} />
                   </motion.div>
                 )}
               </LayoutGroup>
@@ -1017,6 +1031,11 @@ export function ParsePage() {
           {session.sources.length === 1 && isPaged(session.sources[0]) && (
             <div className={s.pagerBar}>
               <Pager key={session.sources[0].id} src={session.sources[0]} sessionId={session.id} />
+            </div>
+          )}
+          {onlySource?.interactive && !onlyFailed && !onlyBranch && onlySource.interactive.status !== "complete" && (
+            <div className={s.pagerBar}>
+              <InteractiveBar src={onlySource} sessionId={session.id} />
             </div>
           )}
           <div className={s.dock}>
@@ -1045,6 +1064,7 @@ export function ParsePage() {
               {selectedItems.length ? `下载 ${selectedItems.length} 项` : "下载"}<span className={s.kbd}>{mac ? "⌘↩" : "Ctrl+Enter"}</span>
             </Button>
           </div>
+          <ItemMenu key={`menu-${session.id}`} session={session} target={menu} onClose={() => setMenu(null)} onDownloadSingle={downloadSingle} />
           <AnonymousDownloadDialog
             open={!!anonymous && !anonymous.waiting}
             onCancel={() => setAnonymous(null)}

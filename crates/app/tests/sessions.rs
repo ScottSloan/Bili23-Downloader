@@ -650,6 +650,11 @@ async fn dormant_refresh_and_restore_sessions() {
 async fn resolve_unresolved_items_keeps_node_ids() {
     let route = list_route(Arc::new(AtomicUsize::new(0)));
     let t = Fake::new(move |req| {
+        if req.endpoint == "D05" {
+            return Some(
+                json!({"code": 0, "data": [{"tag_id": 1, "tag_name": "标签甲"}, {"tag_id": 2, "tag_name": "标签乙"}]}),
+            );
+        }
         if req.endpoint == "P01" && q(req, "bvid") == Some(bv("BV0").as_str()) {
             // 两P的普通稿件（不属于合集）
             let mut v = view(&bv("BVa"));
@@ -688,6 +693,18 @@ async fn resolve_unresolved_items_keeps_node_ids() {
             .count(),
         2
     );
+    // 详情：列表的元数据之上补上稿件自己的简介与 UP 主；标签单独取
+    let part = snap
+        .nodes
+        .iter()
+        .find(|n| n.parent_id == Some(first))
+        .unwrap()
+        .node_id;
+    let meta = app.node_detail(s, part).await.unwrap().1.unwrap();
+    assert_eq!(meta["description"], "简介 BVa");
+    assert_eq!(meta["uploader"], "UP BVa");
+    assert_eq!(app.node_tags(s, part).await.unwrap(), ["标签甲", "标签乙"]);
+    assert!(app.node_tags(s, first).await.unwrap().is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -729,6 +746,25 @@ async fn favorite_cover_and_thumbnail_cache() {
         .url
         .clone();
     assert!(img.ends_with("@160w_100h_1c.webp") && img.starts_with("https://"));
+    // 另存：格式由扩展名决定，由图床转换；不支持的扩展名不发请求
+    let url = "http://i0.hdslb.com/bfs/archive/first.jpg";
+    let out = dir.join("封面.PNG");
+    app.save_cover(url, &out).await.unwrap();
+    assert_eq!(std::fs::read(&out).unwrap(), [0xFF, 0xD8, 1, 2]);
+    let last = t.seen.lock().unwrap().last().unwrap().url.clone();
+    assert_eq!(last, "https://i0.hdslb.com/bfs/archive/first.jpg@.png");
+    let seen = t.count("D04");
+    let err = app
+        .save_cover(url, &dir.join("cover.txt"))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, bili23_domain::ErrorCode::ArgInvalid);
+    assert!(
+        app.save_cover("https://example.com/a.jpg", &dir.join("x.jpg"))
+            .await
+            .is_err()
+    );
+    assert_eq!(t.count("D04"), seen);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1211,5 +1247,238 @@ async fn background_resolve_is_opt_in_and_does_not_retry() {
     let after = t.count("P01");
     assert!(!app.background_resolve_step().await, "失败过的不再重试");
     assert_eq!(t.count("P01"), after);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// 互动视频：cid 10 → 11、12（12 回到 10），`graph_version` 为 7。
+fn interactive_route(req: &WireRequest) -> Option<Value> {
+    let choice = |id: u64, cid: u64| json!({"id": id, "option": format!("选{id}"), "cid": cid});
+    match req.endpoint {
+        "L01" => Some(nav()),
+        "P01" => {
+            let mut v = view(q(req, "bvid")?);
+            let data = v["data"].as_object_mut().unwrap();
+            data.remove("ugc_season");
+            data["rights"]["is_stein_gate"] = json!(1);
+            data["cid"] = json!(10);
+            Some(v)
+        }
+        "D02" => Some(json!({"code": 0, "data": {"interaction": {"graph_version": 7}}})),
+        "P02" => {
+            let (title, choices) = match q(req, "edge_id")? {
+                "0" => ("起点", vec![choice(1, 11), choice(2, 12)]),
+                "1" => ("左", vec![]),
+                "2" => ("右", vec![choice(3, 10)]),
+                _ => ("起点", vec![]),
+            };
+            Some(
+                json!({"code": 0, "data": {"title": title, "edges": {"questions": [{"choices": choices}]}}}),
+            )
+        }
+        _ => None,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn interactive_state_is_visible_in_snapshots() {
+    use bili23_domain::ExploreStatus;
+    let t = Fake::new(interactive_route);
+    let dir = temp_dir("interactive");
+    let app = start(t.clone(), &dir, "", Arc::new(MemoryStore::default()));
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, srcs) = app
+        .add_sources(
+            s,
+            vec![format!("https://www.bilibili.com/video/{}", bv("BVb"))],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = || async {
+        app.session_snapshot(s, Projection::Tree, None)
+            .await
+            .unwrap()
+    };
+    let state =
+        |x: &bili23_domain::SessionSnapshot| x.sources[0].interactive.clone().expect("互动视频");
+    // 解析后只有根分组；快照里能看出还没有探查，不会自动发探查请求
+    let before = snap().await;
+    assert_eq!(state(&before).status, ExploreStatus::Unexplored);
+    assert_eq!(state(&before).node_id, before.nodes[0].node_id);
+    assert!(items(&before).is_empty());
+    assert_eq!(t.count("P02"), 0);
+
+    // 上限 1：只探查了一部分
+    let root = state(&before).node_id;
+    let op = app.explore_interactive(s, root, Some(1)).await.unwrap();
+    finish(&app, op).await;
+    let part = snap().await;
+    assert_eq!(state(&part).status, ExploreStatus::Partial);
+    assert_eq!(state(&part).operation_id, None);
+    assert_eq!(items(&part).len(), 1);
+
+    // 继续：探查完，已有的节点 ID 不变
+    let op = app.explore_interactive(s, root, None).await.unwrap();
+    finish(&app, op).await;
+    let full = snap().await;
+    assert_eq!(state(&full).status, ExploreStatus::Complete);
+    assert_eq!(items(&full).len(), 3);
+    assert_eq!(items(&full)[0].node_id, items(&part)[0].node_id);
+
+    // 刷新后保留；休眠再恢复后要重新探查
+    let op = app.refresh(s, Some(srcs[0])).await.unwrap();
+    finish(&app, op).await;
+    assert_eq!(state(&snap().await).status, ExploreStatus::Complete);
+    app.make_dormant(s).await.unwrap();
+    assert!(snap().await.sources[0].interactive.is_none());
+    let op = app.refresh(s, None).await.unwrap();
+    finish(&app, op).await;
+    assert_eq!(state(&snap().await).status, ExploreStatus::Unexplored);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn interactive_exploration_can_be_cancelled_and_reports_errors() {
+    use bili23_domain::ExploreStatus;
+    let fail = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let broken = fail.clone();
+    let t = Fake::new(move |req| {
+        if req.endpoint == "D02" && broken.load(Ordering::SeqCst) {
+            return Some(json!({"code": 0, "data": {}}));
+        }
+        interactive_route(req)
+    });
+    let dir = temp_dir("interactive-cancel");
+    std::fs::write(
+        dir.join("config").join("config.toml"),
+        "schema_version = 1\n[parse]\npage_interval_ms = 0\nbatch_interval_ms = 5000\n",
+    )
+    .unwrap();
+    let app = App::start(AppOptions {
+        data_dir: Some(dir.clone()),
+        locale: "zh-CN".into(),
+        secrets: Some(Arc::new(MemoryStore::default())),
+        transport: Some(t),
+        ..AppOptions::default()
+    })
+    .unwrap();
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(
+            s,
+            vec![format!("https://www.bilibili.com/video/{}", bv("BVb"))],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let state = || async {
+        app.session_snapshot(s, Projection::Tree, None)
+            .await
+            .unwrap()
+            .sources[0]
+            .interactive
+            .clone()
+            .unwrap()
+    };
+    let root = state().await.node_id;
+    let mut sub = app.subscribe(Filter::session(s), Some(0));
+    let op = app.explore_interactive(s, root, None).await.unwrap();
+    // 进行中：快照给出操作，重复调用返回同一个操作
+    let running = state().await;
+    assert_eq!(running.status, ExploreStatus::Exploring);
+    assert_eq!(running.operation_id, Some(op));
+    assert_eq!(app.explore_interactive(s, root, None).await.unwrap(), op);
+    // 第一个节点出现后取消，已探查到的保留
+    tokio::time::timeout(Duration::from_secs(4), async {
+        while app
+            .session_snapshot(s, Projection::Items, None)
+            .await
+            .unwrap()
+            .total_nodes
+            == 0
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("没有探查到节点");
+    assert!(app.cancel_operation(op).await);
+    finish(&app, op).await;
+    let after = state().await;
+    assert_eq!(after.status, ExploreStatus::Partial);
+    assert_eq!(after.operation_id, None);
+    assert!(sub.drain().iter().any(|e| {
+        e.kind == EventKind::SourceStateChanged
+            && e.payload["hints"][0]["interactive_explored"]["cancelled"] == true
+    }));
+
+    // 接口出错：操作以错误结束，状态不会停在"探查中"
+    fail.store(true, Ordering::SeqCst);
+    let op = app.explore_interactive(s, root, None).await.unwrap();
+    finish(&app, op).await;
+    assert_eq!(state().await.status, ExploreStatus::Partial);
+    assert!(
+        sub.drain()
+            .iter()
+            .any(|e| { e.kind == EventKind::OperationFinished && e.payload["ok"] == false })
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn load_range_skips_loaded_pages_and_can_be_cancelled() {
+    /// 第 3 页一直不返回，等着被取消
+    struct Stall(Arc<Fake>);
+    impl Transport for Stall {
+        fn execute<'a>(
+            &'a self,
+            req: &'a WireRequest,
+        ) -> BoxFuture<'a, Result<WireResponse, TransportError>> {
+            if req.endpoint == "P18" && q(req, "page_num") == Some("3") {
+                self.0.seen.lock().unwrap().push(req.clone());
+                return Box::pin(std::future::pending());
+            }
+            self.0.execute(req)
+        }
+    }
+    let t = Fake::new(list_route(Arc::new(AtomicUsize::new(0))));
+    let dir = temp_dir("range");
+    let app = start(
+        Arc::new(Stall(t.clone())),
+        &dir,
+        "",
+        Arc::new(MemoryStore::default()),
+    );
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, srcs) = app
+        .add_sources(s, vec!["https://www.bilibili.com/list/9?sid=7".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let first = t.count("P18");
+    // 第 1 页已加载，只请求第 2 页
+    let op = app.load_range(s, srcs[0], 1, 2).await.unwrap();
+    finish(&app, op).await;
+    assert_eq!(t.count("P18"), first + 1);
+    // 共 3 页，第 4 页以后不请求；第 3 页请求途中取消，已加载的两页还在
+    let op = app.load_range(s, srcs[0], 1, 9).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while t.count("P18") < first + 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("没有请求第 3 页");
+    assert!(app.cancel_operation(op).await);
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Items, None)
+        .await
+        .unwrap();
+    assert_eq!(snap.sources[0].loaded_pages, [1, 2]);
+    assert_eq!(snap.sources[0].state, SourceState::Loaded);
+    assert!(snap.sources[0].error.is_none());
+    assert_eq!(snap.total_nodes, 60);
+    assert_eq!(t.count("P18"), first + 2);
     let _ = std::fs::remove_dir_all(dir);
 }

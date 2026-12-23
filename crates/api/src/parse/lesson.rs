@@ -5,8 +5,8 @@
 //! 树：课程（根）→ 章节（章节名为空时省去这一层）→ 小节；尚未更新（没有时长）的小节不出现。
 
 use bili23_domain::{
-    ContentKind, CoreError, ErrorCode, LessonIds, LinkKind, NodeKind, ParsedGroup, ParsedItem,
-    ParsedNode, ParsedSource, TargetKey,
+    ContentKind, CoreError, ErrorCode, ItemFlags, LessonIds, LinkKind, NodeKind, ParsedGroup,
+    ParsedItem, ParsedNode, ParsedSource, TargetKey,
 };
 use serde_json::{Value, json};
 
@@ -151,6 +151,15 @@ fn section_badge(sec: &Value) -> &'static str {
     }
 }
 
+/// 没有观看权限、但可以试看。
+fn section_flags(sec: &Value) -> ItemFlags {
+    if !truthy(sec.get("hasWatchRight")) && truthy(sec.get("couldPreview")) {
+        ItemFlags::TRIAL
+    } else {
+        ItemFlags::empty()
+    }
+}
+
 /// 一个小节（2.x `episode/lesson.py:65-106`）。没有 `sectionId` 或尚未更新（没有时长）的小节返回 `None`，
 /// 且不占用序号。
 fn section_item(
@@ -185,6 +194,7 @@ fn section_item(
         // 列表接口的 videoTime 单位是毫秒，向下取整（2.x `episode/lesson.py:85-87`）
         duration: u(sec, "videoTime") / 1000,
         badge: section_badge(sec).to_owned(),
+        flags: section_flags(sec),
         episode_number: number,
         episode_plot: chapter_title.to_owned(),
         url: format!(
@@ -241,6 +251,8 @@ mod tests {
         assert_eq!(section_badge(&json!({"hasWatchRight": true})), "");
         assert_eq!(section_badge(&json!({"couldPreview": 1})), "试看");
         assert_eq!(section_badge(&json!({})), "付费");
+        assert_eq!(section_flags(&json!({"couldPreview": 1})), ItemFlags::TRIAL);
+        assert!(section_flags(&json!({"hasWatchRight": true, "couldPreview": 1})).is_empty());
         assert_eq!(
             course_title(&json!({"lessonName": "", "itemsName": "I"})),
             "I"

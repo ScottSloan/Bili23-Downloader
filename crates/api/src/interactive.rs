@@ -226,6 +226,7 @@ impl Explorer {
             duration: 0,
             pubtime: i.pubtime,
             badge: i.badge.clone(),
+            flags: i.flags,
             titles: titles(&[("collection_title", &i.title)]),
             url: video_url(&i.bvid, None),
             content: ContentKind::Ugc,
@@ -275,6 +276,7 @@ mod tests {
             cover: "c".into(),
             pubtime: 5,
             badge: String::new(),
+            flags: bili23_domain::ItemFlags::empty(),
             meta: json!({}),
         }
     }
