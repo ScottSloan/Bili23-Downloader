@@ -30,6 +30,8 @@ use crate::state::{Core, EngineState};
 const PROGRAM: &str = "bili23-gui";
 /// 退出时等待任务与会话收尾的时间（ADR-003 §1 退出协议）。
 const SHUTDOWN_BUDGET: Duration = Duration::from_secs(10);
+/// 后台展开条目（`parse.background_resolve`）的间隔，也就是它的速率上限：每次最多展开一个。
+const BACKGROUND_RESOLVE_INTERVAL: Duration = Duration::from_secs(3);
 /// 检查长时间未访问的解析会话、让它们休眠的间隔（草案 01 §9，P5-20 的宿主部分）。
 const DORMANT_SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -119,6 +121,16 @@ fn spawn_startup(core_app: App, handle: tauri::AppHandle) {
             let restored = core_app.restore_sessions().await;
             if !restored.is_empty() {
                 tracing::info!(count = restored.len(), "parse sessions restored");
+            }
+        }
+    });
+    tauri::async_runtime::spawn({
+        let core_app = core_app.clone();
+        async move {
+            loop {
+                // 上一个展开完再等，网络慢时不会堆积
+                tokio::time::sleep(BACKGROUND_RESOLVE_INTERVAL).await;
+                core_app.background_resolve_step().await;
             }
         }
     });

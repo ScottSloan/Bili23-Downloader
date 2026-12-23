@@ -385,7 +385,7 @@ expression: config_schema()
         },
         "background_resolve": {
           "default": false,
-          "description": "后台空闲时自动展开未展开的条目（默认关闭，W7-6）",
+          "description": "后台空闲时自动展开未展开的条目（默认关闭，W7-6）；只有图形界面会做",
           "type": "boolean"
         },
         "batch_interval_ms": {

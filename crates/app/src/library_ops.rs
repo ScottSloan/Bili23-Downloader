@@ -127,6 +127,7 @@ impl App {
         lock(&self.inner.ops).insert(
             op,
             OpHandle {
+                session: None,
                 cancel: cancel.clone(),
                 done: rx,
             },

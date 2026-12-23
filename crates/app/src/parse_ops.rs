@@ -45,6 +45,8 @@ pub struct Session {
     pub(crate) streams: crate::media_ops::StreamCache,
     /// 快照中给出过的条目状态（[`crate::item_states`]），用来判断哪些节点有变化
     pub(crate) item_states: Mutex<HashMap<NodeId, crate::item_states::ItemStates>>,
+    /// 后台展开失败过的条目，不再自动重试（[`crate::background`]）
+    pub(crate) background_failed: Mutex<HashSet<NodeId>>,
 }
 
 impl std::fmt::Debug for Session {
@@ -61,6 +63,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// 正在进行的长操作。
 pub(crate) struct OpHandle {
+    /// 所属会话（媒体库的操作没有）
+    pub(crate) session: Option<SessionId>,
     pub(crate) cancel: CancellationToken,
     pub(crate) done: watch::Receiver<bool>,
 }
@@ -134,6 +138,7 @@ impl App {
             last_access: Mutex::new(Instant::now()),
             streams: Mutex::default(),
             item_states: Mutex::default(),
+            background_failed: Mutex::default(),
         });
         let id = s.id;
         self.inner
@@ -208,6 +213,7 @@ impl App {
         lock(&self.inner.ops).insert(
             op,
             OpHandle {
+                session: Some(session.id),
                 cancel: cancel.clone(),
                 done: rx,
             },
@@ -881,7 +887,11 @@ impl App {
         session: SessionId,
         node_ids: Vec<NodeId>,
     ) -> Result<OperationId, CoreError> {
-        let s = self.session(session)?;
+        Ok(self.resolve_in(self.session(session)?, node_ids))
+    }
+
+    /// [`App::resolve_nodes`] 的实现。不更新会话的最近访问时间（后台展开也用它）。
+    pub(crate) fn resolve_in(&self, s: Arc<Session>, node_ids: Vec<NodeId>) -> OperationId {
         let (op, cancel, done) = self.begin_op(&s);
         let app = self.clone();
         self.spawn(async move {
@@ -939,7 +949,7 @@ impl App {
             }
             app.finish_op(s.id, op, &done, &result);
         });
-        Ok(op)
+        op
     }
 
     /// 当前会话（按标签顺序）的保存形式（W6）。

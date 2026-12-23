@@ -364,7 +364,7 @@ pub struct Parse {
     pub default_selection: DefaultSelection,
     /// 重启后恢复解析会话（默认关闭，W6）：只恢复查询、已加载页码与标签顺序
     pub restore_sessions: bool,
-    /// 后台空闲时自动展开未展开的条目（默认关闭，W7-6）
+    /// 后台空闲时自动展开未展开的条目（默认关闭，W7-6）；只有图形界面会做
     pub background_resolve: bool,
     /// 多久没有访问的会话转为休眠（分钟，默认 30，W6；按内存预算触发留到 P5）
     pub dormant_after_minutes: u32,

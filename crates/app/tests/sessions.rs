@@ -1156,3 +1156,55 @@ async fn item_access_follows_account() {
     assert_eq!(access().await, [yes, maybe, maybe]);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// 空闲时在后台展开（`parse.background_resolve`）：默认不做；打开后每次展开一个，失败的不再重试。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn background_resolve_is_opt_in_and_does_not_retry() {
+    let t = Fake::new(|req| match req.endpoint {
+        "L01" => Some(nav()),
+        "P17" => Some(json!({"code": -400, "message": "not a series"})),
+        "P18" => {
+            let a = |b: &str, aid: u64| json!({"aid": aid, "bvid": bv(b), "title": b, "pic": "", "pubdate": 1, "duration": 1});
+            Some(
+                json!({"code": 0, "data": {"meta": {"title": "合集"}, "archives": [a("BVz", 999), a("BVb", 2)], "page": {"total": 2}}}),
+            )
+        }
+        "P01" if q(req, "bvid") == Some(&bv("BVb")) => Some(view(&bv("BVb"))),
+        "P01" => Some(json!({"code": -404, "message": "啥都木有"})),
+        _ => None,
+    });
+    let dir = temp_dir("bg");
+    let app = start(t.clone(), &dir, "", Arc::new(MemoryStore::default()));
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(s, vec!["https://www.bilibili.com/list/9?sid=7".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let unresolved = async || {
+        let snap = app
+            .session_snapshot(s, Projection::Items, None)
+            .await
+            .unwrap();
+        items(&snap)
+            .iter()
+            .filter(|n| n.item.as_ref().unwrap().item.unresolved)
+            .count()
+    };
+    assert_eq!(unresolved().await, 2);
+    let before = t.count("P01");
+    assert!(!app.background_resolve_step().await, "默认关闭");
+    assert_eq!(t.count("P01"), before);
+
+    app.config_set("parse.background_resolve", json!(true))
+        .await
+        .unwrap();
+    assert!(app.background_resolve_step().await);
+    assert_eq!(unresolved().await, 2, "第一个已失效，展开失败");
+    assert!(app.background_resolve_step().await);
+    assert_eq!(unresolved().await, 1);
+    let after = t.count("P01");
+    assert!(!app.background_resolve_step().await, "失败过的不再重试");
+    assert_eq!(t.count("P01"), after);
+    let _ = std::fs::remove_dir_all(dir);
+}
