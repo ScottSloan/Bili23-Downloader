@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-12-23（P5 功能迁移完成，本机 Windows 验证完成；PR 待你同意后创建。报告见 [P5-report](docs/phases/P5-report.md)，能力对齐清单见 [P5-parity](docs/phases/P5-parity.md)）
+> 最后更新：2026-12-23（P6 开始，清单见 [P6-checklist](docs/phases/P6-checklist.md)；P5 功能迁移完成，本机 Windows 验证完成；PR 待你同意后创建。报告见 [P5-report](docs/phases/P5-report.md)，能力对齐清单见 [P5-parity](docs/phases/P5-parity.md)）
 
 ---
 
@@ -11,9 +11,9 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P5 Tauri GUI**：🚧 功能迁移与本机 Windows 验证完成，等你处理第 6.1 节的几件事后结束（报告见 [P5-report](docs/phases/P5-report.md)）；**P4 CLI alpha**：✅ 已完成（[P4-report](docs/phases/P4-report.md)）；**UX 轨道**：UI demo 已定稿并迁为正式前端，U2 按你的决定跳过 |
-| 最近一个阶段的会话 | P5：GUI 接入与迁移（2026-12-15 ～ 12-23） |
-| 下一步 | 创建并合并 `feat/p5-gui-2` 的 PR；之后在新会话中开始 **P6 媒体库 L2** |
+| 当前阶段 | **P6 媒体库 L2**：🔄 进行中（分支 `feat/p6-library-l2`，从 `feat/p5-gui-2` 切出）；**P5 Tauri GUI**：🚧 功能迁移与本机 Windows 验证完成，等你处理第 6.1 节的几件事后结束（报告见 [P5-report](docs/phases/P5-report.md)）；**P4 CLI alpha**：✅ 已完成（[P4-report](docs/phases/P4-report.md)）；**UX 轨道**：UI demo 已定稿并迁为正式前端，U2 按你的决定跳过 |
+| 最近一个阶段的会话 | [P6：媒体库 L2](claude://claude.ai/epitaxy/local_9f356580-4cf5-4424-ad96-1f56945e0f67)（2026-12-23 起） |
+| 下一步 | 按 [P6-checklist](docs/phases/P6-checklist.md) 第 3 节分五轮推进；P5 剩下的事见第 6.1 节 |
 | 是否有阻塞 | 无。`cargo xtask pre-release` 已在本机（Windows）全部通过（2026-12-23）。发布 3.0 beta 之前还要有：一次测试 tag（验证三平台产物与自检）。3.0 正式版前要跑一次 1600+ 任务长测（第 4 节） |
 | 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；2026-11-30 起这四项都是静态检查，CI 与发布流程都不运行测试，测试在本机运行，发布前跑 `cargo xtask pre-release`，见 ADR-009）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。P4 加入了：正式的 CLI（`login / parse / download / task / config / library / doctor / version / completions`，`--json` / `--jsonl` 契约，退出码）；契约 DTO 的 JSON Schema 快照；`config.*`、`system.*`、`selection.prepare`、`task.run` 用例；数据目录的引擎持有者锁；风控作用于下载队列；查重策略的配置键与覆盖 / 替换；`tracing` 日志、脱敏与崩溃报告。P4 合并后的易用性补丁（#564）加入了：`download` 的附加内容参数（`--danmaku / --subtitles / --cover [格式]` 等）与配置键 `extras.cover_format`；开始时显示实际选中的流（`outcome.selected`）；续传复用没有结束的任务（`CreateReport.reused`）；默认输出目录退回系统"下载"目录。还没有界面：`apps/gui` 只有发布用的 Tauri 骨架与静态占位页（P5）；`prototypes/ui-demo` 是纯前端的 UI demo（模拟数据，不接 Tauri，不进 Cargo workspace，见 [docs/ux](docs/ux/README.md)） |
 
@@ -34,7 +34,7 @@
 | P3 | 下载、后处理与媒体库 L1 | ✅ 已完成 | [P3：下载、后处理与媒体库 L1（Bili23 3.x）](claude://claude.ai/epitaxy/local_69d4b679-2fe8-4644-b469-686f6d256672) | 2026-11-30 | 2026-11-30 | [P3-report](docs/phases/P3-report.md)（清单：[P3-checklist](docs/phases/P3-checklist.md)） |
 | P4 | CLI alpha | ✅ 已完成 | [P4：CLI alpha（Bili23 3.x）](claude://claude.ai/epitaxy/local_750ee273-a0b0-485a-9e9a-ca6518635bfc) | 2026-12-01 | 2026-12-01 | [P4-report](docs/phases/P4-report.md)（清单：[P4-checklist](docs/phases/P4-checklist.md)） |
 | P5 | Tauri GUI，产出 3.0 beta | 🚧 功能迁移与本机 Windows 验证完成（2.22 的能力除 MCP 外都已实现、替换或登记为有意差异）；真实账号、U3、macOS / Linux 没有验证 | P5：GUI 接入与迁移 | 2026-12-15 | — | [P5-report](docs/phases/P5-report.md)（[能力对齐清单](docs/phases/P5-parity.md)、[后端缺口](docs/phases/P5-backend-gaps.md)） |
-| P6 | 媒体库 L2，产出 **3.0 正式版** | 未开始 | — | — | — | — |
+| P6 | 媒体库 L2（2026-12-23 你确认：P6 做到媒体库 L2 完成、Windows 验证通过为止，不发布 3.0） | 🔄 进行中 | [P6：媒体库 L2（Bili23 3.x）](claude://claude.ai/epitaxy/local_9f356580-4cf5-4424-ad96-1f56945e0f67) | 2026-12-23 | — | —（清单：[P6-checklist](docs/phases/P6-checklist.md)） |
 | 3.1 | TMDB 刮削（L3）和第一批 backlog | 3.0 之后 | — | — | — | — |
 | P7 | daemon、Docker、MCP、订阅 | 3.0 之后 | — | — | — | — |
 | 后续 | 直播录制及其余 backlog | 3.0 之后 | — | — | — | — |
@@ -197,3 +197,4 @@
 | 2026-12-23 | P5 | 第 2 轮：补齐一批后端缺口。修正查重 `find_first`（P5-25）、`config set` 的可选数组键（P5-26）、`not-in-library` 对未展开稿件的判断、单个来源解析失败时页面空白；新增未登录下载确认（P5-30）、`config import` 与代理密码（P5-23、G21）、脱敏诊断包（P5-17，新增依赖 `zip`）、追番追剧列表与收藏搜索（P5-08）、默认勾选策略（P5-20 的一部分）、媒体库文件夹可达性（G20）。跑了直接相关的测试，并在测试数据目录上实测了界面；追番接口、代理密码没有用真实账号和代理试过，全量测试留到阶段收尾 |
 | 2026-12-23 | P5 | 第 2 轮：按账号判断条目能否下载（G16b）；下载选项的字幕语言与不合并（G8）。核对配置键时发现 `postprocess.merge`、`keep_original_streams`、`parse.background_resolve` 三项只有开关、没有生效，均已实现（草案 01、03 的差异表已更新）；修正只开"嵌入字幕"时不下载字幕、标签页标题停在链接上、只查询任务时退出不关任务库。新增单实例与启动自检（P5-33），`release.yml` 在三个平台的产物上运行自检，**流水线步骤还没有实际跑过**，要等下一个测试 tag。实测了界面、一次不合并的真实下载、自检与单实例（Windows）；字幕语言没有用带字幕的视频在界面上试过，全量测试留到阶段收尾 |
 | 2026-12-23 | P5 | 第 2 轮收尾：桌面行为（托盘、关闭动作、窗口状态、系统通知、云母、旧版提示）、解析页补齐（条目菜单、互动视频、来源搜索、页码范围）、弹幕与字幕嵌入和样式、GUI 与 CLI 的三种语言、使用条款与隐私政策、新图标、前端静态检查。W11 结案：译文自己实现（中文原文作键），lint 用 oxlint。查重的回答存进任务库（`tasks.db` v2）。写了 [能力对齐清单](docs/phases/P5-parity.md)与 [P5 报告](docs/phases/P5-report.md)；推迟事项总表 v1.7，P5 组 18 条完成移出，剩 18 条 |
+| 2026-12-23 | P6 | 开始。你确认 [执行清单](docs/phases/P6-checklist.md) 的 Q1～Q10 全部按建议：每完成一项就推送功能分支；P6 不发布 3.0；过程文档停止入库与 1600 任务长测分别留到发布时、收尾时。下载 Jellyfin / Kodi、跑长测、建 PR 之前另行询问 |
