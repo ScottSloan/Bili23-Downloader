@@ -651,6 +651,17 @@ async fn season_poster() {
         .map(|n| n.node_id)
         .take(2)
         .collect();
+    // 可选的"媒体服务器"规则：文件名带 Kodi 认得的季号、集号
+    let named = app
+        .naming_preview_nodes(s, &nodes[..1], Some("builtin.media_server"))
+        .await
+        .unwrap();
+    assert_eq!(named[0].segments[0], "犬夜叉");
+    assert!(
+        named[0].segments[1].starts_with("S01E01 第1话"),
+        "{:?}",
+        named[0].segments
+    );
     let mut changed = app.subscribe(
         Filter {
             kinds: vec![EventKind::TaskStateChanged],

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use bili23_domain::{ConfigChange, CoreError, ErrorCode, NamingContext, NodeId, SessionId};
 use bili23_naming::ast::RULE_SCHEMA_VERSION;
 use bili23_naming::catalog::{Availability, EvalStage, VarGroup};
-use bili23_naming::defaults::{default_rule, single_video_rule};
+use bili23_naming::defaults::{default_rule, media_server_rule, single_video_rule};
 use bili23_naming::render::{DropTrace, VarTrace};
 use bili23_naming::validate::{has_errors, validate};
 use bili23_naming::{
@@ -164,10 +164,14 @@ fn is_builtin(id: &str) -> bool {
     id.starts_with("builtin.")
 }
 
+/// 不属于某个上下文、由用户选用的内置规则。
+fn optional_rules() -> [NamingRule; 2] {
+    [media_server_rule(), single_video_rule()]
+}
+
 fn builtin_rule(id: &str) -> Option<NamingRule> {
-    let single = single_video_rule();
-    if single.id == id {
-        return Some(single);
+    if let Some(r) = optional_rules().into_iter().find(|r| r.id == id) {
+        return Some(r);
     }
     NamingContext::from_code(id.strip_prefix("builtin.")?).map(default_rule)
 }
@@ -290,7 +294,7 @@ impl App {
         let builtin = NamingContext::ALL
             .iter()
             .map(|c| default_rule(*c))
-            .chain([single_video_rule()]);
+            .chain(optional_rules());
         Ok(RuleBook {
             rules: self
                 .load_rules()?

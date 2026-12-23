@@ -1,4 +1,5 @@
-//! 3.x 的默认规则（草案 02 §9 的表格，按 2.x `config.py:167-252` 转写），以及"以单视频下载"内置规则（§4.3）。
+//! 3.x 的默认规则（草案 02 §9 的表格，按 2.x `config.py:167-252` 转写），以及不属于某个上下文、
+//! 由用户选用的内置规则："以单视频下载"（§4.3）与"媒体服务器"。
 
 use bili23_domain::NamingContext;
 
@@ -54,6 +55,17 @@ pub fn single_video_rule() -> NamingRule {
     rule("builtin.single_video".to_owned(), "{leaf_title}")
 }
 
+/// "媒体服务器"内置规则：剧集的文件名带 `S01E01`。Kodi 只从文件名认季号、集号，默认的"第1话 标题"会被跳过。
+///
+/// 季号固定为 1：每一季、每门课程本来就各有一个文件夹和一份 `tvshow.nfo`，在媒体服务器里各是一部剧，
+/// 与 NFO 里的 `<season>` 一致。没有集号的（预告、花絮、普通投稿）不带这一段。
+pub fn media_server_rule() -> NamingRule {
+    rule(
+        "builtin.media_server".to_owned(),
+        "{season_title ?? series_title}/<S01E{episode_number|pad:2} >{leaf_title}",
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,5 +83,11 @@ mod tests {
             assert_eq!(text::format(&r.template), default_text(*ctx));
         }
         assert_eq!(text::format(&single_video_rule().template), "{leaf_title}");
+        // 用户可以给任何上下文选它，不能有错误
+        let r = media_server_rule();
+        for ctx in NamingContext::ALL {
+            let d = validate(&r.template, &c, Some(*ctx));
+            assert!(!has_errors(&d), "{ctx}: {d:?}");
+        }
     }
 }

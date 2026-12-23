@@ -410,6 +410,9 @@ pub fn to_nfo(input: &MetadataInput<'_>) -> Vec<NfoFile> {
             dates(&mut e, input, it.pubtime);
             e.el("studio", "Bilibili");
             if it.episode_number != 0 {
+                // 每一季（每门课程）各有一份 `tvshow.nfo`，在媒体服务器里各是一部剧，所以总是第 1 季；
+                // 不写时 Jellyfin 会把文件名里认不出集号的剧集归到"未知季"
+                e.el("season", "1");
                 e.el("episode", &it.episode_number.to_string());
             }
             e.el_opt("director", &director);
@@ -639,6 +642,7 @@ mod tests {
         assert_eq!(texts(show, "uniqueid"), ["33415"]);
         let ep = &files[1].contents;
         assert_eq!(texts(ep, "plot"), ["云霄飞车 <杀人事件>"]);
+        assert_eq!(texts(ep, "season"), ["1"]);
         assert_eq!(texts(ep, "episode"), ["1"]);
         assert_eq!(texts(ep, "runtime"), ["24"]);
         assert_eq!(
