@@ -85,6 +85,12 @@ pub async fn library_check(
     core.app()?.library_check(scope, force).await
 }
 
+/// 看各文件夹是否接入。
+#[tauri::command]
+pub async fn library_check_roots(core: State<'_, Core>) -> CmdResult<()> {
+    core.app()?.library_check_roots().await
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn library_verify_full(
     core: State<'_, Core>,

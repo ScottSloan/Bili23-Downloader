@@ -159,7 +159,7 @@ export function LibraryPage() {
   const [report, setReport] = useState<Report | null>(null);
   // 抽屉关闭后，焦点回到打开它的作品
   const focusTarget = useRestoreFocusTarget();
-  useEffect(() => useLibrary.getState().init(), []);
+  useEffect(() => useLibrary.getState().enter(), []);
 
   const change = (patch: Partial<LibraryFilter>) => {
     setQuery(patch);

@@ -211,6 +211,62 @@ impl Library {
         true
     }
 
+    /// 只看各文件夹是否接入，不受有效期限制（程序启动后、打开媒体库时用）。接入情况变了的，
+    /// 接着更新其下的文件；没有变的不碰文件。
+    ///
+    /// # Errors
+    ///
+    /// 读写库失败。
+    pub async fn check_roots(&self, cancel: &CancellationToken) -> Result<Changes, CoreError> {
+        let now = self.now();
+        let roots = self.db.read(load_roots).await?;
+        // 同时看：几个离线的网络盘各等一次超时，不叠加
+        let mut probes = tokio::task::JoinSet::new();
+        for root in roots.iter().cloned() {
+            let lib = self.clone();
+            probes.spawn(async move { (root.root_id, lib.root_reachable(&root).await) });
+        }
+        let mut flipped = Vec::new();
+        let mut rescan = BTreeSet::new();
+        while let Some(probe) = probes.join_next().await {
+            let (root_id, reachable) = probe.map_err(|e| join_err(&e))?;
+            let before = roots
+                .iter()
+                .find(|r| r.root_id == root_id)
+                .and_then(|r| r.reachable);
+            if before == Some(reachable) {
+                continue;
+            }
+            // 第一次看、本来就接入的：文件状态登记时已有，不必重查
+            if before.is_some() || !reachable {
+                rescan.insert(root_id);
+            }
+            flipped.push((root_id, reachable, true));
+        }
+        if flipped.is_empty() {
+            return Ok(Changes::default());
+        }
+        let files: Vec<FileRec> = self
+            .db
+            .read(move |c| {
+                let mut out = Vec::new();
+                for root_id in rescan {
+                    out.extend(load_files(c, &CheckScope::Root { root_id })?);
+                }
+                Ok(out)
+            })
+            .await?;
+        let mut changes = self
+            .check_files(files, &roots, now, cancel, &|_, _| {})
+            .await?;
+        // 没有文件、或第一次看就接入的文件夹不经过 `check_files`，在这里记下
+        flipped.retain(|(id, ..)| changes.roots.iter().all(|(r, _)| r != id));
+        changes
+            .roots
+            .extend(self.apply_results(Vec::new(), flipped, now).await?.roots);
+        Ok(changes)
+    }
+
     /// 检查文件状态（`library.check`）。`force` 为假时跳过有效期内已检查过的文件。
     ///
     /// # Errors

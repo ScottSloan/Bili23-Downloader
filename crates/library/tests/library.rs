@@ -800,6 +800,9 @@ async fn unplugged_disk_is_unreachable_with_timeout() {
         .await
         .unwrap();
     let root_id = e.lib.roots().await.unwrap()[0].root_id;
+    // 刚登记、还没有看过：记下接入，不重查文件
+    let ch = e.lib.check_roots(&CancellationToken::new()).await.unwrap();
+    assert_eq!((ch.roots, ch.files.len()), (vec![(root_id, true)], 0));
     assert!(check_all(&e.lib).await.roots.iter().all(|(_, r)| *r));
 
     // 拔出：目录不见了，卷也不在
@@ -839,7 +842,7 @@ async fn unplugged_disk_is_unreachable_with_timeout() {
     // 接回
     std::fs::rename(&parked, &disk).unwrap();
     e.volumes.set_online("usb-1", true);
-    let ch = check_all(&e.lib).await;
+    let ch = e.lib.check_roots(&CancellationToken::new()).await.unwrap();
     assert_eq!(ch.roots, vec![(root_id, true)]);
     assert_eq!(ch.files.len(), 1);
     assert_eq!(
@@ -874,10 +877,24 @@ async fn drive_letter_changes() {
     check_all(&e.lib).await;
     assert_eq!(root_of().await.moved_to, None);
 
-    // 没有接入：没有可以提示的位置
+    // 没有接入：没有可以提示的位置。文件刚检查过、还在有效期内，按需检查跳过，只看文件夹也要能发现
     std::fs::rename(&d, &f).unwrap();
     e.volumes.remove("disk-1");
-    check_all(&e.lib).await;
+    let tok = CancellationToken::new();
+    let items = CheckScope::Items {
+        item_ids: vec![o.item_id],
+    };
+    let ch = e.lib.check(items, false, &tok, &noop).await.unwrap();
+    assert!(ch.files.is_empty() && ch.roots.is_empty(), "{ch:?}");
+    let ch = e.lib.check_roots(&tok).await.unwrap();
+    assert_eq!(
+        (ch.roots.len(), ch.files.len(), ch.items.len()),
+        (1, 1, 1),
+        "{ch:?}"
+    );
+    // 没有变化时什么都不做
+    let ch = e.lib.check_roots(&tok).await.unwrap();
+    assert!(ch.files.is_empty() && ch.roots.is_empty(), "{ch:?}");
     let r = root_of().await;
     assert_eq!((r.reachable, r.moved_to), (Some(false), None));
     assert_eq!(status().await, ItemStatus::Unreachable);

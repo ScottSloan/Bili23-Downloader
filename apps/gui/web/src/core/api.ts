@@ -272,6 +272,8 @@ export const library = {
   mediaInfo: (file_ids: number[]) => call<MediaInfoEntry[]>("library_media_info", { file_ids }),
   check: (scope: CheckScope, force = false) => call<OperationId>("library_check", { scope, force }),
   verifyFull: (scope: CheckScope) => call<OperationId>("library_verify_full", { scope }),
+  /** 看各文件夹是否接入；变化由事件发出 */
+  checkRoots: () => call<void>("library_check_roots"),
   roots: () => call<RootView[]>("library_roots"),
   renameRoot: (root_id: number, label: string | null) => call<void>("library_rename_root", { root_id, label }),
   /** 只能移除没有文件记录的；不碰磁盘上的文件夹 */

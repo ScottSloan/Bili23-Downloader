@@ -64,7 +64,8 @@ interface LibraryState {
   selection: Selection;
   /** 每次重读后加一：打开着的作品详情跟着重读 */
   revision: number;
-  init: () => void;
+  /** 进入媒体库页时调用：第一次读取列表，每次都看各文件夹是否接入 */
+  enter: () => void;
   setQuery: (patch: Partial<LibraryFilter>) => void;
   /** 界面上看得到 from～to（含）这些位置：缺的取回来 */
   show: (from: number, to: number) => void;
@@ -171,7 +172,13 @@ export const useLibrary = create<LibraryState>((set, get) => {
     op: null,
     selection: NO_SELECTION,
     revision: 0,
-    init: () => {
+    enter: () => {
+      // 接入情况有变化时由事件重读列表；磁盘只是接在了别的盘符时没有事件，这里重读文件夹
+      void libApi
+        .checkRoots()
+        .then(() => libApi.roots())
+        .then((roots) => set({ roots }))
+        .catch(() => undefined);
       if (started) return;
       started = true;
       const { flat, sort, reverse } = useUi.getState().libraryView;

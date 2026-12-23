@@ -275,6 +275,21 @@ impl App {
         }))
     }
 
+    /// 看各文件夹是否接入（`library.check_roots`）：程序启动后、打开媒体库时用，变化由事件发出。
+    ///
+    /// # Errors
+    ///
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）、读写库失败。
+    pub async fn library_check_roots(&self) -> Result<(), CoreError> {
+        self.acquire_engine()?;
+        let cancel = self.inner.shutdown.child_token();
+        let ch = self.inner.library.check_roots(&cancel).await?;
+        if ch != bili23_library::Changes::default() {
+            self.publish_library_changes(None, &ch);
+        }
+        Ok(())
+    }
+
     /// 完整校验（`library.verify_full`，长操作，BLAKE3）。
     ///
     /// # Errors

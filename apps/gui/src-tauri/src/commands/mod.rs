@@ -128,6 +128,7 @@ macro_rules! all_commands {
             $crate::commands::library::library_refresh,
             $crate::commands::library::library_media_info,
             $crate::commands::library::library_check,
+            $crate::commands::library::library_check_roots,
             $crate::commands::library::library_verify_full,
             $crate::commands::library::library_roots,
             $crate::commands::library::library_rename_root,

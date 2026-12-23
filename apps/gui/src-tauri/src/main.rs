@@ -171,6 +171,9 @@ fn spawn_startup(core_app: App, handle: tauri::AppHandle) {
                         tracing::warn!(code = %e.code, dev_message = %e.dev_message, "library backfill failed");
                     }
                 }
+                if let Err(e) = core_app.library_check_roots().await {
+                    tracing::warn!(code = %e.code, dev_message = %e.dev_message, "library folder check failed");
+                }
                 tokio::join!(core_app.library_watch(), async {
                     loop {
                         tokio::time::sleep(BACKGROUND_CHECK_INTERVAL).await;
