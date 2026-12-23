@@ -26,3 +26,11 @@
 CI 不运行测试（[ADR-009](../docs/adr/ADR-009-local-tests-and-fixtures.md)），全部测试都在本机运行。
 
 新增的测试如果读 `golden/`（`ffmpeg/` 除外）或 `api/`，也要加上 `require_fixtures!`。
+
+## 在没有本地数据的机器上恢复
+
+只留在本地的数据到 2026-11-30 为止都在 Git 历史里（`d0298a2f` 删除了它们），可以这样恢复（2026-12-23 实际做过）：
+
+1. 从 `d0298a2f^` 取出 `fixtures/` 与 `tools/golden-export/`，只复制没有入库、本地也没有的文件；
+2. `golden/url/`、`golden/cdn/` 要按 v2.22.0 重新导出：本仓库就有这个 tag，设 `BILI23_V2_REPO` 为本仓库路径、`BILI23_ORACLE_REF=v2.22.0`。历史里的 `exporters/p3.py` 还在用已经取消的"地区"，要先去掉；`exporters/p1.py` 要补上 `e_bv_adjacent_han`、`e_bv_after_word` 两个用例（输入见 `crates/testkit/golden-diffs.toml`）；
+3. 完整导出还会改写另外几类，**不要保留**：`golden/ffmpeg/` 入库，而导出用的是 PATH 中的 FFmpeg；`golden/naming/`、`golden/parse/` 含本机时区，不在 UTC+8 的机器上导出会不同。

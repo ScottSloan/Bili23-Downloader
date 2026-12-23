@@ -14,7 +14,7 @@
 | 当前阶段 | **P5 Tauri GUI**：🚧 功能迁移与本机 Windows 验证完成，等你处理第 6.1 节的几件事后结束（报告见 [P5-report](docs/phases/P5-report.md)）；**P4 CLI alpha**：✅ 已完成（[P4-report](docs/phases/P4-report.md)）；**UX 轨道**：UI demo 已定稿并迁为正式前端，U2 按你的决定跳过 |
 | 最近一个阶段的会话 | P5：GUI 接入与迁移（2026-12-15 ～ 12-23） |
 | 下一步 | 创建并合并 `feat/p5-gui-2` 的 PR；用真实账号走一遍；之后在新会话中开始 **P6 媒体库 L2** |
-| 是否有阻塞 | 无。发布 3.0 beta 之前要有：真实账号走查、一次测试 tag（验证三平台产物与自检）、在有接口录制的机器上跑 `cargo xtask pre-release`。3.0 正式版前要跑一次 1600+ 任务长测（第 4 节） |
+| 是否有阻塞 | 无。`cargo xtask pre-release` 已在本机（Windows）全部通过（2026-12-23）。发布 3.0 beta 之前还要有：真实账号联网走查、一次测试 tag（验证三平台产物与自检）。3.0 正式版前要跑一次 1600+ 任务长测（第 4 节） |
 | 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；2026-11-30 起这四项都是静态检查，CI 与发布流程都不运行测试，测试在本机运行，发布前跑 `cargo xtask pre-release`，见 ADR-009）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。P4 加入了：正式的 CLI（`login / parse / download / task / config / library / doctor / version / completions`，`--json` / `--jsonl` 契约，退出码）；契约 DTO 的 JSON Schema 快照；`config.*`、`system.*`、`selection.prepare`、`task.run` 用例；数据目录的引擎持有者锁；风控作用于下载队列；查重策略的配置键与覆盖 / 替换；`tracing` 日志、脱敏与崩溃报告。P4 合并后的易用性补丁（#564）加入了：`download` 的附加内容参数（`--danmaku / --subtitles / --cover [格式]` 等）与配置键 `extras.cover_format`；开始时显示实际选中的流（`outcome.selected`）；续传复用没有结束的任务（`CreateReport.reused`）；默认输出目录退回系统"下载"目录。还没有界面：`apps/gui` 只有发布用的 Tauri 骨架与静态占位页（P5）；`prototypes/ui-demo` 是纯前端的 UI demo（模拟数据，不接 Tauri，不进 Cargo workspace，见 [docs/ux](docs/ux/README.md)） |
 
 ---
@@ -109,7 +109,7 @@
 |---|---|---|
 | 1 | 同意创建 `feat/p5-gui-2` 的 PR | 分支已推送；CI 只做静态检查，其中包含 macOS、Linux 的编译检查，本机没有试过 |
 | 2 | 用真实账号走一遍 | 登录（扫码、短信）、会员画质、收藏夹、历史记录、追番、个人空间翻页 |
-| 3 | 推一次测试 tag | 验证三平台产物与启动自检（P5-15、P5-33）；推之前在有接口录制的机器上跑 `cargo xtask pre-release` |
+| 3 | 推一次测试 tag | 验证三平台产物与启动自检（P5-15、P5-33）；推之前再跑一次 `cargo xtask pre-release` |
 | 4 | U3 可用性验证 | 招募 5～8 名用户，新手与 2.x 老用户各半 |
 
 ### 6.2 P6 草案（新会话）
