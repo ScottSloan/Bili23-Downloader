@@ -43,6 +43,8 @@ pub struct Session {
     pub last_access: Mutex<Instant>,
     /// `media.stream_options` 的会话内缓存
     pub(crate) streams: crate::media_ops::StreamCache,
+    /// 快照中给出过的条目状态（[`crate::item_states`]），用来判断哪些节点有变化
+    pub(crate) item_states: Mutex<HashMap<NodeId, crate::item_states::ItemStates>>,
 }
 
 impl std::fmt::Debug for Session {
@@ -131,6 +133,7 @@ impl App {
             dormant: AtomicBool::new(false),
             last_access: Mutex::new(Instant::now()),
             streams: Mutex::default(),
+            item_states: Mutex::default(),
         });
         let id = s.id;
         self.inner
@@ -770,6 +773,16 @@ impl App {
             .unwrap_or_default()
     }
 
+    /// 会话的全部节点。
+    #[allow(clippy::unused_self)] // 保持与其他查询一致的调用形式
+    pub(crate) fn all_nodes(&self, s: &Session) -> Vec<NodeView> {
+        let sources = lock(&s.sources);
+        sources
+            .iter()
+            .flat_map(|e| build_nodes(s.id, e, &Self::other_keys(&sources, s.id, e.id)))
+            .collect()
+    }
+
     pub(crate) fn node_ids(&self, s: &Session, source: SourceId) -> HashSet<NodeId> {
         self.source_nodes(s, source)
             .into_iter()
@@ -790,17 +803,20 @@ impl App {
         range: Option<std::ops::Range<usize>>,
     ) -> Result<SessionSnapshot, CoreError> {
         let s = self.session(session)?;
-        let sources = lock(&s.sources);
-        // seq 在持有来源锁时读取：之后的变化都会在快照之后发出对应的事件
-        let seq = self.inner.events.seq(Some(session));
-        let mut all = Vec::new();
-        let mut sums = Vec::new();
-        for e in sources.iter() {
-            let others = Self::other_keys(&sources, session, e.id);
-            let nodes = build_nodes(session, e, &others);
-            sums.push(summary(e, &nodes));
-            all.extend(nodes);
-        }
+        let (mut all, sums, seq) = {
+            let sources = lock(&s.sources);
+            // seq 在持有来源锁时读取：之后的变化都会在快照之后发出对应的事件
+            let seq = self.inner.events.seq(Some(session));
+            let mut all = Vec::new();
+            let mut sums = Vec::new();
+            for e in sources.iter() {
+                let others = Self::other_keys(&sources, session, e.id);
+                let nodes = build_nodes(session, e, &others);
+                sums.push(summary(e, &nodes));
+                all.extend(nodes);
+            }
+            (all, sums, seq)
+        };
         if projection == Projection::Items {
             all.retain(|n| n.item.is_some());
         }
@@ -808,13 +824,16 @@ impl App {
         let r = range.unwrap_or(0..total);
         let start = r.start.min(total);
         let end = r.end.min(total).max(start);
+        let mut nodes = all[start..end].to_vec();
+        self.fill_item_states(&s, &mut nodes).await;
+        let title = lock(&s.title).clone();
         Ok(SessionSnapshot {
             session_id: session,
-            title: lock(&s.title).clone(),
+            title,
             seq,
             dormant: s.dormant.load(Ordering::SeqCst),
             sources: sums,
-            nodes: all[start..end].to_vec(),
+            nodes,
             total_nodes: total,
             range_start: start,
         })

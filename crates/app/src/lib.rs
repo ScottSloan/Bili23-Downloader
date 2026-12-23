@@ -21,6 +21,7 @@ pub mod dev;
 pub mod events;
 pub mod ids;
 pub mod interactive_ops;
+pub mod item_states;
 pub mod library_ops;
 pub mod logging;
 pub mod login;
@@ -118,6 +119,8 @@ pub(crate) struct Inner {
     pub notices: notices::Inbox,
     /// 宿主启用了环境检查（[`App::check_environment`]）
     pub environment_checked: AtomicBool,
+    /// 宿主启用了条目状态（[`App::track_item_states`]）
+    pub item_states: AtomicBool,
     pub logins: Mutex<HashMap<bili23_domain::LoginId, login::LoginAttempt>>,
     pub covers: cover_cache::CoverCache,
     pub ops: parse_ops::Ops,
@@ -275,6 +278,7 @@ impl App {
             risk_paused: AtomicBool::new(false),
             notices: notices::Inbox::default(),
             environment_checked: AtomicBool::new(false),
+            item_states: AtomicBool::new(false),
             logins: Mutex::new(HashMap::new()),
             covers,
             ops: Mutex::new(HashMap::new()),

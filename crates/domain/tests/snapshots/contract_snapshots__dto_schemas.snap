@@ -4629,6 +4629,78 @@ expression: "sorted(serde_json::Value::Object(all))"
           }
         ]
       },
+      "ItemLibraryState": {
+        "description": "条目的库内状态（草案 03 §6.3）。",
+        "properties": {
+          "parts_complete": {
+            "description": "还没有展开的稿件：已完整下载的分P数",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/$defs/ItemStatus",
+            "description": "汇总状态。还没有展开的稿件由它的分P得出：分P总数已知且都已下载为 `complete`，否则为 `partial`"
+          },
+          "video_quality": {
+            "description": "已有文件的画质代码",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "ItemStatus": {
+        "description": "条目与变体的汇总状态（草案 03 §3）。",
+        "oneOf": [
+          {
+            "const": "complete",
+            "description": "某个变体的主文件（`attachments_only` 为附加文件）全部存在",
+            "type": "string"
+          },
+          {
+            "const": "partial",
+            "description": "有主文件或附加文件缺失",
+            "type": "string"
+          },
+          {
+            "const": "missing",
+            "description": "所有变体的主文件都缺失",
+            "type": "string"
+          },
+          {
+            "const": "unreachable",
+            "description": "全部文件都位于不可达的根目录下",
+            "type": "string"
+          }
+        ]
+      },
+      "ItemTaskState": {
+        "description": "条目对应的没有结束的任务。还没有展开的稿件有多个分P任务时，取进行中的那个。",
+        "properties": {
+          "state": {
+            "$ref": "#/$defs/TaskState",
+            "description": "状态"
+          },
+          "task_id": {
+            "$ref": "#/$defs/TaskId",
+            "description": "任务 ID"
+          }
+        },
+        "required": [
+          "task_id",
+          "state"
+        ],
+        "type": "object"
+      },
       "ItemView": {
         "description": "条目节点的内容。",
         "properties": {
@@ -4725,6 +4797,17 @@ expression: "sorted(serde_json::Value::Object(all))"
             ],
             "description": "会员购课程的定位信息"
           },
+          "library_state": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ItemLibraryState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "库内状态；不在库中、或宿主没有启用条目状态时省略（P5 新增）"
+          },
           "meta": {
             "description": "引用的元数据快照（`ParsedSource::metas` 的下标）",
             "format": "uint",
@@ -4801,6 +4884,17 @@ expression: "sorted(serde_json::Value::Object(all))"
               }
             ],
             "description": "业务身份（与媒体库共用）"
+          },
+          "task_state": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ItemTaskState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "没有结束的任务；没有、或宿主没有启用条目状态时省略（P5 新增）"
           },
           "title": {
             "description": "标题",
@@ -5372,6 +5466,76 @@ expression: "sorted(serde_json::Value::Object(all))"
               "state"
             ],
             "type": "object"
+          }
+        ]
+      },
+      "TaskId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^tsk_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "TaskState": {
+        "description": "任务状态（P3 清单 Q2）。\n\n主路径：`queued` → `resolving` →（`awaiting_decision`）→ `downloading` → `post_processing`\n→ `registering` → `completed` / `completed_with_warnings`；旁路：`paused`、`failed`、`cancelled`、`skipped`。",
+        "oneOf": [
+          {
+            "const": "queued",
+            "description": "排队中",
+            "type": "string"
+          },
+          {
+            "const": "resolving",
+            "description": "取流、选流、渲染最终路径、查重（第 2 检查点）",
+            "type": "string"
+          },
+          {
+            "const": "awaiting_decision",
+            "description": "等待用户回答查重或冲突问题（草案 03 §6.1）",
+            "type": "string"
+          },
+          {
+            "const": "downloading",
+            "description": "下载中",
+            "type": "string"
+          },
+          {
+            "const": "paused",
+            "description": "已暂停",
+            "type": "string"
+          },
+          {
+            "const": "post_processing",
+            "description": "合并、附加内容、写元数据标签",
+            "type": "string"
+          },
+          {
+            "const": "registering",
+            "description": "登记到媒体库",
+            "type": "string"
+          },
+          {
+            "const": "completed",
+            "description": "已完成",
+            "type": "string"
+          },
+          {
+            "const": "completed_with_warnings",
+            "description": "已完成，但有附加内容失败（#488：只降级）",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "失败",
+            "type": "string"
+          },
+          {
+            "const": "cancelled",
+            "description": "已取消",
+            "type": "string"
+          },
+          {
+            "const": "skipped",
+            "description": "查重命中后按策略跳过",
+            "type": "string"
           }
         ]
       },

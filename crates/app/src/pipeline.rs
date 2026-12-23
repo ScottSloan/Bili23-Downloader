@@ -1716,7 +1716,7 @@ impl App {
     }
 
     /// 没有结束的任务（排队、运行中、暂停、失败、等待决定），按来源键。
-    async fn unfinished_by_source(
+    pub(crate) async fn unfinished_by_source(
         &self,
     ) -> Result<HashMap<String, (TaskId, TaskState)>, CoreError> {
         let mut out = HashMap::new();

@@ -7,10 +7,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::content::{Availability, NodeKind, code_enum};
 use crate::error::CoreError;
-use crate::ids::{NodeId, SessionId, SourceId};
+use crate::ids::{NodeId, SessionId, SourceId, TaskId};
+use crate::library::ItemStatus;
 use crate::link::LinkKind;
 use crate::parse::ParsedItem;
 use crate::source_key::SourceKey;
+use crate::task::TaskState;
 
 code_enum! {
     /// 来源的加载状态（草案 01 §4.3）。
@@ -118,6 +120,34 @@ pub struct ItemView {
     pub page: u32,
     /// 同一会话中另一个来源也有这个条目（建任务时去重，草案 01 §3.3）
     pub duplicate_in_session: bool,
+    /// 库内状态；不在库中、或宿主没有启用条目状态时省略（P5 新增）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_state: Option<ItemLibraryState>,
+    /// 没有结束的任务；没有、或宿主没有启用条目状态时省略（P5 新增）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_state: Option<ItemTaskState>,
+}
+
+/// 条目的库内状态（草案 03 §6.3）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ItemLibraryState {
+    /// 汇总状态。还没有展开的稿件由它的分P得出：分P总数已知且都已下载为 `complete`，否则为 `partial`
+    pub status: ItemStatus,
+    /// 已有文件的画质代码
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_quality: Option<String>,
+    /// 还没有展开的稿件：已完整下载的分P数
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts_complete: Option<u32>,
+}
+
+/// 条目对应的没有结束的任务。还没有展开的稿件有多个分P任务时，取进行中的那个。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ItemTaskState {
+    /// 任务 ID
+    pub task_id: TaskId,
+    /// 状态
+    pub state: TaskState,
 }
 
 /// 快照中的一个节点。

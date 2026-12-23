@@ -953,3 +953,124 @@ async fn issue_497_with_recordings() {
     assert!(t.misses().is_empty(), "缺失的录制：{:?}", t.misses());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// 条目的库内状态与任务状态（P5-18）：没有展开的稿件按分P汇总，展开后按分P；变化时只通知有变化的节点。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[allow(clippy::too_many_lines)] // 一条完整的状态变化链
+async fn item_states_follow_library_and_tasks() {
+    use bili23_domain::{
+        CheckScope, ContentKind, FileRole, ItemStatus, TaskId, TaskState, VariantKind,
+        VariantProfile,
+    };
+    use bili23_library::{RegFile, Registration};
+
+    let route = list_route(Arc::new(AtomicUsize::new(0)));
+    let dir = temp_dir("states");
+    let app = start(Fake::new(route), &dir, "", Arc::new(MemoryStore::default()));
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(s, vec!["https://www.bilibili.com/list/9?sid=7".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snapshot = || async {
+        app.session_snapshot(s, Projection::Items, None)
+            .await
+            .unwrap()
+            .nodes
+    };
+    let nodes = snapshot().await;
+    let key = |i: usize| {
+        let it = nodes[i].item.as_ref().unwrap();
+        it.source_key.as_ref().unwrap().to_string()
+    };
+
+    // 媒体库里有第 0 个稿件的一个分P
+    let file = dir.join("dl").join("v.mp4");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"video").unwrap();
+    app.library()
+        .register(Registration {
+            task_id: TaskId::from_u128(1),
+            source_key: format!("{}:77", key(0)),
+            content_kind: ContentKind::Ugc,
+            title: "v".into(),
+            groups: vec![],
+            profile: VariantProfile::of_kind(VariantKind::Av),
+            embedded: vec![],
+            completed_at_ms: 1,
+            download_root: dir.join("dl"),
+            files: vec![RegFile {
+                path: file.clone(),
+                role: FileRole::Main,
+                group_key: None,
+            }],
+        })
+        .await
+        .unwrap();
+    let state = |nodes: &[bili23_domain::NodeView], i: usize| {
+        let it = nodes[i].item.clone().unwrap();
+        (it.library_state, it.task_state)
+    };
+    assert_eq!(state(&snapshot().await, 0), (None, None), "没有启用时不带");
+
+    app.track_item_states();
+    let now = snapshot().await;
+    let lib = state(&now, 0).0.unwrap();
+    assert_eq!(
+        (lib.status, lib.parts_complete),
+        (ItemStatus::Partial, Some(1)),
+        "分P总数未知"
+    );
+    assert_eq!(state(&now, 1), (None, None));
+
+    let mut sub = app.subscribe(
+        Filter {
+            kinds: vec![EventKind::NodesUpdated],
+            ..Filter::session(s)
+        },
+        None,
+    );
+    let mut updated = async || {
+        tokio::time::timeout(Duration::from_secs(10), sub.recv())
+            .await
+            .expect("没有收到 parse.nodes_updated")
+            .unwrap()
+            .payload["node_ids"]
+            .clone()
+    };
+
+    // 第 1 个稿件的分P排队：只通知这个节点
+    app.ensure_tasks_mode(bili23_app::tasks::TaskMode::Manage)
+        .await
+        .unwrap();
+    let task = TaskId::from_u128(2);
+    app.create_tasks(vec![bili23_download::NewTask {
+        id: task,
+        state: TaskState::Queued,
+        title: "t".into(),
+        content_kind: ContentKind::Ugc,
+        source_key: format!("{}:88", key(1)),
+        batch_id: None,
+        created_at_ms: 1,
+        preview_path: None,
+        spec: json!({}),
+    }])
+    .await
+    .unwrap();
+    assert_eq!(updated().await, json!([nodes[1].node_id]));
+    let t = state(&snapshot().await, 1).1.unwrap();
+    assert_eq!((t.task_id, t.state), (task, TaskState::Queued));
+    // 取消后任务已结束，状态去掉
+    app.task_cancel(vec![task]).await.unwrap();
+    assert_eq!(updated().await, json!([nodes[1].node_id]));
+    assert_eq!(state(&snapshot().await, 1), (None, None));
+
+    // 文件被删掉：检查之后第 0 个稿件不再是已下载
+    std::fs::remove_file(&file).unwrap();
+    let op = app.library_check(CheckScope::All, true).await.unwrap();
+    app.wait_operation(op).await;
+    assert_eq!(updated().await, json!([nodes[0].node_id]));
+    assert_eq!(state(&snapshot().await, 0), (None, None));
+    let _ = std::fs::remove_dir_all(dir);
+}

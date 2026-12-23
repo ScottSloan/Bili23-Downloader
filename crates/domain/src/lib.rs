@@ -76,8 +76,8 @@ pub use parse::{
 pub use quality::{AudioCodec, AudioQuality, VideoCodec, VideoQuality};
 pub use select::{StreamPreference, VideoChoice};
 pub use session::{
-    ExpandPolicy, ItemView, NodeView, Projection, SelectionResult, SessionSnapshot, SessionSummary,
-    SourceState, SourceSummary, TargetState,
+    ExpandPolicy, ItemLibraryState, ItemTaskState, ItemView, NodeView, Projection, SelectionResult,
+    SessionSnapshot, SessionSummary, SourceState, SourceSummary, TargetState,
 };
 pub use source_key::{SourceKey, SourceKeyParseError};
 pub use stream::{

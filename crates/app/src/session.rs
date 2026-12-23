@@ -250,6 +250,8 @@ fn item_view(it: &ParsedItem, ctx: &mut Ctx<'_>) -> (NodeId, ItemView) {
         source_key: key,
         page: ctx.page,
         duplicate_in_session: duplicate,
+        library_state: None,
+        task_state: None,
     };
     (id, view)
 }

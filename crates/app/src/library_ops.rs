@@ -6,8 +6,7 @@
 //! - 任何变化都发事件：`library.item_changed`（条目 ID）、`library.file_state_changed`（文件 ID 与新状态）、
 //!   `library.root_reachability_changed`（根目录与可达性）。
 //!
-//! 解析会话按来源键批量查库内状态、订阅 `library.item_changed` 更新节点（草案 01 的 `NodesUpdated`）还没有接上，
-//! 留到 P5 与解析列表的徽标一起做（推迟事项 P5-18）；目前只有选择表达式 `not-in-library` 会查库。
+//! 解析会话的条目带库内状态、随媒体库变化更新，见 [`crate::item_states`]。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
