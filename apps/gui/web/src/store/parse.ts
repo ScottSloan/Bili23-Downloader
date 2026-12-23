@@ -3,16 +3,16 @@
  *
  * 数据流：`parse.open_session` → `parse.add_sources`（异步操作）→ core 发出 `parse.*` / `operation.*` 事件 →
  * 这里按会话合并成一次 `parse.session_snapshot`（树投影）→ `buildSession` 换算成视图模型。
- * 库内状态用 `library.lookup` 补，任务状态取自下载任务列表（core 节点上还没有这两项，P5-18）。
+ * 库内状态与任务状态由 core 随节点给出，变化时发 `parse.nodes_updated`；这里只补下载进度。
  *
  * 前端只持有视图状态：标签顺序、当前标签、视图方式、勾选、筛选词、排序、收起状态（ADR-008）。
  */
 import { create } from "zustand";
-import { library, parse as parseApi } from "../core/api";
+import { parse as parseApi } from "../core/api";
 import { onEvent, waitOperation, type CoreEvent } from "../core/events";
 import { errorText } from "../core/errors";
 import type { SessionSnapshot } from "../core/types.gen";
-import { buildSession, kindLabelOf, leaves, sourceKeys, type Hints, type LibraryHint, type ParseSession, type TaskHint } from "../model/parse";
+import { buildSession, kindLabelOf, leaves, type Hints, type ParseSession } from "../model/parse";
 import { useDownloads } from "./tasks";
 import { useUi, type SortState, type ViewMode } from "./ui";
 import { useApp } from "./app";
@@ -78,20 +78,17 @@ interface ParseState {
 const snaps = new Map<string, SessionSnapshot>();
 /** 进行中的操作 → 所属会话 */
 const pendingOps = new Map<string, string>();
-const libHints = new Map<string, LibraryHint>();
-/** 已经查过库的来源键（不论查到没有） */
-const looked = new Set<string>();
 /** 本次新解析、还没记进"最近解析"的来源 */
 const freshSources = new Set<string>();
 /** 已经按 core 的建议设过默认勾选的会话 */
 const selInit = new Set<string>();
 const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
-let taskHints = new Map<string, TaskHint>();
+let progress = new Map<string, number>();
 let started = false;
 
 const hints = (): Hints => {
   const auth = useApp.getState().auth;
-  return { library: libHints, tasks: taskHints, account: { loggedIn: !!auth?.logged_in, vip: !!auth?.vip } };
+  return { progress, account: { loggedIn: !!auth?.logged_in, vip: !!auth?.vip } };
 };
 
 function isLoading(snap: SessionSnapshot | undefined, sessionId: string): boolean {
@@ -101,12 +98,12 @@ function isLoading(snap: SessionSnapshot | undefined, sessionId: string): boolea
   return busy || [...pendingOps.values()].includes(sessionId);
 }
 
-/** 任务状态里解析页关心的部分；进度取到 1%，避免每个进度事件都重建视图 */
-function taskHintsOf(): Map<string, TaskHint> {
-  const m = new Map<string, TaskHint>();
+/** 下载中、合并入库中任务的进度，取到 1%，避免每个进度事件都重建视图 */
+function progressOf(): Map<string, number> {
+  const m = new Map<string, number>();
   for (const t of useDownloads.getState().tasks) {
-    if (m.has(t.sourceKey)) continue; // 列表按加入时间倒序，取最新的任务
-    m.set(t.sourceKey, { state: t.state, progress: Math.round(t.progress * 100) / 100 });
+    if (t.status === "downloading") m.set(t.id, Math.round(t.progress * 100) / 100);
+    else if (t.status === "merging") m.set(t.id, 1);
   }
   return m;
 }
@@ -133,29 +130,6 @@ export const useParse = create<ParseState>((set, get) => {
     set(patch);
   };
 
-  const lookupLibrary = async (sessionId: string) => {
-    const view = get().sessions.find((x) => x.id === sessionId);
-    if (!view) return;
-    const keys = sourceKeys(view).filter((k) => !looked.has(k));
-    if (!keys.length) return;
-    keys.forEach((k) => looked.add(k));
-    try {
-      const entries = await library.lookup(keys);
-      let changed = false;
-      for (const e of entries) {
-        if (!e.status) continue;
-        const best = e.variants.find((v) => v.status === "complete") ?? e.variants[0];
-        libHints.set(e.source_key, { status: e.status, quality: best?.profile.video_quality ?? undefined, partsComplete: e.parts_complete ?? undefined });
-        changed = true;
-      }
-      if (changed) rebuild(sessionId);
-    } catch (e) {
-      // 媒体库查不了不影响解析结果，只是不显示库内状态
-      console.warn("查询媒体库失败", e);
-      keys.forEach((k) => looked.delete(k));
-    }
-  };
-
   const recordRecent = (snap: SessionSnapshot) => {
     for (const src of snap.sources) {
       if (!freshSources.has(src.source_id) || src.state !== "loaded") continue;
@@ -172,7 +146,6 @@ export const useParse = create<ParseState>((set, get) => {
       snaps.set(sessionId, snap);
       recordRecent(snap);
       rebuild(sessionId);
-      void lookupLibrary(sessionId);
     } catch (e) {
       console.warn("读取解析结果失败", e);
       set({ lastError: errorText(e) });
@@ -248,31 +221,15 @@ export const useParse = create<ParseState>((set, get) => {
       });
       onEvent("system.resync", () => get().sessions.forEach((x) => scheduleRefresh(x.id, 0)));
 
-      // 任务状态变化：更新解析页上的"排队中 / 正在下载 / 已下载"
+      // 下载进度变化：只重建有对应条目的标签页
       useDownloads.subscribe((st, prev) => {
         if (st.tasks === prev.tasks) return;
-        const next = taskHintsOf();
-        const changed = new Set<string>();
-        for (const [k, v] of next) {
-          const old = taskHints.get(k);
-          if (!old || old.state !== v.state || old.progress !== v.progress) changed.add(k);
-          // 刚完成的任务：库内状态要重新查
-          if (old && old.state !== v.state && (v.state === "completed" || v.state === "completed_with_warnings")) {
-            looked.delete(k);
-            libHints.delete(k);
-          }
-        }
-        for (const k of taskHints.keys()) if (!next.has(k)) changed.add(k);
-        taskHints = next;
-        if (!changed.size) return;
-        for (const view of get().sessions) {
-          if (sourceKeys(view).some((k) => changed.has(k))) {
-            rebuild(view.id);
-            void lookupLibrary(view.id);
-          }
-        }
+        const last = progress;
+        progress = progressOf();
+        const changed = (id?: string) => !!id && progress.get(id) !== last.get(id);
+        for (const view of get().sessions) if ([...leaves(view)].some((it) => changed(it.taskId))) rebuild(view.id);
       });
-      taskHints = taskHintsOf();
+      progress = progressOf();
       // 登录、退出或会员状态变化：角标对账号构成的门槛跟着变
       useApp.subscribe((st, prev) => {
         if (st.auth?.logged_in === prev.auth?.logged_in && st.auth?.vip === prev.auth?.vip) return;

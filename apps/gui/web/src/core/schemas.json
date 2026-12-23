@@ -2707,6 +2707,39 @@
       ],
       "type": "object"
     },
+    "ItemLibraryState": {
+      "description": "条目的库内状态（草案 03 §6.3）。",
+      "properties": {
+        "parts_complete": {
+          "description": "还没有展开的稿件：已完整下载的分P数",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ItemStatus"
+            }
+          ],
+          "description": "汇总状态。还没有展开的稿件由它的分P得出：分P总数已知且都已下载为 `complete`，否则为 `partial`"
+        },
+        "video_quality": {
+          "description": "已有文件的画质代码",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
     "ItemStatus": {
       "description": "条目与变体的汇总状态（草案 03 §3）。",
       "oneOf": [
@@ -2731,6 +2764,32 @@
           "type": "string"
         }
       ]
+    },
+    "ItemTaskState": {
+      "description": "条目对应的没有结束的任务。还没有展开的稿件有多个分P任务时，取进行中的那个。",
+      "properties": {
+        "state": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/TaskState"
+            }
+          ],
+          "description": "状态"
+        },
+        "task_id": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/TaskId"
+            }
+          ],
+          "description": "任务 ID"
+        }
+      },
+      "required": [
+        "task_id",
+        "state"
+      ],
+      "type": "object"
     },
     "ItemView": {
       "description": "条目节点的内容。",
@@ -2836,6 +2895,17 @@
           ],
           "description": "会员购课程的定位信息"
         },
+        "library_state": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ItemLibraryState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "库内状态；不在库中、或宿主没有启用条目状态时省略（P5 新增）"
+        },
         "meta": {
           "description": "引用的元数据快照（`ParsedSource::metas` 的下标）",
           "format": "uint",
@@ -2912,6 +2982,17 @@
             }
           ],
           "description": "业务身份（与媒体库共用）"
+        },
+        "task_state": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ItemTaskState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "没有结束的任务；没有、或宿主没有启用条目状态时省略（P5 新增）"
         },
         "title": {
           "description": "标题",

@@ -85,6 +85,8 @@ fn main() {
 
 /// 启动后的后台工作：检查 FFmpeg 与保存位置、风控参数初始化、任务服务（取引擎锁）、恢复上次的会话、定时让闲置会话休眠。
 fn spawn_startup(core_app: App, handle: tauri::AppHandle) {
+    // 要在前端取第一份会话快照之前启用；它在运行时中启动后台任务，所以放在 block_on 里
+    tauri::async_runtime::block_on(async { core_app.track_item_states() });
     tauri::async_runtime::spawn({
         let core_app = core_app.clone();
         async move { core_app.check_environment().await }

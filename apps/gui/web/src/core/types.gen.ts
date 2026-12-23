@@ -494,6 +494,16 @@ export type SourceKind = ("direct" | "space" | "favlist" | "watch_later" | "hist
  */
 export type SourceKey = string
 /**
+ * 任务状态（P3 清单 Q2）。
+ * 
+ * 主路径：`queued` → `resolving` →（`awaiting_decision`）→ `downloading` → `post_processing`
+ * → `registering` → `completed` / `completed_with_warnings`；旁路：`paused`、`failed`、`cancelled`、`skipped`。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "TaskState".
+ */
+export type TaskState = ("queued" | "resolving" | "awaiting_decision" | "downloading" | "paused" | "post_processing" | "registering" | "completed" | "completed_with_warnings" | "failed" | "cancelled" | "skipped")
+/**
  * 节点种类（草案 01 §3.1，替代 `TREE_NODE` 位）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -733,16 +743,6 @@ export type VideoQuality = ("8K" | "DOLBY_VISION" | "HDR" | "4K_SDR" | "4K" | "1
  * via the `definition` "TaskSort".
  */
 export type TaskSort = ("created" | "completed" | "title")
-/**
- * 任务状态（P3 清单 Q2）。
- * 
- * 主路径：`queued` → `resolving` →（`awaiting_decision`）→ `downloading` → `post_processing`
- * → `registering` → `completed` / `completed_with_warnings`；旁路：`paused`、`failed`、`cancelled`、`skipped`。
- * 
- * This interface was referenced by `CoreTypes`'s JSON-Schema
- * via the `definition` "TaskState".
- */
-export type TaskState = ("queued" | "resolving" | "awaiting_decision" | "downloading" | "paused" | "post_processing" | "registering" | "completed" | "completed_with_warnings" | "failed" | "cancelled" | "skipped")
 /**
  * 变量在某个命名上下文中的可用性。
  * 
@@ -1917,6 +1917,10 @@ in_collection: boolean
  */
 lesson?: (LessonIds | null)
 /**
+ * 库内状态；不在库中、或宿主没有启用条目状态时省略（P5 新增）
+ */
+library_state?: (ItemLibraryState | null)
+/**
  * 引用的元数据快照（`ParsedSource::metas` 的下标）
  */
 meta?: (number | null)
@@ -1956,6 +1960,10 @@ source?: (SourceKind | null)
  * 业务身份（与媒体库共用）
  */
 source_key?: (SourceKey | null)
+/**
+ * 没有结束的任务；没有、或宿主没有启用条目状态时省略（P5 新增）
+ */
+task_state?: (ItemTaskState | null)
 /**
  * 标题
  */
@@ -2006,6 +2014,42 @@ lesson_id: number
  * `sectionId`
  */
 section_id: number
+}
+/**
+ * 条目的库内状态（草案 03 §6.3）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ItemLibraryState".
+ */
+export interface ItemLibraryState {
+/**
+ * 还没有展开的稿件：已完整下载的分P数
+ */
+parts_complete?: (number | null)
+/**
+ * 汇总状态。还没有展开的稿件由它的分P得出：分P总数已知且都已下载为 `complete`，否则为 `partial`
+ */
+status: ItemStatus
+/**
+ * 已有文件的画质代码
+ */
+video_quality?: (string | null)
+}
+/**
+ * 条目对应的没有结束的任务。还没有展开的稿件有多个分P任务时，取进行中的那个。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ItemTaskState".
+ */
+export interface ItemTaskState {
+/**
+ * 状态
+ */
+state: TaskState
+/**
+ * 任务 ID
+ */
+task_id: TaskId
 }
 /**
  * 条目级的 UP 主（歌单等每条作者不同的来源，R1）。

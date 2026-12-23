@@ -564,7 +564,7 @@ export function CardView({ session, selection, onToggle, onPick, onBox, focus, m
                     {r.item.title}
                   </Text>
                   <span className={mergeClasses(s.muted, s.fixed)}>{r.leaves.length} 个分P</span>
-                  <LibIcon status={r.item.lib} note={r.item.libNote} />
+                  <LibIcon status={r.item.lib} note={r.item.libNote} progress={r.item.progress} />
                   <QualityBadge quality={r.item.quality} />
                 </div>
               );

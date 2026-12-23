@@ -2,13 +2,13 @@
  * 解析页的视图模型：会话（标签页）→ 来源 → 分组 → 条目（可带分P）。由 core 的会话快照
  * （`parse.session_snapshot`，树投影，草案 01 §7）换算而来，界面组件只认这里的结构。
  *
- * 库内状态与任务状态：core 的节点还没有这两个字段（P5-18），这里用 `library.lookup` 与任务列表按来源键补上，
- * 只用于显示。
+ * 库内状态与任务状态由 core 随节点给出（`library_state` / `task_state`），这里只换算成图标与说明；
+ * 下载进度变化太快，不经过快照，取自下载任务列表。
  */
 import { describeError } from "../core/errors";
 import type {
   Availability,
-  ItemStatus,
+  ItemView,
   LinkKind,
   NodeView,
   SessionSnapshot,
@@ -54,8 +54,8 @@ export interface ParseItem {
   isTarget?: boolean;
   /** 还没展开（收藏夹里的稿件等），建任务前要二次解析 */
   unresolved?: boolean;
-  /** 来源键：与媒体库、任务关联 */
-  sourceKey?: string;
+  /** 正在排队或下载的任务 */
+  taskId?: string;
   /** 多P视频的分P（树视图里可展开；卡片视图里成为二级分组） */
   parts?: ParseItem[];
   /** 时间（毫秒）：按来源不同是发布时间、收藏时间、观看时间 */
@@ -169,49 +169,32 @@ function accessOf(a: Availability, acc: Account): Access {
 /** 可以勾选、下载（已失效的不行） */
 export const selectable = (it: { access: Access }) => it.access !== "invalid";
 
-/** 库内的情况（`library.lookup` 按来源键的结果） */
-export interface LibraryHint {
-  status: ItemStatus;
-  quality?: string;
-  partsComplete?: number;
-}
-
-/** 正在进行的任务（按来源键） */
-export interface TaskHint {
-  state: TaskState;
-  progress?: number;
-}
-
 export interface Hints {
-  library: Map<string, LibraryHint>;
-  tasks: Map<string, TaskHint>;
+  /** 进行中任务的进度（0～1，按任务 ID）；状态本身由 core 随节点给出 */
+  progress: Map<string, number>;
   account: Account;
 }
 
 const ACTIVE: TaskState[] = ["downloading", "post_processing", "registering", "resolving"];
 const WAITING: TaskState[] = ["queued", "awaiting_decision", "paused"];
 
-function libStatus(key: string | undefined, hints: Hints): Pick<ParseItem, "lib" | "libNote" | "quality" | "progress"> {
-  if (key) {
-    const t = hints.tasks.get(key);
-    if (t && ACTIVE.includes(t.state)) return { lib: "downloading", progress: t.progress, libNote: "正在下载" };
-    if (t && WAITING.includes(t.state)) return { lib: "queued", libNote: t.state === "paused" ? "已暂停" : "排队中" };
-    const l = hints.library.get(key);
-    if (l) {
-      const quality = l.quality ? (VIDEO_QUALITY_LABEL[l.quality as keyof typeof VIDEO_QUALITY_LABEL] ?? l.quality).replace(/ .*/, "") : undefined;
-      switch (l.status) {
-        case "complete":
-          return { lib: "complete", libNote: "已下载", quality };
-        case "partial":
-          return { lib: "partial", libNote: l.partsComplete ? `已下载 ${l.partsComplete} 个分P` : "部分已下载", quality };
-        case "missing":
-          return { lib: "missing", libNote: "文件缺失" };
-        case "unreachable":
-          return { lib: "offline", libNote: "磁盘未接入" };
-      }
-    }
+/** 节点上的任务状态与库内状态 → 一个图标：有进行中或等待的任务时显示任务，否则显示库内状态 */
+function libStatus({ library_state: l, task_state: t }: ItemView, hints: Hints): Pick<ParseItem, "lib" | "libNote" | "quality" | "progress" | "taskId"> {
+  if (t && ACTIVE.includes(t.state)) return { lib: "downloading", taskId: t.task_id, progress: hints.progress.get(t.task_id), libNote: "正在下载" };
+  if (t && WAITING.includes(t.state)) return { lib: "queued", taskId: t.task_id, libNote: t.state === "paused" ? "已暂停" : "排队中" };
+  if (!l) return { lib: "none" };
+  const code = l.video_quality;
+  const quality = code ? (VIDEO_QUALITY_LABEL[code as keyof typeof VIDEO_QUALITY_LABEL] ?? code).replace(/ .*/, "") : undefined;
+  switch (l.status) {
+    case "complete":
+      return { lib: "complete", libNote: "已下载", quality };
+    case "partial":
+      return { lib: "partial", libNote: l.parts_complete ? `已下载 ${l.parts_complete} 个分P` : "部分已下载", quality };
+    case "missing":
+      return { lib: "missing", libNote: "文件缺失" };
+    case "unreachable":
+      return { lib: "offline", libNote: "磁盘未接入" };
   }
-  return { lib: "none" };
 }
 
 function timeOf(n: NodeView, kind: LinkKind | null | undefined): number | undefined {
@@ -223,7 +206,6 @@ function timeOf(n: NodeView, kind: LinkKind | null | undefined): number | undefi
 
 function itemOf(n: NodeView, src: SourceSummary, targets: Set<string>, hints: Hints): ParseItem {
   const it = n.item!;
-  const key = it.source_key ?? undefined;
   return {
     id: n.node_id,
     order: it.order,
@@ -235,11 +217,10 @@ function itemOf(n: NodeView, src: SourceSummary, targets: Set<string>, hints: Hi
     flags: it.badge ? [it.badge] : [],
     isTarget: targets.has(n.node_id) || undefined,
     unresolved: it.unresolved || undefined,
-    sourceKey: key,
     time: timeOf(n, src.link_kind),
     up: it.uploader?.name || undefined,
     page: it.page,
-    ...libStatus(key, hints),
+    ...libStatus(it, hints),
   };
 }
 
@@ -366,11 +347,4 @@ export function* leaves(s: ParseSession): Generator<ParseItem> {
         if (it.parts) yield* it.parts;
         else yield it;
       }
-}
-
-/** 会话里全部条目的来源键（查媒体库用） */
-export function sourceKeys(s: ParseSession): string[] {
-  const keys = new Set<string>();
-  for (const it of leaves(s)) if (it.sourceKey) keys.add(it.sourceKey);
-  return [...keys];
 }
