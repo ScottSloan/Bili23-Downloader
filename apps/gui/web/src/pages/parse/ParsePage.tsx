@@ -61,7 +61,7 @@ import {
   type DragOverEvent,
 } from "@dnd-kit/core";
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
-import { useParse, useUi, type ViewMode } from "../../store";
+import { useApp, useParse, useUi, type ViewMode } from "../../store";
 import { useEffective } from "../../theme/context";
 import { getDirection } from "../../theme/directions";
 import { leaves, type ParseItem, type ParseSession } from "../../model/parse";
@@ -83,6 +83,7 @@ import { PAGE_PAD } from "../../components/PageTitle";
 import { ViewSwitch } from "../../components/ViewSwitch";
 import { StartSections } from "./StartSections";
 import { ExprDialog } from "./ExprDialog";
+import { AnonymousDownloadDialog } from "../../dialogs/AnonymousDownloadDialog";
 import { kindIcon } from "./kindIcon";
 import { AppMark } from "../../components/AppMark";
 import { usePlatform } from "../../shell/WindowControls";
@@ -720,15 +721,30 @@ export function ParsePage() {
     }
   };
 
+  // 未登录时先确认；选了登录的，登录成功后接着下载，没登录就关掉登录对话框的当作取消
+  const [anonymous, setAnonymous] = useState<{ items: ParseItem[]; options: CreateOptions; waiting?: boolean } | null>(null);
+  const loggedIn = useApp((x) => x.auth?.logged_in);
+  const loginOpen = useUi((x) => x.loginOpen);
+  const confirmThenCommit = (items: ParseItem[], options: CreateOptions) => {
+    // 登录状态还没读到（undefined）时不拦：由服务器按实际账号给出画质
+    if (loggedIn === false && options.streams !== "none" && useUi.getState().confirmAnonymous) setAnonymous({ items, options });
+    else void commit(items, options);
+  };
+  useEffect(() => {
+    if (!anonymous?.waiting || loginOpen) return;
+    setAnonymous(null);
+    if (loggedIn) void commit(anonymous.items, anonymous.options);
+  });
+
   // 点"下载"：先弹出下载选项（2.x 的习惯；可以设为不再弹出）
   const download = () => {
     if (!selectedItems.length || creating) return;
     if (askOptions) setOptsOpen(true);
-    else void commit(selectedItems, DEFAULT_CREATE_OPTIONS);
+    else confirmThenCommit(selectedItems, DEFAULT_CREATE_OPTIONS);
   };
   const afterOptions = (o: CreateOptions) => {
     setOptsOpen(false);
-    void commit(selectedItems, o);
+    confirmThenCommit(selectedItems, o);
   };
 
   // Ctrl+Enter 下载；解析中、任何对话框打开时不响应（下载选项与查重对话框自己处理这个快捷键）
@@ -1009,6 +1025,18 @@ export function ParsePage() {
               {selectedItems.length ? `下载 ${selectedItems.length} 项` : "下载"}<span className={s.kbd}>{mac ? "⌘↩" : "Ctrl+Enter"}</span>
             </Button>
           </div>
+          <AnonymousDownloadDialog
+            open={!!anonymous && !anonymous.waiting}
+            onCancel={() => setAnonymous(null)}
+            onContinue={() => {
+              setAnonymous(null);
+              if (anonymous) void commit(anonymous.items, anonymous.options);
+            }}
+            onLogin={() => {
+              setAnonymous((a) => a && { ...a, waiting: true });
+              useUi.getState().setLoginOpen(true);
+            }}
+          />
           <DownloadOptionsDialog
             open={optsOpen}
             session={session}

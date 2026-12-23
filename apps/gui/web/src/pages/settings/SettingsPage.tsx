@@ -158,6 +158,9 @@ export function SettingsPage() {
   const askOptions = useUi((x) => x.askDownloadOptions);
   const setAskOptions = useUi((x) => x.setAskDownloadOptions);
 
+  const confirmAnonymous = useUi((x) => x.confirmAnonymous);
+  const setConfirmAnonymous = useUi((x) => x.setConfirmAnonymous);
+
   const clipboardWatch = useUi((x) => x.clipboardWatch);
   const toggleClipboardWatch = async (on: boolean) => {
     // 打开时剪贴板里已有的内容不算，否则会立刻离开设置页去解析
@@ -367,6 +370,9 @@ export function SettingsPage() {
         </Item>
         <Item label="每次下载前弹出下载选项" desc="关闭后直接按下面的默认设置下载">
           <Switch checked={askOptions} onChange={(_, d) => setAskOptions(d.checked)} />
+        </Item>
+        <Item label="未登录时下载前先确认" desc="未登录只能下载较低的画质">
+          <Switch checked={confirmAnonymous} onChange={(_, d) => setConfirmAnonymous(d.checked)} />
         </Item>
         <Item label="识别剪贴板中的链接" desc="复制 B 站链接、分享文案或 BV 号后，回到窗口时在新标签页中解析">
           <Switch checked={clipboardWatch} onChange={(_, d) => void toggleClipboardWatch(d.checked)} />

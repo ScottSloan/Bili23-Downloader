@@ -177,6 +177,7 @@ const SETTINGS: { section: string; sectionTitle: string; label: string; desc?: s
   { section: "parse", sectionTitle: "解析", label: "列表视图的列", desc: "显示哪些列、按什么顺序", keys: ["表头", "列"] },
   { section: "parse", sectionTitle: "解析", label: "默认勾选", desc: "链接指向的条目、全部可用条目、不勾选" },
   { section: "parse", sectionTitle: "解析", label: "每次下载前弹出下载选项", desc: "关闭后直接按全局设置下载" },
+  { section: "parse", sectionTitle: "解析", label: "未登录时下载前先确认", desc: "未登录只能下载较低的画质" },
   { section: "parse", sectionTitle: "解析", label: "识别剪贴板中的链接", desc: "复制链接后回到窗口时自动解析", keys: ["粘贴", "监听", "监控", "clipboard"] },
   { section: "download", sectionTitle: "下载", label: "默认保存位置", keys: ["目录", "文件夹", "路径"] },
   { section: "download", sectionTitle: "下载", label: "同时下载的任务数", keys: ["并发"] },

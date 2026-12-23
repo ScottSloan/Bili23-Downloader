@@ -67,6 +67,8 @@ interface UiState {
   askDownloadOptions: boolean;
   /** 回到窗口时识别剪贴板中的链接并解析（2.x 的 monitor_clipboard，默认关闭） */
   clipboardWatch: boolean;
+  /** 未登录时，下载音视频之前先确认（2.x #544） */
+  confirmAnonymous: boolean;
   loginOpen: boolean;
   appearanceOpen: boolean;
   /** 下载按钮的"飞入"提示计数（每次建任务 +1，导航上的下载入口会弹跳一下） */
@@ -88,6 +90,7 @@ interface UiState {
   clearRecentParses: () => void;
   setAskDownloadOptions: (v: boolean) => void;
   setClipboardWatch: (v: boolean) => void;
+  setConfirmAnonymous: (v: boolean) => void;
   setLoginOpen: (v: boolean) => void;
   setAppearanceOpen: (v: boolean) => void;
   pulseDownload: () => void;
@@ -109,6 +112,7 @@ export const useUi = create<UiState>()(
       recentParses: [],
       askDownloadOptions: true,
       clipboardWatch: false,
+      confirmAnonymous: true,
       loginOpen: false,
       appearanceOpen: false,
       downloadPulse: 0,
@@ -128,6 +132,7 @@ export const useUi = create<UiState>()(
       clearRecentParses: () => set({ recentParses: [] }),
       setAskDownloadOptions: (askDownloadOptions) => set({ askDownloadOptions }),
       setClipboardWatch: (clipboardWatch) => set({ clipboardWatch }),
+      setConfirmAnonymous: (confirmAnonymous) => set({ confirmAnonymous }),
       setLoginOpen: (loginOpen) => set({ loginOpen }),
       setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
       pulseDownload: () => set((s) => ({ downloadPulse: s.downloadPulse + 1 })),
@@ -149,6 +154,7 @@ export const useUi = create<UiState>()(
         recentParses: s.recentParses,
         askDownloadOptions: s.askDownloadOptions,
         clipboardWatch: s.clipboardWatch,
+        confirmAnonymous: s.confirmAnonymous,
       }),
     },
   ),
