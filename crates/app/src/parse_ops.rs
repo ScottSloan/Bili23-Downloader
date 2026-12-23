@@ -22,7 +22,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::persist::{SavedSession, SavedSource};
-use crate::session::{SourceEntry, build_nodes, locate, summary};
+use crate::session::{SourceEntry, Viewer, build_nodes, locate, summary};
 use crate::{App, ids};
 
 /// 一个解析会话（标签页）。
@@ -754,29 +754,34 @@ impl App {
         sources
             .iter()
             .filter(|e| e.id != except)
-            .flat_map(|e| build_nodes(session, e, &HashSet::new()))
+            .flat_map(|e| build_nodes(session, e, &HashSet::new(), Viewer::default()))
             .filter_map(|n| n.item.and_then(|i| i.source_key))
             .collect()
     }
 
-    #[allow(clippy::unused_self)] // 保持与其他查询一致的调用形式
     pub(crate) fn source_nodes(&self, s: &Session, source: SourceId) -> Vec<NodeView> {
         let sources = lock(&s.sources);
         let others = Self::other_keys(&sources, s.id, source);
         sources
             .iter()
             .find(|e| e.id == source)
-            .map(|e| build_nodes(s.id, e, &others))
+            .map(|e| build_nodes(s.id, e, &others, self.viewer()))
             .unwrap_or_default()
     }
 
     /// 会话的全部节点。
-    #[allow(clippy::unused_self)] // 保持与其他查询一致的调用形式
     pub(crate) fn all_nodes(&self, s: &Session) -> Vec<NodeView> {
         let sources = lock(&s.sources);
         sources
             .iter()
-            .flat_map(|e| build_nodes(s.id, e, &Self::other_keys(&sources, s.id, e.id)))
+            .flat_map(|e| {
+                build_nodes(
+                    s.id,
+                    e,
+                    &Self::other_keys(&sources, s.id, e.id),
+                    self.viewer(),
+                )
+            })
             .collect()
     }
 
@@ -809,7 +814,7 @@ impl App {
             let mut sums = Vec::new();
             for e in sources.iter() {
                 let others = Self::other_keys(&sources, session, e.id);
-                let nodes = build_nodes(session, e, &others);
+                let nodes = build_nodes(session, e, &others, self.viewer());
                 sums.push(summary(e, &nodes, mode));
                 all.extend(nodes);
             }
@@ -851,7 +856,7 @@ impl App {
         let sources = lock(&s.sources);
         for e in sources.iter() {
             let others = Self::other_keys(&sources, session, e.id);
-            if let Some(n) = build_nodes(session, e, &others)
+            if let Some(n) = build_nodes(session, e, &others, self.viewer())
                 .into_iter()
                 .find(|n| n.node_id == node)
             {
@@ -888,7 +893,7 @@ impl App {
                 let found = {
                     let sources = lock(&s.sources);
                     sources.iter().find_map(|e| {
-                        build_nodes(s.id, e, &HashSet::new())
+                        build_nodes(s.id, e, &HashSet::new(), Viewer::default())
                             .into_iter()
                             .find(|n| {
                                 n.node_id == node

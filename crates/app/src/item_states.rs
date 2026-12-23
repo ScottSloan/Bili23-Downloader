@@ -1,7 +1,7 @@
 //! 解析条目的库内状态与任务状态（草案 01 §3.2、草案 03 §6.3；P5-18）。
 //!
 //! 由长期运行的宿主（GUI）用 [`App::track_item_states`] 启用：启用后会话快照的条目带 `library_state` 与
-//! `task_state`；媒体库或任务变化时重新计算，与前端上次取到的不同的节点以 `parse.nodes_updated` 通知。
+//! `task_state`；媒体库、任务或登录状态变化时重新计算，与前端上次取到的不同的节点以 `parse.nodes_updated` 通知。
 //! CLI 不启用，快照不带这两个字段，也不为此打开任务库。
 //!
 //! 还没有展开的稿件（键为 `bili:ugc:{aid}`）按它的分P汇总：媒体库与任务登记的都是分P。
@@ -12,8 +12,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bili23_domain::{
-    CoreError, EventKind, ItemLibraryState, ItemStatus, ItemTaskState, ItemView, LookupEntry,
-    NodeId, NodeView, SourceId, SourceKey, TaskId, TaskState,
+    CoreError, EventKind, ItemAccess, ItemLibraryState, ItemStatus, ItemTaskState, ItemView,
+    LookupEntry, NodeId, NodeView, SourceId, SourceKey, TaskId, TaskState,
 };
 use serde_json::json;
 
@@ -24,8 +24,8 @@ use crate::parse_ops::Session;
 /// 收到变化后等这么久再计算，把成批的变化合并成一次。
 const DEBOUNCE: Duration = Duration::from_millis(300);
 
-/// 一个条目的两种状态。
-pub(crate) type ItemStates = (Option<ItemLibraryState>, Option<ItemTaskState>);
+/// 一个条目随时会变的状态：库内状态、任务状态、当前账号能不能下载。
+pub(crate) type ItemStates = (Option<ItemLibraryState>, Option<ItemTaskState>, ItemAccess);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -110,6 +110,7 @@ impl App {
                     EventKind::LibraryItemChanged,
                     EventKind::FileStateChanged,
                     EventKind::RootReachabilityChanged,
+                    EventKind::AuthStateChanged,
                     EventKind::Resync,
                 ],
                 include_global: true,
@@ -267,7 +268,10 @@ impl App {
 fn states_of(nodes: &[NodeView]) -> impl Iterator<Item = (NodeId, ItemStates)> {
     nodes.iter().filter_map(|n| {
         let it = n.item.as_ref()?;
-        Some((n.node_id, (it.library_state.clone(), it.task_state)))
+        Some((
+            n.node_id,
+            (it.library_state.clone(), it.task_state, it.access),
+        ))
     })
 }
 

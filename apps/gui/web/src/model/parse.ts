@@ -8,7 +8,7 @@
 import { describeError } from "../core/errors";
 import type {
   Availability,
-  ItemView,
+  ItemAccess, ItemView,
   LinkKind,
   NodeView,
   SessionSnapshot,
@@ -20,16 +20,10 @@ import { VIDEO_QUALITY_LABEL } from "./quality";
 /** 库内状态；queued = 已在下载队列中排队，downloading = 正在下载（带进度） */
 export type LibStatus = "none" | "complete" | "missing" | "offline" | "partial" | "queued" | "downloading";
 /**
- * 能不能下载：ok = 可以；restricted = 角标表明有门槛（大会员、付费、充电、地区等），当前账号可能不能播放，
+ * 当前账号能不能下载（core 给出）：allowed = 可以；restricted = 角标表明有门槛（大会员、付费、充电、地区等），
  * 仍然可以选，由服务器取流时判定（ADR-000：只取账号本来能播放的内容，不绕过）；invalid = 已失效，不能选。
  */
-export type Access = "ok" | "restricted" | "invalid";
-
-/** 当前账号（决定"大会员专享""需要登录"这类角标对它是否构成门槛） */
-export interface Account {
-  loggedIn: boolean;
-  vip: boolean;
-}
+export type Access = ItemAccess;
 
 export interface ParseItem {
   /** 节点 ID（`nod_…`），建任务、选择表达式都用它 */
@@ -146,33 +140,12 @@ const AVAILABILITY_NOTE: Record<Availability, string | undefined> = {
   unknown: undefined,
 };
 
-/**
- * core 的可用性只按角标原文推出，不看账号（crates/app/src/session.rs `availability`），
- * 这里结合当前账号换算：大会员账号看"大会员专享"、已登录看"需要登录"都不构成门槛。
- */
-function accessOf(a: Availability, acc: Account): Access {
-  switch (a) {
-    case "available":
-    case "unknown":
-      return "ok";
-    case "expired":
-      return "invalid";
-    case "vip_only":
-      return acc.vip ? "ok" : "restricted";
-    case "needs_login":
-      return acc.loggedIn ? "ok" : "restricted";
-    default:
-      return "restricted";
-  }
-}
-
 /** 可以勾选、下载（已失效的不行） */
 export const selectable = (it: { access: Access }) => it.access !== "invalid";
 
 export interface Hints {
   /** 进行中任务的进度（0～1，按任务 ID）；状态本身由 core 随节点给出 */
   progress: Map<string, number>;
-  account: Account;
 }
 
 const ACTIVE: TaskState[] = ["downloading", "post_processing", "registering", "resolving"];
@@ -212,7 +185,7 @@ function itemOf(n: NodeView, src: SourceSummary, targets: Set<string>, hints: Hi
     title: it.title || n.title,
     duration: it.duration,
     cover: it.cover || undefined,
-    access: accessOf(it.availability, hints.account),
+    access: it.access,
     accessNote: AVAILABILITY_NOTE[it.availability],
     flags: it.badge ? [it.badge] : [],
     isTarget: targets.has(n.node_id) || undefined,
@@ -284,7 +257,7 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
         title: n.title,
         duration: parts.reduce((t, p) => t + p.duration, 0),
         cover: first?.cover,
-        access: parts.some((p) => p.access === "ok") ? "ok" : parts.some(selectable) ? "restricted" : (first?.access ?? "ok"),
+        access: parts.some((p) => p.access === "allowed") ? "allowed" : parts.some(selectable) ? "restricted" : (first?.access ?? "allowed"),
         flags: [],
         lib: "none",
         up: first?.up,

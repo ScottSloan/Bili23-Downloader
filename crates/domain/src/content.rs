@@ -136,6 +136,18 @@ code_enum! {
 }
 
 code_enum! {
+    /// 当前登录的账号能不能下载这个条目（由 [`Availability`] 与账号状态换算）。
+    ItemAccess {
+        /// 可以下载
+        Allowed => "allowed",
+        /// 可能没有权限：仍然可以选择，能不能下载由服务器在取流时判定（ADR-000，不绕过限制）
+        Restricted => "restricted",
+        /// 已失效，不能下载
+        Invalid => "invalid",
+    }
+}
+
+code_enum! {
     /// 条目的展开状态（草案 01 §3.4，替代 `NEED_PARSE` 位）。
     Resolution {
         /// 已展开（有 cid）

@@ -472,6 +472,13 @@ type: "time"
 value: string
 })
 /**
+ * 当前登录的账号能不能下载这个条目（由 [`Availability`] 与账号状态换算）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ItemAccess".
+ */
+export type ItemAccess = ("allowed" | "restricted" | "invalid")
+/**
  * 条目的可用性（草案 01 §3.2）。2.x 的 `badge` 原文只用于展示，不再承担语义（R1 §4 第 3 条）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -1963,6 +1970,10 @@ title: string
  * via the `definition` "ItemView".
  */
 export interface ItemView {
+/**
+ * 当前账号能不能下载（登录状态变化时以 `parse.nodes_updated` 通知）
+ */
+access: ItemAccess
 /**
  * aid
  */

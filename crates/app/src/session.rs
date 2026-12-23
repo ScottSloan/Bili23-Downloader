@@ -13,9 +13,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use bili23_api::parse::ParseOptions;
 use bili23_api::parse::bangumi::MAIN_SECTION;
 use bili23_domain::{
-    Availability, ContentKind, CoreError, ItemView, LinkKind, NodeId, NodeKind, NodeView, PageInfo,
-    ParsedGroup, ParsedItem, ParsedNode, ParsedSource, SessionId, SourceId, SourceKey, SourceState,
-    SourceSummary, TargetKey, TargetState,
+    Availability, ContentKind, CoreError, ItemAccess, ItemView, LinkKind, NodeId, NodeKind,
+    NodeView, PageInfo, ParsedGroup, ParsedItem, ParsedNode, ParsedSource, SessionId, SourceId,
+    SourceKey, SourceState, SourceSummary, TargetKey, TargetState,
 };
 
 use bili23_store::config::DefaultSelection;
@@ -66,6 +66,31 @@ pub fn availability(it: &ParsedItem) -> Availability {
         "充电专属" => Availability::ChargeOnly,
         "已失效" | "失效" => Availability::Expired,
         _ => Availability::Available,
+    }
+}
+
+/// 影响条目能否下载的账号状态。没有登录时为默认值。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Viewer {
+    /// 已登录
+    pub logged_in: bool,
+    /// 有效的大会员
+    pub vip: bool,
+}
+
+/// 角标推出的可用性对某个账号意味着什么。付费、充电、地区限制看不出账号有没有权限，由服务器取流时判定。
+pub fn access(a: Availability, viewer: Viewer) -> ItemAccess {
+    let granted = match a {
+        Availability::Available | Availability::Unknown => true,
+        Availability::Expired => return ItemAccess::Invalid,
+        Availability::VipOnly => viewer.vip,
+        Availability::NeedsLogin => viewer.logged_in,
+        Availability::PaidOnly | Availability::ChargeOnly | Availability::RegionLocked => false,
+    };
+    if granted {
+        ItemAccess::Allowed
+    } else {
+        ItemAccess::Restricted
     }
 }
 
@@ -177,12 +202,14 @@ fn kind_name(k: NodeKind) -> &'static str {
     k.as_str()
 }
 
-/// 由来源的各页构造节点（深度优先）。`seen_elsewhere` 是会话内其他来源已出现的 SourceKey。
+/// 由来源的各页构造节点（深度优先）。`seen_elsewhere` 是会话内其他来源已出现的 SourceKey，
+/// `viewer` 决定条目的 `access`。
 #[allow(clippy::implicit_hasher)]
 pub fn build_nodes(
     session: SessionId,
     src: &SourceEntry,
     seen_elsewhere: &HashSet<SourceKey>,
+    viewer: Viewer,
 ) -> Vec<NodeView> {
     let Some(first) = src.first() else {
         return Vec::new();
@@ -212,6 +239,7 @@ pub fn build_nodes(
             page,
             offset,
             seen_elsewhere,
+            viewer,
             key_counts: &mut key_counts,
         };
         for child in &parsed.root.children {
@@ -230,6 +258,7 @@ struct Ctx<'a> {
     page: u32,
     offset: u64,
     seen_elsewhere: &'a HashSet<SourceKey>,
+    viewer: Viewer,
     key_counts: &'a mut HashMap<String, u32>,
 }
 
@@ -247,8 +276,10 @@ fn item_view(it: &ParsedItem, ctx: &mut Ctx<'_>) -> (NodeId, ItemView) {
     let item_key = if *n == 1 { base } else { format!("{base}#{n}") };
     let id = ids::item_node(ctx.session, ctx.src.id, &item_key);
     let duplicate = key.as_ref().is_some_and(|k| ctx.seen_elsewhere.contains(k));
+    let availability = availability(&it);
     let view = ItemView {
-        availability: availability(&it),
+        availability,
+        access: access(availability, ctx.viewer),
         item: it,
         source_key: key,
         page: ctx.page,
@@ -612,12 +643,12 @@ mod tests {
         let mut src = SourceEntry::new("https://space.bilibili.com/1", ParseOptions::default());
         src.pages
             .insert(2, page(2, vec![item(1, 30, 3), item(2, 40, 4)], Some(5)));
-        let nodes_p2 = build_nodes(ses, &src, &HashSet::new());
+        let nodes_p2 = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
         // 跳页加载后（只有第 2 页），下一页是第一个还没加载的页
         assert_eq!(src.next_page(), Some(1));
         src.pages
             .insert(1, page(1, vec![item(1, 10, 1), item(2, 20, 2)], Some(5)));
-        let nodes = build_nodes(ses, &src, &HashSet::new());
+        let nodes = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
         let orders: Vec<u64> = nodes
             .iter()
             .filter_map(|n| n.item.as_ref().map(|i| i.item.order))
@@ -641,7 +672,7 @@ mod tests {
         assert_eq!(src.next_page(), None);
         let s = summary(
             &src,
-            &build_nodes(ses, &src, &HashSet::new()),
+            &build_nodes(ses, &src, &HashSet::new(), Viewer::default()),
             DefaultSelection::Target,
         );
         assert_eq!(
@@ -676,7 +707,7 @@ mod tests {
         );
         let mut elsewhere = HashSet::new();
         elsewhere.insert(SourceKey::UgcPart { aid: 10, cid: 1 });
-        let nodes = build_nodes(ses, &src, &elsewhere);
+        let nodes = build_nodes(ses, &src, &elsewhere, Viewer::default());
         let u_id = nodes[1].node_id;
         assert!(nodes[2].item.as_ref().unwrap().duplicate_in_session);
         // 展开为多P：原节点变成分组，ID 不变
@@ -694,7 +725,7 @@ mod tests {
             },
         ];
         src.resolved.insert(u_id, parts);
-        let nodes = build_nodes(ses, &src, &HashSet::new());
+        let nodes = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
         assert_eq!(nodes[1].node_id, u_id);
         assert_eq!(nodes[1].kind, NodeKind::MultiPart);
         assert_eq!(nodes[1].item_count, 2);
@@ -706,7 +737,7 @@ mod tests {
                 ..unresolved
             }],
         );
-        let nodes = build_nodes(ses, &src, &HashSet::new());
+        let nodes = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
         assert_eq!(nodes[1].node_id, u_id);
         assert_eq!(
             nodes[1].item.as_ref().unwrap().source_key,
@@ -716,7 +747,8 @@ mod tests {
             build_nodes(
                 ses,
                 &SourceEntry::new("x", ParseOptions::default()),
-                &HashSet::new()
+                &HashSet::new(),
+                Viewer::default()
             )
             .is_empty()
         );
@@ -737,14 +769,14 @@ mod tests {
         };
         src.pages
             .insert(1, page(1, vec![ParsedNode::Item(Box::new(listed))], None));
-        let id = build_nodes(ses, &src, &HashSet::new())[1].node_id;
+        let id = build_nodes(ses, &src, &HashSet::new(), Viewer::default())[1].node_id;
         let detail = |cid: u64| ParsedItem {
             aid: 10,
             cid,
             ..ParsedItem::default()
         };
         let times = |src: &SourceEntry| -> Vec<(i64, i64)> {
-            build_nodes(ses, src, &HashSet::new())
+            build_nodes(ses, src, &HashSet::new(), Viewer::default())
                 .iter()
                 .filter_map(|n| n.item.as_ref().map(|i| (i.item.favtime, i.item.viewtime)))
                 .collect()
@@ -774,7 +806,7 @@ mod tests {
             ParseOptions::default(),
         );
         src.pages.insert(1, p.clone());
-        let nodes = build_nodes(ses, &src, &HashSet::new());
+        let nodes = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
         let TargetState::Located { node_ids } = locate(&src, &nodes) else {
             panic!()
         };
@@ -785,7 +817,7 @@ mod tests {
             ParseOptions::default(),
         );
         src2.pages.insert(1, p.clone());
-        let nodes2 = build_nodes(ses, &src2, &HashSet::new());
+        let nodes2 = build_nodes(ses, &src2, &HashSet::new(), Viewer::default());
         let TargetState::Located { node_ids } = locate(&src2, &nodes2) else {
             panic!()
         };
@@ -796,7 +828,10 @@ mod tests {
         let mut src3 = SourceEntry::new("x", ParseOptions::default());
         src3.pages.insert(1, miss.clone());
         assert_eq!(
-            locate(&src3, &build_nodes(ses, &src3, &HashSet::new())),
+            locate(
+                &src3,
+                &build_nodes(ses, &src3, &HashSet::new(), Viewer::default())
+            ),
             TargetState::Unresolvable
         );
         miss.pagination = Some(PageInfo {
@@ -806,12 +841,15 @@ mod tests {
         });
         src3.pages.insert(1, miss);
         assert_eq!(
-            locate(&src3, &build_nodes(ses, &src3, &HashSet::new())),
+            locate(
+                &src3,
+                &build_nodes(ses, &src3, &HashSet::new(), Viewer::default())
+            ),
             TargetState::Pending
         );
         let s = summary(
             &src3,
-            &build_nodes(ses, &src3, &HashSet::new()),
+            &build_nodes(ses, &src3, &HashSet::new(), Viewer::default()),
             DefaultSelection::Target,
         );
         assert!(s.suggested.is_empty());
@@ -843,7 +881,7 @@ mod tests {
         ];
         let mut src = SourceEntry::new("x", ParseOptions::default());
         src.pages.insert(1, p);
-        let nodes = build_nodes(ses, &src, &HashSet::new());
+        let nodes = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
         let count = |target: &TargetState, mode| suggest(target, &nodes, mode).len();
         let none = TargetState::None;
         assert_eq!(count(&none, DefaultSelection::Target), 3);
@@ -852,5 +890,26 @@ mod tests {
         assert_eq!(count(&none, DefaultSelection::None), 0);
         assert_eq!(count(&TargetState::Pending, DefaultSelection::Target), 0);
         assert_eq!(count(&TargetState::Pending, DefaultSelection::All), 3);
+    }
+
+    #[test]
+    fn access_depends_on_account() {
+        use Availability as A;
+        let user = Viewer {
+            logged_in: true,
+            vip: false,
+        };
+        let vip = Viewer {
+            logged_in: true,
+            vip: true,
+        };
+        let of = |a| [Viewer::default(), user, vip].map(|v| access(a, v).as_str());
+        assert_eq!(of(A::Available), ["allowed"; 3]);
+        assert_eq!(of(A::Expired), ["invalid"; 3]);
+        assert_eq!(of(A::NeedsLogin), ["restricted", "allowed", "allowed"]);
+        assert_eq!(of(A::VipOnly), ["restricted", "restricted", "allowed"]);
+        // 大会员不等于买过、充过电
+        assert_eq!(of(A::PaidOnly), ["restricted"; 3]);
+        assert_eq!(of(A::ChargeOnly), ["restricted"; 3]);
     }
 }

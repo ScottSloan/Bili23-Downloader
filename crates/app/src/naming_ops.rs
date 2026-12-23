@@ -23,7 +23,7 @@ use bili23_naming::{DispatchReason, ItemTraits, Value};
 use serde_json::Value as Json;
 
 use crate::App;
-use crate::session::build_nodes;
+use crate::session::{Viewer, build_nodes};
 
 /// 一个条目的命名输入。
 #[derive(Debug, Clone, PartialEq)]
@@ -247,7 +247,7 @@ impl App {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         for e in sources.iter() {
-            let nodes = build_nodes(session, e, &HashSet::new());
+            let nodes = build_nodes(session, e, &HashSet::new(), Viewer::default());
             let Some(n) = nodes.iter().find(|n| n.node_id == node) else {
                 continue;
             };

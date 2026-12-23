@@ -53,7 +53,8 @@ pub use account::{
     GeetestResult, QrStart, SizeClass, SmsSent,
 };
 pub use content::{
-    Availability, ContentKind, ItemFlags, NamingContext, NodeKind, Resolution, Shape, SourceKind,
+    Availability, ContentKind, ItemAccess, ItemFlags, NamingContext, NodeKind, Resolution, Shape,
+    SourceKind,
 };
 pub use error::{CoreError, ErrorCategory, ErrorCode};
 pub use event::{EVENT_SCHEMA_VERSION, EventClass, EventEnvelope, EventKind, Scope};

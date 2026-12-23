@@ -4,9 +4,9 @@
 //! `tests/snapshots/` 并说明理由（`cargo insta review`，或设置 `INSTA_UPDATE=always` 后重跑）。
 
 use bili23_domain::{
-    AudioCodec, AudioQuality, Availability, ContentKind, ErrorCode, EventKind, LinkKind,
-    NamingContext, NodeKind, Resolution, Shape, SourceKind, TaskSort, TaskState, VideoCodec,
-    VideoQuality,
+    AudioCodec, AudioQuality, Availability, ContentKind, ErrorCode, EventKind, ItemAccess,
+    LinkKind, NamingContext, NodeKind, Resolution, Shape, SourceKind, TaskSort, TaskState,
+    VideoCodec, VideoQuality,
 };
 
 #[test]
@@ -59,6 +59,7 @@ fn stable_codes() {
         line("SourceKind", SourceKind::ALL),
         line("NodeKind", NodeKind::ALL),
         line("Availability", Availability::ALL),
+        line("ItemAccess", ItemAccess::ALL),
         line("Resolution", Resolution::ALL),
         line("NamingContext", NamingContext::ALL),
         line("LinkKind", LinkKind::ALL),

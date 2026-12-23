@@ -233,7 +233,7 @@ bili23 download <合集链接> --select all -j 3
 | `section:2`、`section:"花絮"` | 按章节（序号或标题） |
 | `page:1-3` | 按页码 |
 | `source:2` | 只看第 2 个来源（一次给多个链接时） |
-| `available` | 去掉不可用的（失效、付费等） |
+| `available` | 只留当前账号可以下载的：去掉失效、付费、充电专属的；大会员内容在大会员账号下保留 |
 | `not-in-library` | 去掉媒体库中已经完整的 |
 
 例：`"main available"`、`"1-10 !not-in-library"`、`"section:1"`。

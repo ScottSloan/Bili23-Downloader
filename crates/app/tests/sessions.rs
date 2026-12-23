@@ -1077,3 +1077,82 @@ async fn item_states_follow_library_and_tasks() {
     assert_eq!(state(&snapshot().await, 0), (None, None));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// 条目能不能下载取决于当前账号（G16b）：登录大会员后，"大会员"的剧集变为可以下载，并通知前端；
+/// 选择表达式 `available` 用同一套判断，还没有查过账号时先查一次。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn item_access_follows_account() {
+    use bili23_domain::ItemAccess;
+    let vip = json!({"code": 0, "data": {"isLogin": true, "mid": 42, "uname": "测试", "face": "", "vipStatus": 1,
+        "wbi_img": {"img_url": "https://i0.hdslb.com/bfs/wbi/a.png", "sub_url": "https://i0.hdslb.com/bfs/wbi/b.png"}}});
+    let t = Fake::new(move |req| match req.endpoint {
+        "L01" => Some(vip.clone()),
+        "L07" => Some(json!({"code": 0})),
+        "P04" => {
+            let ep = |n: u64, badge: &str| json!({"ep_id": n, "aid": n, "bvid": bv("BVa"), "cid": n, "title": n.to_string(), "show_title": format!("第{n}话"), "duration": 1000, "badge": badge});
+            Some(
+                json!({"code": 0, "result": {"season_id": 1, "season_title": "番", "type": 1,
+                "episodes": [ep(1, ""), ep(2, "会员"), ep(3, "付费")]}}),
+            )
+        }
+        _ => None,
+    });
+    let secrets = Arc::new(MemoryStore::default());
+    let dir = temp_dir("access");
+    let app = start(t.clone(), &dir, "", secrets.clone());
+    app.track_item_states();
+    let open = async |app: &App| {
+        let s = app.open_session(None, ExpandPolicy::Natural).await;
+        let (op, _) = app
+            .add_sources(s, vec!["https://www.bilibili.com/bangumi/play/ss1".into()])
+            .await
+            .unwrap();
+        finish(app, op).await;
+        s
+    };
+    let s = open(&app).await;
+    let access = async || {
+        let snap = app
+            .session_snapshot(s, Projection::Items, None)
+            .await
+            .unwrap();
+        items(&snap)
+            .iter()
+            .map(|n| n.item.as_ref().unwrap().access)
+            .collect::<Vec<_>>()
+    };
+    let (yes, maybe) = (ItemAccess::Allowed, ItemAccess::Restricted);
+    assert_eq!(access().await, [yes, maybe, maybe]);
+    let count = async |app: &App, s| {
+        let r = app.resolve_selection(s, "available").await.unwrap();
+        r.node_ids.len()
+    };
+    assert_eq!(count(&app, s).await, 1);
+    assert_eq!(t.count("L01"), 0, "没有凭据时不查账号");
+
+    let mut sub = app.subscribe(
+        Filter {
+            kinds: vec![EventKind::NodesUpdated],
+            ..Filter::session(s)
+        },
+        None,
+    );
+    app.login_cookie_import("SESSDATA=s; bili_jct=j; DedeUserID=42; DedeUserID__ckMd5=m")
+        .await
+        .unwrap();
+    let e = tokio::time::timeout(Duration::from_secs(10), sub.recv())
+        .await
+        .expect("没有收到 parse.nodes_updated")
+        .unwrap();
+    assert_eq!(e.payload["node_ids"].as_array().unwrap().len(), 1);
+    assert_eq!(e.payload["nodes"][0]["item"]["access"], "allowed");
+    assert_eq!(access().await, [yes, yes, maybe], "大会员不等于买过");
+
+    // 重新启动后还没有查过账号（CLI 就是这样）：`available` 先查一次
+    let app2 = start(t.clone(), &dir, "", secrets);
+    let s2 = open(&app2).await;
+    assert_eq!(count(&app2, s2).await, 2);
+    app.logout().await.unwrap();
+    assert_eq!(access().await, [yes, maybe, maybe]);
+    let _ = std::fs::remove_dir_all(dir);
+}

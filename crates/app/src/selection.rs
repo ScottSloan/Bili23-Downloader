@@ -19,7 +19,7 @@
 use std::collections::{HashMap, HashSet};
 
 use bili23_domain::{
-    Availability, ContentKind, CoreError, ErrorCode, NodeId, NodeKind, NodeView, SelectionResult,
+    ContentKind, CoreError, ErrorCode, ItemAccess, NodeId, NodeKind, NodeView, SelectionResult,
     SessionId, TargetState,
 };
 
@@ -184,7 +184,7 @@ fn matches(c: &Clause, r: &Row<'_>) -> bool {
             it.item.content != ContentKind::Pgc
                 || r.section.as_ref().is_some_and(|(_, t)| t == MAIN_SECTION)
         }
-        Clause::Available => it.availability == Availability::Available,
+        Clause::Available => it.access == ItemAccess::Allowed,
         Clause::Orders(rs) => in_ranges(it.item.order, rs),
         Clause::Pages(rs) => in_ranges(u64::from(it.page), rs),
         Clause::Section(SectionRef::Index(n)) => r.section.as_ref().is_some_and(|(i, _)| i == n),
@@ -241,12 +241,17 @@ impl App {
         expr: &str,
     ) -> Result<SelectionResult, CoreError> {
         let clauses = parse(expr)?;
+        let viewer = if clauses.iter().any(|(_, c)| *c == Clause::Available) {
+            self.known_viewer().await
+        } else {
+            self.viewer()
+        };
         let (all_nodes, targets, pending_sources) = self.with_sources(session, |sources| {
             let mut nodes = Vec::new();
             let mut targets: HashSet<NodeId> = HashSet::new();
             let mut pending = Vec::new();
             for (idx, e) in sources.iter().enumerate() {
-                let ns = build_nodes(session, e, &HashSet::new());
+                let ns = build_nodes(session, e, &HashSet::new(), viewer);
                 if let TargetState::Located { node_ids } = locate(e, &ns) {
                     targets.extend(node_ids);
                 }

@@ -16,7 +16,7 @@ use bili23_domain::{CoreError, ErrorCode, EventKind, NodeId, NodeKind, Operation
 use serde_json::json;
 
 use crate::App;
-use crate::session::build_nodes;
+use crate::session::{Viewer, build_nodes};
 
 fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -38,9 +38,14 @@ impl App {
         let s = self.session(session)?;
         let found = lock(&s.sources).iter().find_map(|e| {
             let info = e.interactive.clone()?;
-            let root = build_nodes(session, e, &std::collections::HashSet::new())
-                .into_iter()
-                .next()?;
+            let root = build_nodes(
+                session,
+                e,
+                &std::collections::HashSet::new(),
+                Viewer::default(),
+            )
+            .into_iter()
+            .next()?;
             (root.node_id == node && root.kind == NodeKind::InteractiveGraph)
                 .then_some((e.id, info))
         });

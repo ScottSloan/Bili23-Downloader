@@ -15,7 +15,6 @@ import type { SessionSnapshot } from "../core/types.gen";
 import { buildSession, kindLabelOf, leaves, type Hints, type ParseSession } from "../model/parse";
 import { useDownloads } from "./tasks";
 import { useUi, type SortState, type ViewMode } from "./ui";
-import { useApp } from "./app";
 
 /** "加载全部"一次最多加载的页数（与 CLI 的默认上限一致） */
 export const LOAD_ALL_CAP = 50;
@@ -86,10 +85,7 @@ const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let progress = new Map<string, number>();
 let started = false;
 
-const hints = (): Hints => {
-  const auth = useApp.getState().auth;
-  return { progress, account: { loggedIn: !!auth?.logged_in, vip: !!auth?.vip } };
-};
+const hints = (): Hints => ({ progress });
 
 function isLoading(snap: SessionSnapshot | undefined, sessionId: string): boolean {
   if (!snap) return true;
@@ -230,12 +226,6 @@ export const useParse = create<ParseState>((set, get) => {
         for (const view of get().sessions) if ([...leaves(view)].some((it) => changed(it.taskId))) rebuild(view.id);
       });
       progress = progressOf();
-      // 登录、退出或会员状态变化：角标对账号构成的门槛跟着变
-      useApp.subscribe((st, prev) => {
-        if (st.auth?.logged_in === prev.auth?.logged_in && st.auth?.vip === prev.auth?.vip) return;
-        for (const view of get().sessions) rebuild(view.id);
-      });
-
       // 启动时 core 已按"恢复上次的解析会话"设置还原了会话（休眠状态），这里把它们列成标签页
       void parseApi
         .listSessions()

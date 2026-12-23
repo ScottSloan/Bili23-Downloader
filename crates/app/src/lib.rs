@@ -122,6 +122,8 @@ pub(crate) struct Inner {
     pub environment_checked: AtomicBool,
     /// 宿主启用了条目状态（[`App::track_item_states`]）
     pub item_states: AtomicBool,
+    /// 上次得知的账号状态；`None` 表示启动后还没有查过
+    pub account: Mutex<Option<bili23_domain::AuthStatus>>,
     pub logins: Mutex<HashMap<bili23_domain::LoginId, login::LoginAttempt>>,
     pub covers: cover_cache::CoverCache,
     pub ops: parse_ops::Ops,
@@ -280,6 +282,7 @@ impl App {
             notices: notices::Inbox::default(),
             environment_checked: AtomicBool::new(false),
             item_states: AtomicBool::new(false),
+            account: Mutex::default(),
             logins: Mutex::new(HashMap::new()),
             covers,
             ops: Mutex::new(HashMap::new()),

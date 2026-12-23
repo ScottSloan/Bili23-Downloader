@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::content::{Availability, NodeKind, code_enum};
+use crate::content::{Availability, ItemAccess, NodeKind, code_enum};
 use crate::error::CoreError;
 use crate::ids::{NodeId, SessionId, SourceId, TaskId};
 use crate::library::ItemStatus;
@@ -116,6 +116,8 @@ pub struct ItemView {
     pub source_key: Option<SourceKey>,
     /// 可用性（由角标推出，原始角标见 `badge`）
     pub availability: Availability,
+    /// 当前账号能不能下载（登录状态变化时以 `parse.nodes_updated` 通知）
+    pub access: ItemAccess,
     /// 所在页码
     pub page: u32,
     /// 同一会话中另一个来源也有这个条目（建任务时去重，草案 01 §3.3）

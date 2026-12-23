@@ -7,6 +7,7 @@ Shape: single part interactive_node
 SourceKind: direct space favlist watch_later history popular collection_list audio_menu
 NodeKind: root collection section multi_part interactive_graph item
 Availability: available expired needs_login paid_only vip_only charge_only region_locked unknown
+ItemAccess: allowed restricted invalid
 Resolution: resolved unresolved
 NamingContext: normal part collection interactive bangumi course favorite space history watch_later weekly audio
 LinkKind: video bangumi cheese lesson list favlist space popular watch_later history festival b23 audio

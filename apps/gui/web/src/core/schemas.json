@@ -2814,6 +2814,26 @@
       ],
       "type": "object"
     },
+    "ItemAccess": {
+      "description": "当前登录的账号能不能下载这个条目（由 [`Availability`] 与账号状态换算）。",
+      "oneOf": [
+        {
+          "const": "allowed",
+          "description": "可以下载",
+          "type": "string"
+        },
+        {
+          "const": "restricted",
+          "description": "可能没有权限：仍然可以选择，能不能下载由服务器在取流时判定（ADR-000，不绕过限制）",
+          "type": "string"
+        },
+        {
+          "const": "invalid",
+          "description": "已失效，不能下载",
+          "type": "string"
+        }
+      ]
+    },
     "ItemDetail": {
       "description": "`library.item` 的结果。",
       "properties": {
@@ -2968,6 +2988,14 @@
     "ItemView": {
       "description": "条目节点的内容。",
       "properties": {
+        "access": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ItemAccess"
+            }
+          ],
+          "description": "当前账号能不能下载（登录状态变化时以 `parse.nodes_updated` 通知）"
+        },
         "aid": {
           "description": "aid",
           "format": "uint64",
@@ -3230,6 +3258,7 @@
         "fav_multi_part",
         "page_count",
         "availability",
+        "access",
         "page",
         "duplicate_in_session"
       ],
