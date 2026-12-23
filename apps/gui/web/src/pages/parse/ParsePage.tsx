@@ -83,6 +83,7 @@ import { EmptyHint } from "../../components/EmptyHint";
 import { ExpandBox } from "../../components/ExpandBox";
 import { PAGE_PAD } from "../../components/PageTitle";
 import { ViewSwitch } from "../../components/ViewSwitch";
+import { SourceSearch } from "./SourceSearch";
 import { StartSections } from "./StartSections";
 import { ExprDialog } from "./ExprDialog";
 import { AnonymousDownloadDialog } from "../../dialogs/AnonymousDownloadDialog";
@@ -967,6 +968,7 @@ export function ParsePage() {
               setExprOpen(false);
             }}
           />
+          {session.sources.length === 1 && <SourceSearch src={session.sources[0]} query={query} />}
           <div className={s.results}>
             {onlyFailed ? (
               <div className={s.viewLayer}>

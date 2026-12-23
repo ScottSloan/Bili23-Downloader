@@ -497,11 +497,14 @@ pub fn summary(src: &SourceEntry, nodes: &[NodeView], mode: DefaultSelection) ->
     if loaded_pages.is_empty() {
         loaded_pages.clone_from(&src.dormant_pages);
     }
+    let link_kind = first.map(|p| p.link_kind).or(src.link_kind);
     SourceSummary {
         source_id: src.id,
         input: src.input.clone(),
         url: src.input.clone(),
-        link_kind: first.map(|p| p.link_kind).or(src.link_kind),
+        link_kind,
+        search_keyword: link_kind
+            .and_then(|k| bili23_api::parse::flat::search_keyword(k, &src.input)),
         title: first.map(|p| p.title.clone()).unwrap_or_default(),
         category: first.map(|p| p.category.clone()).unwrap_or_default(),
         state: src.state,

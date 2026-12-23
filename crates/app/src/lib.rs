@@ -62,6 +62,7 @@ pub use bili23_api::net::Transport as DevTransport;
 pub use bili23_domain::{AuthStatus, Captcha, GeetestResult, QrStart, SizeClass, SmsSent};
 /// 从文字中找链接的规则（纯函数；宿主只直接依赖本 crate，D4）。
 pub mod links {
+    pub use bili23_api::parse::flat::search_url;
     pub use bili23_api::url::{auto_link, find_links};
 }
 /// 命名引擎的数据结构（`naming.*` 用例的参数与返回值；宿主只直接依赖本 crate，D4）

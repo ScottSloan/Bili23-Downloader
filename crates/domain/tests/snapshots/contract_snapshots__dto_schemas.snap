@@ -5682,6 +5682,13 @@ expression: "sorted(serde_json::Value::Object(all))"
             },
             "type": "array"
           },
+          "search_keyword": {
+            "description": "正在按哪个关键词搜索这个来源的全部内容（空串为没有搜索）；接口不支持搜索的来源为 `None`。\n换关键词用 `parse.search_url`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "source_id": {
             "$ref": "#/$defs/SourceId",
             "description": "来源 ID"

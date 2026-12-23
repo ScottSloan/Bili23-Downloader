@@ -4,6 +4,7 @@
  */
 import { call } from "./invoke";
 import type {
+  LinkKind,
   FolderEntry,
   FollowKind,
   FollowPage,
@@ -170,6 +171,8 @@ export const parse = {
   cancelOperation: (operation_id: OperationId) => call<boolean>("parse_cancel_operation", { operation_id }),
   addSources: (session_id: SessionId, inputs: string[]) =>
     call<AddSourcesResult>("parse_add_sources", { session_id, inputs }),
+  /** 在来源的全部内容中搜索用的链接 */
+  searchUrl: (link_kind: LinkKind, url: string, keyword: string) => call<string>("parse_search_url", { link_kind, url, keyword }),
   /** 从文字中找出链接与编号 */
   findLinks: (text: string) => call<string[]>("parse_find_links", { text }),
   loadPage: (session_id: SessionId, source_id: SourceId, page: number) =>

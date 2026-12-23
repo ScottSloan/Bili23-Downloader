@@ -79,6 +79,10 @@ pub struct SourceSummary {
     pub url: String,
     /// 链接类型（识别失败时为 `None`）
     pub link_kind: Option<LinkKind>,
+    /// 正在按哪个关键词搜索这个来源的全部内容（空串为没有搜索）；接口不支持搜索的来源为 `None`。
+    /// 换关键词用 `parse.search_url`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_keyword: Option<String>,
     /// 标题
     pub title: String,
     /// 来源类别（2.x 的键，例如 `USER_UPLOADS`）

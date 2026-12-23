@@ -68,6 +68,7 @@ macro_rules! all_commands {
             $crate::commands::parse::parse_cancel_operation,
             $crate::commands::parse::parse_add_sources,
             $crate::commands::parse::parse_find_links,
+            $crate::commands::parse::parse_search_url,
             $crate::commands::parse::parse_load_page,
             $crate::commands::parse::parse_load_more,
             $crate::commands::parse::parse_load_range,

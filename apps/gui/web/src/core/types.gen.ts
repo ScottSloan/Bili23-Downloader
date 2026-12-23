@@ -2693,6 +2693,11 @@ page_size?: (number | null)
  */
 redirects: string[]
 /**
+ * 正在按哪个关键词搜索这个来源的全部内容（空串为没有搜索）；接口不支持搜索的来源为 `None`。
+ * 换关键词用 `parse.search_url`
+ */
+search_keyword?: (string | null)
+/**
  * 来源 ID
  */
 source_id: SourceId

@@ -91,6 +91,8 @@ export interface ParseSource {
   loadedPages: number[];
   /** 下一个要加载的页码 */
   nextPage?: number;
+  /** 接口支持按关键词搜索全部内容；值是当前的关键词，空串为没有搜索 */
+  searchKeyword?: string;
   /** core 建议勾选的条目（目标定位结果 + 默认策略） */
   suggested: string[];
   groups: ParseGroup[];
@@ -294,6 +296,7 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
       title: src.title || src.input,
       kindLabel: kindLabelOf(src.link_kind),
       linkKind: src.link_kind ?? undefined,
+      searchKeyword: src.search_keyword ?? undefined,
       upName: all.find((i) => i.up)?.up ?? "",
       cover: all.find((i) => i.cover)?.cover,
       state: sourceState(src),
