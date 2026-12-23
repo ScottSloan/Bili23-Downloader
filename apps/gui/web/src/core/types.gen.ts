@@ -106,6 +106,115 @@ export type NodeId = string
  */
 export type DedupCase = ("not_in_library" | "same_variant_present" | "other_variant" | "missing" | "unreachable")
 /**
+ * 一条诊断。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "Diagnostic".
+ */
+export type Diagnostic = ({
+/**
+ * AST 中的位置
+ */
+path?: (number[] | null)
+/**
+ * 渲染结果中的段下标
+ */
+segment?: (number | null)
+/**
+ * 严重程度
+ */
+severity: Severity
+} & Diagnostic1)
+/**
+ * 严重程度。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "Severity".
+ */
+export type Severity = ("info" | "warning" | "error")
+export type Diagnostic1 = ({
+code: "unknown_variable"
+/**
+ * 变量名
+ */
+name: string
+} | {
+code: "formatter"
+/**
+ * 第几个格式化器（`None` 表示链的末尾）
+ */
+index?: (number | null)
+/**
+ * 种类
+ */
+kind: FormatErrorKind
+} | {
+code: "literal_separator"
+} | {
+code: "first_of_arity"
+} | {
+code: "too_deep"
+} | {
+code: "optional_without_variable"
+} | {
+code: "unavailable_variable"
+/**
+ * 变量名
+ */
+name: string
+} | {
+code: "empty_variable"
+/**
+ * 变量名
+ */
+name: string
+} | {
+code: "empty_result"
+} | {
+code: "sanitized"
+/**
+ * 被替换的字符数
+ */
+count: number
+} | {
+code: "reserved_name"
+} | {
+code: "truncated"
+/**
+ * 截断前的字符数
+ */
+from_chars: number
+/**
+ * 保留的字符数（不含省略符）
+ */
+kept_chars: number
+} | {
+code: "root_too_long"
+/**
+ * 完整路径长度（UTF-16 单元）
+ */
+total_utf16: number
+} | {
+code: "pending_stream_variable"
+/**
+ * 变量名
+ */
+name: string
+} | {
+code: "duplicate"
+/**
+ * 与之重名的样本下标
+ */
+with: number
+})
+/**
+ * 格式化器链的错误（稳定代码）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "FormatErrorKind".
+ */
+export type FormatErrorKind = ("type_mismatch" | "time_without_date" | "illegal_char_in_pattern" | "tz_after_date")
+/**
  * 诊断项的结论。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -134,6 +243,168 @@ export type ExpandPolicy = ("natural" | "target_only")
  * via the `definition` "FolderKind".
  */
 export type FolderKind = ("favorites" | "collected_favorites" | "season")
+/**
+ * 格式化器（草案 02 §3）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "Formatter".
+ */
+export type Formatter = ({
+/**
+ * 模式串
+ */
+pattern: string
+type: "date"
+} | {
+type: "tz"
+/**
+ * 时区
+ */
+tz: TzSpec
+} | {
+/**
+ * 填充字符
+ */
+fill: string
+type: "pad"
+/**
+ * 宽度
+ */
+width: number
+} | {
+/**
+ * 偏移量
+ */
+delta: number
+type: "offset"
+} | {
+/**
+ * 截断时追加的省略符
+ */
+ellipsis?: (string | null)
+/**
+ * 最多保留的字符数（不含省略符）
+ */
+max: number
+type: "truncate"
+} | {
+/**
+ * 原文
+ */
+from: string
+/**
+ * 替换为
+ */
+to: string
+type: "replace"
+} | {
+type: "upper"
+} | {
+type: "lower"
+} | {
+/**
+ * 默认文本
+ */
+text: string
+type: "default"
+})
+/**
+ * 时区设置。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "TzSpec".
+ */
+export type TzSpec = ({
+type: "local"
+} | {
+seconds: number
+type: "fixed"
+})
+/**
+ * 片段。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "Fragment".
+ */
+export type Fragment = ({
+/**
+ * 文本
+ */
+text: string
+type: "literal"
+} | (VarRef & {
+type: "var"
+}) | {
+/**
+ * 段内片段
+ */
+fragments: Fragment[]
+type: "optional"
+} | {
+/**
+ * 分支（至少两个）
+ */
+alternatives: Fragment[][]
+type: "first_of"
+})
+/**
+ * 转换中发现的问题。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ImportIssue".
+ */
+export type ImportIssue = ({
+code: "unknown_variable"
+/**
+ * 变量名
+ */
+name: string
+} | {
+code: "unsupported"
+/**
+ * 原因
+ */
+reason: UnsupportedReason
+/**
+ * 原文片段
+ */
+text: string
+} | {
+code: "renamed"
+/**
+ * 2.x 变量名
+ */
+from: string
+/**
+ * 3.x 变量名
+ */
+to: string
+} | {
+code: "timestamp_unit"
+/**
+ * 变量名
+ */
+name: string
+} | {
+code: "dropped_delimiter"
+/**
+ * 位置（按字符计）
+ */
+offset: number
+} | {
+code: "pattern_sanitized"
+/**
+ * 变量名
+ */
+name: string
+})
+/**
+ * 无法转换的原因。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "UnsupportedReason".
+ */
+export type UnsupportedReason = ("bad_braces" | "conversion" | "nested_spec" | "format_spec" | "strftime" | "cross_layer_optional" | "too_deep")
 /**
  * 内容类型（替代 2.x 的 VIDEO / BANGUMI / CHEESE / LESSON / AUDIO 位）。
  * 同时是命名变量 `content_kind` 的取值（草案 02 §4.2）。
@@ -171,6 +442,29 @@ export type ItemStatus = ("complete" | "partial" | "missing" | "unreachable")
  */
 export type VariantKind = ("av" | "audio_only" | "video_only" | "attachments_only")
 /**
+ * 命名上下文：沿用 2.x 的 11 类，加上音频共 12 个（草案 02 §4.3）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "NamingContext".
+ */
+export type NamingContext = ("normal" | "part" | "collection" | "interactive" | "bangumi" | "course" | "favorite" | "space" | "history" | "watch_later" | "weekly" | "audio")
+/**
+ * 变量的值。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "Value".
+ */
+export type Value = ({
+type: "text"
+value: string
+} | {
+type: "int"
+value: number
+} | {
+type: "time"
+value: string
+})
+/**
  * 条目的可用性（草案 01 §3.2）。2.x 的 `badge` 原文只用于展示，不再承担语义（R1 §4 第 3 条）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -206,6 +500,24 @@ export type SourceKey = string
  * via the `definition` "NodeKind".
  */
 export type NodeKind = ("root" | "collection" | "section" | "multi_part" | "interactive_graph" | "item")
+/**
+ * 分派的原因。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "DispatchReason".
+ */
+export type DispatchReason = ({
+by: "media_kind"
+value: ContentKind
+} | {
+by: "source"
+value: SourceKind
+} | {
+by: "structure"
+value: Shape
+} | {
+by: "collection"
+})
 /**
  * 快照的投影（草案 01 §7）。
  * 
@@ -258,6 +570,13 @@ target: "item"
 file_id: number
 target: "file"
 })
+/**
+ * `number` 别名的指向。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "NumberAlias".
+ */
+export type NumberAlias = ("order" | "index_in_group" | "episode_number" | "batch_index")
 /**
  * 带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）
  * 
@@ -410,6 +729,34 @@ export type TaskSort = ("created" | "completed" | "title")
  * via the `definition` "TaskState".
  */
 export type TaskState = ("queued" | "resolving" | "awaiting_decision" | "downloading" | "paused" | "post_processing" | "registering" | "completed" | "completed_with_warnings" | "failed" | "cancelled" | "skipped")
+/**
+ * 变量在某个命名上下文中的可用性。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "VarAvailability".
+ */
+export type VarAvailability = ("always" | "sometimes" | "never")
+/**
+ * 求值时机（草案 02 §7.2）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "EvalStage".
+ */
+export type EvalStage = ("on_create" | "on_stream_selected")
+/**
+ * 变量分组。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "VarGroup".
+ */
+export type VarGroup = ("common" | "title" | "index" | "time" | "id" | "source" | "media")
+/**
+ * 变量的类型。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "VarType".
+ */
+export type VarType = ("text" | "int" | "time")
 
 /**
  * 由 apps/gui/src-tauri/src/schema.rs 生成，请勿手改
@@ -429,6 +776,7 @@ CreateOptions?: CreateOptions
 CreateReport?: CreateReport
 DedupAction?: DedupAction
 DedupCase?: DedupCase
+Diagnostic?: Diagnostic
 DoctorReport?: DoctorReport
 ErrorCode?: ErrorCode
 EventKind?: EventKind
@@ -436,12 +784,19 @@ ExpandPolicy?: ExpandPolicy
 FindMovedReport?: FindMovedReport
 FolderEntry?: FolderEntry
 FolderKind?: FolderKind
+Formatter?: Formatter
+Fragment?: Fragment
 GeetestResult?: GeetestResult
+ImportIssue?: ImportIssue
+ImportResult?: ImportResult
 ItemDetail?: ItemDetail
 LibraryListQuery?: LibraryListQuery
 LibraryPage?: LibraryPage
 LookupEntry?: LookupEntry
+NamingContext?: NamingContext
+NamingPreview?: NamingPreview
 NodeDetail?: NodeDetail
+NodeNaming?: NodeNaming
 NodeRange?: NodeRange
 NodeView?: NodeView
 PathsView?: PathsView
@@ -453,6 +808,10 @@ RemoveReport?: RemoveReport
 RevealOutcome?: RevealOutcome
 RevealTarget?: RevealTarget
 RootView?: RootView
+RuleBook?: RuleBook
+RuleDraft?: RuleDraft
+RuleOptions?: RuleOptions
+RuleView?: RuleView
 Scope?: Scope
 SelectionResult?: SelectionResult
 SessionSnapshot?: SessionSnapshot
@@ -469,7 +828,9 @@ TaskRejection?: TaskRejection
 TaskState?: TaskState
 TaskSummary?: TaskSummary
 TaskTransition?: TaskTransition
+Template?: Template
 UpdateInfo?: UpdateInfo
+VariableView?: VariableView
 VersionInfo?: VersionInfo
 }
 /**
@@ -690,6 +1051,10 @@ dedup?: (DedupPolicy | null)
  * 附加内容：只覆盖给出的项，其余沿用配置 `extras.*`
  */
 extras?: (ExtrasOverride | null)
+/**
+ * 这一次临时改用的命名规则 ID，对所有条目生效；不设置时按命名上下文取配置 `naming.bindings`（P5-04）
+ */
+naming_rule?: (string | null)
 /**
  * 非交互（CLI `--non-interactive`、非终端）：查重的"询问"按跳过处理（草案 03 §6.1）
  */
@@ -946,6 +1311,22 @@ title: string
 url: string
 }
 /**
+ * 变量引用。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "VarRef".
+ */
+export interface VarRef {
+/**
+ * 格式化器链，按书写顺序执行
+ */
+formatters?: Formatter[]
+/**
+ * 变量名
+ */
+name: string
+}
+/**
  * geetest 完成后的结果（前端回传）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -960,6 +1341,54 @@ seccode: string
  * validate
  */
 validate: string
+}
+/**
+ * 转换结果。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ImportResult".
+ */
+export interface ImportResult {
+/**
+ * 发现的问题
+ */
+issues: ImportIssue[]
+/**
+ * 转换出的模板；有 `UnknownVariable` 或 `Unsupported` 时为 `None`
+ */
+template?: (Template | null)
+/**
+ * 模板的规范文本
+ */
+text?: (string | null)
+}
+/**
+ * 模板：若干目录层，最后一层是文件基名（不含扩展名）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "Template".
+ */
+export interface Template {
+/**
+ * 目录层
+ */
+segments: PathSegment[]
+}
+/**
+ * 一个目录层。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "PathSegment".
+ */
+export interface PathSegment {
+/**
+ * 片段
+ */
+fragments: Fragment[]
+/**
+ * 可选目录层：层内（不含嵌套段）引用的变量为空时，整层不创建
+ */
+optional?: boolean
 }
 /**
  * `library.item` 的结果。
@@ -1235,6 +1664,110 @@ status: ItemStatus
 variant_id: number
 }
 /**
+ * `naming.preview` 的结果。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "NamingPreview".
+ */
+export interface NamingPreview {
+/**
+ * 对模板本身的诊断（含"这个上下文没有这个变量"的警告）
+ */
+diagnostics: Diagnostic[]
+/**
+ * 各样本的渲染结果；模板有错误时为空
+ */
+samples: SamplePreview[]
+/**
+ * 模板的规范文本
+ */
+text: string
+/**
+ * 能不能保存（没有错误级的诊断）
+ */
+valid: boolean
+}
+/**
+ * 一个样本的渲染结果。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "SamplePreview".
+ */
+export interface SamplePreview {
+/**
+ * 样本所属的命名上下文
+ */
+context: NamingContext
+/**
+ * 诊断
+ */
+diagnostics: Diagnostic[]
+/**
+ * 被省略的可选段、可选目录层
+ */
+dropped: DropTrace[]
+/**
+ * 这个样本去掉了"有时才有"的变量（用来看可选段、可选目录层省略后的样子）
+ */
+minimal: boolean
+/**
+ * 路径段（最后一段是文件基名，不含扩展名）
+ */
+segments: string[]
+/**
+ * 变量的渲染过程
+ */
+vars: VarTrace[]
+}
+/**
+ * 被丢弃的可选段、可选目录层或 FirstOf 分支。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "DropTrace".
+ */
+export interface DropTrace {
+/**
+ * 因为哪些变量为空
+ */
+because: string[]
+/**
+ * AST 位置
+ */
+path: number[]
+}
+/**
+ * 一个变量片段的渲染过程。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "VarTrace".
+ */
+export interface VarTrace {
+/**
+ * 格式化之后、清洗之前
+ */
+formatted?: (string | null)
+/**
+ * 变量名
+ */
+name: string
+/**
+ * 清洗之后
+ */
+output?: (string | null)
+/**
+ * AST 位置
+ */
+path: number[]
+/**
+ * 原始值
+ */
+raw?: (Value | null)
+/**
+ * 被清洗替换的字符位置（按字符计）
+ */
+replaced: number[]
+}
+/**
  * `parse.node_detail` 的结果。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -1476,6 +2009,38 @@ name: string
 uid: number
 }
 /**
+ * `naming.preview`（真实条目）：一个节点会用哪条规则、存成什么路径。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "NodeNaming".
+ */
+export interface NodeNaming {
+/**
+ * 命名上下文
+ */
+context: NamingContext
+/**
+ * 节点
+ */
+node_id: NodeId
+/**
+ * 为什么是这个上下文
+ */
+reason: DispatchReason
+/**
+ * 用的规则
+ */
+rule_id: string
+/**
+ * 规则的显示名（内置规则与 ID 相同）
+ */
+rule_name: string
+/**
+ * 相对输出目录的路径段；选定码流后才有值的变量显示为占位符 `{变量名}`
+ */
+segments: string[]
+}
+/**
  * 快照的区间（半开区间 `[start, end)`），虚拟列表按需取数用。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -1616,6 +2181,112 @@ path_history: string[]
  * 根目录 ID
  */
 root_id: number
+}
+/**
+ * `naming.rules.list`：规则库与绑定。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "RuleBook".
+ */
+export interface RuleBook {
+/**
+ * 每个命名上下文下载时用的规则 ID（没有另外设置的是 `builtin.<上下文>`）
+ */
+bindings: {
+[k: string]: string | undefined
+}
+/**
+ * 自定义规则在前（按建立顺序），内置规则在后
+ */
+rules: RuleView[]
+}
+/**
+ * 一条规则及其文本形式。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "RuleView".
+ */
+export interface RuleView {
+/**
+ * 内置规则（只读）
+ */
+builtin: boolean
+/**
+ * 规则
+ */
+rule: NamingRule
+/**
+ * 模板的规范文本
+ */
+text: string
+}
+/**
+ * 一条命名规则。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "NamingRule".
+ */
+export interface NamingRule {
+/**
+ * 编写时依据的变量目录版本
+ */
+catalog_version: number
+/**
+ * 规则 ID（规则库内唯一）
+ */
+id: string
+/**
+ * 显示名
+ */
+name: string
+/**
+ * 规则选项
+ */
+options?: RuleOptions
+/**
+ * AST 的 schema 版本
+ */
+schema_version: number
+/**
+ * 模板
+ */
+template: Template
+}
+/**
+ * 规则选项（草案 02 §4.2"编号策略"）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "RuleOptions".
+ */
+export interface RuleOptions {
+/**
+ * 变量 `number` 指向哪一个序号变量
+ */
+number?: (NumberAlias & string)
+}
+/**
+ * `naming.rules.save` 的参数。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "RuleDraft".
+ */
+export interface RuleDraft {
+/**
+ * 修改已有的规则时给出；新建时不给
+ */
+id?: (string | null)
+/**
+ * 显示名
+ */
+name: string
+/**
+ * 规则选项
+ */
+options?: RuleOptions
+/**
+ * 模板
+ */
+template: Template
 }
 /**
  * 事件的作用域；订阅时可以按它过滤（例如 GUI 的一个标签页只订阅自己的 `session_id`）。
@@ -2263,4 +2934,38 @@ url: string
  * 最新版本号
  */
 version: string
+}
+/**
+ * 变量目录中的一项（`naming.variables`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "VariableView".
+ */
+export interface VariableView {
+/**
+ * 在各命名上下文中的可用性
+ */
+availability: {
+[k: string]: VarAvailability | undefined
+}
+/**
+ * 求值时机
+ */
+eval_stage: EvalStage
+/**
+ * 分组
+ */
+group: VarGroup
+/**
+ * 变量名
+ */
+name: string
+/**
+ * 示例值
+ */
+sample: Value
+/**
+ * 类型
+ */
+type: VarType
 }

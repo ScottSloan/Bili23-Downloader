@@ -180,7 +180,7 @@ fn spec_of(record: &TaskRecord) -> Result<TaskSpec, CoreError> {
     })
 }
 
-fn time_zone(name: &str) -> jiff::tz::TimeZone {
+pub(crate) fn time_zone(name: &str) -> jiff::tz::TimeZone {
     match name {
         "" | "local" => bili23_platform::tz::local_time_zone().unwrap_or_else(|f| f),
         other => jiff::tz::TimeZone::get(other).unwrap_or(jiff::tz::TimeZone::UTC),
@@ -189,7 +189,7 @@ fn time_zone(name: &str) -> jiff::tz::TimeZone {
 
 /// 文件基名之后要预留的长度：产物组中最长的后缀，加上冲突改名的 ` (99)`（草案 02 §6；P4-16）。
 /// 按配置的附加文件限定词计算；字幕的语言要下载时才知道，按较长的 `zh-Hans` 估算。
-fn reserved_suffix(q: &bili23_store::config::Qualifiers) -> String {
+pub(crate) fn reserved_suffix(q: &bili23_store::config::Qualifiers) -> String {
     use bili23_naming::group::{Artifact, Qualifiers, longest_suffix};
     let q = Qualifiers {
         danmaku: q.danmaku.clone(),
@@ -1363,8 +1363,8 @@ async fn write_extras(
     out
 }
 
-/// 两份任务参数表达的是不是同一个意图：输出目录、流偏好、流选择、附加内容、后处理、查重策略都相同。
-/// 不比较命名快照（含建任务时间等变量）与是否交互。
+/// 两份任务参数表达的是不是同一个意图：输出目录、流偏好、流选择、附加内容、后处理、查重策略、
+/// 命名规则的内容都相同。不比较命名变量（含建任务时间等）与是否交互。
 fn same_intent(a: &TaskSpec, b: &TaskSpec) -> bool {
     a.output_dir == b.output_dir
         && a.preference == b.preference
@@ -1372,6 +1372,8 @@ fn same_intent(a: &TaskSpec, b: &TaskSpec) -> bool {
         && a.extras == b.extras
         && a.postprocess == b.postprocess
         && a.dedup == b.dedup
+        && a.naming.rule.template == b.naming.rule.template
+        && a.naming.rule.options == b.naming.rule.options
 }
 
 /// 预检输出目录：建出来（已经存在也行），再在里面建、删一次临时目录，确认能写。
@@ -1481,7 +1483,7 @@ impl App {
     /// `ARG_INVALID`（整批都不建；W21-c：展开由调用方编排）。同一批中来源键相同的节点只建第一个，其余列在结果的
     /// `duplicates` 中（W21-c）。新任务的顺序与去重后的节点顺序相同。
     ///
-    /// 同一来源键已有没有结束的任务时：选项（输出目录、流偏好、流选择、附加内容、后处理、查重策略）相同就复用它，
+    /// 同一来源键已有没有结束的任务时：选项（输出目录、流偏好、流选择、附加内容、后处理、查重策略、命名规则）相同就复用它，
     /// 列在 `reused`；不同就删除旧任务、按这次的选项新建，旧任务列在 `replaced`（ADR-006"CLI 易用性补丁第 2 轮"）。
     ///
     /// # Errors
@@ -1525,6 +1527,7 @@ impl App {
         if streams != StreamSelection::None {
             self.ffmpeg()?;
         }
+        let rules = self.rule_picker(opts.naming_rule.as_deref())?;
         let unfinished = self.unfinished_by_source().await?;
         let store = self.task_store().await?;
         let mut order = Vec::with_capacity(node_ids.len());
@@ -1561,8 +1564,7 @@ impl App {
                 now_ms / 1000,
                 opts.batch_start.unwrap_or(1) + i as u64,
             );
-            // 自定义规则的存储在 P5 接入（`naming.bindings` 指向的规则库）；P3 使用内置的默认规则
-            let rule = bili23_naming::defaults::default_rule(input.context);
+            let rule = rules.pick(input.context)?;
             let naming = NamingSnapshot {
                 rule,
                 context: input.context,

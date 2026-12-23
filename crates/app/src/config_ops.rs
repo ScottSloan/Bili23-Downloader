@@ -108,7 +108,7 @@ impl App {
 
     /// 写回并替换内存中的配置；运行中可以生效的项（并发数、限速）立即应用。`new` 以 [`App::saved_config`]
     /// 为底稿，本次运行的临时代理（`--proxy`）不写进文件，写完后在内存中重新套上（P5-28）。
-    fn commit_config(&self, key: &str, new: Config) -> Result<ConfigChange, CoreError> {
+    pub(crate) fn commit_config(&self, key: &str, new: Config) -> Result<ConfigChange, CoreError> {
         let old = self.saved_config();
         let store = self.config_store();
         store.save(&new)?;

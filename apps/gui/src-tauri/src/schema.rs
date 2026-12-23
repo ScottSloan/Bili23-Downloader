@@ -20,6 +20,7 @@ fn schema_file() -> PathBuf {
 
 /// 生成全部定义。根对象的属性逐一引用各类型，`json-schema-to-typescript` 据此为每个类型输出一个具名类型。
 fn generate() -> Value {
+    use bili23_app::{naming as n, naming_rules as nr};
     use bili23_domain as d;
 
     use crate::commands::{login, parse, system};
@@ -93,6 +94,21 @@ fn generate() -> Value {
         d::RevealTarget,
         d::RevealOutcome,
         d::AdoptReport,
+        // 命名
+        d::NamingContext,
+        n::Template,
+        n::Fragment,
+        n::Formatter,
+        n::RuleOptions,
+        n::Diagnostic,
+        n::ImportResult,
+        n::ImportIssue,
+        nr::VariableView,
+        nr::RuleView,
+        nr::RuleBook,
+        nr::RuleDraft,
+        nr::NamingPreview,
+        nr::NodeNaming,
         // 宿主自己的结构
         system::AppStatus,
         login::CaptchaStart,

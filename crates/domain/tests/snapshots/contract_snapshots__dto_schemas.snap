@@ -932,6 +932,13 @@ expression: "sorted(serde_json::Value::Object(all))"
         ],
         "description": "附加内容：只覆盖给出的项，其余沿用配置 `extras.*`"
       },
+      "naming_rule": {
+        "description": "这一次临时改用的命名规则 ID，对所有条目生效；不设置时按命名上下文取配置 `naming.bindings`（P5-04）",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "non_interactive": {
         "default": false,
         "description": "非交互（CLI `--non-interactive`、非终端）：查重的\"询问\"按跳过处理（草案 03 §6.1）",

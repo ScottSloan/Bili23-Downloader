@@ -23,6 +23,7 @@ bili23-platform.workspace = true
 bili23-store.workspace = true
 jiff = { workspace = true, features = ["std"] }
 regex.workspace = true
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

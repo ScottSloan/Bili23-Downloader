@@ -1,5 +1,6 @@
 //! 命名模板的 AST（草案 02 §2）。AST 是主模型：可视化编辑器直接编辑它，文本语法只是它的一种视图（`text` 模块）。
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// 规则 AST 的 schema 版本（草案 02 §1 第 10 条：AST 与变量目录都带版本号，按条迁移）。
@@ -9,7 +10,7 @@ pub const RULE_SCHEMA_VERSION: u32 = 1;
 pub const MAX_DEPTH: usize = 8;
 
 /// 一条命名规则。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NamingRule {
     /// 规则 ID（规则库内唯一）
     pub id: String,
@@ -27,7 +28,7 @@ pub struct NamingRule {
 }
 
 /// 规则选项（草案 02 §4.2"编号策略"）。
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RuleOptions {
     /// 变量 `number` 指向哪一个序号变量
     #[serde(default)]
@@ -35,7 +36,7 @@ pub struct RuleOptions {
 }
 
 /// `number` 别名的指向。
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NumberAlias {
     /// 来源内的全局序号
@@ -62,14 +63,14 @@ impl NumberAlias {
 }
 
 /// 模板：若干目录层，最后一层是文件基名（不含扩展名）。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Template {
     /// 目录层
     pub segments: Vec<PathSegment>,
 }
 
 /// 一个目录层。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PathSegment {
     /// 可选目录层：层内（不含嵌套段）引用的变量为空时，整层不创建
     #[serde(default)]
@@ -79,7 +80,7 @@ pub struct PathSegment {
 }
 
 /// 片段。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Fragment {
     /// 字面量（不得包含路径分隔符 `/`，路径只能由 [`PathSegment`] 表达）
@@ -117,7 +118,7 @@ impl Fragment {
 }
 
 /// 变量引用。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct VarRef {
     /// 变量名
     pub name: String,
@@ -127,7 +128,7 @@ pub struct VarRef {
 }
 
 /// 时区设置。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", content = "seconds", rename_all = "snake_case")]
 pub enum TzSpec {
     /// 渲染上下文给出的本地时区（W3：默认系统本地时区）
@@ -137,7 +138,7 @@ pub enum TzSpec {
 }
 
 /// 格式化器（草案 02 §3）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Formatter {
     /// 时间 → 文本，受限 token：`YYYY` `YY` `MM` `M` `DD` `D` `HH` `mm` `ss`

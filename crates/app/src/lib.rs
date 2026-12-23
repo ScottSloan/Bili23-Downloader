@@ -26,6 +26,7 @@ pub mod logging;
 pub mod login;
 pub mod media_ops;
 pub mod naming_ops;
+pub mod naming_rules;
 pub mod parse_ops;
 pub mod persist;
 pub mod pipeline;
@@ -55,6 +56,8 @@ use tokio_util::sync::CancellationToken;
 #[doc(hidden)]
 pub use bili23_api::net::Transport as DevTransport;
 pub use bili23_domain::{AuthStatus, Captcha, GeetestResult, QrStart, SizeClass, SmsSent};
+/// 命名引擎的数据结构（`naming.*` 用例的参数与返回值；宿主只直接依赖本 crate，D4）
+pub use bili23_naming as naming;
 /// 内存中的凭据库（测试与 `bili23 dev` 用，不写系统凭据库；不属于契约）。
 #[doc(hidden)]
 pub use bili23_platform::secret::MemoryStore as MemorySecrets;
@@ -124,6 +127,8 @@ pub(crate) struct Inner {
     /// 检查更新用的传输层（测试注入）
     pub update_transport: Option<Arc<dyn Transport>>,
     pub library: bili23_library::Library,
+    /// 修改命名规则文件时持有（读、改、写是一个整体）
+    pub naming_rules: Mutex<()>,
     /// 本次运行同时下载的任务数（`AppOptions::max_concurrent_tasks`）
     pub jobs: Option<usize>,
     /// `AppOptions::proxy_override`：(覆盖用的代理, 配置文件中的代理)。后者随 `config.*` 的修改更新
@@ -275,6 +280,7 @@ impl App {
             locale: opts.locale.clone(),
             update_transport: opts.update_transport,
             library,
+            naming_rules: Mutex::new(()),
             jobs,
             proxy_override: Mutex::new(proxy_override),
         });

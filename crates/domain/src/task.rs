@@ -222,6 +222,9 @@ pub struct CreateOptions {
     /// 查重策略；不设置时用配置 `library.dedup`（草案 03 §6.2，P4-11）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dedup: Option<DedupPolicy>,
+    /// 这一次临时改用的命名规则 ID，对所有条目生效；不设置时按命名上下文取配置 `naming.bindings`（P5-04）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub naming_rule: Option<String>,
     /// 非交互（CLI `--non-interactive`、非终端）：查重的"询问"按跳过处理（草案 03 §6.1）
     pub non_interactive: bool,
     /// 附加内容：只覆盖给出的项，其余沿用配置 `extras.*`

@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 bili23-domain.workspace = true
 jiff.workspace = true
+schemars.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 unicode-normalization.workspace = true
