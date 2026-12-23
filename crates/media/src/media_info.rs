@@ -193,7 +193,8 @@ async fn tail_missing(ffprobe: &Path, input: &Path, duration: f64) -> Result<boo
         return Ok(false);
     }
     let start = (duration - TAIL_SECS).max(0.0);
-    let interval = format!("{start:.3}%");
+    // 终点要写明：不写时，FFmpeg 8.1 的 ffprobe 有时一个包也不输出（退出码仍是 0），会把好文件当成损坏
+    let interval = format!("{start:.3}%+{:.0}", TAIL_SECS * 3.0);
     let args = [
         "-v",
         "error",
