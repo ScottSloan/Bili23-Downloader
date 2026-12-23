@@ -12,6 +12,8 @@ import type {
   CoreError,
   EventKind,
   NodeId,
+  Notice,
+  NoticeId,
   NodeView,
   OperationId,
   Scope,
@@ -65,7 +67,8 @@ export interface EventPayloads {
   "task.queue_drained": Record<string, never>;
   "auth.state_changed": { status: AuthStatus };
   "login.qr_state_changed": { login_id: string; state: QrState };
-  notice: { code: string; sticky?: boolean; context?: Record<string, unknown> };
+  notice: Notice;
+  "notice.dismissed": { notice_ids: NoticeId[] };
   "system.update_available": Record<string, unknown>;
   "config.changed": { key?: string; value?: unknown; restart_required?: boolean };
   "system.resync": null;

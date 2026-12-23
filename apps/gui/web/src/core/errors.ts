@@ -3,7 +3,7 @@
  * 对照 CLI 的 apps/cli/src/msg.rs，去掉了命令行的用法提示，改为界面上的说法。
  */
 import { CoreFailure, isCoreError } from "./invoke";
-import type { CoreError, ErrorCode } from "./types.gen";
+import type { CoreError, ErrorCode, Notice } from "./types.gen";
 
 const BASE: Record<ErrorCode, string> = {
   ARG_INVALID_URL: "无法识别的链接",
@@ -173,6 +173,12 @@ export function describeError(e: CoreError): string {
       break;
   }
   return out;
+}
+
+/** 通知的说明：按错误码，个别通知有自己的说法。 */
+export function describeNotice(n: Notice): string {
+  const text = describeError({ code: n.code, context: n.context } as CoreError);
+  return n.context?.what === "library_backup" ? `媒体库没有备份成功，下次启动时会再试（${text}）` : text;
 }
 
 /** 任意异常的说明：core 的错误（抛出的，或结果里带的错误对象）按错误码，其他按消息。 */

@@ -228,7 +228,7 @@ export type CheckStatus = ("ok" | "warn" | "fail" | "skipped")
  * This interface was referenced by `CoreTypes`'s JSON-Schema
  * via the `definition` "EventKind".
  */
-export type EventKind = ("parse.source_added" | "parse.source_state_changed" | "parse.nodes_appended" | "parse.nodes_updated" | "parse.pagination_changed" | "operation.progress" | "operation.finished" | "task.created" | "task.state_changed" | "task.progress" | "task.removed" | "task.counts_changed" | "task.queue_drained" | "auth.state_changed" | "login.qr_state_changed" | "notice" | "system.update_available" | "config.changed" | "parse.target_located" | "parse.target_pending" | "parse.target_unresolvable" | "parse.session_dormant" | "parse.session_closed" | "system.resync" | "library.item_changed" | "library.file_state_changed" | "library.root_reachability_changed")
+export type EventKind = ("parse.source_added" | "parse.source_state_changed" | "parse.nodes_appended" | "parse.nodes_updated" | "parse.pagination_changed" | "operation.progress" | "operation.finished" | "task.created" | "task.state_changed" | "task.progress" | "task.removed" | "task.counts_changed" | "task.queue_drained" | "auth.state_changed" | "login.qr_state_changed" | "notice" | "notice.dismissed" | "system.update_available" | "config.changed" | "parse.target_located" | "parse.target_pending" | "parse.target_unresolvable" | "parse.session_dormant" | "parse.session_closed" | "system.resync" | "library.item_changed" | "library.file_state_changed" | "library.root_reachability_changed")
 /**
  * 批量解析时来源的展开策略（草案 01 §4.1）。
  * 
@@ -519,6 +519,27 @@ value: Shape
 by: "collection"
 })
 /**
+ * 带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "NoticeId".
+ */
+export type NoticeId = string
+/**
+ * 带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "SessionId".
+ */
+export type SessionId = string
+/**
+ * 通知的级别。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "NoticeSeverity".
+ */
+export type NoticeSeverity = ("info" | "warning" | "error")
+/**
  * 快照的投影（草案 01 §7）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -577,13 +598,6 @@ target: "file"
  * via the `definition` "NumberAlias".
  */
 export type NumberAlias = ("order" | "index_in_group" | "episode_number" | "batch_index")
-/**
- * 带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）
- * 
- * This interface was referenced by `CoreTypes`'s JSON-Schema
- * via the `definition` "SessionId".
- */
-export type SessionId = string
 /**
  * 13 类链接。代码与 2.x 的解析类型标识一致（`util/common/data/url_pattern.py:4-24`）。
  * 
@@ -799,6 +813,7 @@ NodeDetail?: NodeDetail
 NodeNaming?: NodeNaming
 NodeRange?: NodeRange
 NodeView?: NodeView
+Notice?: Notice
 PathsView?: PathsView
 Projection?: Projection
 QrStart?: QrStart
@@ -2051,6 +2066,76 @@ end: number
 start: number
 }
 /**
+ * 一条通知（`notice` 事件的负载，也是 `notice.pending` 的条目）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "Notice".
+ */
+export interface Notice {
+/**
+ * 最近一次发生的时间（UTC 毫秒）
+ */
+at_ms: number
+/**
+ * 代码
+ */
+code: ErrorCode
+/**
+ * 结构化参数（脱敏规则与 `CoreError.context` 相同）
+ */
+context?: {
+[k: string]: unknown | undefined
+}
+/**
+ * 发生的次数
+ */
+count: number
+/**
+ * 同类通知的键：收件箱中已有同键的通知时合并成一条，累加 `count`
+ */
+group_key?: (string | null)
+/**
+ * ID；同类通知合并时不变
+ */
+notice_id: NoticeId
+/**
+ * 作用域
+ */
+scope?: Scope
+/**
+ * 级别
+ */
+severity: NoticeSeverity
+/**
+ * 保留在收件箱中，直到用户关闭或原因消除；为假时是瞬时提示，不进收件箱
+ */
+sticky: boolean
+}
+/**
+ * 事件的作用域；订阅时可以按它过滤（例如 GUI 的一个标签页只订阅自己的 `session_id`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "Scope".
+ */
+export interface Scope {
+/**
+ * 登录尝试
+ */
+login_id?: (LoginId | null)
+/**
+ * 长操作
+ */
+operation_id?: (OperationId | null)
+/**
+ * 解析会话
+ */
+session_id?: (SessionId | null)
+/**
+ * 任务
+ */
+task_id?: (TaskId | null)
+}
+/**
  * 四个根目录（`App::paths`，ADR-002）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -2287,30 +2372,6 @@ options?: RuleOptions
  * 模板
  */
 template: Template
-}
-/**
- * 事件的作用域；订阅时可以按它过滤（例如 GUI 的一个标签页只订阅自己的 `session_id`）。
- * 
- * This interface was referenced by `CoreTypes`'s JSON-Schema
- * via the `definition` "Scope".
- */
-export interface Scope {
-/**
- * 登录尝试
- */
-login_id?: (LoginId | null)
-/**
- * 长操作
- */
-operation_id?: (OperationId | null)
-/**
- * 解析会话
- */
-session_id?: (SessionId | null)
-/**
- * 任务
- */
-task_id?: (TaskId | null)
 }
 /**
  * 选择表达式展开的结果（`selection.resolve`，草案 01 §6）。

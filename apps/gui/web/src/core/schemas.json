@@ -1816,6 +1816,11 @@
           "type": "string"
         },
         {
+          "const": "notice.dismissed",
+          "description": "通知已从收件箱移除：用户关闭，或原因已经消除（负载 `{\"notice_ids\": […]}`）。P5 新增",
+          "type": "string"
+        },
+        {
           "const": "system.update_available",
           "description": "有新版本可用",
           "type": "string"
@@ -3641,6 +3646,105 @@
         "item_count"
       ],
       "type": "object"
+    },
+    "Notice": {
+      "description": "一条通知（`notice` 事件的负载，也是 `notice.pending` 的条目）。",
+      "properties": {
+        "at_ms": {
+          "description": "最近一次发生的时间（UTC 毫秒）",
+          "format": "int64",
+          "type": "integer"
+        },
+        "code": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ErrorCode"
+            }
+          ],
+          "description": "代码"
+        },
+        "context": {
+          "additionalProperties": true,
+          "description": "结构化参数（脱敏规则与 `CoreError.context` 相同）",
+          "type": "object"
+        },
+        "count": {
+          "description": "发生的次数",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_key": {
+          "description": "同类通知的键：收件箱中已有同键的通知时合并成一条，累加 `count`",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notice_id": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NoticeId"
+            }
+          ],
+          "description": "ID；同类通知合并时不变"
+        },
+        "scope": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Scope"
+            }
+          ],
+          "default": {},
+          "description": "作用域"
+        },
+        "severity": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NoticeSeverity"
+            }
+          ],
+          "description": "级别"
+        },
+        "sticky": {
+          "description": "保留在收件箱中，直到用户关闭或原因消除；为假时是瞬时提示，不进收件箱",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "notice_id",
+        "severity",
+        "code",
+        "count",
+        "at_ms",
+        "sticky"
+      ],
+      "type": "object"
+    },
+    "NoticeId": {
+      "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+      "pattern": "^ntc_[0-9a-f]{32}$",
+      "type": "string"
+    },
+    "NoticeSeverity": {
+      "description": "通知的级别。",
+      "oneOf": [
+        {
+          "const": "info",
+          "description": "告知",
+          "type": "string"
+        },
+        {
+          "const": "warning",
+          "description": "需要注意，功能受影响但还能用",
+          "type": "string"
+        },
+        {
+          "const": "error",
+          "description": "有问题，某项功能不能用",
+          "type": "string"
+        }
+      ]
     },
     "NumberAlias": {
       "description": "`number` 别名的指向。",
@@ -6406,6 +6510,9 @@
     },
     "NodeView": {
       "$ref": "#/definitions/NodeView"
+    },
+    "Notice": {
+      "$ref": "#/definitions/Notice"
     },
     "PathsView": {
       "$ref": "#/definitions/PathsView"

@@ -43,6 +43,7 @@ import { NamingPage } from "../pages/naming/NamingPage";
 import { SettingsPage } from "../pages/settings/SettingsPage";
 import { AppearanceDrawer } from "./AppearanceDrawer";
 import { StatusBanner } from "./StatusBanner";
+import { NoticeCenter } from "./NoticeCenter";
 import { useClipboardWatch } from "./useClipboardWatch";
 import { LoginDialog } from "../dialogs/LoginDialog";
 import { FirstRunDialog } from "../dialogs/FirstRunDialog";
@@ -257,6 +258,7 @@ export function AppShell() {
 
   const controls = (
     <div className={s.titleRight}>
+      <NoticeCenter />
       <Tooltip content="外观" relationship="label">
         <Button appearance="subtle" icon={<Color20Regular />} onClick={() => setAppearanceOpen(true)} {...returnFocus} />
       </Tooltip>

@@ -28,6 +28,8 @@ import type {
   NodeDetail,
   NodeId,
   NodeNaming,
+  Notice,
+  NoticeId,
   NodeRange,
   OperationId,
   PathsView,
@@ -85,6 +87,12 @@ export const clipboard = {
   takeLink: () => call<string | null>("clipboard_take_link"),
   /** 把当前内容记为已看过（在本程序里复制的内容不算新链接） */
   markSeen: () => call<void>("clipboard_mark_seen"),
+};
+
+/** 通知收件箱 */
+export const notice = {
+  pending: () => call<Notice[]>("notice_pending"),
+  dismiss: (notice_ids: NoticeId[]) => call<void>("notice_dismiss", { notice_ids }),
 };
 
 export const uiPrefs = {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FluentProvider } from "@fluentui/react-components";
 import { MotionConfig } from "motion/react";
 import { buildTheme, extraVars, getDirection, type ColorMode } from "./theme/directions";
-import { useApp, useConfig, useDownloads, useParse, useUi } from "./store";
+import { useApp, useConfig, useDownloads, useNotices, useParse, useUi } from "./store";
 import { AppShell } from "./shell/AppShell";
 import { EffectiveCtx } from "./theme/context";
 
@@ -33,6 +33,10 @@ export function App() {
           .getState()
           .load()
           .catch((e: unknown) => console.warn("读取配置失败", e));
+        void useNotices
+          .getState()
+          .init()
+          .catch((e: unknown) => console.warn("读取通知失败", e));
         useDownloads.getState().init();
         useParse.getState().init();
       });

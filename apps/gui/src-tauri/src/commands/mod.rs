@@ -17,6 +17,7 @@ pub mod library;
 pub mod login;
 pub mod media;
 pub mod naming;
+pub mod notice;
 pub mod parse;
 pub mod system;
 pub mod task;
@@ -86,6 +87,8 @@ macro_rules! all_commands {
             $crate::commands::naming::naming_import_v2,
             $crate::commands::naming::naming_preview,
             $crate::commands::naming::naming_preview_nodes,
+            $crate::commands::notice::notice_pending,
+            $crate::commands::notice::notice_dismiss,
             $crate::commands::task::task_run,
             $crate::commands::task::task_create,
             $crate::commands::task::task_list,

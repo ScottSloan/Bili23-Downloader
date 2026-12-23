@@ -83,8 +83,12 @@ fn main() {
     });
 }
 
-/// 启动后的后台工作：风控参数初始化、任务服务（取引擎锁）、恢复上次的会话、定时让闲置会话休眠。
+/// 启动后的后台工作：检查 FFmpeg 与保存位置、风控参数初始化、任务服务（取引擎锁）、恢复上次的会话、定时让闲置会话休眠。
 fn spawn_startup(core_app: App, handle: tauri::AppHandle) {
+    tauri::async_runtime::spawn({
+        let core_app = core_app.clone();
+        async move { core_app.check_environment().await }
+    });
     tauri::async_runtime::spawn({
         let core_app = core_app.clone();
         async move {

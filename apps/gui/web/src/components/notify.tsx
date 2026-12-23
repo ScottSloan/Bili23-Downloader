@@ -21,7 +21,7 @@ export function useNotify() {
     [dispatchToast],
   );
   const info = useCallback(
-    (title: string, body?: string, intent: "info" | "success" | "warning" = "info") => {
+    (title: string, body?: string, intent: "info" | "success" | "warning" | "error" = "info") => {
       dispatchToast(
         <Toast>
           <ToastTitle>{title}</ToastTitle>
