@@ -19,15 +19,17 @@ pub const fn size_short(size: SizeClass) -> &'static str {
         SizeClass::Small => "s",
         SizeClass::Medium => "m",
         SizeClass::Large => "l",
+        SizeClass::Original => "o",
     }
 }
 
-/// BFS 的缩放后缀（宽 × 高，裁剪，webp）。
+/// BFS 的缩放后缀（宽 × 高，裁剪，webp）；原图没有后缀。
 pub const fn size_suffix(size: SizeClass) -> &'static str {
     match size {
         SizeClass::Small => "@160w_100h_1c.webp",
         SizeClass::Medium => "@320w_200h_1c.webp",
         SizeClass::Large => "@640w_400h_1c.webp",
+        SizeClass::Original => "",
     }
 }
 
@@ -127,6 +129,10 @@ mod tests {
         assert_eq!(
             sized_url("https://example.com/a.jpg", SizeClass::Medium),
             "https://example.com/a.jpg"
+        );
+        assert_eq!(
+            sized_url(u, SizeClass::Original),
+            "https://i0.hdslb.com/bfs/archive/a.jpg"
         );
         assert_eq!(size_short(SizeClass::Medium), "m");
     }

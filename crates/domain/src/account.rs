@@ -59,7 +59,7 @@ pub struct GeetestResult {
 }
 
 code_enum! {
-    /// 封面缩略图的尺寸档位（`cover.thumbnail`）。只分三档，避免同一张图存出很多尺寸。
+    /// 封面缩略图的尺寸档位（`cover.thumbnail`）。只分几档，避免同一张图存出很多尺寸。
     SizeClass {
         /// 列表缩略图
         Small => "small",
@@ -67,6 +67,8 @@ code_enum! {
         Medium => "medium",
         /// 大图
         Large => "large",
+        /// 原图，不缩放、不裁剪（查看封面用）
+        Original => "original",
     }
 }
 

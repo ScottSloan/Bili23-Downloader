@@ -35,6 +35,8 @@ export interface ParseItem {
   duration: number;
   /** B 站图床上的封面地址 */
   cover?: string;
+  /** 在网页端的地址 */
+  url?: string;
   access: Access;
   /** 不能下载时的原因（显示在提示里） */
   accessNote?: string;
@@ -200,6 +202,7 @@ function itemOf(n: NodeView, src: SourceSummary, targets: Set<string>, hints: Hi
     title: it.title || n.title,
     duration: it.duration,
     cover: it.cover || undefined,
+    url: it.url.replace(/^http:/, "https:") || undefined,
     access: it.access,
     accessNote: AVAILABILITY_NOTE[it.availability],
     flags: flagLabels(it.flags, it.badge),
@@ -272,6 +275,8 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
         title: n.title,
         duration: parts.reduce((t, p) => t + p.duration, 0),
         cover: first?.cover,
+        // 分P的地址去掉页码就是稿件的地址
+        url: first?.url?.replace(/\?p=\d+$/, ""),
         access: parts.some((p) => p.access === "allowed") ? "allowed" : parts.some(selectable) ? "restricted" : (first?.access ?? "allowed"),
         flags: [],
         lib: "none",

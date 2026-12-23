@@ -186,6 +186,8 @@ export const parse = {
     call<SessionSnapshot>("parse_session_snapshot", { session_id, projection, range }),
   nodeDetail: (session_id: SessionId, node_id: NodeId) =>
     call<NodeDetail>("parse_node_detail", { session_id, node_id }),
+  /** 标签（投稿才有），每次发一个请求 */
+  nodeTags: (session_id: SessionId, node_id: NodeId) => call<string[]>("parse_node_tags", { session_id, node_id }),
   resolveNodes: (session_id: SessionId, node_ids: NodeId[]) =>
     call<OperationId>("parse_resolve_nodes", { session_id, node_ids }),
   sourceIds: (session_id: SessionId) => call<SourceId[]>("parse_source_ids", { session_id }),
@@ -208,6 +210,8 @@ export const media = {
   /** 条目有哪些字幕；条目要先展开 */
   subtitleOptions: (session_id: SessionId, node_id: NodeId) =>
     call<SubtitleOption[]>("media_subtitle_options", { session_id, node_id }),
+  /** 封面另存为文件，格式由扩展名决定（jpg、png、webp、avif） */
+  saveCover: (url: string, path: string) => call<void>("cover_save", { url, path }),
 };
 
 export const task = {

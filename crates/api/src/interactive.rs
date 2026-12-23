@@ -15,8 +15,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use bili23_domain::{
-    ContentKind, CoreError, ItemFlags, LinkKind, NodeKind, ParsedGroup, ParsedItem, ParsedNode,
-    ParsedSource, Shape,
+    ContentKind, CoreError, LinkKind, NodeKind, ParsedGroup, ParsedItem, ParsedNode, ParsedSource,
+    Shape,
 };
 use serde_json::Value;
 
@@ -276,7 +276,7 @@ mod tests {
             cover: "c".into(),
             pubtime: 5,
             badge: String::new(),
-            flags: ItemFlags::empty(),
+            flags: bili23_domain::ItemFlags::empty(),
             meta: json!({}),
         }
     }

@@ -11,7 +11,7 @@ import { create } from "zustand";
 import { parse as parseApi } from "../core/api";
 import { onEvent, waitOperation, type CoreEvent } from "../core/events";
 import { errorText } from "../core/errors";
-import type { SessionSnapshot } from "../core/types.gen";
+import type { ExpandPolicy, SessionSnapshot } from "../core/types.gen";
 import { buildSession, kindLabelOf, leaves, type Hints, type ParseSession } from "../model/parse";
 import { useDownloads } from "./tasks";
 import { useUi, type SortState, type ViewMode } from "./ui";
@@ -57,8 +57,8 @@ interface ParseState {
   toggle: (id: string, itemIds: string[], on: boolean) => void;
   /** 关掉新标签页，回到之前看的标签页 */
   closeNewTab: () => void;
-  /** 解析链接：text 可以是多行，一行一个链接，放在同一个新标签页里 */
-  openUrl: (text: string) => Promise<void>;
+  /** 解析链接：text 可以是多行，一行一个链接，放在同一个新标签页里；target_only 只要链接指向的稿件，不展开所在的合集 */
+  openUrl: (text: string, policy?: ExpandPolicy) => Promise<void>;
   /** 翻到分页来源的第 n 页（还没加载时让 core 加载它）；0 = 连起来看已加载的全部页 */
   goPage: (sessionId: string, sourceId: string, n: number) => Promise<void>;
   /** 加载分页来源的全部页（上限 LOAD_ALL_CAP 页） */
@@ -301,14 +301,14 @@ export const useParse = create<ParseState>((set, get) => {
         itemIds.forEach((x) => (on ? next.add(x) : next.delete(x)));
         return { selection: { ...s.selection, [id]: next } };
       }),
-    openUrl: async (text) => {
+    openUrl: async (text, policy = "natural") => {
       const inputs = text
         .split(/\r?\n/)
         .map((x) => x.trim())
         .filter(Boolean);
       if (!inputs.length) return;
       try {
-        const sid = await parseApi.openSession(null, "natural");
+        const sid = await parseApi.openSession(null, policy);
         addTab(sid, true);
         const res = await parseApi.addSources(sid, inputs);
         pendingOps.set(res.operation_id, sid);

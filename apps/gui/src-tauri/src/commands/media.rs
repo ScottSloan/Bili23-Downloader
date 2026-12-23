@@ -33,3 +33,13 @@ pub async fn media_subtitle_options(
 ) -> CmdResult<Vec<SubtitleOption>> {
     core.app()?.subtitle_options(session_id, node_id).await
 }
+
+/// 封面另存为文件，格式由扩展名决定。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn cover_save(
+    core: State<'_, Core>,
+    url: String,
+    path: std::path::PathBuf,
+) -> CmdResult<()> {
+    core.app()?.save_cover(&url, &path).await
+}

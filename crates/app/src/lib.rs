@@ -433,6 +433,33 @@ impl App {
         self.inner.covers.get(&self.inner.api, url, size).await
     }
 
+    /// 把封面存成文件（`cover.save`），格式由扩展名决定（jpg、png、webp、avif），由图床转换。已有的文件会被覆盖。
+    ///
+    /// # Errors
+    ///
+    /// 扩展名不支持（`ARG_INVALID`）；地址不属于图床、网络错误、写盘失败。
+    pub async fn save_cover(&self, url: &str, path: &std::path::Path) -> Result<(), CoreError> {
+        let ext = match path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("jpg" | "jpeg") => "jpg",
+            Some("png") => "png",
+            Some("webp") => "webp",
+            Some("avif") => "avif",
+            _ => {
+                return Err(
+                    CoreError::new(ErrorCode::ArgInvalid, "unsupported image format")
+                        .with("path", path.to_string_lossy().into_owned()),
+                );
+            }
+        };
+        let bytes = bili23_api::extras::fetch_cover(&self.inner.api, url, ext).await?;
+        std::fs::write(path, bytes).map_err(|e| cover_cache::io(&e, path))
+    }
+
     /// 收藏夹封面的缩略图：先查出真实地址，未设置封面时取第一个视频的封面（2.22 `d98f76a5`）；确实没有封面时为 `None`。
     ///
     /// # Errors

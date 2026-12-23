@@ -650,6 +650,11 @@ async fn dormant_refresh_and_restore_sessions() {
 async fn resolve_unresolved_items_keeps_node_ids() {
     let route = list_route(Arc::new(AtomicUsize::new(0)));
     let t = Fake::new(move |req| {
+        if req.endpoint == "D05" {
+            return Some(
+                json!({"code": 0, "data": [{"tag_id": 1, "tag_name": "标签甲"}, {"tag_id": 2, "tag_name": "标签乙"}]}),
+            );
+        }
         if req.endpoint == "P01" && q(req, "bvid") == Some(bv("BV0").as_str()) {
             // 两P的普通稿件（不属于合集）
             let mut v = view(&bv("BVa"));
@@ -688,6 +693,18 @@ async fn resolve_unresolved_items_keeps_node_ids() {
             .count(),
         2
     );
+    // 详情：列表的元数据之上补上稿件自己的简介与 UP 主；标签单独取
+    let part = snap
+        .nodes
+        .iter()
+        .find(|n| n.parent_id == Some(first))
+        .unwrap()
+        .node_id;
+    let meta = app.node_detail(s, part).await.unwrap().1.unwrap();
+    assert_eq!(meta["description"], "简介 BVa");
+    assert_eq!(meta["uploader"], "UP BVa");
+    assert_eq!(app.node_tags(s, part).await.unwrap(), ["标签甲", "标签乙"]);
+    assert!(app.node_tags(s, first).await.unwrap().is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -729,6 +746,25 @@ async fn favorite_cover_and_thumbnail_cache() {
         .url
         .clone();
     assert!(img.ends_with("@160w_100h_1c.webp") && img.starts_with("https://"));
+    // 另存：格式由扩展名决定，由图床转换；不支持的扩展名不发请求
+    let url = "http://i0.hdslb.com/bfs/archive/first.jpg";
+    let out = dir.join("封面.PNG");
+    app.save_cover(url, &out).await.unwrap();
+    assert_eq!(std::fs::read(&out).unwrap(), [0xFF, 0xD8, 1, 2]);
+    let last = t.seen.lock().unwrap().last().unwrap().url.clone();
+    assert_eq!(last, "https://i0.hdslb.com/bfs/archive/first.jpg@.png");
+    let seen = t.count("D04");
+    let err = app
+        .save_cover(url, &dir.join("cover.txt"))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, bili23_domain::ErrorCode::ArgInvalid);
+    assert!(
+        app.save_cover("https://example.com/a.jpg", &dir.join("x.jpg"))
+            .await
+            .is_err()
+    );
+    assert_eq!(t.count("D04"), seen);
     let _ = std::fs::remove_dir_all(dir);
 }
 

@@ -670,12 +670,12 @@ state: "located"
 state: "unresolvable"
 })
 /**
- * 封面缩略图的尺寸档位（`cover.thumbnail`）。只分三档，避免同一张图存出很多尺寸。
+ * 封面缩略图的尺寸档位（`cover.thumbnail`）。只分几档，避免同一张图存出很多尺寸。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
  * via the `definition` "SizeClass".
  */
-export type SizeClass = ("small" | "medium" | "large")
+export type SizeClass = ("small" | "medium" | "large" | "original")
 /**
  * 音频编码。
  * 

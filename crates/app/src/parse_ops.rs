@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 
 use bili23_api::parse::{Outcome, ParseOptions};
 use bili23_domain::{
-    CoreError, ErrorCode, EventKind, ExpandPolicy, LinkTarget, NodeId, NodeView, OperationId,
-    Projection, Scope, SessionId, SessionSnapshot, SessionSummary, SourceId, SourceKey,
-    SourceState, TargetState, VideoRef,
+    ContentKind, CoreError, ErrorCode, EventKind, ExpandPolicy, LinkTarget, NodeId, NodeView,
+    OperationId, Projection, Scope, SessionId, SessionSnapshot, SessionSummary, SourceId,
+    SourceKey, SourceState, TargetState, VideoRef,
 };
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -861,7 +861,7 @@ impl App {
         })
     }
 
-    /// 节点详情与它引用的元数据快照（`parse.node_detail`）。
+    /// 节点详情与它引用的元数据快照（`parse.node_detail`）。列表里展开过的条目，在列表的元数据之上补上稿件自己的。
     ///
     /// # Errors
     ///
@@ -884,10 +884,42 @@ impl App {
                         .get(&it.page)
                         .and_then(|p| it.item.meta.and_then(|i| p.metas.get(i).cloned()))
                 });
+                let own = e
+                    .resolved_metas
+                    .get(&n.node_id)
+                    .or_else(|| e.resolved_metas.get(&n.parent_id?));
+                let meta = match (meta, own) {
+                    (Some(Value::Object(mut list)), Some(Value::Object(own))) => {
+                        list.extend(own.clone());
+                        Some(Value::Object(list))
+                    }
+                    (meta, own) => own.cloned().or(meta),
+                };
                 return Ok((n, meta));
             }
         }
         Err(not_found("node", node))
+    }
+
+    /// 条目的标签（`parse.node_tags`），只有投稿有；其他条目为空。每次调用发一个请求。
+    ///
+    /// # Errors
+    ///
+    /// 会话或节点不存在；网络、风控与接口错误。
+    pub async fn node_tags(
+        &self,
+        session: SessionId,
+        node: NodeId,
+    ) -> Result<Vec<String>, CoreError> {
+        let (view, _) = self.node_detail(session, node).await?;
+        match view.item {
+            Some(it) if it.item.content == ContentKind::Ugc && !it.item.bvid.is_empty() => {
+                Ok(bili23_api::extras::tags(&self.inner.api, &it.item.bvid)
+                    .await?
+                    .names())
+            }
+            _ => Ok(Vec::new()),
+        }
     }
 
     /// 二次解析未展开的条目（`parse.resolve_nodes`，长操作）：按 BV 号请求稿件详情，展开后节点 ID 不变。
@@ -935,9 +967,12 @@ impl App {
                     ..ParseOptions::default()
                 };
                 match bili23_api::parse::parse(&app.inner.api, &url, &opts).await {
-                    Ok(Outcome::Source(p)) => {
+                    Ok(Outcome::Source(mut p)) => {
                         let parts: Vec<_> = p.root.items().into_iter().cloned().collect();
                         if let Some(e) = lock(&s.sources).iter_mut().find(|e| e.id == source) {
+                            if !p.metas.is_empty() {
+                                e.resolved_metas.insert(node, p.metas.swap_remove(0));
+                            }
                             e.resolved.insert(node, parts);
                         }
                         lock(&s.streams).remove(&node);

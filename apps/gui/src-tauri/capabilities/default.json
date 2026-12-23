@@ -16,6 +16,6 @@
     "dialog:allow-ask",
     "opener:allow-open-path",
     "opener:allow-reveal-item-in-dir",
-    "opener:allow-open-url"
+    { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://*.bilibili.com/*" }] }
   ]
 }

@@ -21,7 +21,7 @@ pub struct CoverCache {
     lock: tokio::sync::Mutex<()>,
 }
 
-fn io(e: &std::io::Error, p: &Path) -> CoreError {
+pub(crate) fn io(e: &std::io::Error, p: &Path) -> CoreError {
     CoreError::new(ErrorCode::IoOther, e.to_string()).with("path", p.to_string_lossy().into_owned())
 }
 

@@ -4908,7 +4908,7 @@
       ]
     },
     "SizeClass": {
-      "description": "封面缩略图的尺寸档位（`cover.thumbnail`）。只分三档，避免同一张图存出很多尺寸。",
+      "description": "封面缩略图的尺寸档位（`cover.thumbnail`）。只分几档，避免同一张图存出很多尺寸。",
       "oneOf": [
         {
           "const": "small",
@@ -4923,6 +4923,11 @@
         {
           "const": "large",
           "description": "大图",
+          "type": "string"
+        },
+        {
+          "const": "original",
+          "description": "原图，不缩放、不裁剪（查看封面用）",
           "type": "string"
         }
       ]

@@ -116,6 +116,8 @@ pub struct SourceEntry {
     pub pages: BTreeMap<u32, ParsedSource>,
     /// 已经展开的条目（未展开节点的 ID → 展开后的条目）
     pub resolved: HashMap<NodeId, Vec<ParsedItem>>,
+    /// 展开的条目自己的稿件级元数据（简介、UP 主等；所在页的 `metas` 是列表的）
+    pub resolved_metas: HashMap<NodeId, serde_json::Value>,
     /// 休眠前已加载的页码（休眠时 `pages` 被清空）
     pub dormant_pages: Vec<u32>,
     /// 互动视频：可以探查（`parse.explore_interactive`）
@@ -144,6 +146,7 @@ impl SourceEntry {
             error: None,
             pages: BTreeMap::new(),
             resolved: HashMap::new(),
+            resolved_metas: HashMap::new(),
             dormant_pages: Vec::new(),
             interactive: None,
             exploring: None,
