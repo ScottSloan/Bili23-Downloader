@@ -278,11 +278,12 @@ fn merge_child(siblings: &mut Vec<TNode>, node: &ParsedNode, path: &[String], ct
             let (id, view) = item_view(it, ctx);
             // 已展开的条目：原节点转为分组（多P）或就地替换（单P），ID 不变（草案 01 §3.4）
             if let Some(parts) = ctx.src.resolved.get(&id) {
+                let view_times = (view.item.favtime, view.item.viewtime);
                 if let [single] = parts.as_slice() {
                     let mut v = view;
                     v.item = ParsedItem {
                         order: v.item.order,
-                        ..single.clone()
+                        ..with_list_times(single, &view_times)
                     };
                     v.source_key = source_key(&v.item);
                     siblings.push(TNode {
@@ -302,6 +303,7 @@ fn merge_child(siblings: &mut Vec<TNode>, node: &ParsedNode, path: &[String], ct
                     };
                     for part in parts {
                         let (pid, mut pv) = item_view(part, ctx);
+                        pv.item = with_list_times(&pv.item, &view_times);
                         pv.item.order = view.item.order;
                         group.children.push(TNode {
                             id: pid,
@@ -323,6 +325,17 @@ fn merge_child(siblings: &mut Vec<TNode>, node: &ParsedNode, path: &[String], ct
                 item: Some(view),
             });
         }
+    }
+}
+
+/// 收藏时间与观看时间只有列表接口（收藏夹、稍后再看、历史记录）逐条给出，稿件详情里没有：
+/// 展开时沿用外层条目的 `(favtime, viewtime)`，只补 0 值，分P共用（2.x #582，ledger 第 33 行）。
+fn with_list_times(part: &ParsedItem, (favtime, viewtime): &(i64, i64)) -> ParsedItem {
+    let or = |own: i64, outer: i64| if own == 0 { outer } else { own };
+    ParsedItem {
+        favtime: or(part.favtime, *favtime),
+        viewtime: or(part.viewtime, *viewtime),
+        ..part.clone()
     }
 }
 
@@ -668,6 +681,45 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    #[test]
+    fn resolved_items_keep_list_times() {
+        let ses = ids::session();
+        let mut src = SourceEntry::new("https://space.bilibili.com/1", ParseOptions::default());
+        let listed = ParsedItem {
+            order: 1,
+            aid: 10,
+            bvid: "BVx".into(),
+            unresolved: true,
+            favtime: 111,
+            viewtime: 222,
+            ..ParsedItem::default()
+        };
+        src.pages
+            .insert(1, page(1, vec![ParsedNode::Item(Box::new(listed))], None));
+        let id = build_nodes(ses, &src, &HashSet::new())[1].node_id;
+        let detail = |cid: u64| ParsedItem {
+            aid: 10,
+            cid,
+            ..ParsedItem::default()
+        };
+        let times = |src: &SourceEntry| -> Vec<(i64, i64)> {
+            build_nodes(ses, src, &HashSet::new())
+                .iter()
+                .filter_map(|n| n.item.as_ref().map(|i| (i.item.favtime, i.item.viewtime)))
+                .collect()
+        };
+        // 单P：就地替换
+        src.resolved.insert(id, vec![detail(7)]);
+        assert_eq!(times(&src), [(111, 222)]);
+        // 多P：各分P共用外层的时间；自己有值的不覆盖
+        let own = ParsedItem {
+            favtime: 5,
+            ..detail(8)
+        };
+        src.resolved.insert(id, vec![detail(7), own]);
+        assert_eq!(times(&src), [(111, 222), (5, 222)]);
     }
 
     #[test]
