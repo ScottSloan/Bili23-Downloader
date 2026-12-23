@@ -319,6 +319,8 @@ CoreError {
 - **覆盖**：新产物合并完成后、改名到位之前，把相同变体的旧文件移入回收站并删除旧变体的记录，新产物改用旧主文件的基名；**替换**：新变体就位之后把其他变体移入回收站并删除记录（`Library::retire_variants`，只处理变体独占的文件）。回收站失败时不降级为永久删除，任务以 `completed_with_warnings` 结束，旧文件保留。
 - CLI `--on-exists` 表达三种意图，套到会询问的各情形上（`DedupPolicy::on_exists`）：`skip`；`download_anyway` / `new_variant`（两份都留）；`overwrite` / `replace`（用新的替换旧的；不可达根目录无法替换，按两份都留）。
 - `resolve_conflicts` 的回答不能是 `ask / proceed / find_first`（拒绝，`ARG_INVALID`）；回答不是该情形允许的动作时按跳过处理。
+- 回答存进任务库（P5 起，`tasks.db` v2 的 `decision` 列）：暂停后继续、失败后重试、重开程序都沿用，不再问一遍；
+  沿用的回答因情形变了而不再适用时，按策略重新判定（询问或执行），不按跳过处理。
 
 ### 退出码（"W21 的结论" a 的细化）
 

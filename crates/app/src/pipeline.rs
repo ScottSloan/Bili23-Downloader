@@ -767,22 +767,23 @@ impl TaskPipeline for AppPipeline {
                 let policy =
                     |case| bili23_library::dedup::decide(case, &spec.dedup, !spec.non_interactive);
                 // "文件缺失时先查找"：在保存位置里找一遍，找到后按新的情形判定；找不到就照常下载
-                if ctx.decision.is_none() && policy(case) == DedupAction::FindFirst {
+                if !ctx.decision_is_new && policy(case) == DedupAction::FindFirst {
                     variants = app
                         .find_missing_files(&source_key, &spec.output_dir)
                         .await?;
                     case = bili23_library::dedup::assess(&variants, &profile);
                 }
-                // 回答不是该情形允许的动作时按跳过处理（`DedupCase::allowed_actions`）
+                // 刚给出的回答不是该情形允许的动作时按跳过处理（`DedupCase::allowed_actions`）；
+                // 以前给出的回答不再适用时（中途情形变了），按策略重新判定
                 let answer = ctx
                     .decision
                     .as_ref()
                     .and_then(|d| d.get("choice"))
                     .and_then(Json::as_str)
-                    .map(|c| {
+                    .and_then(|c| {
                         DedupAction::from_code(c)
                             .filter(|a| case.allows(*a) && *a != DedupAction::Ask)
-                            .unwrap_or(DedupAction::Skip)
+                            .or(ctx.decision_is_new.then_some(DedupAction::Skip))
                     });
                 let answered = answer.is_some();
                 let action = answer.unwrap_or_else(|| policy(case));

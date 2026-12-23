@@ -80,6 +80,9 @@ pub struct TaskContext {
     pub generation: i64,
     /// 用户对查重问题的回答（`task.resolve_conflicts`）
     pub decision: Option<Value>,
+    /// 回答是不是刚给出的。暂停、失败或重开程序之后再次取流时沿用以前的回答，此时为 `false`：
+    /// 情形可能已经变了，回答不再适用时应当重新判定
+    pub decision_is_new: bool,
 }
 
 /// 取流阶段的结果。
@@ -202,7 +205,6 @@ enum Slot {
 
 struct Rt {
     record: TaskRecord,
-    decision: Option<Value>,
     cancel: Option<CancellationToken>,
     worker: Option<Slot>,
     attempts: u32,
@@ -333,18 +335,21 @@ impl Engine {
                         state: TaskState::Queued,
                         generation: record.generation,
                         outcome: None,
+                        decision: record.decision.clone(),
                     });
                 }
                 _ => {}
             }
-            if record.state == TaskState::Queued {
+            // 回答了还没轮到就退出的，接着排队
+            if record.state == TaskState::Queued
+                || (record.state == TaskState::AwaitingDecision && record.decision.is_some())
+            {
                 queue.push_back(record.id);
             }
             tasks.insert(
                 record.id,
                 Rt {
                     record,
-                    decision: None,
                     cancel: None,
                     worker: None,
                     attempts: 0,
@@ -374,6 +379,7 @@ impl Engine {
                     generation: record.generation,
                     record,
                     decision: None,
+                    decision_is_new: false,
                 };
                 if deps.pipeline.register(&ctx).await.is_ok() {
                     let _ = deps.store.mark_registered(ctx.record.id).await;
@@ -569,6 +575,7 @@ impl Actor {
             state: to,
             generation: rt.record.generation,
             outcome: detail.clone(),
+            decision: rt.record.decision.clone(),
         });
         self.pending.push(TaskTransition {
             id,
@@ -611,6 +618,7 @@ impl Actor {
                         final_path: None,
                         spec: t.spec.clone(),
                         outcome: None,
+                        decision: None,
                         registered: false,
                     })
                     .collect();
@@ -636,7 +644,6 @@ impl Actor {
                             id,
                             Rt {
                                 record,
-                                decision: None,
                                 cancel: None,
                                 worker: None,
                                 attempts: 0,
@@ -708,7 +715,6 @@ impl Actor {
                                     id,
                                     Rt {
                                         record,
-                                        decision: None,
                                         cancel: None,
                                         worker: None,
                                         attempts: 0,
@@ -798,9 +804,16 @@ impl Actor {
                     match self.tasks.get_mut(&d.id) {
                         Some(rt)
                             if rt.record.state == TaskState::AwaitingDecision
-                                && rt.decision.is_none() =>
+                                && rt.record.decision.is_none() =>
                         {
-                            rt.decision = Some(d.answer);
+                            rt.record.decision = Some(d.answer);
+                            self.writes.push(StateWrite {
+                                id: d.id,
+                                state: rt.record.state,
+                                generation: rt.record.generation,
+                                outcome: rt.record.outcome.clone(),
+                                decision: rt.record.decision.clone(),
+                            });
                             self.queue.push_front(d.id);
                         }
                         Some(rt) => rejected.push(reject(d.id, rt.record.state, "decide")),
@@ -863,7 +876,7 @@ impl Actor {
             };
             let startable = match rt.record.state {
                 TaskState::Queued => true,
-                TaskState::AwaitingDecision => rt.decision.is_some(),
+                TaskState::AwaitingDecision => rt.record.decision.is_some(),
                 _ => false,
             };
             if !startable {
@@ -883,6 +896,7 @@ impl Actor {
 
     fn start(&mut self, id: TaskId) {
         self.bump(id);
+        let decision_is_new = self.state_of(id) == Some(TaskState::AwaitingDecision);
         if let Some(rt) = self.tasks.get_mut(&id) {
             rt.selected = None;
         }
@@ -899,7 +913,8 @@ impl Actor {
         let ctx = TaskContext {
             record: rt.record.clone(),
             generation: rt.record.generation,
-            decision: rt.decision.take(),
+            decision: rt.record.decision.clone(),
+            decision_is_new,
         };
         let deps = self.deps.clone();
         let mtx = self.mtx.clone();
@@ -1008,6 +1023,9 @@ impl Actor {
                 self.tasks.remove(&id);
             }
             Outcome::Ask(question) => {
+                if let Some(rt) = self.tasks.get_mut(&id) {
+                    rt.record.decision = None;
+                }
                 self.transition(id, TaskState::AwaitingDecision, Some(question));
             }
             Outcome::Failed(e) => self.fail(id, &e),
