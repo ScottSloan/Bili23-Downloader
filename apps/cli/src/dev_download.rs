@@ -171,10 +171,12 @@ pub async fn download(a: DownloadArgs) -> ExitCode {
         // 附加内容沿用临时配置（`dev download` 自己写入）
         danmaku: None,
         subtitles: None,
+        subtitle_langs: Vec::new(),
         cover: None,
         nfo: false,
         metadata: false,
         chapters: false,
+        no_merge: false,
     };
     let code = tokio::select! {
         r = crate::cmd::download::run(&mut ctx, formal) => match r {
