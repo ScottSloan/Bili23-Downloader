@@ -196,11 +196,11 @@ bitflags! {
         const PREVIEW = 1 << 0;
         /// 试看
         const TRIAL = 1 << 1;
-        /// 合作稿件
+        /// 合作稿件（空间投稿列表的 `is_union_video`）
         const COOPERATION = 1 << 2;
         /// 充电专属稿件（UP 主设置）
         const CHARGING = 1 << 3;
-        /// 联合投稿
+        /// 联合投稿（目前没有接口字段能与"合作"区分，不会设置）
         const UNION = 1 << 4;
     }
 }

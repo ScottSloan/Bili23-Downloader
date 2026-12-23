@@ -15,8 +15,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use bili23_domain::{
-    ContentKind, CoreError, LinkKind, NodeKind, ParsedGroup, ParsedItem, ParsedNode, ParsedSource,
-    Shape,
+    ContentKind, CoreError, ItemFlags, LinkKind, NodeKind, ParsedGroup, ParsedItem, ParsedNode,
+    ParsedSource, Shape,
 };
 use serde_json::Value;
 
@@ -226,6 +226,7 @@ impl Explorer {
             duration: 0,
             pubtime: i.pubtime,
             badge: i.badge.clone(),
+            flags: i.flags,
             titles: titles(&[("collection_title", &i.title)]),
             url: video_url(&i.bvid, None),
             content: ContentKind::Ugc,
@@ -275,6 +276,7 @@ mod tests {
             cover: "c".into(),
             pubtime: 5,
             badge: String::new(),
+            flags: ItemFlags::empty(),
             meta: json!({}),
         }
     }

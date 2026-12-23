@@ -38,7 +38,7 @@ export interface ParseItem {
   access: Access;
   /** 不能下载时的原因（显示在提示里） */
   accessNote?: string;
-  /** 结构化标记，例如"预告""独家"（来自角标原文） */
+  /** 要显示的标记：core 给出的条目标记，加上没有对应标记的角标原文（例如"会员""独家"） */
   flags: string[];
   lib: LibStatus;
   libNote?: string;
@@ -143,6 +143,18 @@ const AVAILABILITY_NOTE: Record<Availability, string | undefined> = {
   unknown: undefined,
 };
 
+/** `ItemFlags` 按名字以 ` | ` 连接 */
+const FLAG_LABEL: Record<string, string> = { PREVIEW: "预告", TRIAL: "试看", COOPERATION: "合作", CHARGING: "充电专属", UNION: "联合投稿" };
+
+function flagLabels(flags: string | undefined, badge: string): string[] {
+  const labels = (flags ?? "")
+    .split("|")
+    .map((x) => FLAG_LABEL[x.trim()])
+    // 角标说得更具体时（"部分试看"）以角标为准，不重复显示
+    .filter((x) => x && (x === badge || !badge.includes(x)));
+  return badge && !labels.includes(badge) ? [...labels, badge] : labels;
+}
+
 /** 可以勾选、下载（已失效的不行） */
 export const selectable = (it: { access: Access }) => it.access !== "invalid";
 
@@ -190,7 +202,7 @@ function itemOf(n: NodeView, src: SourceSummary, targets: Set<string>, hints: Hi
     cover: it.cover || undefined,
     access: it.access,
     accessNote: AVAILABILITY_NOTE[it.availability],
-    flags: it.badge ? [it.badge] : [],
+    flags: flagLabels(it.flags, it.badge),
     isTarget: targets.has(n.node_id) || undefined,
     unresolved: it.unresolved || undefined,
     time: timeOf(n, src.link_kind),

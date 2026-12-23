@@ -486,6 +486,13 @@ export type ItemAccess = ("allowed" | "restricted" | "invalid")
  */
 export type Availability = ("available" | "expired" | "needs_login" | "paid_only" | "vip_only" | "charge_only" | "region_locked" | "unknown")
 /**
+ * 条目标记，按名字以 ` | ` 连接，例如 `PREVIEW | TRIAL`；没有标记时为空串
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "ItemFlags".
+ */
+export type ItemFlags = string
+/**
  * 条目形态（替代 NORMAL / PART / INTERACTIVE 位）。分P序号放在条目的 `part_number` 字段中。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -2054,6 +2061,10 @@ fav_multi_part: boolean
  * 收藏 / 加入时间
  */
 favtime: number
+/**
+ * 由接口字段得出的标记（预告、试看、合作、充电专属）；一个条目可以有多个，角标只有一个
+ */
+flags?: ItemFlags
 /**
  * 属于合集
  */

@@ -1,6 +1,8 @@
 //! 个人空间（P21、P22；2.x `parse/parser/space.py`、`parse/episode/space.py`）。
 
-use bili23_domain::{ContentKind, CoreError, LinkKind, ParsedItem, ParsedSource, SourceKind};
+use bili23_domain::{
+    ContentKind, CoreError, ItemFlags, LinkKind, ParsedItem, ParsedSource, SourceKind,
+};
 use serde_json::{Value, json};
 
 use super::build::{Counter, arr, b, episode_duration, i, s, schema, u};
@@ -100,6 +102,14 @@ fn badge(v: &Value) -> &'static str {
     }
 }
 
+/// 标记可以同时有几个，不像角标只取一个。
+fn flags(v: &Value) -> ItemFlags {
+    let mut f = ItemFlags::empty();
+    f.set(ItemFlags::CHARGING, b(v, "is_charging_arc"));
+    f.set(ItemFlags::COOPERATION, b(v, "is_union_video"));
+    f
+}
+
 /// 一条投稿（2.x `episode/space.py:23-36,50-57`）。
 fn item(v: &Value, c: &mut Counter) -> ParsedItem {
     let bvid = s(v, "bvid");
@@ -116,6 +126,7 @@ fn item(v: &Value, c: &mut Counter) -> ParsedItem {
         collection_id: u(v, "season_id"),
         pubtime: i(v, "created"),
         badge: badge(v).to_owned(),
+        flags: flags(v),
         content: if b(v, "is_lesson_video") {
             ContentKind::Cheese
         } else {
@@ -158,6 +169,16 @@ mod tests {
         assert_eq!(
             items.iter().map(|i| i.badge.as_str()).collect::<Vec<_>>(),
             ["", "充电专属", "课程", "合作"]
+        );
+        // 角标只显示一个，标记都保留
+        assert_eq!(
+            items.iter().map(|i| i.flags).collect::<Vec<_>>(),
+            [
+                ItemFlags::empty(),
+                ItemFlags::CHARGING,
+                ItemFlags::COOPERATION,
+                ItemFlags::COOPERATION
+            ]
         );
         assert_eq!(items[0].duration, 62);
         assert_eq!(items[1].content, ContentKind::Cheese);

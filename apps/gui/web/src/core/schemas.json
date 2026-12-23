@@ -2980,6 +2980,10 @@
       ],
       "type": "object"
     },
+    "ItemFlags": {
+      "description": "条目标记，按名字以 ` | ` 连接，例如 `PREVIEW | TRIAL`；没有标记时为空串",
+      "type": "string"
+    },
     "ItemLibraryState": {
       "description": "条目的库内状态（草案 03 §6.3）。",
       "properties": {
@@ -3160,6 +3164,15 @@
           "description": "收藏 / 加入时间",
           "format": "int64",
           "type": "integer"
+        },
+        "flags": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ItemFlags"
+            }
+          ],
+          "default": "",
+          "description": "由接口字段得出的标记（预告、试看、合作、充电专属）；一个条目可以有多个，角标只有一个"
         },
         "in_collection": {
           "description": "属于合集",

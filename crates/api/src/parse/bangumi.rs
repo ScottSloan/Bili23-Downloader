@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 
 use bili23_domain::{
-    BangumiRef, ContentKind, CoreError, LinkKind, NodeKind, ParsedGroup, ParsedItem, ParsedNode,
-    ParsedSource, TargetKey,
+    BangumiRef, ContentKind, CoreError, ItemFlags, LinkKind, NodeKind, ParsedGroup, ParsedItem,
+    ParsedNode, ParsedSource, TargetKey,
 };
 use serde_json::{Map, Value, json};
 
@@ -18,6 +18,9 @@ use super::build::{
 };
 use crate::endpoints;
 use crate::net::{ApiClient, ApiRequest};
+
+/// 预告的角标：接口没有别的字段标出预告（2.x `episode/bangumi.py:103-111`）。
+const PREVIEW_BADGE: &str = "预告";
 
 /// 季信息 `type` → 类别键（2.x `util/common/data/bangumi_type.py`）。未知的类型为空串（2.x 为 `None`）。
 pub fn category_of(season_type: u64) -> &'static str {
@@ -120,7 +123,7 @@ fn section_list(result: &Value) -> (Sections<'_>, HashMap<u64, u64>) {
     let mut numbers = HashMap::new();
     let mut n = 0;
     for ep in arr(result, "episodes") {
-        if s(ep, "badge") != "预告" {
+        if s(ep, "badge") != PREVIEW_BADGE {
             n += 1;
             numbers.insert(u(ep, "cid"), n);
         }
@@ -155,6 +158,11 @@ fn sections(result: &Value) -> ParsedGroup {
                 pubtime: i(ep, "pub_time"),
                 cover: s(ep, "cover"),
                 badge: s(ep, "badge"),
+                flags: if s(ep, "badge") == PREVIEW_BADGE {
+                    ItemFlags::PREVIEW
+                } else {
+                    ItemFlags::empty()
+                },
                 episode_number: numbers.get(&u(ep, "cid")).copied().unwrap_or(0),
                 url: s(ep, "link"),
                 titles: titles(&[
@@ -365,6 +373,8 @@ mod tests {
             .collect();
         assert_eq!(groups, ["正片", "PV", "空"]);
         let items = src.root.items();
+        assert_eq!(items[1].flags, ItemFlags::PREVIEW);
+        assert!(items[0].flags.is_empty());
         let nums: Vec<(u64, u64)> = items.iter().map(|i| (i.order, i.episode_number)).collect();
         assert_eq!(nums, [(1, 1), (2, 0), (3, 2), (4, 0)]);
         assert_eq!(items[0].duration, 1);

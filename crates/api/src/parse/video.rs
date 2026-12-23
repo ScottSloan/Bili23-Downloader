@@ -1,8 +1,8 @@
 //! 投稿（P01；2.x `parse/parser/video.py`、`parse/episode/video.py`）：单P、分P、合集；互动视频与跳转。
 
 use bili23_domain::{
-    ContentKind, CoreError, LinkKind, NodeKind, ParsedGroup, ParsedItem, ParsedNode, ParsedSource,
-    Shape, TargetKey, VideoRef,
+    ContentKind, CoreError, ItemFlags, LinkKind, NodeKind, ParsedGroup, ParsedItem, ParsedNode,
+    ParsedSource, Shape, TargetKey, VideoRef,
 };
 use serde_json::{Value, json};
 
@@ -12,7 +12,7 @@ use crate::endpoints;
 use crate::net::{ApiClient, ApiRequest};
 
 /// 合集稿件 `attribute` 中各位对应的角标（2.x `util/common/data/badge.py`）。
-const BADGE_BITS: [(u32, &str); 1] = [(3, "充电专属")];
+const BADGE_BITS: [(u32, &str, ItemFlags); 1] = [(3, "充电专属", ItemFlags::CHARGING)];
 
 /// 互动视频：需要用户确认后再增量探查（草案 01 §8），不直接给出树。
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +31,8 @@ pub struct Interactive {
     pub pubtime: i64,
     /// 角标（充电专属）
     pub badge: String,
+    /// 标记（充电专属）
+    pub flags: ItemFlags,
     /// 稿件级元数据快照（与普通投稿相同的字段）
     pub meta: Value,
 }
@@ -87,6 +89,7 @@ pub async fn parse(
             cover: s(data, "pic"),
             pubtime: i(data, "pubdate"),
             badge: upower_badge(data),
+            flags: upower_flags(data),
             meta: video_meta(data)?,
         }));
     }
@@ -176,6 +179,14 @@ pub(crate) fn upower_badge(data: &Value) -> String {
     }
 }
 
+fn upower_flags(data: &Value) -> ItemFlags {
+    if b(data, "is_upower_exclusive") {
+        ItemFlags::CHARGING
+    } else {
+        ItemFlags::empty()
+    }
+}
+
 pub(crate) fn video_url(bvid: &str, page: Option<u64>) -> String {
     match page {
         Some(p) => format!("{}{bvid}?p={p}", endpoints::VIDEO_PAGE),
@@ -195,6 +206,7 @@ fn single(data: &Value, c: &mut Counter) -> ParsedGroup {
         duration: episode_duration(data),
         pubtime: i(data, "pubdate"),
         badge: upower_badge(data),
+        flags: upower_flags(data),
         url: video_url(&bvid, None),
         bvid,
         content: ContentKind::Ugc,
@@ -220,6 +232,7 @@ fn pages(data: &Value, c: &mut Counter) -> ParsedGroup {
             pubtime: i(p, "ctime"),
             part_number: u(p, "page"),
             badge: upower_badge(data),
+            flags: upower_flags(data),
             titles: titles(&[("parent_title", &parent)]),
             url: video_url(&bvid, Some(u(p, "page"))),
             content: ContentKind::Ugc,
@@ -234,9 +247,18 @@ fn episode_badge(ep: &Value) -> String {
     let attr = u(ep, "attribute");
     BADGE_BITS
         .iter()
-        .find(|(bit, _)| attr & (1 << bit) != 0)
-        .map(|(_, t)| (*t).to_owned())
+        .find(|(bit, ..)| attr & (1 << bit) != 0)
+        .map(|(_, t, _)| (*t).to_owned())
         .unwrap_or_default()
+}
+
+fn episode_flags(ep: &Value) -> ItemFlags {
+    let attr = u(ep, "attribute");
+    BADGE_BITS
+        .iter()
+        .filter(|(bit, ..)| attr & (1 << bit) != 0)
+        .map(|(.., f)| *f)
+        .collect()
 }
 
 fn ugc_season(season: &Value, c: &mut Counter, target_bvid: Option<&str>) -> ParsedGroup {
@@ -271,6 +293,7 @@ fn ugc_season(season: &Value, c: &mut Counter, target_bvid: Option<&str>) -> Par
                             pubtime: i(&arc, "pubdate"),
                             part_number: u(p, "page"),
                             badge: episode_badge(ep),
+                            flags: episode_flags(ep),
                             titles: titles(&[
                                 ("collection_title", &collection),
                                 ("section_title", shown_section),
@@ -293,6 +316,7 @@ fn ugc_season(season: &Value, c: &mut Counter, target_bvid: Option<&str>) -> Par
                     duration: episode_duration(ep),
                     pubtime: i(&arc, "pubdate"),
                     badge: episode_badge(ep),
+                    flags: episode_flags(ep),
                     titles: titles(&[
                         ("collection_title", &collection),
                         ("section_title", shown_section),
@@ -343,6 +367,7 @@ mod tests {
         let all = build(&data, None, None).unwrap();
         assert_eq!(all.root.items().len(), 3);
         assert_eq!(all.root.items()[0].badge, "充电专属");
+        assert_eq!(all.root.items()[0].flags, ItemFlags::CHARGING);
         let only = build(&data, None, Some("BVb")).unwrap();
         assert_eq!(only.root.children.len(), 1);
         assert_eq!(only.root.items().len(), 1);
