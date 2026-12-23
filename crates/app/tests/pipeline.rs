@@ -557,5 +557,33 @@ cover = true
         .await
         .unwrap();
     assert_eq!(page.works[0].cover, m.cover);
+
+    // 只剩视频、没有附加文件的产物也能收编：按文件里记的来源键识别，画质按内容推断；能读出媒体信息
+    let lone = dir.join("lone");
+    std::fs::create_dir_all(&lone).unwrap();
+    std::fs::copy(out.join(format!("{stem}.mp4")), lone.join("改过名.mp4")).unwrap();
+    let op = app.library_adopt(lone).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(30), app.wait_operation(op))
+        .await
+        .unwrap();
+    let detail = app.library_item(&task.source_key).await.unwrap();
+    let adopted = detail
+        .variants
+        .iter()
+        .find(|v| v.task_id.is_none())
+        .unwrap();
+    assert!(
+        adopted.profile.inferred && adopted.profile.video_quality.is_some(),
+        "{adopted:?}"
+    );
+    let info = app
+        .library_media_info(vec![adopted.files[0].file_id])
+        .await
+        .unwrap()
+        .remove(0)
+        .info
+        .unwrap();
+    assert!(!info.damaged && info.duration_ms > 0 && info.audio.len() == 1);
+    assert_eq!(info.source_key.as_deref(), Some(task.source_key.as_str()));
     app.shutdown(Duration::from_secs(2)).await;
 }

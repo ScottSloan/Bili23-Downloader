@@ -30,6 +30,19 @@
           "minimum": 0,
           "type": "integer"
         },
+        "cancelled": {
+          "default": false,
+          "description": "中途取消：已经读完的照常登记，其余的没有处理",
+          "type": "boolean"
+        },
+        "damaged": {
+          "default": [],
+          "description": "新登记的主文件中可能损坏的（完整路径）",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "part_unresolved": {
           "description": "只确定到稿件、分P未确定的",
           "format": "uint32",
@@ -263,6 +276,55 @@
         "mime_type",
         "dolby",
         "lossless"
+      ],
+      "type": "object"
+    },
+    "AudioTrack": {
+      "description": "媒体信息中的音频流。",
+      "properties": {
+        "atmos": {
+          "description": "杜比全景声",
+          "type": "boolean"
+        },
+        "bit_rate": {
+          "description": "码率（bit/s），未知时为 0",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "channels": {
+          "description": "声道数",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "codec": {
+          "description": "编码（`aac`、`flac`、`eac3`、`mp3`……）",
+          "type": "string"
+        },
+        "language": {
+          "description": "语言，未知时为空",
+          "type": "string"
+        },
+        "sample_rate": {
+          "description": "采样率",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "title": {
+          "description": "标题，没有时为空",
+          "type": "string"
+        }
+      },
+      "required": [
+        "codec",
+        "atmos",
+        "channels",
+        "sample_rate",
+        "bit_rate",
+        "language",
+        "title"
       ],
       "type": "object"
     },
@@ -1508,6 +1570,31 @@
         "because"
       ],
       "type": "object"
+    },
+    "DynamicRange": {
+      "description": "视频的动态范围。",
+      "oneOf": [
+        {
+          "const": "sdr",
+          "description": "标准动态范围",
+          "type": "string"
+        },
+        {
+          "const": "hdr10",
+          "description": "HDR10（PQ）",
+          "type": "string"
+        },
+        {
+          "const": "hlg",
+          "description": "HLG",
+          "type": "string"
+        },
+        {
+          "const": "dolby_vision",
+          "description": "杜比视界",
+          "type": "string"
+        }
+      ]
     },
     "EngineHolder": {
       "description": "引擎持有者（另一个进程持有数据目录的引擎锁时，`IO_ENGINE_BUSY` 的提示用）。",
@@ -4130,6 +4217,115 @@
         }
       ]
     },
+    "MediaInfo": {
+      "description": "一个主文件的媒体信息（`library.media_info`），由 ffprobe 读出。",
+      "properties": {
+        "audio": {
+          "default": [],
+          "description": "音频流",
+          "items": {
+            "$ref": "#/definitions/AudioTrack"
+          },
+          "type": "array"
+        },
+        "bit_rate": {
+          "default": 0,
+          "description": "总码率（bit/s），未知时为 0",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "chapters": {
+          "default": 0,
+          "description": "章节数",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "damaged": {
+          "default": false,
+          "description": "文件可能损坏：读不出内容，或者内容比标明的时长短很多",
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "default": 0,
+          "description": "时长（毫秒），未知时为 0",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "format": {
+          "default": "",
+          "description": "容器（ffprobe 的名字）",
+          "type": "string"
+        },
+        "has_cover": {
+          "default": false,
+          "description": "内嵌封面",
+          "type": "boolean"
+        },
+        "source_key": {
+          "description": "文件里记的来源键（3.x 的产物才有）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subtitles": {
+          "default": [],
+          "description": "内嵌字幕",
+          "items": {
+            "$ref": "#/definitions/SubtitleTrackInfo"
+          },
+          "type": "array"
+        },
+        "video": {
+          "default": [],
+          "description": "视频流",
+          "items": {
+            "$ref": "#/definitions/VideoTrack"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "MediaInfoEntry": {
+      "description": "`library.media_info` 的一项：读到了信息，或者说明为什么读不到。",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CoreError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "读不到的原因（文件不在、没有 ffprobe……）"
+        },
+        "file_id": {
+          "description": "文件",
+          "format": "int64",
+          "type": "integer"
+        },
+        "info": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MediaInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "媒体信息"
+        }
+      },
+      "required": [
+        "file_id"
+      ],
+      "type": "object"
+    },
     "MediaItemId": {
       "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
       "pattern": "^med_[0-9a-f]{32}$",
@@ -4779,6 +4975,105 @@
       "required": [
         "login_id",
         "url"
+      ],
+      "type": "object"
+    },
+    "RefreshProblem": {
+      "description": "刷新元数据时没有成功的一个条目：原有的信息保持不变。",
+      "properties": {
+        "error": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/CoreError"
+            }
+          ],
+          "description": "原因：稿件已失效（`RES_NOT_FOUND`）、不支持刷新（`PARSE_UNSUPPORTED`）、需要登录……"
+        },
+        "item_id": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/MediaItemId"
+            }
+          ],
+          "description": "条目"
+        },
+        "title": {
+          "description": "标题",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item_id",
+        "title",
+        "error"
+      ],
+      "type": "object"
+    },
+    "RefreshReport": {
+      "description": "`library.refresh` 的结果（`operation.finished` 的 `result`）。",
+      "properties": {
+        "cancelled": {
+          "description": "用户取消。已经完成的保留",
+          "type": "boolean"
+        },
+        "failed": {
+          "description": "没有成功的条目数",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "files_skipped": {
+          "description": "跳过的 NFO 与 JSON：被改过，或者不是本程序写的（完整路径，最多列出 200 个）",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "files_written": {
+          "description": "内容有变化、已经重写的 NFO 与 JSON 文件数",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "problems": {
+          "description": "没有成功的条目（最多列出 200 个）",
+          "items": {
+            "$ref": "#/definitions/RefreshProblem"
+          },
+          "type": "array"
+        },
+        "refreshed": {
+          "description": "已更新的条目数",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stopped": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CoreError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "提前停下的原因：触发风控、连不上网络。已经完成的保留"
+        },
+        "total": {
+          "description": "范围内的条目数",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "refreshed",
+        "failed",
+        "problems",
+        "files_written",
+        "files_skipped",
+        "cancelled"
       ],
       "type": "object"
     },
@@ -6111,6 +6406,29 @@
       ],
       "type": "object"
     },
+    "SubtitleTrackInfo": {
+      "description": "内嵌的字幕（含弹幕轨）。",
+      "properties": {
+        "codec": {
+          "description": "格式（`ass`、`subrip`……）",
+          "type": "string"
+        },
+        "language": {
+          "description": "语言，未知时为空",
+          "type": "string"
+        },
+        "title": {
+          "description": "标题，没有时为空",
+          "type": "string"
+        }
+      },
+      "required": [
+        "codec",
+        "language",
+        "title"
+      ],
+      "type": "object"
+    },
     "TargetState": {
       "description": "目标定位的状态（草案 01 §5）。",
       "oneOf": [
@@ -7039,6 +7357,10 @@
             "null"
           ]
         },
+        "inferred": {
+          "description": "画质、编码、音质由文件内容推断（收编的文件），不是下载时选定的：分不出的档位按较低的一档记",
+          "type": "boolean"
+        },
         "kind": {
           "allOf": [
             {
@@ -7402,6 +7724,67 @@
       ],
       "type": "object"
     },
+    "VideoTrack": {
+      "description": "媒体信息中的视频流。",
+      "properties": {
+        "bit_depth": {
+          "description": "位深，未知时为 0",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bit_rate": {
+          "description": "码率（bit/s），未知时为 0",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "codec": {
+          "description": "编码（ffprobe 的名字：`h264`、`hevc`、`av1`……）",
+          "type": "string"
+        },
+        "dynamic_range": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/DynamicRange"
+            }
+          ],
+          "description": "动态范围"
+        },
+        "frame_rate": {
+          "description": "帧率，未知时为 0",
+          "format": "double",
+          "type": "number"
+        },
+        "height": {
+          "description": "高",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "profile": {
+          "description": "编码档次（`High`、`Main 10`……），未知时为空",
+          "type": "string"
+        },
+        "width": {
+          "description": "宽",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "codec",
+        "profile",
+        "width",
+        "height",
+        "frame_rate",
+        "bit_depth",
+        "dynamic_range",
+        "bit_rate"
+      ],
+      "type": "object"
+    },
     "WorkCounts": {
       "description": "各状态的作品数（按当前的文字、类型条件，不受状态条件影响），筛选菜单用。",
       "properties": {
@@ -7472,6 +7855,54 @@
           "const": "single",
           "description": "不属于任何组的单个条目",
           "type": "string"
+        }
+      ]
+    },
+    "WorkSelection": {
+      "description": "选中的作品（`library.select`）：换成其中的全部条目，用于批量检查、刷新、移除。",
+      "oneOf": [
+        {
+          "description": "若干作品",
+          "properties": {
+            "select": {
+              "const": "works",
+              "type": "string"
+            },
+            "work_ids": {
+              "description": "作品",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "select",
+            "work_ids"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "符合条件的全部作品（忽略查询中的 `offset` 与 `limit`）",
+          "properties": {
+            "query": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/LibraryWorksQuery"
+                }
+              ],
+              "description": "查询条件"
+            },
+            "select": {
+              "const": "query",
+              "type": "string"
+            }
+          },
+          "required": [
+            "select",
+            "query"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -7629,6 +8060,9 @@
     "LookupEntry": {
       "$ref": "#/definitions/LookupEntry"
     },
+    "MediaInfoEntry": {
+      "$ref": "#/definitions/MediaInfoEntry"
+    },
     "NamingContext": {
       "$ref": "#/definitions/NamingContext"
     },
@@ -7658,6 +8092,9 @@
     },
     "QrStart": {
       "$ref": "#/definitions/QrStart"
+    },
+    "RefreshReport": {
+      "$ref": "#/definitions/RefreshReport"
     },
     "RelocateReport": {
       "$ref": "#/definitions/RelocateReport"
@@ -7751,6 +8188,9 @@
     },
     "VersionInfo": {
       "$ref": "#/definitions/VersionInfo"
+    },
+    "WorkSelection": {
+      "$ref": "#/definitions/WorkSelection"
     }
   },
   "title": "CoreTypes",

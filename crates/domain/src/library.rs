@@ -47,6 +47,9 @@ pub struct VariantProfile {
     /// 是否保留了原始音视频流
     #[serde(default)]
     pub original_files: bool,
+    /// 画质、编码、音质由文件内容推断（收编的文件），不是下载时选定的：分不出的档位按较低的一档记
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inferred: bool,
 }
 
 impl VariantProfile {
@@ -59,6 +62,7 @@ impl VariantProfile {
             audio_quality: None,
             container: None,
             original_files: false,
+            inferred: false,
         }
     }
 
@@ -260,6 +264,144 @@ pub struct VariantView {
     pub status: ItemStatus,
     /// 文件
     pub files: Vec<FileView>,
+}
+
+code_enum! {
+    /// 视频的动态范围。
+    DynamicRange {
+        /// 标准动态范围
+        Sdr => "sdr",
+        /// HDR10（PQ）
+        Hdr10 => "hdr10",
+        /// HLG
+        Hlg => "hlg",
+        /// 杜比视界
+        DolbyVision => "dolby_vision",
+    }
+}
+
+/// 媒体信息中的视频流。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct VideoTrack {
+    /// 编码（ffprobe 的名字：`h264`、`hevc`、`av1`……）
+    pub codec: String,
+    /// 编码档次（`High`、`Main 10`……），未知时为空
+    pub profile: String,
+    /// 宽
+    pub width: u32,
+    /// 高
+    pub height: u32,
+    /// 帧率，未知时为 0
+    pub frame_rate: f64,
+    /// 位深，未知时为 0
+    pub bit_depth: u32,
+    /// 动态范围
+    pub dynamic_range: DynamicRange,
+    /// 码率（bit/s），未知时为 0
+    pub bit_rate: u64,
+}
+
+/// 媒体信息中的音频流。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AudioTrack {
+    /// 编码（`aac`、`flac`、`eac3`、`mp3`……）
+    pub codec: String,
+    /// 杜比全景声
+    pub atmos: bool,
+    /// 声道数
+    pub channels: u32,
+    /// 采样率
+    pub sample_rate: u32,
+    /// 码率（bit/s），未知时为 0
+    pub bit_rate: u64,
+    /// 语言，未知时为空
+    pub language: String,
+    /// 标题，没有时为空
+    pub title: String,
+}
+
+/// 内嵌的字幕（含弹幕轨）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SubtitleTrackInfo {
+    /// 格式（`ass`、`subrip`……）
+    pub codec: String,
+    /// 语言，未知时为空
+    pub language: String,
+    /// 标题，没有时为空
+    pub title: String,
+}
+
+/// 一个主文件的媒体信息（`library.media_info`），由 ffprobe 读出。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct MediaInfo {
+    /// 文件可能损坏：读不出内容，或者内容比标明的时长短很多
+    pub damaged: bool,
+    /// 容器（ffprobe 的名字）
+    pub format: String,
+    /// 时长（毫秒），未知时为 0
+    pub duration_ms: u64,
+    /// 总码率（bit/s），未知时为 0
+    pub bit_rate: u64,
+    /// 视频流
+    pub video: Vec<VideoTrack>,
+    /// 音频流
+    pub audio: Vec<AudioTrack>,
+    /// 内嵌字幕
+    pub subtitles: Vec<SubtitleTrackInfo>,
+    /// 章节数
+    pub chapters: u32,
+    /// 内嵌封面
+    pub has_cover: bool,
+    /// 文件里记的来源键（3.x 的产物才有）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_key: Option<String>,
+}
+
+/// `library.media_info` 的一项：读到了信息，或者说明为什么读不到。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct MediaInfoEntry {
+    /// 文件
+    pub file_id: i64,
+    /// 媒体信息
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub info: Option<MediaInfo>,
+    /// 读不到的原因（文件不在、没有 ffprobe……）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<CoreError>,
+}
+
+/// 刷新元数据时没有成功的一个条目：原有的信息保持不变。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RefreshProblem {
+    /// 条目
+    pub item_id: MediaItemId,
+    /// 标题
+    pub title: String,
+    /// 原因：稿件已失效（`RES_NOT_FOUND`）、不支持刷新（`PARSE_UNSUPPORTED`）、需要登录……
+    pub error: CoreError,
+}
+
+/// `library.refresh` 的结果（`operation.finished` 的 `result`）。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RefreshReport {
+    /// 范围内的条目数
+    pub total: u32,
+    /// 已更新的条目数
+    pub refreshed: u32,
+    /// 没有成功的条目数
+    pub failed: u32,
+    /// 没有成功的条目（最多列出 200 个）
+    pub problems: Vec<RefreshProblem>,
+    /// 内容有变化、已经重写的 NFO 与 JSON 文件数
+    pub files_written: u32,
+    /// 跳过的 NFO 与 JSON：被改过，或者不是本程序写的（完整路径，最多列出 200 个）
+    pub files_skipped: Vec<String>,
+    /// 提前停下的原因：触发风控、连不上网络。已经完成的保留
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<CoreError>,
+    /// 用户取消。已经完成的保留
+    pub cancelled: bool,
 }
 
 /// `library.lookup` 的一项。
@@ -626,6 +768,22 @@ pub struct LibraryWorksPage {
     pub counts: WorkCounts,
 }
 
+/// 选中的作品（`library.select`）：换成其中的全部条目，用于批量检查、刷新、移除。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "select", rename_all = "snake_case")]
+pub enum WorkSelection {
+    /// 若干作品
+    Works {
+        /// 作品
+        work_ids: Vec<String>,
+    },
+    /// 符合条件的全部作品（忽略查询中的 `offset` 与 `limit`）
+    Query {
+        /// 查询条件
+        query: LibraryWorksQuery,
+    },
+}
+
 /// 作品详情（`library.work`）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LibraryWorkDetail {
@@ -917,6 +1075,12 @@ pub struct AdoptReport {
     pub part_unresolved: u32,
     /// 识别不了的
     pub unrecognized: u32,
+    /// 新登记的主文件中可能损坏的（完整路径）
+    #[serde(default)]
+    pub damaged: Vec<String>,
+    /// 中途取消：已经读完的照常登记，其余的没有处理
+    #[serde(default)]
+    pub cancelled: bool,
 }
 
 #[cfg(test)]

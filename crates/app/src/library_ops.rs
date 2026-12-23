@@ -14,9 +14,11 @@ use std::sync::Arc;
 
 use bili23_domain::{
     CheckScope, CoreError, EventKind, ItemDetail, LibraryListQuery, LibraryPage, LibraryWorkDetail,
-    LibraryWorksPage, LibraryWorksQuery, LookupEntry, OperationId, RelocateReport, RemoveFiles,
-    RemoveReport, RevealOutcome, RevealTarget, RootView, Scope,
+    LibraryWorksPage, LibraryWorksQuery, LookupEntry, MediaInfoEntry, MediaItemId, OperationId,
+    RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView, Scope,
+    WorkSelection,
 };
+use bili23_library::ports::{MediaProbe, Probing};
 use bili23_library::{Changes, Library, Ports, VolumeId};
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -79,6 +81,16 @@ fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// 用 ffprobe 读媒体信息。
+struct Ffprobe(PathBuf);
+
+impl MediaProbe for Ffprobe {
+    fn inspect(&self, path: PathBuf) -> Probing {
+        let ffprobe = self.0.clone();
+        Box::pin(async move { bili23_media::media_info::inspect(&ffprobe, &path).await })
+    }
+}
+
 /// BV → av 换算（接管已有文件时用；算法在 `bili23-api`）。
 fn bvid_to_aid(s: &str) -> Option<u64> {
     bili23_api::bvid::bvid_to_aid(s)
@@ -132,6 +144,22 @@ impl App {
             + 'static,
         Fut: std::future::Future<Output = Result<(Value, Changes), CoreError>> + Send + 'static,
     {
+        self.library_op_with_id(|_, lib, cancel, progress| run(lib, cancel, progress))
+    }
+
+    /// 同 [`Self::library_op`]，`run` 还得到操作的 ID（中途就要发布变化的操作用）。
+    pub(crate) fn library_op_with_id<F, Fut>(&self, run: F) -> OperationId
+    where
+        F: FnOnce(
+                OperationId,
+                Library,
+                CancellationToken,
+                Arc<dyn Fn(u64, u64) + Send + Sync>,
+            ) -> Fut
+            + Send
+            + 'static,
+        Fut: std::future::Future<Output = Result<(Value, Changes), CoreError>> + Send + 'static,
+    {
         let op = crate::ids::operation();
         let cancel = self.inner.shutdown.child_token();
         let (tx, rx) = watch::channel(false);
@@ -157,7 +185,7 @@ impl App {
             );
         });
         self.spawn(async move {
-            let result = run(lib, cancel, progress).await;
+            let result = run(op, lib, cancel, progress).await;
             let payload = match &result {
                 Ok((value, ch)) => {
                     app.publish_library_changes(Some(op), ch);
@@ -421,6 +449,39 @@ impl App {
         self.inner.library.reveal(target).await
     }
 
+    /// 选中的作品中的全部条目（`library.select`）：批量检查、刷新、移除之前先用它换成条目。
+    ///
+    /// # Errors
+    ///
+    /// 没有某部作品（`LIB_NOT_FOUND`）、参数无效（`ARG_INVALID`）、读写库失败。
+    pub async fn library_select(
+        &self,
+        selection: WorkSelection,
+    ) -> Result<Vec<MediaItemId>, CoreError> {
+        self.inner.library.select(selection).await
+    }
+
+    /// 读媒体信息用的 ffprobe；没有时返回 `None`，相关的功能降级。
+    fn media_probe(&self) -> Option<Arc<dyn MediaProbe>> {
+        let ffprobe = self.locate_ffmpeg().ok()?.ffprobe?;
+        Some(Arc::new(Ffprobe(ffprobe)))
+    }
+
+    /// 若干主文件的媒体信息（`library.media_info`）：分辨率、编码、动态范围、音轨等，有缓存时不重新读取。
+    ///
+    /// # Errors
+    ///
+    /// 读写库失败。单个文件读不到时记在它自己的 `error` 里（没有 ffprobe 时为 `MEDIA_FFMPEG_MISSING`）。
+    pub async fn library_media_info(
+        &self,
+        file_ids: Vec<i64>,
+    ) -> Result<Vec<MediaInfoEntry>, CoreError> {
+        self.inner
+            .library
+            .media_info(file_ids, self.media_probe())
+            .await
+    }
+
     /// 接管已有文件（`library.adopt`，长操作；只读扫描）。
     ///
     /// # Errors
@@ -428,8 +489,11 @@ impl App {
     /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）。
     pub async fn library_adopt(&self, dir: PathBuf) -> Result<OperationId, CoreError> {
         self.acquire_engine()?;
+        let probe = self.media_probe();
         Ok(self.library_op(move |lib, cancel, progress| async move {
-            let (report, ch) = lib.adopt(&dir, bvid_to_aid, &cancel, &*progress).await?;
+            let (report, ch) = lib
+                .adopt(&dir, bvid_to_aid, probe, &cancel, &*progress)
+                .await?;
             Ok((serde_json::to_value(report).unwrap_or_default(), ch))
         }))
     }

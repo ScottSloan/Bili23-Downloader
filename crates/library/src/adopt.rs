@@ -9,22 +9,31 @@
 //! 1. 3.x 自己写入的 SourceKey（JSON 顶层的 `source_key`、NFO 的 `<uniqueid type="bili23">`）；
 //! 2. 2.x 的 JSON 元数据（`attribute` 位 + `aid` / `bvid` / `cid` / `ep_id` / `sid`）；
 //! 3. NFO 的 bvid + 弹幕 XML 的 `<chatid>`（cid）→ 确定到分P；
-//! 4. 只有 NFO 的 bvid → 稿件级 `bili:ugc:{aid}`，计入"分P未确定"。NFO 只有 `ep_id` 时按番剧处理。
+//! 4. 只有 NFO 的 bvid → 稿件级 `bili:ugc:{aid}`，计入"分P未确定"。NFO 只有 `ep_id` 时按番剧处理；
+//! 5. 主文件里记的来源键（3.x 的产物），用于没有附加文件的情况。
 //!
-//! 变体的 profile 只从扩展名推断种类与容器，画质、编码等标记为未知（以后由 ffprobe 补全）。
+//! 变体的画质、编码由 ffprobe 读出的内容推断（[`bili23_domain::infer_profile`]）；没有 ffprobe 时只有
+//! 扩展名对应的种类与容器，其余未知，以后查看媒体信息时再补上。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::Arc;
 
-use bili23_domain::{ContentKind, CoreError, FileRole, SourceKey, VariantKind, VariantProfile};
-use bili23_store::sqlite::rusqlite::{OptionalExtension, params};
+use bili23_domain::{
+    ContentKind, CoreError, FileRole, MediaInfo, MediaItemId, SourceKey, VariantKind,
+    VariantProfile,
+};
+use bili23_store::sqlite::rusqlite::{self, params};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::check::Progress;
+use crate::media_info::{PROBES, save_media_info};
+use crate::ports::{MediaProbe, VolumeId};
 use crate::{
-    Changes, Library, Stat, ensure_item, ensure_root, err, join_err, rel_of, stat_file, upsert_file,
+    Changes, Library, RootRow, Stat, ensure_item, ensure_root, err, join_err, load_roots, rel_of,
+    stat_file, upsert_file,
 };
 
 const MAIN_EXTS: &[&str] = &["mp4", "mkv", "m4a", "mp3", "flac", "flv", "mov", "webm"];
@@ -293,23 +302,80 @@ pub fn sidecar_role(stem: &str, path: &Path, info_json: &BTreeSet<PathBuf>) -> O
     })
 }
 
+/// 扫描到的一组文件。
 struct Planned {
-    key: SourceKey,
+    /// 附加文件里识别出的来源；没有时再看主文件里记的
+    id: Option<Identified>,
+    group: FileGroup,
+}
+
+/// 读过文件的一组。
+struct Loaded {
+    key: Option<SourceKey>,
     title: String,
     profile: VariantProfile,
     files: Vec<(PathBuf, FileRole, Stat)>,
     part_unresolved: bool,
+    /// 主文件的媒体信息
+    info: Option<MediaInfo>,
 }
 
-/// 扫描（阻塞）：递归列出目录，分组、识别、取文件信息。
-fn scan(dir: &Path, bv: BvidToAid, cancel: &CancellationToken) -> (Vec<Planned>, u32) {
+impl Planned {
+    /// 判断是否登记过时看的文件：主文件，没有时取第一个附加文件。
+    fn anchor(&self) -> Option<&PathBuf> {
+        self.group.main.as_ref().or_else(|| {
+            let id = self.id.as_ref()?;
+            self.group
+                .sidecars
+                .iter()
+                .find(|s| sidecar_role(&self.group.stem, s, &id.info_json).is_some())
+        })
+    }
+
+    /// 取文件信息（阻塞）。
+    fn load(self) -> Loaded {
+        let mut files = Vec::new();
+        let kind = match &self.group.main {
+            Some(m) => {
+                if let Ok(st) = stat_file(m) {
+                    files.push((m.clone(), FileRole::Main, st));
+                }
+                if AUDIO_EXTS.contains(&ext_of(m).as_str()) {
+                    VariantKind::AudioOnly
+                } else {
+                    VariantKind::Av
+                }
+            }
+            None => VariantKind::AttachmentsOnly,
+        };
+        let none = BTreeSet::new();
+        let info_json = self.id.as_ref().map_or(&none, |i| &i.info_json);
+        for s in &self.group.sidecars {
+            if let (Some(role), Ok(st)) =
+                (sidecar_role(&self.group.stem, s, info_json), stat_file(s))
+            {
+                files.push((s.clone(), role, st));
+            }
+        }
+        Loaded {
+            profile: VariantProfile {
+                container: self.group.main.as_deref().map(ext_of),
+                ..VariantProfile::of_kind(kind)
+            },
+            title: self.group.stem,
+            part_unresolved: self.id.as_ref().is_some_and(|i| i.part_unresolved),
+            key: self.id.map(|i| i.key),
+            files,
+            info: None,
+        }
+    }
+}
+
+/// 扫描（阻塞）：递归列出目录，分组、识别。
+fn scan(dir: &Path, bv: BvidToAid, cancel: &CancellationToken) -> Vec<Planned> {
     let mut planned = Vec::new();
-    let mut unrecognized = 0;
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
-        if cancel.is_cancelled() {
-            break;
-        }
         let Ok(rd) = std::fs::read_dir(&d) else {
             continue;
         };
@@ -323,52 +389,112 @@ fn scan(dir: &Path, bv: BvidToAid, cancel: &CancellationToken) -> (Vec<Planned>,
             }
         }
         files.sort();
-        for g in group_files(&files) {
-            let Some(id) = identify(&g, bv) else {
-                unrecognized += 1;
-                continue;
-            };
-            let mut list = Vec::new();
-            let kind = match &g.main {
-                Some(m) => {
-                    if let Ok(st) = stat_file(m) {
-                        list.push((m.clone(), FileRole::Main, st));
-                    }
-                    if AUDIO_EXTS.contains(&ext_of(m).as_str()) {
-                        VariantKind::AudioOnly
-                    } else {
-                        VariantKind::Av
-                    }
-                }
-                None => VariantKind::AttachmentsOnly,
-            };
-            for s in &g.sidecars {
-                if let (Some(role), Ok(st)) =
-                    (sidecar_role(&g.stem, s, &id.info_json), stat_file(s))
-                {
-                    list.push((s.clone(), role, st));
-                }
-            }
-            if list.is_empty() {
-                continue;
+        for group in group_files(&files) {
+            if cancel.is_cancelled() {
+                return planned;
             }
             planned.push(Planned {
-                key: id.key,
-                title: g.stem.clone(),
-                profile: VariantProfile {
-                    container: g.main.as_deref().map(ext_of),
-                    ..VariantProfile::of_kind(kind)
-                },
-                files: list,
-                part_unresolved: id.part_unresolved,
+                id: identify(&group, bv),
+                group,
             });
         }
     }
-    (planned, unrecognized)
+    planned
+}
+
+/// 读一组文件：文件信息，以及主文件的媒体信息与里面记的来源键。
+async fn load(p: Planned, probe: Option<Arc<dyn MediaProbe>>) -> Result<Loaded, CoreError> {
+    let main = p.group.main.clone();
+    let mut l = tokio::task::spawn_blocking(move || p.load())
+        .await
+        .map_err(|e| join_err(&e))?;
+    if let (Some(probe), Some(main)) = (probe, main) {
+        // 读不了（没有 ffprobe、文件刚被删除）时仍按附加文件登记，只是画质未知
+        l.info = probe.inspect(main).await.ok();
+        if l.key.is_none()
+            && let Some(k) = l
+                .info
+                .as_ref()
+                .and_then(|i| i.source_key.as_deref())
+                .and_then(|k| SourceKey::from_str(k).ok())
+        {
+            l.part_unresolved = !k.is_item();
+            l.key = Some(k);
+        }
+    }
+    Ok(l)
+}
+
+/// `path` 是否已经登记在某个版本或分组下。
+fn is_known(
+    conn: &rusqlite::Connection,
+    roots: &[RootRow],
+    path: &Path,
+) -> Result<bool, CoreError> {
+    for r in roots {
+        let Some(rel) = rel_of(Path::new(&r.path), path) else {
+            continue;
+        };
+        let known = conn
+            .prepare_cached(
+                "SELECT 1 FROM files f JOIN file_links l ON l.file_id = f.file_id
+                 WHERE f.root_id = ?1 AND f.rel_path = ?2",
+            )
+            .and_then(|mut st| st.exists(params![r.root_id, rel]))
+            .map_err(|e| err(&e))?;
+        if known {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// 登记一组文件，返回条目 ID。
+fn register(
+    tx: &rusqlite::Connection,
+    l: &Loaded,
+    key: &SourceKey,
+    dir: &Path,
+    vol: Option<&VolumeId>,
+    now: i64,
+) -> Result<MediaItemId, CoreError> {
+    let kind: ContentKind = key.content_kind();
+    let item_id = ensure_item(tx, &key.to_string(), kind, &l.title, now)?;
+    tx.execute(
+        "INSERT INTO variants (item_id, profile, completed_at, adopted) VALUES (?1, ?2, ?3, 1)",
+        params![
+            item_id.to_string(),
+            serde_json::to_string(&l.profile).unwrap_or_default(),
+            now
+        ],
+    )
+    .map_err(|e| err(&e))?;
+    let vid = tx.last_insert_rowid();
+    for (path, role, st) in &l.files {
+        let (root_id, root_path) = ensure_root(tx, path, dir, vol)?;
+        let Some(rel) = rel_of(Path::new(&root_path), path) else {
+            continue;
+        };
+        let fid = upsert_file(tx, root_id, &rel, role, st, now)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO file_links (file_id, variant_id) VALUES (?1, ?2)",
+            params![fid, vid],
+        )
+        .map_err(|e| err(&e))?;
+        if *role == FileRole::Main
+            && let Some(info) = &l.info
+        {
+            save_media_info(tx, fid, (st.size, st.mtime), info, now)?;
+        }
+    }
+    Ok(item_id)
 }
 
 impl Library {
     /// 接管已有文件（`library.adopt`）。已经登记过的文件组跳过；重复执行不会重复登记。
+    ///
+    /// 给了 `probe` 时读每个新的主文件：补上画质与编码，没有附加文件的也能按文件里记的来源键识别。
+    /// 取消时，已经读完的照常登记。
     ///
     /// # Errors
     ///
@@ -377,81 +503,87 @@ impl Library {
         &self,
         dir: &Path,
         bv: BvidToAid,
+        probe: Option<Arc<dyn MediaProbe>>,
         cancel: &CancellationToken,
         progress: Progress<'_>,
     ) -> Result<(AdoptReport, Changes), CoreError> {
-        let d = dir.to_path_buf();
-        let tok = cancel.clone();
-        let volume = self.ports.volume.clone();
-        let (planned, unrecognized, vol) = tokio::task::spawn_blocking(move || {
-            let (p, u) = scan(&d, bv, &tok);
-            (p, u, volume.volume_of(&d))
-        })
-        .await
-        .map_err(|e| join_err(&e))?;
-        let total = planned.len() as u64;
-        progress(0, total);
         let dir = dir.to_path_buf();
+        let (d, tok) = (dir.clone(), cancel.clone());
+        let volume = self.ports.volume.clone();
+        let (planned, vol) =
+            tokio::task::spawn_blocking(move || (scan(&d, bv, &tok), volume.volume_of(&d)))
+                .await
+                .map_err(|e| join_err(&e))?;
+        let total = planned.len() as u64;
+        let mut report = AdoptReport::default();
+        let (fresh, known) = self
+            .db
+            .read(move |c| {
+                let roots = load_roots(c)?;
+                let mut fresh = Vec::new();
+                let mut known = 0;
+                for p in planned {
+                    if let Some(a) = p.anchor()
+                        && is_known(c, &roots, a)?
+                    {
+                        known += 1;
+                    } else {
+                        fresh.push(p);
+                    }
+                }
+                Ok((fresh, known))
+            })
+            .await?;
+        report.already_known = known;
+        let mut done = u64::from(known);
+        progress(done, total);
+
+        let mut loaded = Vec::new();
+        let mut running = tokio::task::JoinSet::new();
+        let mut queue = fresh.into_iter();
+        loop {
+            while running.len() < PROBES && !cancel.is_cancelled() {
+                let Some(p) = queue.next() else { break };
+                running.spawn(load(p, probe.clone()));
+            }
+            let Some(r) = running.join_next().await else {
+                break;
+            };
+            loaded.push(r.map_err(|e| join_err(&e))??);
+            done += 1;
+            progress(done, total);
+        }
+        report.cancelled = cancel.is_cancelled();
+
         let now = self.now();
         let (report, items) = self
             .db
             .write_tx(move |tx| {
-                let mut report = AdoptReport {
-                    unrecognized,
-                    ..AdoptReport::default()
-                };
                 let mut items = BTreeMap::new();
-                for p in &planned {
-                    // 以组内第一个文件（主文件优先）判断是否已经登记过
-                    let (anchor, _, _) = &p.files[0];
-                    let (root_id, root_path) = ensure_root(tx, anchor, &dir, vol.as_ref())?;
-                    let Some(rel) = rel_of(Path::new(&root_path), anchor) else { continue };
-                    let known = tx
-                        .query_row(
-                            "SELECT 1 FROM files f JOIN file_links l ON l.file_id = f.file_id
-                             WHERE f.root_id = ?1 AND f.rel_path = ?2",
-                            params![root_id, rel],
-                            |_| Ok(()),
-                        )
-                        .optional()
-                        .map_err(|e| err(&e))?
-                        .is_some();
-                    if known {
-                        report.already_known += 1;
+                for l in &loaded {
+                    let Some(key) = &l.key else {
+                        report.unrecognized += 1;
+                        continue;
+                    };
+                    if l.files.is_empty() {
                         continue;
                     }
-                    let kind: ContentKind = p.key.content_kind();
-                    let item_id = ensure_item(tx, &p.key.to_string(), kind, &p.title, now)?;
-                    tx.execute(
-                        "INSERT INTO variants (item_id, profile, completed_at, adopted) VALUES (?1, ?2, ?3, 1)",
-                        params![
-                            item_id.to_string(),
-                            serde_json::to_string(&p.profile).unwrap_or_default(),
-                            now
-                        ],
-                    )
-                    .map_err(|e| err(&e))?;
-                    let vid = tx.last_insert_rowid();
-                    for (path, role, st) in &p.files {
-                        let (root_id, root_path) = ensure_root(tx, path, &dir, vol.as_ref())?;
-                        let Some(rel) = rel_of(Path::new(&root_path), path) else { continue };
-                        let fid = upsert_file(tx, root_id, &rel, role, st, now)?;
-                        tx.execute(
-                            "INSERT OR IGNORE INTO file_links (file_id, variant_id) VALUES (?1, ?2)",
-                            params![fid, vid],
-                        )
-                        .map_err(|e| err(&e))?;
-                    }
+                    let item_id = register(tx, l, key, &dir, vol.as_ref(), now)?;
                     report.registered += 1;
-                    if p.part_unresolved {
+                    if l.part_unresolved {
                         report.part_unresolved += 1;
+                    }
+                    if l.info.as_ref().is_some_and(|i| i.damaged) {
+                        report
+                            .damaged
+                            .push(l.files[0].0.to_string_lossy().into_owned());
                     }
                     items.insert(item_id.to_string(), item_id);
                 }
+                report.damaged.sort();
                 Ok((report, items.into_values().collect::<Vec<_>>()))
             })
             .await?;
-        progress(total, total);
         Ok((
             report,
             Changes {

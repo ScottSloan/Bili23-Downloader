@@ -15,6 +15,7 @@
 #![allow(clippy::unused_async, clippy::unused_async_trait_impl)]
 
 pub mod background;
+mod bilibili_metadata;
 pub mod bundle;
 pub mod config_ops;
 pub mod cover_cache;
@@ -26,6 +27,7 @@ pub mod interactive_ops;
 pub mod item_states;
 pub mod library_meta;
 pub mod library_ops;
+pub mod library_refresh;
 pub mod library_watch;
 pub mod logging;
 pub mod login;
@@ -216,6 +218,7 @@ impl App {
     /// 只在需要读凭据时）、HTTP 客户端初始化失败。
     #[allow(clippy::too_many_lines)] // 按顺序组装各适配器
     pub fn start(mut opts: AppOptions) -> Result<Self, CoreError> {
+        bili23_media::spawn::configure(bili23_platform::process::hide_window);
         if opts.locale.is_empty() {
             opts.locale = bili23_platform::locale::system_locale().unwrap_or_default();
         }

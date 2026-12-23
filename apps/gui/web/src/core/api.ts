@@ -36,6 +36,8 @@ import type {
   LibraryWorksQuery,
   LookupEntry,
   MediaItemId,
+  MediaInfoEntry,
+  WorkSelection,
   NamingContext,
   NamingPreview,
   NodeDetail,
@@ -264,6 +266,10 @@ export const library = {
   works: (query: Partial<LibraryWorksQuery>) =>
     call<LibraryWorksPage>("library_works", { query }),
   work: (work_id: string) => call<LibraryWorkDetail>("library_work", { work_id }),
+  /** 作品或筛选结果中的全部条目 */
+  select: (works: WorkSelection) => call<MediaItemId[]>("library_select", { selection: works }),
+  refresh: (scope: CheckScope) => call<OperationId>("library_refresh", { scope }),
+  mediaInfo: (file_ids: number[]) => call<MediaInfoEntry[]>("library_media_info", { file_ids }),
   check: (scope: CheckScope, force = false) => call<OperationId>("library_check", { scope, force }),
   verifyFull: (scope: CheckScope) => call<OperationId>("library_verify_full", { scope }),
   roots: () => call<RootView[]>("library_roots"),

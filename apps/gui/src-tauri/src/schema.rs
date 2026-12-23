@@ -107,6 +107,9 @@ fn generate() -> Value {
         d::RevealTarget,
         d::RevealOutcome,
         d::AdoptReport,
+        d::WorkSelection,
+        d::RefreshReport,
+        d::MediaInfoEntry,
         // 命名
         d::NamingContext,
         n::Template,

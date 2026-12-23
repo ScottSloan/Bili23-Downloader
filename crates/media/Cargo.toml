@@ -18,7 +18,7 @@ prost.workspace = true
 serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
 thiserror.workspace = true
 # FFmpeg / ffprobe 子进程（P3 清单 Q7）
-tokio = { workspace = true, features = ["process", "io-util", "time", "macros", "rt"] }
+tokio = { workspace = true, features = ["process", "io-util", "time", "macros", "rt", "fs"] }
 tokio-util.workspace = true
 
 [dev-dependencies]

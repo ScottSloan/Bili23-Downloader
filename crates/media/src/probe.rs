@@ -148,8 +148,17 @@ pub fn normalize(raw: &Value) -> Value {
 ///
 /// ffprobe 无法启动时 `MEDIA_FFMPEG_MISSING`；退出码非 0 或输出不是 JSON 时 `MEDIA_FFMPEG_FAILED`。
 pub async fn probe_file(ffprobe: &Path, input: &Path) -> Result<Value, CoreError> {
-    let out = tokio::process::Command::new(ffprobe)
-        .args(ARGS)
+    run(ffprobe, &ARGS, input).await.map(|raw| normalize(&raw))
+}
+
+/// 运行 ffprobe，返回它输出的 JSON。
+///
+/// # Errors
+///
+/// 同 [`probe_file`]。
+pub(crate) async fn run(ffprobe: &Path, args: &[&str], input: &Path) -> Result<Value, CoreError> {
+    let out = crate::spawn::command(ffprobe)
+        .args(args)
         .arg(input)
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true)
@@ -168,11 +177,10 @@ pub async fn probe_file(ffprobe: &Path, input: &Path) -> Result<Value, CoreError
         .with("program", "ffprobe")
         .with("exit_code", out.status.code().unwrap_or(-1)));
     }
-    let raw: Value = serde_json::from_slice(&out.stdout).map_err(|e| {
+    serde_json::from_slice(&out.stdout).map_err(|e| {
         CoreError::new(ErrorCode::MediaFfmpegFailed, format!("ffprobe output: {e}"))
             .with("program", "ffprobe")
-    })?;
-    Ok(normalize(&raw))
+    })
 }
 
 #[cfg(test)]

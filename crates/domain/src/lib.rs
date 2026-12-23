@@ -35,6 +35,7 @@ pub mod content;
 pub mod error;
 pub mod event;
 pub mod ids;
+pub mod infer;
 pub mod lang;
 pub mod library;
 pub mod link;
@@ -62,13 +63,16 @@ pub use event::{EVENT_SCHEMA_VERSION, EventClass, EventEnvelope, EventKind, Scop
 pub use ids::{
     IdParseError, LoginId, MediaItemId, NodeId, NoticeId, OperationId, SessionId, SourceId, TaskId,
 };
+pub use infer::infer_profile;
 pub use lang::Lang;
 pub use library::{
-    AdoptReport, CheckScope, DedupAction, DedupCase, DedupChoice, DedupPolicy, FileRole, FileState,
-    FileView, FindMovedReport, ItemDetail, ItemStatus, LibraryListItem, LibraryListQuery,
-    LibraryPage, LibraryWork, LibraryWorkDetail, LibraryWorksPage, LibraryWorksQuery, LookupEntry,
-    MediaMeta, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView,
-    VariantKind, VariantProfile, VariantSummary, VariantView, WorkCounts, WorkKind, WorkSort,
+    AdoptReport, AudioTrack, CheckScope, DedupAction, DedupCase, DedupChoice, DedupPolicy,
+    DynamicRange, FileRole, FileState, FileView, FindMovedReport, ItemDetail, ItemStatus,
+    LibraryListItem, LibraryListQuery, LibraryPage, LibraryWork, LibraryWorkDetail,
+    LibraryWorksPage, LibraryWorksQuery, LookupEntry, MediaInfo, MediaInfoEntry, MediaMeta,
+    RefreshProblem, RefreshReport, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome,
+    RevealTarget, RootView, SubtitleTrackInfo, VariantKind, VariantProfile, VariantSummary,
+    VariantView, VideoTrack, WorkCounts, WorkKind, WorkSelection, WorkSort,
 };
 pub use link::{
     AudioRef, BangumiRef, CheeseRef, LinkKind, LinkTarget, ListRef, RecognizedLink, VideoRef,

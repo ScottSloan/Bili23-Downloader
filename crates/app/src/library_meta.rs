@@ -39,6 +39,20 @@ impl<'a> Source<'a> {
             cover: &spec.cover,
         }
     }
+
+    /// 刚解析出的条目（刷新元数据时）。
+    pub(crate) const fn parsed(
+        vars: &'a BTreeMap<String, NValue>,
+        meta: Option<&'a Json>,
+        item: &'a ParsedItem,
+    ) -> Self {
+        Self {
+            vars,
+            meta,
+            item: Some(item),
+            cover: "",
+        }
+    }
 }
 
 fn text(meta: Option<&Json>, key: &str) -> String {

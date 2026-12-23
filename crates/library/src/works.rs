@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use bili23_domain::{
     ContentKind, CoreError, ErrorCode, FileRole, FileState, FileView, ItemStatus, LibraryListItem,
     LibraryWork, LibraryWorkDetail, LibraryWorksPage, LibraryWorksQuery, MediaItemId, MediaMeta,
-    VariantKind, WorkCounts, WorkKind, WorkSort,
+    VariantKind, WorkCounts, WorkKind, WorkSelection, WorkSort,
 };
 use bili23_store::sqlite::rusqlite::{self, OptionalExtension, params, params_from_iter};
 
@@ -612,6 +612,40 @@ impl Library {
                 Ok(out)
             })
             .await
+    }
+
+    /// 选中的作品中的全部条目（`library.select`），去重，保持顺序。
+    ///
+    /// # Errors
+    ///
+    /// 没有某部作品、参数无效、读写库失败。
+    pub async fn select(&self, selection: WorkSelection) -> Result<Vec<MediaItemId>, CoreError> {
+        let work_ids = match selection {
+            WorkSelection::Works { work_ids } => work_ids,
+            WorkSelection::Query { query } => {
+                self.fresh_statuses().await?;
+                self.db
+                    .read(move |c| {
+                        let mut out = Vec::new();
+                        let mut q = LibraryWorksQuery {
+                            offset: 0,
+                            limit: 1000,
+                            ..query
+                        };
+                        loop {
+                            let page = works_blocking(c, &q)?;
+                            let n = u32::try_from(page.works.len()).unwrap_or(u32::MAX);
+                            out.extend(page.works.into_iter().map(|w| w.work_id));
+                            if n < q.limit {
+                                return Ok(out);
+                            }
+                            q.offset += n;
+                        }
+                    })
+                    .await?
+            }
+        };
+        self.items_of_works(work_ids).await
     }
 
     /// 还没有元数据快照的条目，以及登记它们的任务（v1 时登记的条目；从任务记录补录用）。

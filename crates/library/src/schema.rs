@@ -184,9 +184,19 @@ BEGIN
 END;
 ";
 
+/// v3（P6）：`files.written_hash` 是本程序写出 NFO、JSON 时内容的快速哈希。刷新元数据时，只有内容仍与它一致的
+/// 才重写；用户改过（包括在媒体库里确认过修改）的、收编进来的都不动。
+const V3: &str = r"
+ALTER TABLE files ADD COLUMN written_hash TEXT;
+UPDATE files SET written_hash = quick_hash
+WHERE role IN ('nfo', 'info_json', 'tvshow_nfo') AND state <> 'changed'
+  AND file_id NOT IN (SELECT l.file_id FROM file_links l
+                      JOIN variants v ON v.variant_id = l.variant_id WHERE v.adopted = 1);
+";
+
 /// `library.db` 的定义。
 pub const SPEC: DbSpec = DbSpec {
     name: DB_NAME,
-    migrations: &[V1, V2],
+    migrations: &[V1, V2, V3],
     backup_before_migrate: true,
 };

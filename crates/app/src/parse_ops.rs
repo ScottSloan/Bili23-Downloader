@@ -83,7 +83,7 @@ fn not_found(what: &str, id: impl std::fmt::Display) -> CoreError {
     CoreError::new(ErrorCode::ArgInvalid, format!("{what} not found")).with("id", id.to_string())
 }
 
-fn is_risk(code: ErrorCode) -> bool {
+pub(crate) fn is_risk(code: ErrorCode) -> bool {
     matches!(
         code,
         ErrorCode::Risk412

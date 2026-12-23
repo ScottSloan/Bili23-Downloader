@@ -468,13 +468,13 @@ pub enum ConfigCmd {
     },
 }
 
-/// 检查范围。
+/// 处理的范围。
 #[derive(Debug, Args)]
 pub struct ScopeArgs {
-    /// 只检查这个根目录
+    /// 只处理这个根目录
     #[arg(long, value_name = "ROOT_ID", conflicts_with = "item")]
     pub root: Option<i64>,
-    /// 只检查这些条目（可以重复）
+    /// 只处理这些条目（可以重复）
     #[arg(long, value_name = "ITEM_ID")]
     pub item: Vec<String>,
 }
@@ -512,6 +512,44 @@ pub enum LibraryCmd {
         /// 上一页返回的游标
         #[arg(long, value_name = "CURSOR")]
         after: Option<String>,
+    },
+    /// 按作品列出：番剧的一季、合集、多P稿件、课程各为一项
+    Works {
+        /// 标题或 UP 主包含的文字
+        #[arg(long)]
+        search: Option<String>,
+        /// 内容类型
+        #[arg(long, value_parser = ["ugc", "pgc", "cheese", "lesson", "audio"])]
+        kind: Option<String>,
+        /// 状态
+        #[arg(long, value_parser = ["complete", "partial", "missing", "unreachable"])]
+        status: Option<String>,
+        /// 排序依据
+        #[arg(long, default_value = "added", value_parser = ["added", "title", "uploader", "pubtime"])]
+        sort: String,
+        /// 反向排序
+        #[arg(long)]
+        reverse: bool,
+        /// 跳过前几项
+        #[arg(long, default_value_t = 0)]
+        offset: u32,
+        /// 最多列出几项
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+    },
+    /// 刷新元数据：标题、封面、简介、分组，以及没有改过的 NFO 与 JSON
+    Refresh {
+        /// 范围（默认全部）
+        #[command(flatten)]
+        scope: ScopeArgs,
+        /// 只刷新这些作品（可以重复）
+        #[arg(long, value_name = "WORK_ID", conflicts_with_all = ["root", "item"])]
+        work: Vec<String>,
+    },
+    /// 读取视频、音频文件的分辨率、编码、音轨等信息
+    Probe {
+        /// 条目 ID 或来源键
+        id: String,
     },
     /// 列出根目录
     Roots,

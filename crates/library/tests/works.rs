@@ -330,6 +330,16 @@ async fn works_group_filter_sort_and_page() {
         .await
         .unwrap();
     assert_eq!(ids, [items[1].0, items[0].0, items[6].0]);
+    // 按条件选取：不受查询中的页大小限制
+    let q = LibraryWorksQuery {
+        limit: 1,
+        ..LibraryWorksQuery::default()
+    };
+    let ids = lib
+        .select(bili23_domain::WorkSelection::Query { query: q })
+        .await
+        .unwrap();
+    assert_eq!(ids.len(), items.len());
 }
 
 /// 状态缓存随文件状态、登记、删除更新；空了的组不留下。

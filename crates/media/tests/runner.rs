@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use bili23_domain::ErrorCode;
 use bili23_media::locate::{self, Env, Resolved, Source};
 use bili23_media::runner::{RunError, RunOptions, RunProgress, run};
-use bili23_media::{components, ffmpeg, probe};
+use bili23_media::{components, ffmpeg, media_info, probe};
 use bili23_testkit::fixtures_root;
 use tokio_util::sync::CancellationToken;
 
@@ -160,4 +160,44 @@ fn bundled_has_all_components() {
 fn exe_dir_helper() {
     assert!(locate::exe_name("ffmpeg").starts_with("ffmpeg"));
     let _ = Path::new(".");
+}
+
+/// 媒体信息：能读出内容；截断的文件即使开头的索引完整，也标为可能损坏。
+#[tokio::test]
+async fn media_info_and_damage() {
+    let Some(l) = bundled() else { return };
+    let ffprobe = l.ffprobe.as_deref().unwrap();
+    let work = scratch("media-info");
+    let whole = work.join("whole.mp4");
+    let st = std::process::Command::new(&l.ffmpeg)
+        .args(["-v", "error", "-stream_loop", "20", "-i"])
+        .arg(input("v_avc.m4s"))
+        .args(["-stream_loop", "20", "-i"])
+        .arg(input("a_aac.m4s"))
+        .args(["-map", "0:v", "-map", "1:a", "-c", "copy", "-shortest"])
+        .args(["-movflags", "+faststart+use_metadata_tags"])
+        .args(["-metadata", "BILI23_SOURCE_KEY=bili:ugc:1:2"])
+        .arg(&whole)
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let info = media_info::inspect(ffprobe, &whole).await.unwrap();
+    assert!(!info.damaged, "{info:?}");
+    assert_eq!(info.source_key.as_deref(), Some("bili:ugc:1:2"));
+    assert_eq!((info.video.len(), info.audio.len()), (1, 1));
+    assert_eq!(info.video[0].codec, "h264");
+    assert!(info.video[0].width > 0 && info.duration_ms > 0);
+
+    let bytes = std::fs::read(&whole).unwrap();
+    let cut = work.join("cut.mp4");
+    std::fs::write(&cut, &bytes[..bytes.len() / 3]).unwrap();
+    assert!(media_info::inspect(ffprobe, &cut).await.unwrap().damaged);
+    let junk = work.join("junk.mp4");
+    std::fs::write(&junk, b"not a video").unwrap();
+    assert!(media_info::inspect(ffprobe, &junk).await.unwrap().damaged);
+    let e = media_info::inspect(ffprobe, &work.join("missing.mp4"))
+        .await
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::IoNotFound);
+    let _ = std::fs::remove_dir_all(&work);
 }

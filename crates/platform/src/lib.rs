@@ -2,7 +2,7 @@
 //! P3：卷识别（[`volume`]）、回收站（[`trash`]）、在文件管理器中显示（[`reveal`]），供媒体库使用；
 //! P4：数据目录的引擎持有者锁（[`lock`]）、收紧文件权限（[`perm`]）；
 //! P5：托盘与窗口材质的支持情况（[`desktop`]）、检测旧版安装（[`legacy`]）；
-//! P6：文件监听（[`watch`]）。
+//! P6：文件监听（[`watch`]）、启动子进程时不弹窗口（[`process`]）。
 //!
 //! 平台相关的条件编译只允许出现在本 crate 中（D6）。
 
@@ -14,6 +14,7 @@ pub mod locale;
 pub mod lock;
 pub mod paths;
 pub mod perm;
+pub mod process;
 pub mod reveal;
 pub mod secret;
 pub mod trash;

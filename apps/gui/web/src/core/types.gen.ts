@@ -470,6 +470,13 @@ export type WorkKind = ("season" | "collection" | "archive" | "course" | "single
  */
 export type WorkSort = ("added" | "title" | "uploader" | "pubtime")
 /**
+ * 视频的动态范围。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "DynamicRange".
+ */
+export type DynamicRange = ("sdr" | "hdr10" | "hlg" | "dolby_vision")
+/**
  * 命名上下文：沿用 2.x 的 11 类，加上音频共 12 个（草案 02 §4.3）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -820,6 +827,25 @@ export type VarGroup = ("common" | "title" | "index" | "time" | "id" | "source" 
  * via the `definition` "VarType".
  */
 export type VarType = ("text" | "int" | "time")
+/**
+ * 选中的作品（`library.select`）：换成其中的全部条目，用于批量检查、刷新、移除。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "WorkSelection".
+ */
+export type WorkSelection = ({
+select: "works"
+/**
+ * 作品
+ */
+work_ids: string[]
+} | {
+/**
+ * 查询条件
+ */
+query: LibraryWorksQuery
+select: "query"
+})
 
 /**
  * 由 apps/gui/src-tauri/src/schema.rs 生成，请勿手改
@@ -867,6 +893,7 @@ LibraryWorkDetail?: LibraryWorkDetail
 LibraryWorksPage?: LibraryWorksPage
 LibraryWorksQuery?: LibraryWorksQuery
 LookupEntry?: LookupEntry
+MediaInfoEntry?: MediaInfoEntry
 NamingContext?: NamingContext
 NamingPreview?: NamingPreview
 NodeDetail?: NodeDetail
@@ -877,6 +904,7 @@ Notice?: Notice
 PathsView?: PathsView
 Projection?: Projection
 QrStart?: QrStart
+RefreshReport?: RefreshReport
 RelocateReport?: RelocateReport
 RemoveFiles?: RemoveFiles
 RemoveReport?: RemoveReport
@@ -908,6 +936,7 @@ Template?: Template
 UpdateInfo?: UpdateInfo
 VariableView?: VariableView
 VersionInfo?: VersionInfo
+WorkSelection?: WorkSelection
 }
 /**
  * `parse.add_sources` 的结果。
@@ -930,6 +959,14 @@ export interface AdoptReport {
  * 已经在库中的（跳过）
  */
 already_known: number
+/**
+ * 中途取消：已经读完的照常登记，其余的没有处理
+ */
+cancelled?: boolean
+/**
+ * 新登记的主文件中可能损坏的（完整路径）
+ */
+damaged?: string[]
 /**
  * 只确定到稿件、分P未确定的
  */
@@ -1863,6 +1900,10 @@ audio_quality?: (string | null)
  */
 container?: (string | null)
 /**
+ * 画质、编码、音质由文件内容推断（收编的文件），不是下载时选定的：分不出的档位按较低的一档记
+ */
+inferred?: boolean
+/**
  * 种类
  */
 kind: VariantKind
@@ -2234,6 +2275,170 @@ status: ItemStatus
  * 变体 ID
  */
 variant_id: number
+}
+/**
+ * `library.media_info` 的一项：读到了信息，或者说明为什么读不到。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "MediaInfoEntry".
+ */
+export interface MediaInfoEntry {
+/**
+ * 读不到的原因（文件不在、没有 ffprobe……）
+ */
+error?: (CoreError | null)
+/**
+ * 文件
+ */
+file_id: number
+/**
+ * 媒体信息
+ */
+info?: (MediaInfo | null)
+}
+/**
+ * 一个主文件的媒体信息（`library.media_info`），由 ffprobe 读出。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "MediaInfo".
+ */
+export interface MediaInfo {
+/**
+ * 音频流
+ */
+audio?: AudioTrack[]
+/**
+ * 总码率（bit/s），未知时为 0
+ */
+bit_rate?: number
+/**
+ * 章节数
+ */
+chapters?: number
+/**
+ * 文件可能损坏：读不出内容，或者内容比标明的时长短很多
+ */
+damaged?: boolean
+/**
+ * 时长（毫秒），未知时为 0
+ */
+duration_ms?: number
+/**
+ * 容器（ffprobe 的名字）
+ */
+format?: string
+/**
+ * 内嵌封面
+ */
+has_cover?: boolean
+/**
+ * 文件里记的来源键（3.x 的产物才有）
+ */
+source_key?: (string | null)
+/**
+ * 内嵌字幕
+ */
+subtitles?: SubtitleTrackInfo[]
+/**
+ * 视频流
+ */
+video?: VideoTrack[]
+}
+/**
+ * 媒体信息中的音频流。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "AudioTrack".
+ */
+export interface AudioTrack {
+/**
+ * 杜比全景声
+ */
+atmos: boolean
+/**
+ * 码率（bit/s），未知时为 0
+ */
+bit_rate: number
+/**
+ * 声道数
+ */
+channels: number
+/**
+ * 编码（`aac`、`flac`、`eac3`、`mp3`……）
+ */
+codec: string
+/**
+ * 语言，未知时为空
+ */
+language: string
+/**
+ * 采样率
+ */
+sample_rate: number
+/**
+ * 标题，没有时为空
+ */
+title: string
+}
+/**
+ * 内嵌的字幕（含弹幕轨）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "SubtitleTrackInfo".
+ */
+export interface SubtitleTrackInfo {
+/**
+ * 格式（`ass`、`subrip`……）
+ */
+codec: string
+/**
+ * 语言，未知时为空
+ */
+language: string
+/**
+ * 标题，没有时为空
+ */
+title: string
+}
+/**
+ * 媒体信息中的视频流。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "VideoTrack".
+ */
+export interface VideoTrack {
+/**
+ * 位深，未知时为 0
+ */
+bit_depth: number
+/**
+ * 码率（bit/s），未知时为 0
+ */
+bit_rate: number
+/**
+ * 编码（ffprobe 的名字：`h264`、`hevc`、`av1`……）
+ */
+codec: string
+/**
+ * 动态范围
+ */
+dynamic_range: DynamicRange
+/**
+ * 帧率，未知时为 0
+ */
+frame_rate: number
+/**
+ * 高
+ */
+height: number
+/**
+ * 编码档次（`High`、`Main 10`……），未知时为空
+ */
+profile: string
+/**
+ * 宽
+ */
+width: number
 }
 /**
  * `naming.preview` 的结果。
@@ -2763,6 +2968,66 @@ login_id: LoginId
  * 二维码内容
  */
 url: string
+}
+/**
+ * `library.refresh` 的结果（`operation.finished` 的 `result`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "RefreshReport".
+ */
+export interface RefreshReport {
+/**
+ * 用户取消。已经完成的保留
+ */
+cancelled: boolean
+/**
+ * 没有成功的条目数
+ */
+failed: number
+/**
+ * 跳过的 NFO 与 JSON：被改过，或者不是本程序写的（完整路径，最多列出 200 个）
+ */
+files_skipped: string[]
+/**
+ * 内容有变化、已经重写的 NFO 与 JSON 文件数
+ */
+files_written: number
+/**
+ * 没有成功的条目（最多列出 200 个）
+ */
+problems: RefreshProblem[]
+/**
+ * 已更新的条目数
+ */
+refreshed: number
+/**
+ * 提前停下的原因：触发风控、连不上网络。已经完成的保留
+ */
+stopped?: (CoreError | null)
+/**
+ * 范围内的条目数
+ */
+total: number
+}
+/**
+ * 刷新元数据时没有成功的一个条目：原有的信息保持不变。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "RefreshProblem".
+ */
+export interface RefreshProblem {
+/**
+ * 原因：稿件已失效（`RES_NOT_FOUND`）、不支持刷新（`PARSE_UNSUPPORTED`）、需要登录……
+ */
+error: CoreError
+/**
+ * 条目
+ */
+item_id: MediaItemId
+/**
+ * 标题
+ */
+title: string
 }
 /**
  * 重定位的抽样验证报告（草案 03 §5.3）。

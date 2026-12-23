@@ -17,6 +17,8 @@ pub mod adopt;
 pub mod check;
 pub mod dedup;
 pub mod hash;
+pub mod media_info;
+pub mod metadata;
 pub mod ops;
 pub mod ports;
 pub mod schema;
@@ -491,7 +493,8 @@ pub(crate) fn upsert_file(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'present', ?7)
          ON CONFLICT (root_id, rel_path) DO UPDATE SET
              size = excluded.size, mtime = excluded.mtime, quick_hash = excluded.quick_hash,
-             full_hash = NULL, state = 'present', last_checked_at = excluded.last_checked_at",
+             full_hash = NULL, written_hash = NULL, state = 'present',
+             last_checked_at = excluded.last_checked_at",
         params![root_id, rel, role.to_string(), i64_of(st.size), st.mtime, st.quick, now],
     )
     .map_err(|e| err(&e))?;
@@ -909,6 +912,9 @@ impl Library {
                             .with("path", f.path.to_string_lossy().into_owned())
                     })?;
                     let fid = upsert_file(tx, root_id, &rel, &f.role, st, now)?;
+                    if metadata::is_document(&f.role) {
+                        metadata::mark_written(tx, fid)?;
+                    }
                     match f.group_key.as_ref().and_then(|k| group_ids.get(k)) {
                         Some(gid) => tx.execute(
                             "INSERT OR IGNORE INTO file_links (file_id, group_id) VALUES (?1, ?2)",

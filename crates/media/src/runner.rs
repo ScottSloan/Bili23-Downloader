@@ -15,7 +15,6 @@ use std::time::Duration;
 
 use bili23_domain::{CoreError, ErrorCode};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
 /// stderr 保留的字节数。
@@ -167,7 +166,7 @@ pub async fn run(
     cancel: &CancellationToken,
     mut on_progress: impl FnMut(&RunProgress),
 ) -> Result<RunOutput, RunError> {
-    let mut child = Command::new(ffmpeg)
+    let mut child = crate::spawn::command(ffmpeg)
         .args(["-hide_banner", "-nostats", "-progress", "pipe:1"])
         .args(argv)
         .stdin(Stdio::piped())

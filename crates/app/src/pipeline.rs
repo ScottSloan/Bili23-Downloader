@@ -789,6 +789,7 @@ impl TaskPipeline for AppPipeline {
                 container: (!ext.is_empty() && layout != Streams::Separate && !spec.keep_streams)
                     .then(|| ext.to_owned()),
                 original_files: layout != Streams::Merged || spec.keep_streams,
+                inferred: false,
             };
             // 查重第 2 检查点：按实际变体判定（草案 03 §6.1）。用户回答过时按回答执行
             let source_key = ctx.record.source_key.clone();
@@ -1668,6 +1669,10 @@ impl App {
     ///
     /// 找不到 FFmpeg（`MEDIA_FFMPEG_MISSING`）。
     pub fn ffmpeg(&self) -> Result<PathBuf, CoreError> {
+        self.locate_ffmpeg().map(|l| l.ffmpeg)
+    }
+
+    pub(crate) fn locate_ffmpeg(&self) -> Result<bili23_media::locate::Located, CoreError> {
         use bili23_media::locate::{Env, Source, locate};
         use bili23_store::config::FfmpegSource;
         let cfg = self.config();
@@ -1679,13 +1684,11 @@ impl App {
             }
         };
         let env = Env::current();
-        locate(&source, &env)
-            .or_else(|e| match source {
-                // 开发环境与从源码运行时没有随包的 FFmpeg：退回系统 PATH
-                Source::Bundled => locate(&Source::System, &env).map_err(|_| e),
-                _ => Err(e),
-            })
-            .map(|l| l.ffmpeg)
+        locate(&source, &env).or_else(|e| match source {
+            // 开发环境与从源码运行时没有随包的 FFmpeg：退回系统 PATH
+            Source::Bundled => locate(&Source::System, &env).map_err(|_| e),
+            _ => Err(e),
+        })
     }
 
     /// 启动任务服务（使用正式的流水线）并派发排队的任务，即 `ensure_tasks_mode(TaskMode::Run)`。重复调用无效果。

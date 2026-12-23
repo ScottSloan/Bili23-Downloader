@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bili23_domain::{
-    CheckScope, ContentKind, CoreError, DedupAction, DedupCase, DedupPolicy, ErrorCode, FileRole,
-    FileState, ItemStatus, LibraryListQuery, RemoveFiles, TaskId, VariantKind, VariantProfile,
+    CheckScope, ContentKind, CoreError, DedupAction, DedupCase, DedupPolicy, DynamicRange,
+    ErrorCode, FileRole, FileState, ItemStatus, LibraryListQuery, MediaInfo, RemoveFiles, TaskId,
+    VariantKind, VariantProfile, VideoTrack,
 };
 use bili23_library::dedup::{assess, decide};
 use bili23_library::ops::{RevealOutcome, RevealTarget};
@@ -1097,7 +1098,7 @@ async fn adopt_existing_files() {
     }
     let (rep, ch) = e
         .lib
-        .adopt(&dir, bv, &CancellationToken::new(), &noop)
+        .adopt(&dir, bv, None, &CancellationToken::new(), &noop)
         .await
         .unwrap();
     assert_eq!(rep.registered, 4);
@@ -1132,7 +1133,7 @@ async fn adopt_existing_files() {
     // 再执行一次：全部已知
     let (rep, ch) = e
         .lib
-        .adopt(&dir, bv, &CancellationToken::new(), &noop)
+        .adopt(&dir, bv, None, &CancellationToken::new(), &noop)
         .await
         .unwrap();
     assert_eq!(rep.registered, 0);
@@ -1310,4 +1311,135 @@ async fn retire_variants_trash_then_drop_records() {
     );
     // 空列表什么也不做
     assert!(e.lib.retire_variants(vec![]).await.unwrap().0.is_empty());
+}
+
+/// 假的 ffprobe：`tagged` 开头的文件带来源键，内容为 `cut` 的算损坏；记下读过几次。
+#[derive(Default)]
+struct FakeProbe(std::sync::atomic::AtomicU32);
+
+impl bili23_library::ports::MediaProbe for FakeProbe {
+    fn inspect(&self, path: PathBuf) -> bili23_library::ports::Probing {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async move {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            Ok(MediaInfo {
+                damaged: std::fs::read(&path).unwrap() == b"cut",
+                video: vec![VideoTrack {
+                    codec: "hevc".into(),
+                    profile: "Main".into(),
+                    width: 1920,
+                    height: 1080,
+                    frame_rate: 30.0,
+                    bit_depth: 8,
+                    dynamic_range: DynamicRange::Sdr,
+                    bit_rate: 1,
+                }],
+                source_key: name.starts_with("tagged").then(|| "bili:ugc:7:70".into()),
+                ..MediaInfo::default()
+            })
+        })
+    }
+}
+
+/// 收编时读文件内容：没有附加文件的按文件里记的来源键识别，补上画质，标出损坏的；取消后不再处理其余的。
+#[tokio::test(flavor = "multi_thread")]
+async fn adopt_with_media_info() {
+    fn bv(_: &str) -> Option<u64> {
+        None
+    }
+    let e = env();
+    let dir = e.base.join("adopt3x");
+    write(&dir.join("tagged.mp4"), b"cut");
+    write(&dir.join("plain.mp4"), b"p");
+    write(&dir.join("j.mp4"), b"j");
+    write(
+        &dir.join("j.info.json"),
+        br#"{"source_key":"bili:ugc:8:80"}"#,
+    );
+    let probe = Arc::new(FakeProbe::default());
+
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    let (rep, _) = e
+        .lib
+        .adopt(&dir, bv, Some(probe.clone()), &cancelled, &noop)
+        .await
+        .unwrap();
+    assert!(rep.cancelled && rep.registered == 0);
+
+    let (rep, _) = e
+        .lib
+        .adopt(
+            &dir,
+            bv,
+            Some(probe.clone()),
+            &CancellationToken::new(),
+            &noop,
+        )
+        .await
+        .unwrap();
+    assert_eq!((rep.registered, rep.unrecognized), (2, 1), "{rep:?}");
+    assert_eq!(rep.damaged.len(), 1);
+    assert!(rep.damaged[0].ends_with("tagged.mp4") && !rep.cancelled);
+    let item = e.lib.item("bili:ugc:7:70").await.unwrap();
+    let p = &item.variants[0].profile;
+    assert_eq!(p.video_quality.as_deref(), Some("1080P"));
+    assert_eq!(p.video_codec.as_deref(), Some("HEVC"));
+    assert!(p.inferred);
+
+    // 收编时读到的已经缓存；文件变了才重新读
+    let reads = || probe.0.load(std::sync::atomic::Ordering::SeqCst);
+    let before = reads();
+    let item = e.lib.item("bili:ugc:8:80").await.unwrap();
+    let main = item.variants[0]
+        .files
+        .iter()
+        .find(|f| f.role == FileRole::Main)
+        .unwrap()
+        .clone();
+    let read = |id| e.lib.media_info(vec![id], Some(probe.clone()));
+    assert!(read(main.file_id).await.unwrap()[0].info.is_some());
+    assert_eq!(reads(), before);
+    write(&dir.join("j.mp4"), b"longer");
+    assert!(read(main.file_id).await.unwrap()[0].info.is_some());
+    assert_eq!(reads(), before + 1);
+    // 没有 ffprobe、文件不在：各自说明原因
+    let r = e
+        .lib
+        .media_info(vec![main.file_id, 9999], None)
+        .await
+        .unwrap();
+    assert!(r[0].info.is_some());
+    assert_eq!(r[1].error.as_ref().unwrap().code, ErrorCode::LibNotFound);
+    std::fs::remove_file(dir.join("j.mp4")).unwrap();
+    let r = read(main.file_id).await.unwrap();
+    assert_eq!(r[0].error.as_ref().unwrap().code, ErrorCode::IoNotFound);
+}
+
+/// 没有 ffprobe 时收编的，以后查看媒体信息时补上画质。
+#[tokio::test(flavor = "multi_thread")]
+async fn media_info_completes_adopted_profile() {
+    let e = env();
+    let dir = e.base.join("later");
+    write(&dir.join("j.mp4"), b"j");
+    write(
+        &dir.join("j.info.json"),
+        br#"{"source_key":"bili:ugc:8:80"}"#,
+    );
+    e.lib
+        .adopt(&dir, |_| None, None, &CancellationToken::new(), &noop)
+        .await
+        .unwrap();
+    let item = e.lib.item("bili:ugc:8:80").await.unwrap();
+    assert_eq!(item.variants[0].profile.video_quality, None);
+    let ids = item.variants[0].files.iter().map(|f| f.file_id).collect();
+    e.lib
+        .media_info(ids, Some(Arc::new(FakeProbe::default())))
+        .await
+        .unwrap();
+    let item = e.lib.item("bili:ugc:8:80").await.unwrap();
+    assert_eq!(
+        item.variants[0].profile.video_quality.as_deref(),
+        Some("1080P")
+    );
 }

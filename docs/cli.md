@@ -224,6 +224,9 @@ bili23 download <合集链接> --select all -j 3
 | `library lookup <来源键…>` | 库内状态：`complete` / `partial` / `missing` / `unreachable` / 不在库中 |
 | `library item <条目 ID 或来源键>` | 条目详情：各版本与文件、文件状态 |
 | `library list [--limit N] [--after <游标>]` | 条目列表：ID、状态、首次登记日期、版本数、标题 |
+| `library works [--search <文字>] [--kind …] [--status …] [--sort added\|title\|uploader\|pubtime] [--reverse] [--offset N] [--limit N]` | 按作品列出：番剧的一季、合集、多P稿件、课程各为一项，其余条目单独成项 |
+| `library refresh [--root <ID> \| --item <ID>… \| --work <作品 ID>…]` | 刷新元数据（标题、封面、简介、UP 主、分组），默认全部。同一稿件、同一季只请求一次；触发风控或连不上网络时停下（退出码 1），已经更新的保留。磁盘上只重写本程序写出、之后没有改过的 NFO 与 JSON，跳过的会列出；不改视频和文件名，不新增文件。取不到的条目保留原有信息 |
+| `library probe <条目 ID 或来源键>` | 主文件的分辨率、编码、动态范围、帧率、码率、音轨、时长；内容不完整的标为可能损坏。需要 ffprobe（随包提供） |
 | `library roots` | 根目录（下载时的输出目录会自动登记为根目录）。检查过后访问不了、而它所在的磁盘接在别的盘符时，提示现在的位置与更新命令；不自动更新 |
 | `library check [--root <ID> \| --item <ID>…] [--force]` | 检查文件是否还在、能否访问 |
 | `library verify [--root … \| --item …]` | 完整校验（读全部内容，较慢） |
@@ -234,7 +237,7 @@ bili23 download <合集链接> --select all -j 3
 | `library accept-changed <文件 ID…>` | 接受"已变更"文件的新内容 |
 | `library remove <条目 ID…> [--files none\|trash\|permanent] [--yes]` | 删除记录；默认只删记录，`trash` 移入回收站，`permanent` 要 `--yes` |
 | `library reveal --item <ID> \| --file <ID>` | 在资源管理器中显示 |
-| `library adopt <目录>` | 接管目录中已有的文件（只读扫描，不改动文件）：按同名的 JSON 元数据 / NFO 识别（3.x 写的 SourceKey、2.x 的 JSON 元数据、NFO 的 bvid 加弹幕 XML 的 cid），识别不了的计数报告 |
+| `library adopt <目录>` | 接管目录中已有的文件（只读扫描，不改动文件）：按同名的 JSON 元数据 / NFO 识别（3.x 写的 SourceKey、2.x 的 JSON 元数据、NFO 的 bvid 加弹幕 XML 的 cid）；没有附加文件的 3.x 产物按视频里记的来源键识别。画质与编码由文件内容推断，1080P 与 1080P 高码率分不出，记为 1080P。报告新登记、已在库中、没有认出、分P未确定的数量与可能损坏的文件 |
 
 ### 3.7 诊断与其他
 

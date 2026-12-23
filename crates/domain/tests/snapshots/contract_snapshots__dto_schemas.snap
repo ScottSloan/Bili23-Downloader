@@ -13,6 +13,19 @@ expression: "sorted(serde_json::Value::Object(all))"
         "minimum": 0,
         "type": "integer"
       },
+      "cancelled": {
+        "default": false,
+        "description": "中途取消：已经读完的照常登记，其余的没有处理",
+        "type": "boolean"
+      },
+      "damaged": {
+        "default": [],
+        "description": "新登记的主文件中可能损坏的（完整路径）",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "part_unresolved": {
         "description": "只确定到稿件、分P未确定的",
         "format": "uint32",
@@ -2669,6 +2682,10 @@ expression: "sorted(serde_json::Value::Object(all))"
               "null"
             ]
           },
+          "inferred": {
+            "description": "画质、编码、音质由文件内容推断（收编的文件），不是下载时选定的：分不出的档位按较低的一档记",
+            "type": "boolean"
+          },
           "kind": {
             "$ref": "#/$defs/VariantKind",
             "description": "种类"
@@ -3142,6 +3159,10 @@ expression: "sorted(serde_json::Value::Object(all))"
               "string",
               "null"
             ]
+          },
+          "inferred": {
+            "description": "画质、编码、音质由文件内容推断（收编的文件），不是下载时选定的：分不出的档位按较低的一档记",
+            "type": "boolean"
           },
           "kind": {
             "$ref": "#/$defs/VariantKind",

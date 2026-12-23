@@ -30,7 +30,7 @@ windows-native-keyring-store.workspace = true
 # 卷识别（GetVolumePathNameW / GetVolumeNameForVolumeMountPointW / GetVolumeInformationW / GetLogicalDrives；
 # 总线类型用 IOCTL_STORAGE_QUERY_PROPERTY）；
 # 在资源管理器中选中文件（SHOpenFolderAndSelectItems，见 reveal.rs）
-windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_IO", "Win32_System_Ioctl", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
 # 系统版本号（云母效果只有 Windows 11 支持）
 windows-version.workspace = true
 
