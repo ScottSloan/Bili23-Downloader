@@ -4,15 +4,16 @@
 import { useEffect, useState } from "react";
 import { selection } from "../../core/api";
 import { errorText } from "../../core/errors";
+import { tr } from "../../i18n";
 
 /** 对话框里列出的常用写法 */
 export const EXPR_HINTS = [
-  { expr: "1,3-5,8-", desc: "按序号" },
-  { expr: "!3", desc: "排除第 3 项" },
-  { expr: "main", desc: "只要正片" },
-  { expr: 'section:"PV"', desc: "只要 PV 分组" },
-  { expr: "available", desc: "只要能下载的" },
-  { expr: "not-in-library", desc: "只要未下载的" },
+  { expr: "1,3-5,8-", desc: tr`按序号` },
+  { expr: "!3", desc: tr`排除第 3 项` },
+  { expr: "main", desc: tr`只要正片` },
+  { expr: 'section:"PV"', desc: tr`只要 PV 分组` },
+  { expr: "available", desc: tr`只要能下载的` },
+  { expr: "not-in-library", desc: tr`只要未下载的` },
 ];
 
 export interface ExprResult {

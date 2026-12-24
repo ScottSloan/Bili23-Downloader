@@ -2,6 +2,7 @@
 //! （`file_name.py:get_type_id_from_attribute`）。分派结果附带原因，供预览和任务详情展示。
 
 use bili23_domain::{ContentKind, NamingContext, Shape, SourceKind};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// 分派所需的条目特征。
@@ -18,7 +19,7 @@ pub struct ItemTraits {
 }
 
 /// 分派的原因。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "by", content = "value", rename_all = "snake_case")]
 pub enum DispatchReason {
     /// 按媒体形态（番剧、课程、音频优先于来源）

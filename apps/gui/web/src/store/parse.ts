@@ -3,19 +3,19 @@
  *
  * 数据流：`parse.open_session` → `parse.add_sources`（异步操作）→ core 发出 `parse.*` / `operation.*` 事件 →
  * 这里按会话合并成一次 `parse.session_snapshot`（树投影）→ `buildSession` 换算成视图模型。
- * 库内状态用 `library.lookup` 补，任务状态取自下载任务列表（core 节点上还没有这两项，P5-18）。
+ * 库内状态与任务状态由 core 随节点给出，变化时发 `parse.nodes_updated`；这里只补下载进度。
  *
  * 前端只持有视图状态：标签顺序、当前标签、视图方式、勾选、筛选词、排序、收起状态（ADR-008）。
  */
 import { create } from "zustand";
-import { library, parse as parseApi } from "../core/api";
+import { parse as parseApi } from "../core/api";
 import { onEvent, waitOperation, type CoreEvent } from "../core/events";
 import { errorText } from "../core/errors";
-import type { SessionSnapshot } from "../core/types.gen";
-import { buildSession, kindLabelOf, leaves, sourceKeys, type Hints, type LibraryHint, type ParseSession, type TaskHint } from "../model/parse";
+import type { ExpandPolicy, SessionSnapshot } from "../core/types.gen";
+import { buildSession, leaves, type Hints, type ParseSession } from "../model/parse";
 import { useDownloads } from "./tasks";
 import { useUi, type SortState, type ViewMode } from "./ui";
-import { useApp } from "./app";
+import { tr } from "../i18n";
 
 /** "加载全部"一次最多加载的页数（与 CLI 的默认上限一致） */
 export const LOAD_ALL_CAP = 50;
@@ -58,14 +58,27 @@ interface ParseState {
   toggle: (id: string, itemIds: string[], on: boolean) => void;
   /** 关掉新标签页，回到之前看的标签页 */
   closeNewTab: () => void;
-  /** 解析链接：text 可以是多行，一行一个链接，放在同一个新标签页里 */
-  openUrl: (text: string) => Promise<void>;
+  /** 解析链接：text 可以是多行，一行一个链接，放在同一个新标签页里；target_only 只要链接指向的稿件，不展开所在的合集 */
+  openUrl: (text: string, policy?: ExpandPolicy) => Promise<{ sessionId: string; op: string } | undefined>;
+  /** 等操作结束，并把结果读进视图；操作失败或被取消时抛出 core 的错误 */
+  settle: (sessionId: string, op: string) => Promise<ParseSession | undefined>;
+  /** 解析完成后要弹出下载选项的标签页（剪贴板识别用） */
+  optionsFor: string | null;
+  setOptionsFor: (sessionId: string | null) => void;
   /** 翻到分页来源的第 n 页（还没加载时让 core 加载它）；0 = 连起来看已加载的全部页 */
   goPage: (sessionId: string, sourceId: string, n: number) => Promise<void>;
   /** 加载分页来源的全部页（上限 LOAD_ALL_CAP 页） */
   loadAll: (sessionId: string, sourceId: string) => Promise<void>;
+  /** 加载分页来源的第 from 到 to 页（一次最多 LOAD_ALL_CAP 页），已加载的页跳过；返回操作 ID */
+  loadRange: (sessionId: string, sourceId: string, from: number, to: number) => Promise<string>;
+  /** 正在连续加载的来源 → 操作 ID（取消用） */
+  loadOps: Record<string, string>;
   /** 重新解析一个来源（失败或风控暂停后） */
   retrySource: (sessionId: string, sourceId: string) => Promise<void>;
+  /** 读取互动视频的剧情分支，读完（或取消）才返回；读到的节点随时出现 */
+  exploreInteractive: (sessionId: string, sourceId: string) => Promise<void>;
+  /** 取消进行中的操作；已经结束的不算错误 */
+  cancelOperation: (operationId: string) => Promise<void>;
   /**
    * 建任务前的准备：还没展开的条目（收藏夹里的稿件等）先让 core 二次解析（`parse.resolve_nodes`），
    * 展开成多P的换成它的分P。返回最终要建任务的节点（W21-c：展开由调用方编排）。
@@ -78,21 +91,21 @@ interface ParseState {
 const snaps = new Map<string, SessionSnapshot>();
 /** 进行中的操作 → 所属会话 */
 const pendingOps = new Map<string, string>();
-const libHints = new Map<string, LibraryHint>();
-/** 已经查过库的来源键（不论查到没有） */
-const looked = new Set<string>();
+/** 最近结束的操作：结束事件可能先于命令的返回到达，之后就不能再记成"进行中" */
+const finishedOps = new Set<string>();
 /** 本次新解析、还没记进"最近解析"的来源 */
 const freshSources = new Set<string>();
-/** 已经按 core 的建议设过默认勾选的会话 */
+/** 已经按 core 的建议设过默认勾选的来源；批量解析时各来源先后读完，分别勾选 */
 const selInit = new Set<string>();
+/** 重启后恢复的会话：不再改勾选 */
+const restored = new Set<string>();
+/** 正在读取剧情分支的来源：读完后按 core 的建议勾选读到的节点 */
+const exploreInit = new Set<string>();
 const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
-let taskHints = new Map<string, TaskHint>();
+let progress = new Map<string, number>();
 let started = false;
 
-const hints = (): Hints => {
-  const auth = useApp.getState().auth;
-  return { library: libHints, tasks: taskHints, account: { loggedIn: !!auth?.logged_in, vip: !!auth?.vip } };
-};
+const hints = (): Hints => ({ progress });
 
 function isLoading(snap: SessionSnapshot | undefined, sessionId: string): boolean {
   if (!snap) return true;
@@ -101,12 +114,12 @@ function isLoading(snap: SessionSnapshot | undefined, sessionId: string): boolea
   return busy || [...pendingOps.values()].includes(sessionId);
 }
 
-/** 任务状态里解析页关心的部分；进度取到 1%，避免每个进度事件都重建视图 */
-function taskHintsOf(): Map<string, TaskHint> {
-  const m = new Map<string, TaskHint>();
+/** 下载中、合并入库中任务的进度，取到 1%，避免每个进度事件都重建视图 */
+function progressOf(): Map<string, number> {
+  const m = new Map<string, number>();
   for (const t of useDownloads.getState().tasks) {
-    if (m.has(t.sourceKey)) continue; // 列表按加入时间倒序，取最新的任务
-    m.set(t.sourceKey, { state: t.state, progress: Math.round(t.progress * 100) / 100 });
+    if (t.status === "downloading") m.set(t.id, Math.round(t.progress * 100) / 100);
+    else if (t.status === "merging") m.set(t.id, 1);
   }
   return m;
 }
@@ -125,42 +138,27 @@ export const useParse = create<ParseState>((set, get) => {
       sessions: s.sessions.map((x) => (x.id === sessionId ? view : x)),
       loadingIds,
     };
-    // 第一次有结果时，按 core 的建议设默认勾选（目标条目；没有目标时是 core 的默认策略）
-    if (!selInit.has(sessionId) && view.sources.some((src) => src.suggested.length)) {
-      selInit.add(sessionId);
-      patch.selection = { ...s.selection, [sessionId]: new Set(view.sources.flatMap((src) => src.suggested)) };
+    // 来源第一次有结果时，按 core 的建议设默认勾选（目标条目；没有目标时是 core 的默认策略）
+    // 剧情分支要等读完，否则只勾选到先出现的几个节点
+    const ready = view.sources.filter((src) => src.suggested.length && src.interactive?.status !== "exploring");
+    const fresh = restored.has(sessionId) ? [] : ready.filter((src) => !selInit.has(src.id));
+    if (fresh.length) {
+      fresh.forEach((src) => selInit.add(src.id));
+      patch.selection = { ...s.selection, [sessionId]: new Set([...(s.selection[sessionId] ?? []), ...fresh.flatMap((src) => src.suggested)]) };
+    }
+    const explored = ready.filter((src) => exploreInit.delete(src.id));
+    if (explored.length) {
+      const cur = patch.selection?.[sessionId] ?? s.selection[sessionId] ?? [];
+      patch.selection = { ...s.selection, [sessionId]: new Set([...cur, ...explored.flatMap((src) => src.suggested)]) };
     }
     set(patch);
-  };
-
-  const lookupLibrary = async (sessionId: string) => {
-    const view = get().sessions.find((x) => x.id === sessionId);
-    if (!view) return;
-    const keys = sourceKeys(view).filter((k) => !looked.has(k));
-    if (!keys.length) return;
-    keys.forEach((k) => looked.add(k));
-    try {
-      const entries = await library.lookup(keys);
-      let changed = false;
-      for (const e of entries) {
-        if (!e.status) continue;
-        const best = e.variants.find((v) => v.status === "complete") ?? e.variants[0];
-        libHints.set(e.source_key, { status: e.status, quality: best?.profile.video_quality ?? undefined, partsComplete: e.parts_complete ?? undefined });
-        changed = true;
-      }
-      if (changed) rebuild(sessionId);
-    } catch (e) {
-      // 媒体库查不了不影响解析结果，只是不显示库内状态
-      console.warn("查询媒体库失败", e);
-      keys.forEach((k) => looked.delete(k));
-    }
   };
 
   const recordRecent = (snap: SessionSnapshot) => {
     for (const src of snap.sources) {
       if (!freshSources.has(src.source_id) || src.state !== "loaded") continue;
       freshSources.delete(src.source_id);
-      useUi.getState().addRecentParse({ title: src.title || src.input, kind: kindLabelOf(src.link_kind), url: src.input, time: Date.now() });
+      useUi.getState().addRecentParse({ title: src.title || src.input, kind: src.link_kind ?? null, url: src.input, time: Date.now() });
     }
   };
 
@@ -172,7 +170,6 @@ export const useParse = create<ParseState>((set, get) => {
       snaps.set(sessionId, snap);
       recordRecent(snap);
       rebuild(sessionId);
-      void lookupLibrary(sessionId);
     } catch (e) {
       console.warn("读取解析结果失败", e);
       set({ lastError: errorText(e) });
@@ -192,17 +189,27 @@ export const useParse = create<ParseState>((set, get) => {
 
   const addTab = (sessionId: string, activate: boolean) => {
     set((s) => ({
-      sessions: s.sessions.some((x) => x.id === sessionId) ? s.sessions : [...s.sessions, { id: sessionId, title: "正在解析…", dormant: false, sources: [] }],
+      sessions: s.sessions.some((x) => x.id === sessionId) ? s.sessions : [...s.sessions, { id: sessionId, title: tr`正在解析…`, dormant: false, sources: [] }],
       view: { ...s.view, [sessionId]: s.view[sessionId] ?? useUi.getState().defaultView },
       loadingIds: new Set(s.loadingIds).add(sessionId),
       ...(activate ? { activeId: sessionId, lastActiveId: s.activeId || s.lastActiveId } : {}),
     }));
   };
 
+  /** 记下来源正在连续加载，翻页条据此显示进度与取消 */
+  const trackLoad = (sessionId: string, sourceId: string, op: string) => {
+    if (!finishedOps.has(op)) {
+      pendingOps.set(op, sessionId);
+      set((s) => ({ loadOps: { ...s.loadOps, [sourceId]: op } }));
+    }
+    scheduleRefresh(sessionId, 0);
+  };
+
   const forget = (ids: string[]) => {
     for (const id of ids) {
+      snaps.get(id)?.sources.forEach((src) => selInit.delete(src.source_id));
       snaps.delete(id);
-      selInit.delete(id);
+      restored.delete(id);
       clearTimeout(refreshTimers.get(id));
       refreshTimers.delete(id);
       for (const [op, sid] of pendingOps) if (sid === id) pendingOps.delete(op);
@@ -220,8 +227,17 @@ export const useParse = create<ParseState>((set, get) => {
     sort: {},
     collapsed: new Set(),
     page: {},
+    loadOps: {},
     loadingIds: new Set(),
     lastError: null,
+    optionsFor: null,
+    setOptionsFor: (optionsFor) => set({ optionsFor }),
+    settle: async (sessionId, op) => {
+      // 结束事件可能已经到了
+      if (!finishedOps.has(op)) await waitOperation(op);
+      await refresh(sessionId);
+      return get().sessions.find((x) => x.id === sessionId);
+    },
     init: () => {
       if (started) return;
       started = true;
@@ -240,6 +256,12 @@ export const useParse = create<ParseState>((set, get) => {
       onEvent("operation.finished", ({ operation_id }, ev) => {
         const sid = pendingOps.get(operation_id) ?? ev.scope.session_id;
         pendingOps.delete(operation_id);
+        finishedOps.add(operation_id);
+        if (finishedOps.size > 50) finishedOps.delete(finishedOps.values().next().value!);
+        set((s) => {
+          const left = Object.entries(s.loadOps).filter(([, op]) => op !== operation_id);
+          return left.length < Object.keys(s.loadOps).length ? { loadOps: Object.fromEntries(left) } : {};
+        });
         if (sid && get().sessions.some((x) => x.id === sid)) scheduleRefresh(sid, 0);
       });
       onEvent("parse.session_closed", (_, ev) => {
@@ -248,44 +270,22 @@ export const useParse = create<ParseState>((set, get) => {
       });
       onEvent("system.resync", () => get().sessions.forEach((x) => scheduleRefresh(x.id, 0)));
 
-      // 任务状态变化：更新解析页上的"排队中 / 正在下载 / 已下载"
+      // 下载进度变化：只重建有对应条目的标签页
       useDownloads.subscribe((st, prev) => {
         if (st.tasks === prev.tasks) return;
-        const next = taskHintsOf();
-        const changed = new Set<string>();
-        for (const [k, v] of next) {
-          const old = taskHints.get(k);
-          if (!old || old.state !== v.state || old.progress !== v.progress) changed.add(k);
-          // 刚完成的任务：库内状态要重新查
-          if (old && old.state !== v.state && (v.state === "completed" || v.state === "completed_with_warnings")) {
-            looked.delete(k);
-            libHints.delete(k);
-          }
-        }
-        for (const k of taskHints.keys()) if (!next.has(k)) changed.add(k);
-        taskHints = next;
-        if (!changed.size) return;
-        for (const view of get().sessions) {
-          if (sourceKeys(view).some((k) => changed.has(k))) {
-            rebuild(view.id);
-            void lookupLibrary(view.id);
-          }
-        }
+        const last = progress;
+        progress = progressOf();
+        const changed = (id?: string) => !!id && progress.get(id) !== last.get(id);
+        for (const view of get().sessions) if ([...leaves(view)].some((it) => changed(it.taskId))) rebuild(view.id);
       });
-      taskHints = taskHintsOf();
-      // 登录、退出或会员状态变化：角标对账号构成的门槛跟着变
-      useApp.subscribe((st, prev) => {
-        if (st.auth?.logged_in === prev.auth?.logged_in && st.auth?.vip === prev.auth?.vip) return;
-        for (const view of get().sessions) rebuild(view.id);
-      });
-
+      progress = progressOf();
       // 启动时 core 已按"恢复上次的解析会话"设置还原了会话（休眠状态），这里把它们列成标签页
       void parseApi
         .listSessions()
         .then((list) => {
           for (const s of list) {
             addTab(s.session_id, false);
-            selInit.add(s.session_id); // 恢复的会话不再改勾选
+            restored.add(s.session_id);
             void refresh(s.session_id);
           }
           if (list.length && !get().activeId) set({ activeId: list[0].session_id });
@@ -341,19 +341,20 @@ export const useParse = create<ParseState>((set, get) => {
         itemIds.forEach((x) => (on ? next.add(x) : next.delete(x)));
         return { selection: { ...s.selection, [id]: next } };
       }),
-    openUrl: async (text) => {
+    openUrl: async (text, policy = "natural") => {
       const inputs = text
         .split(/\r?\n/)
         .map((x) => x.trim())
         .filter(Boolean);
-      if (!inputs.length) return;
+      if (!inputs.length) return undefined;
       try {
-        const sid = await parseApi.openSession(null, "natural");
+        const sid = await parseApi.openSession(null, policy);
         addTab(sid, true);
         const res = await parseApi.addSources(sid, inputs);
         pendingOps.set(res.operation_id, sid);
         res.source_ids.forEach((x) => freshSources.add(x));
         scheduleRefresh(sid, 0);
+        return { sessionId: sid, op: res.operation_id };
       } catch (e) {
         set({ lastError: errorText(e) });
         throw e;
@@ -370,14 +371,31 @@ export const useParse = create<ParseState>((set, get) => {
     },
     loadAll: async (sessionId, sourceId) => {
       set((s) => ({ page: { ...s.page, [sourceId]: 0 } }));
-      const op = await parseApi.loadAll(sessionId, sourceId, LOAD_ALL_CAP);
-      pendingOps.set(op, sessionId);
-      scheduleRefresh(sessionId, 0);
+      trackLoad(sessionId, sourceId, await parseApi.loadAll(sessionId, sourceId, LOAD_ALL_CAP));
+    },
+    loadRange: async (sessionId, sourceId, from, to) => {
+      // 加载的几页连在一起看
+      set((s) => ({ page: { ...s.page, [sourceId]: 0 } }));
+      const op = await parseApi.loadRange(sessionId, sourceId, from, Math.min(to, from + LOAD_ALL_CAP - 1));
+      trackLoad(sessionId, sourceId, op);
+      return op;
     },
     retrySource: async (sessionId, sourceId) => {
       const op = await parseApi.refresh(sessionId, sourceId);
       pendingOps.set(op, sessionId);
       scheduleRefresh(sessionId, 0);
+    },
+    exploreInteractive: async (sessionId, sourceId) => {
+      const it = get().sessions.find((x) => x.id === sessionId)?.sources.find((x) => x.id === sourceId)?.interactive;
+      if (!it) return;
+      const op = await parseApi.exploreInteractive(sessionId, it.nodeId);
+      exploreInit.add(sourceId);
+      pendingOps.set(op, sessionId);
+      scheduleRefresh(sessionId, 0);
+      await waitOperation(op);
+    },
+    cancelOperation: async (operationId) => {
+      await parseApi.cancelOperation(operationId);
     },
     prepareDownload: async (sessionId, ids) => {
       const view = get().sessions.find((x) => x.id === sessionId);

@@ -414,7 +414,7 @@
 | `pages/naming/fakeRender.ts`、`NamingPage.tsx` 的 `hintsOf`、`mock/naming.ts` 的 `unavailableReason` | 命名渲染、非法字符标注；诊断文案；这个类型没有哪些变量（下载选项的路径预览也用它渲染） | `naming.preview`（片段 trace 与诊断，草案 02 §8.2）；这个类型没有哪些变量由 `naming.variables` 给出（草案 02 §4.1） |
 | `mock/naming.ts` 的 `pickRule`、`store/index.ts` 的 `fillDefaults` | 下载时按类型选用规则、默认规则的接替 | core 的规则库与 `naming.bindings`（草案 02 §4.3） |
 | `NamingPage` 的文本视图 | 只读的 AST → 文本 | core 的文本语法解析与序列化（双向无损） |
-| `store/index.ts` 的 `useDownloads.tick` 与 `useParse.tickItems` | 定时器分别模拟下载页的任务与解析页条目的下载状态，两边互不相关 | 同一份 core 节流后的进度事件，两处各按 selector 订阅（Zustand）；解析结果的节点上还没有库内状态与任务状态，见 P5-18 |
+| `store/index.ts` 的 `useDownloads.tick` 与 `useParse.tickItems` | 定时器分别模拟下载页的任务与解析页条目的下载状态，两边互不相关 | 同一份 core 节流后的进度事件，两处各按 selector 订阅（Zustand）；解析结果的节点上带库内状态与任务状态（P5-18，2026-12-23） |
 | 体积估计 `estimateBytes`（Dock 与下载选项对话框共用） | 所选画质、编码、音质的模拟码率 × 时长 | core 的流信息（若可得）或不显示 |
 
 ### 6.2 实现上的经验

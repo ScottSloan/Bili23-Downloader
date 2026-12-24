@@ -35,9 +35,11 @@ pub mod content;
 pub mod error;
 pub mod event;
 pub mod ids;
+pub mod lang;
 pub mod library;
 pub mod link;
 pub mod metadata;
+pub mod notice;
 pub mod parse;
 pub mod quality;
 pub mod select;
@@ -48,42 +50,48 @@ pub mod system;
 pub mod task;
 
 pub use account::{
-    AuthStatus, Captcha, FolderEntry, FolderKind, GeetestResult, QrStart, SizeClass, SmsSent,
+    AuthStatus, Captcha, FolderEntry, FolderKind, FollowEntry, FollowKind, FollowPage,
+    GeetestResult, QrStart, SizeClass, SmsSent,
 };
 pub use content::{
-    Availability, ContentKind, ItemFlags, NamingContext, NodeKind, Resolution, Shape, SourceKind,
+    Availability, ContentKind, ItemAccess, ItemFlags, NamingContext, NodeKind, Resolution, Shape,
+    SourceKind,
 };
 pub use error::{CoreError, ErrorCategory, ErrorCode};
 pub use event::{EVENT_SCHEMA_VERSION, EventClass, EventEnvelope, EventKind, Scope};
 pub use ids::{
-    IdParseError, LoginId, MediaItemId, NodeId, OperationId, SessionId, SourceId, TaskId,
+    IdParseError, LoginId, MediaItemId, NodeId, NoticeId, OperationId, SessionId, SourceId, TaskId,
 };
+pub use lang::Lang;
 pub use library::{
-    AdoptReport, CheckScope, DedupAction, DedupCase, DedupPolicy, FileRole, FileState, FileView,
-    FindMovedReport, ItemDetail, ItemStatus, LibraryListItem, LibraryListQuery, LibraryPage,
-    LookupEntry, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView,
-    VariantKind, VariantProfile, VariantSummary, VariantView,
+    AdoptReport, CheckScope, DedupAction, DedupCase, DedupChoice, DedupPolicy, FileRole, FileState,
+    FileView, FindMovedReport, ItemDetail, ItemStatus, LibraryListItem, LibraryListQuery,
+    LibraryPage, LookupEntry, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome,
+    RevealTarget, RootView, VariantKind, VariantProfile, VariantSummary, VariantView,
 };
 pub use link::{
     AudioRef, BangumiRef, CheeseRef, LinkKind, LinkTarget, ListRef, RecognizedLink, VideoRef,
 };
 pub use metadata::{TagDetail, TagKind, Tags, TagsStatus};
+pub use notice::{Notice, NoticeSeverity};
 pub use parse::{
     LessonIds, PageInfo, ParsedGroup, ParsedItem, ParsedNode, ParsedSource, TargetKey, Uploader,
 };
 pub use quality::{AudioCodec, AudioQuality, VideoCodec, VideoQuality};
 pub use select::{StreamPreference, VideoChoice};
 pub use session::{
-    ExpandPolicy, ItemView, NodeView, Projection, SelectionResult, SessionSnapshot, SessionSummary,
-    SourceState, SourceSummary, TargetState,
+    ExpandPolicy, ExploreStatus, InteractiveState, ItemLibraryState, ItemTaskState, ItemView,
+    NodeView, Projection, SelectionResult, SessionSnapshot, SessionSummary, SourceState,
+    SourceSummary, TargetState,
 };
 pub use source_key::{SourceKey, SourceKeyParseError};
 pub use stream::{
     AudioQualityOption, AudioStream, DeclaredQuality, MediaForm, SelectedStreams, StreamInfo,
-    StreamOptions, StreamSelection, StreamTarget, VideoQualityOption, VideoStream,
+    StreamOptions, StreamSelection, StreamTarget, SubtitleOption, VideoQualityOption, VideoStream,
 };
 pub use system::{
-    CheckStatus, ConfigChange, DoctorCheck, DoctorReport, PathsView, UpdateInfo, VersionInfo,
+    CheckStatus, ConfigChange, ConfigImport, DiagnosticsBundle, DoctorCheck, DoctorReport,
+    LegacyInstall, PathsView, UpdateInfo, VersionInfo,
 };
 pub use task::{
     ConflictDecision, CreateOptions, CreateReport, ExtrasOverride, TaskListQuery, TaskPage,

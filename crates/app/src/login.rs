@@ -3,11 +3,12 @@
 //! 3.0 只有一个活跃账号（P2 清单 Q2）：凭据存在系统凭据库的 `account:{uid}`，当前 uid 记在 `device.json`。
 
 use bili23_api::auth::{self, Captcha, CredentialVault as _, GeetestResult, NavInfo, QrState};
-use bili23_domain::{AuthStatus, FolderEntry, QrStart, SmsSent};
+use bili23_domain::{AuthStatus, FolderEntry, FollowKind, FollowPage, QrStart, SmsSent};
 use bili23_domain::{CoreError, ErrorCode, EventKind, LoginId, Scope};
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
+use crate::session::Viewer;
 use crate::{App, ids, persist};
 
 fn auth_status(n: NavInfo) -> AuthStatus {
@@ -38,7 +39,29 @@ impl App {
         }
     }
 
+    /// 影响条目能否下载的账号状态，取上次得知的。
+    pub(crate) fn viewer(&self) -> Viewer {
+        lock(&self.inner.account)
+            .as_ref()
+            .map_or_else(Viewer::default, |a| Viewer {
+                logged_in: a.logged_in,
+                vip: a.vip,
+            })
+    }
+
+    /// 同 [`App::viewer`]，但有凭据而还没有查过账号时先查一次（CLI 不会主动查）。查不到时按未登录处理。
+    pub(crate) async fn known_viewer(&self) -> Viewer {
+        if lock(&self.inner.account).is_none()
+            && self.inner.api.cookies().credentials().is_some()
+            && let Err(e) = self.login_status().await
+        {
+            tracing::warn!(code = %e.code, dev_message = %e.dev_message, "account status unknown");
+        }
+        self.viewer()
+    }
+
     fn publish_auth(&self, status: &AuthStatus) {
+        *lock(&self.inner.account) = Some(status.clone());
         self.inner.events.publish(
             Self::login_scope(None),
             EventKind::AuthStateChanged,
@@ -54,7 +77,12 @@ impl App {
     pub async fn login_status(&self) -> Result<AuthStatus, CoreError> {
         let (info, raw) = auth::nav(&self.inner.api).await?;
         self.inner.risk.absorb_nav(&self.inner.api, &raw);
-        Ok(auth_status(info))
+        let status = auth_status(info);
+        // 启动后第一次查到、或状态有变化（大会员到期、凭据失效）时通知，解析条目的 `access` 随之更新
+        if lock(&self.inner.account).as_ref() != Some(&status) {
+            self.publish_auth(&status);
+        }
+        Ok(status)
     }
 
     /// 登录账号自己的收藏夹与订阅的收藏夹、合集（`account.folders`；P11、P12）。只查询本人的 uid（ADR-000 R6）。
@@ -64,13 +92,7 @@ impl App {
     ///
     /// 未登录（`AUTH_REQUIRED`）；取收藏夹列表时的网络与接口错误。
     pub async fn account_folders(&self) -> Result<Vec<FolderEntry>, CoreError> {
-        let uid = self
-            .inner
-            .api
-            .cookies()
-            .credentials()
-            .and_then(|c| c.dede_user_id.parse::<u64>().ok())
-            .ok_or_else(|| CoreError::new(ErrorCode::AuthRequired, "not logged in"))?;
+        let uid = self.own_uid()?;
         let api = &self.inner.api;
         let (created, collected) = tokio::join!(
             bili23_api::account::created_folders(api, uid),
@@ -84,6 +106,29 @@ impl App {
         Ok(out)
     }
 
+    /// `account.follows`：登录账号自己的追番或追剧，按页取（`page` 从 1 开始）。
+    ///
+    /// # Errors
+    ///
+    /// 未登录（`AUTH_REQUIRED`）、接口错误。
+    pub async fn account_follows(
+        &self,
+        kind: FollowKind,
+        page: u32,
+    ) -> Result<FollowPage, CoreError> {
+        bili23_api::account::follows(&self.inner.api, self.own_uid()?, kind, page).await
+    }
+
+    /// 登录账号的 uid。
+    fn own_uid(&self) -> Result<u64, CoreError> {
+        self.inner
+            .api
+            .cookies()
+            .credentials()
+            .and_then(|c| c.dede_user_id.parse().ok())
+            .ok_or_else(|| CoreError::new(ErrorCode::AuthRequired, "not logged in"))
+    }
+
     /// 凭据已写进 Cookie 存储之后：存凭据库、记当前账号、取账号信息并发出 `auth.state_changed`。
     async fn finish_login(&self) -> Result<AuthStatus, CoreError> {
         let creds = self.inner.api.cookies().credentials().ok_or_else(|| {
@@ -91,10 +136,15 @@ impl App {
         })?;
         self.inner.vault.put(&creds.dede_user_id, &creds).await?;
         persist::save_device(self);
-        let status = self.login_status().await.unwrap_or(AuthStatus {
+        // 查到账号信息时由 `login_status` 通知；换成同一个账号重新登录也要通知，所以先清掉上次的
+        *lock(&self.inner.account) = None;
+        if let Ok(status) = self.login_status().await {
+            return Ok(status);
+        }
+        let status = AuthStatus {
             logged_in: true,
             ..AuthStatus::default()
-        });
+        };
         self.publish_auth(&status);
         Ok(status)
     }

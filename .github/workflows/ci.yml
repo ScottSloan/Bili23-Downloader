@@ -52,6 +52,32 @@ jobs:
       - name: cargo-deny（许可证、安全公告、禁用 crate、来源）
         run: cargo deny check
 
+  # 前端的类型检查、lint 与译文完整性（P5-16）。不构建，也不跑测试（ADR-009）
+  web:
+    name: web
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: apps/gui/web
+    steps:
+      - uses: actions/checkout@v7
+
+      # pnpm 的版本取 package.json 的 packageManager（corepack），不另装第三方 action
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 安装依赖
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: 类型检查
+        run: pnpm typecheck
+
+      - name: lint 与译文检查
+        run: pnpm lint
+
   test:
     name: test (${{ matrix.os }})
     strategy:

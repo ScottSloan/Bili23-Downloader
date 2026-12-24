@@ -5,16 +5,20 @@
  * - 片段可以在一行内拖动，也可以拖进 / 拖出可选段；目录层可以上下拖动；
  * - 键盘：焦点在片段上时，Ctrl+Shift+左右方向键移动，Delete 删除，回车 / 空格打开变量的设置；
  *
- * 【未接入】变量表、预览、诊断与规则库应调用 core 的 `naming.*` 用例，core 还没有这些用例（P5-04、P5-22，
- * 见 docs/phases/P5-backend-gaps.md）。页面顶部明确提示：这里的规则只在本次运行中保存，下载时 core 使用
- * 内置的默认命名规则（`builtin.<上下文>`）；预览是本地近似渲染。
+ * 规则库、变量目录、校验与预览都来自 core（`naming.*`）；改动先放在编辑稿里，点"保存"才提交。
+ * 可视化视图与文本视图编辑的是同一份 AST，文本由 core 解析和生成。
  *
- * 未实现：跨行拖动片段、FirstOf 容器、文本视图的编辑（只读展示）。
+ * 未实现：跨行拖动片段；FirstOf 在可视化视图里只显示，要在文本视图里改。
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { MessageBar, MessageBarBody, MessageBarTitle } from "@fluentui/react-components";
 import {
   Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
   Divider,
   Dropdown,
   Field,
@@ -30,10 +34,12 @@ import {
   Popover,
   PopoverSurface,
   PopoverTrigger,
+  Spinner,
   Switch,
   Tab,
   TabList,
   Text,
+  Textarea,
   Tooltip,
   makeStyles,
   mergeClasses,
@@ -45,16 +51,14 @@ import {
   ArrowImport20Regular,
   BracesVariable20Regular,
   Code20Regular,
+  Copy20Regular,
   Delete16Regular,
   Delete20Regular,
   Dismiss12Regular,
   Folder20Regular,
   Document20Regular,
   SquareHint20Regular,
-  Star16Filled,
   TextT20Regular,
-  Warning16Filled,
-  Info16Regular,
   DesignIdeas20Regular,
 } from "@fluentui/react-icons";
 import {
@@ -82,27 +86,42 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { motion } from "motion/react";
-import { useNaming, useUi } from "../../store";
+import { naming } from "../../core/api";
+import { errorText } from "../../core/errors";
+import type { Formatter, NamingContext, NamingPreview, NumberAlias, Template } from "../../core/types.gen";
+import { boundContexts, defaultContext, useNaming, useUi } from "../../store";
+import { useSurfaceMotion } from "../../theme/context";
 import { layoutSpring } from "../../theme/motion";
 import {
-  FORMATTER_LABEL,
-  RULE_TYPES,
-  VARIABLES,
+  CONTEXTS,
+  GROUP_LABEL,
+  NUMBER_ALIASES,
+  contextLabel,
+  formatterArg,
+  formatterLabel,
   formattersFor,
-  pickRule,
+  newFormatter,
+  rawLabel,
   ruleName,
-  samplesFor,
+  sampleText,
   segId,
+  toEditor,
+  toRows,
+  toTemplate,
   unavailableReason,
-  type Formatter,
-  type NamingRule,
+  varLabel,
+  type EditableKind,
+  type EditorRule,
   type RuleRow,
   type Segment,
 } from "./rules";
-import { fakeRender, type RenderedRow } from "./fakeRender";
+import { ImportDialog } from "./ImportDialog";
+import { PreviewCard } from "./PreviewCard";
 import { fitListbox } from "../../components/OptionList";
+import { useNotify } from "../../components/notify";
 import { PaneItem, TwoPane } from "../../components/TwoPane";
 import { zhDndA11y } from "../../components/dndA11y";
+import { tr } from "../../i18n";
 
 const useStyles = makeStyles({
   // 侧栏底部的操作：字重与规则条目一致
@@ -200,81 +219,74 @@ const useStyles = makeStyles({
   dropHint: { fontSize: "11px", color: tokens.colorNeutralForeground4, padding: "0 4px" },
   rowLabelDrag: { cursor: "grab", userSelect: "none", touchAction: "none", borderRadius: "var(--b23-r-s)", ":hover": { color: tokens.colorNeutralForeground1 } },
   fmt: { fontSize: "11px", padding: "0 5px", borderRadius: "4px", background: "rgba(127,127,127,.16)", color: tokens.colorNeutralForeground2 },
-  preview: { display: "grid", gap: "10px", padding: "14px", borderRadius: "var(--b23-r-l)", background: "var(--b23-card)", border: "1px solid var(--b23-stroke)" },
-  // 一条路径和它的提示
-  sample: { display: "grid", gap: "2px" },
-  path: { fontFamily: tokens.fontFamilyMonospace, fontSize: "13px", lineHeight: "22px", wordBreak: "break-all" },
-  pVar: { color: "var(--b23-brand-fg)", fontWeight: tokens.fontWeightSemibold },
-  pSan: { background: tokens.colorStatusWarningBackground2, color: tokens.colorStatusWarningForeground2, borderRadius: "3px", padding: "0 2px" },
-  pDrop: { color: tokens.colorNeutralForeground4, fontSize: "11px", padding: "0 2px" },
-  sep: { color: tokens.colorNeutralForeground4, padding: "0 3px" },
-  hint: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: "6px",
-    paddingLeft: "2px",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground3,
-  },
-  hintWarn: { color: tokens.colorStatusWarningForeground1 },
-  code: { fontFamily: tokens.fontFamilyMonospace, fontSize: "13px", padding: "12px 14px", borderRadius: "var(--b23-r-l)", background: tokens.colorNeutralBackground3, wordBreak: "break-all", lineHeight: "22px" },
   srOnly: { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)" },
 });
 
 /** 每层目录的缩进 */
 const INDENT = 24;
 
-const varDef = (name: string) => VARIABLES.find((v) => v.name === name);
+/** 变量目录随规则库一起载入，页面在载入之后才渲染编辑器 */
+const varDef = (name: string) => useNaming.getState().variables.find((v) => v.name === name);
 
-/** 弹窗里每种格式的参数：名称、单位、读屏名称、初始值；digits 表示只能填数字，最多几位 */
-const FORMATTER_FIELD: Record<Formatter["kind"], { label: string; unit?: string; aria: string; initial: string; digits?: number }> = {
-  pad: { label: "补零到", unit: "位", aria: "补零到的位数", initial: "2", digits: 2 },
-  truncate: { label: "最多", unit: "字", aria: "最多保留的字数", initial: "40", digits: 3 },
-  date: { label: "日期格式", aria: "日期格式", initial: "YYYY-MM-DD" },
-  default: { label: "为空时用", aria: "变量为空时使用的文字", initial: "未知" },
+/** 弹窗里能编辑的参数：名称、单位、读屏名称；digits 表示只能填数字，最多几位 */
+const FORMATTER_FIELD: Record<EditableKind, { label: string; unit?: string; aria: string; digits?: number }> = {
+  pad: { label: tr`补零到`, unit: tr`位`, aria: tr`补零到的位数`, digits: 2 },
+  truncate: { label: tr`最多`, unit: tr`字`, aria: tr`最多保留的字数`, digits: 3 },
+  date: { label: tr`日期格式`, aria: tr`日期格式` },
+  default: { label: tr`为空时用`, aria: tr`变量为空时使用的文字` },
 };
+
+/** 输入框里的值 ↔ 格式的参数；数字清空时记为 0，显示为空 */
+function fieldValue(f: Formatter): string {
+  if (f.type === "pad") return f.width ? String(f.width) : "";
+  if (f.type === "truncate") return f.max ? String(f.max) : "";
+  return formatterArg(f);
+}
+function withValue(f: Formatter, v: string): Formatter {
+  const n = Number(v.replace(/[^0-9]/g, ""));
+  switch (f.type) {
+    case "pad":
+      return { ...f, width: n };
+    case "truncate":
+      return { ...f, max: n };
+    case "date":
+      return { ...f, pattern: v };
+    case "default":
+      return { ...f, text: v };
+    default:
+      return f;
+  }
+}
 
 /** 新插入的变量片段；时间变量必须有日期格式，插入时就带上 */
 const newVar = (name: string): Segment => ({
   id: segId(),
   type: "var",
   name,
-  formatters: varDef(name)?.type === "time" ? [{ kind: "date", arg: FORMATTER_FIELD.date.initial }] : [],
+  formatters: varDef(name)?.type === "time" ? [newFormatter("date")] : [],
 });
 
-/** 当前规则适用的类型，用来判断变量能不能用 */
-const RuleTypeCtx = createContext("全部类型");
+/** 按哪个类型判断变量能不能用；与预览的类型一致 */
+const RuleTypeCtx = createContext<NamingContext>("normal");
+
+/** "编号"变量指向哪个序号，是整条规则的选项 */
+const NumberCtx = createContext<{ value: NumberAlias; set: (v: NumberAlias) => void }>({ value: "order", set: () => {} });
 
 /** 片段的读屏名字 */
 function segName(seg?: Segment): string {
-  if (!seg) return "片段";
-  if (seg.type === "var") return `“${varDef(seg.name)?.label ?? seg.name}”片段`;
-  if (seg.type === "text") return `文字“${seg.value}”`;
-  return "可选段";
-}
-
-/** AST → 文本语法（草案 02 §9），只读展示 */
-function segToText(seg: Segment): string {
-  if (seg.type === "text") return seg.value.replace(/([<>[\]|/\\])/g, "\\$1");
-  if (seg.type === "var") return `{${seg.name}${seg.formatters.map((f) => `|${f.kind}${f.arg ? `:${f.arg}` : ""}`).join("")}}`;
-  return `<${seg.children.map(segToText).join("")}>`;
-}
-function ruleToText(rule: NamingRule): string {
-  return rule.rows
-    .map((r, i) => {
-      const body = r.segments.map(segToText).join("");
-      const last = i === rule.rows.length - 1;
-      return r.optional && !last ? `<${body}/>` : body + (last ? "" : "/");
-    })
-    .join("");
+  if (!seg) return tr`片段`;
+  if (seg.type === "var") return tr`“${varLabel(seg.name)}”片段`;
+  if (seg.type === "text") return tr`文字“${seg.value}”`;
+  if (seg.type === "raw") return rawLabel(seg.fragment);
+  return tr`可选段`;
 }
 
 function FormatterEditor({ seg, onChange }: { seg: Extract<Segment, { type: "var" }>; onChange: (s: Segment) => void }) {
   const def = varDef(seg.name);
   const reason = unavailableReason(def, useContext(RuleTypeCtx));
+  const number = useContext(NumberCtx);
   const box = useRef<HTMLDivElement>(null);
-  const addable = formattersFor(def).filter((k) => !seg.formatters.some((f) => f.kind === k));
+  const addable = formattersFor(def?.type).filter((k) => !seg.formatters.some((f) => f.type === k));
   const set = (i: number, f: Formatter | null) => {
     const fs = [...seg.formatters];
     if (f) fs[i] = f;
@@ -286,9 +298,10 @@ function FormatterEditor({ seg, onChange }: { seg: Extract<Segment, { type: "var
   return (
     <div ref={box} style={{ display: "grid", gap: 10, width: 280 }}>
       <div>
-        <Text weight="semibold">{def?.label ?? seg.name}</Text>
+        <Text weight="semibold">{varLabel(seg.name)}</Text>
         <Text size={200} block style={{ color: tokens.colorNeutralForeground3 }}>
-          {`{${seg.name}}`} · 示例：{def?.example}
+          {`{${seg.name}}`}
+          {def && tr` · 示例：${sampleText(def)}`}
         </Text>
         {reason && (
           <Text size={200} block style={{ color: tokens.colorStatusWarningForeground1 }}>
@@ -296,25 +309,47 @@ function FormatterEditor({ seg, onChange }: { seg: Extract<Segment, { type: "var
           </Text>
         )}
       </div>
+      {seg.name === "number" && (
+        <Field label={tr`编号取自`} hint={tr`对整条规则生效`} size="small">
+          <Dropdown
+            {...fitListbox}
+            size="small"
+            value={NUMBER_ALIASES.find(([v]) => v === number.value)?.[1]}
+            selectedOptions={[number.value]}
+            onOptionSelect={(_, d) => d.optionValue && number.set(d.optionValue as NumberAlias)}
+            style={{ minWidth: 0 }}
+          >
+            {NUMBER_ALIASES.map(([v, label]) => (
+              <Option key={v} value={v}>
+                {label}
+              </Option>
+            ))}
+          </Dropdown>
+        </Field>
+      )}
       <Divider />
       <Text size={200} weight="semibold">
-        格式化
+        {tr`格式化`}
       </Text>
       {seg.formatters.map((f, i) => {
-        const field = FORMATTER_FIELD[f.kind];
+        const field = f.type in FORMATTER_FIELD ? FORMATTER_FIELD[f.type as EditableKind] : undefined;
         return (
-          <div key={f.kind} data-fmt={f.kind} style={{ display: "grid", gridTemplateColumns: "52px minmax(0,1fr) auto", gap: 6, alignItems: "center" }}>
-            <Text size={200}>{field.label}</Text>
-            <Input
-              size="small"
-              style={{ minWidth: 0 }}
-              value={f.arg}
-              onChange={(_, d) => set(i, { ...f, arg: field.digits ? d.value.replace(/[^0-9]/g, "") : d.value })}
-              inputMode={field.digits ? "numeric" : undefined}
-              maxLength={field.digits}
-              contentAfter={field.unit}
-              aria-label={field.aria}
-            />
+          <div key={i} data-fmt={f.type} style={{ display: "grid", gridTemplateColumns: "52px minmax(0,1fr) auto", gap: 6, alignItems: "center" }}>
+            <Text size={200}>{field?.label ?? formatterLabel(f.type)}</Text>
+            {field ? (
+              <Input
+                size="small"
+                style={{ minWidth: 0 }}
+                value={fieldValue(f)}
+                onChange={(_, d) => set(i, withValue(f, d.value))}
+                inputMode={field.digits ? "numeric" : undefined}
+                maxLength={field.digits}
+                contentAfter={field.unit}
+                aria-label={field.aria}
+              />
+            ) : (
+              <Text size={200}>{formatterArg(f)}</Text>
+            )}
             <Button
               size="small"
               appearance="subtle"
@@ -323,7 +358,7 @@ function FormatterEditor({ seg, onChange }: { seg: Extract<Segment, { type: "var
                 set(i, null);
                 focusOn("[data-add]");
               }}
-              aria-label={`移除${FORMATTER_LABEL[f.kind]}`}
+              aria-label={tr`移除${formatterLabel(f.type)}`}
             />
           </div>
         );
@@ -337,11 +372,11 @@ function FormatterEditor({ seg, onChange }: { seg: Extract<Segment, { type: "var
               size="small"
               icon={<Add16Regular />}
               onClick={() => {
-                onChange({ ...seg, formatters: [...seg.formatters, { kind: k, arg: FORMATTER_FIELD[k].initial }] });
+                onChange({ ...seg, formatters: [...seg.formatters, newFormatter(k)] });
                 focusOn(`[data-fmt="${k}"] input`);
               }}
             >
-              {FORMATTER_LABEL[k]}
+              {formatterLabel(k)}
             </Button>
           ))}
         </div>
@@ -376,7 +411,7 @@ function SortableChip({ seg, onChange, onRemove }: { seg: Segment; onChange: (s:
     ...attributes,
     ...listeners,
     "data-seg": seg.id,
-    "aria-roledescription": "可拖动的片段",
+    "aria-roledescription": tr`可拖动的片段`,
     "aria-keyshortcuts": "Control+Shift+ArrowLeft Control+Shift+ArrowRight Delete",
     onKeyDown: (e: React.KeyboardEvent) => {
       // 只处理焦点就在这个片段上的按键：弹窗、输入框、内层片段里的按键也会冒泡上来，不归这一层管
@@ -412,7 +447,7 @@ function SortableChip({ seg, onChange, onRemove }: { seg: Segment; onChange: (s:
           <span aria-hidden className={s.textMirror}>
             {seg.value || " "}
           </span>
-          <input className={s.textInput} size={1} value={seg.value} onChange={(e) => onChange({ ...seg, value: e.target.value })} aria-label="文字内容" />
+          <input className={s.textInput} size={1} value={seg.value} onChange={(e) => onChange({ ...seg, value: e.target.value })} aria-label={tr`文字内容`} />
         </span>
         {removeBtn}
       </motion.span>
@@ -429,12 +464,22 @@ function SortableChip({ seg, onChange, onRemove }: { seg: Segment; onChange: (s:
         role="group"
         aria-label={segName(seg)}
       >
-        <Tooltip content="里面任意一个变量为空时，整段省略" relationship="description">
-          <span style={{ fontSize: 11, color: tokens.colorNeutralForeground3 }}>可选</span>
+        <Tooltip content={tr`里面任意一个变量为空时，整段省略`} relationship="description">
+          <span style={{ fontSize: 11, color: tokens.colorNeutralForeground3 }}>{tr`可选`}</span>
         </Tooltip>
         <span onPointerDown={(e) => e.stopPropagation() /* 拖里面的片段时不带动整个可选段 */}>
           <ChipList containerId={seg.id} compact segments={seg.children} onChange={(children) => onChange({ ...seg, children })} />
         </span>
+        {removeBtn}
+      </motion.span>
+    );
+
+  if (seg.type === "raw")
+    return (
+      <motion.span ref={setNodeRef} style={style} {...layoutProps} className={mergeClasses("b23-chip", s.chip, s.focusRing, s.chipOpt)} {...drag} role="group" aria-label={segName(seg)}>
+        <Tooltip content={tr`在“文本”视图里修改`} relationship="description">
+          <span>{rawLabel(seg.fragment)}</span>
+        </Tooltip>
         {removeBtn}
       </motion.span>
     );
@@ -446,10 +491,10 @@ function SortableChip({ seg, onChange, onRemove }: { seg: Segment; onChange: (s:
       <PopoverTrigger disableButtonEnhancement>
         <motion.span ref={setNodeRef} style={style} {...layoutProps} className={mergeClasses("b23-chip", s.chip, s.focusRing, s.chipVar, off && s.chipUnavailable)} {...drag}>
           <BracesVariable20Regular className={mergeClasses(s.varIcon, off && s.varIconOff)} />
-          {def?.label ?? seg.name}
+          {varLabel(seg.name)}
           {seg.formatters.map((f, i) => (
             <span key={i} className={s.fmt}>
-              {FORMATTER_LABEL[f.kind]} {f.arg}
+              {formatterLabel(f.type)} {formatterArg(f)}
             </span>
           ))}
           {removeBtn}
@@ -487,7 +532,7 @@ function ChipList({ containerId, segments, onChange, compact, tail }: { containe
             onRemove={() => onChange(segments.filter((_, j) => j !== i))}
           />
         ))}
-        {compact && !segments.length && <span className={s.dropHint}>拖入片段</span>}
+        {compact && !segments.length && <span className={s.dropHint}>{tr`拖入片段`}</span>}
         {tail}
       </span>
     </SortableContext>
@@ -499,11 +544,12 @@ function ChipPreview({ seg }: { seg: Segment }) {
   const s = useStyles();
   const ruleType = useContext(RuleTypeCtx);
   if (seg.type === "text") return <span className={mergeClasses(s.chip, s.chipText, s.chipLifted)}>{seg.value || " "}</span>;
+  if (seg.type === "raw") return <span className={mergeClasses(s.chip, s.chipOpt, s.chipLifted)}>{rawLabel(seg.fragment)}</span>;
   if (seg.type === "optional")
     return (
       <span className={mergeClasses(s.chip, s.chipOpt, s.chipLifted)}>
-        <span style={{ fontSize: 11, color: tokens.colorNeutralForeground3 }}>可选</span>
-        {seg.children.map((c) => (c.type === "var" ? (varDef(c.name)?.label ?? c.name) : c.type === "text" ? c.value : "…")).join("")}
+        <span style={{ fontSize: 11, color: tokens.colorNeutralForeground3 }}>{tr`可选`}</span>
+        {seg.children.map((c) => (c.type === "var" ? varLabel(c.name) : c.type === "text" ? c.value : "…")).join("")}
       </span>
     );
   const def = varDef(seg.name);
@@ -511,10 +557,10 @@ function ChipPreview({ seg }: { seg: Segment }) {
   return (
     <span className={mergeClasses(s.chip, s.chipVar, off && s.chipUnavailable, s.chipLifted)}>
       <BracesVariable20Regular className={mergeClasses(s.varIcon, off && s.varIconOff)} />
-      {def?.label ?? seg.name}
+      {varLabel(seg.name)}
       {seg.formatters.map((f, i) => (
         <span key={i} className={s.fmt}>
-          {FORMATTER_LABEL[f.kind]} {f.arg}
+          {formatterLabel(f.type)} {formatterArg(f)}
         </span>
       ))}
     </span>
@@ -682,22 +728,22 @@ function RowChips({ segments, onChange }: { segments: Segment[]; onChange: (segs
     const beside = list[i + dir];
     const rest = list.filter((x) => x.id !== id);
     let next: Segment[];
-    let how = "移到了";
+    let how = tr`移到了`;
     if (beside?.type === "optional" && item.type !== "optional") {
       // 从左边进放在开头，从右边进放在末尾
       next = withChildren(rest, beside.id, dir > 0 ? [item, ...beside.children] : [...beside.children, item]);
-      how = "移进了可选段，排在";
+      how = tr`移进了可选段，排在`;
     } else if (beside) {
       next = withChildren(segs, from, arrayMove(list, i, i + dir));
     } else if (from !== ROOT) {
       const outer = withChildren(segs, from, rest);
       const at = outer.findIndex((x) => x.id === from) + (dir > 0 ? 1 : 0);
       next = [...outer.slice(0, at), item, ...outer.slice(at)];
-      how = "移出了可选段，排在";
+      how = tr`移出了可选段，排在`;
     } else return;
     commit(next);
     const now = childrenOf(next, findContainer(next, id) ?? ROOT);
-    setAnnounce(`${segName(item)}${how}第 ${now.findIndex((x) => x.id === id) + 1} 个，共 ${now.length} 个`);
+    setAnnounce(tr`${segName(item)}${how}第 ${now.findIndex((x) => x.id === id) + 1} 个，共 ${now.length} 个`);
     focusSeg(id);
   };
 
@@ -710,7 +756,7 @@ function RowChips({ segments, onChange }: { segments: Segment[]; onChange: (segs
     const i = list.findIndex((x) => x.id === id);
     const rest = list.filter((x) => x.id !== id);
     commit(withChildren(segs, from, rest));
-    setAnnounce(`删除了${segName(list[i])}`);
+    setAnnounce(tr`删除了${segName(list[i])}`);
     focusSeg((list[i + 1] ?? list[i - 1])?.id ?? (from === ROOT ? undefined : from));
   };
 
@@ -718,7 +764,7 @@ function RowChips({ segments, onChange }: { segments: Segment[]; onChange: (segs
   return (
     <DndContext
       sensors={sensors}
-      accessibility={zhDndA11y("这个片段", (id) => segName(find(segments, String(id))), "按住鼠标拖动可以移动片段；用键盘时按 Ctrl+Shift+左右方向键移动当前片段，按 Delete 删除。")}
+      accessibility={zhDndA11y(tr`这个片段`, (id) => segName(find(segments, String(id))), tr`按住鼠标拖动可以移动片段；用键盘时按 Ctrl+Shift+左右方向键移动当前片段，按 Delete 删除。`)}
       collisionDetection={collision}
       onDragStart={(e) => setActiveId(String(e.active.id))}
       onDragOver={tryMove}
@@ -755,40 +801,40 @@ function RowChips({ segments, onChange }: { segments: Segment[]; onChange: (segs
 
 function InsertMenu({ ref, onInsert }: { ref?: React.Ref<HTMLButtonElement>; onInsert: (seg: Segment) => void }) {
   const ruleType = useContext(RuleTypeCtx);
-  const groups = [...new Set(VARIABLES.map((v) => v.group))];
+  const variables = useNaming((x) => x.variables);
+  const groups = [...new Set(variables.map((v) => v.group))];
   return (
     <Menu hasIcons>
       <MenuTrigger disableButtonEnhancement>
         <Button ref={ref} size="small" appearance="subtle" icon={<Add20Regular />}>
-          插入
+          {tr`插入`}
         </Button>
       </MenuTrigger>
       <MenuPopover style={{ maxHeight: 420, overflow: "auto" }}>
         <MenuList>
           <MenuItem icon={<TextT20Regular />} onClick={() => onInsert({ id: segId(), type: "text", value: " - " })}>
-            文字
+            {tr`文字`}
           </MenuItem>
           <MenuItem
             icon={<SquareHint20Regular />}
-            subText="变量为空时，整段省略"
+            subText={tr`变量为空时，整段省略`}
             onClick={() => onInsert({ id: segId(), type: "optional", children: [{ id: segId(), type: "text", value: " - " }] })}
           >
-            可选段
+            {tr`可选段`}
           </MenuItem>
           {groups.map((g) => (
             <MenuGroup key={g}>
-              <MenuGroupHeader>{g}</MenuGroupHeader>
-              {VARIABLES.filter((v) => v.group === g).map((v) => {
+              <MenuGroupHeader>{GROUP_LABEL[g]}</MenuGroupHeader>
+              {variables.filter((v) => v.group === g).map((v) => {
                 const reason = unavailableReason(v, ruleType);
                 return (
                   <MenuItem
                     key={v.name}
                     onClick={() => onInsert(newVar(v.name))}
-                    secondaryContent={reason ?? v.example}
+                    secondaryContent={reason ?? sampleText(v)}
                     style={reason ? { color: tokens.colorNeutralForeground4 } : undefined}
-                    icon={v.recommended ? <Star16Filled color="var(--b23-accent2)" aria-label="推荐" title="推荐" /> : undefined}
                   >
-                    {v.label}
+                    {varLabel(v.name)}
                   </MenuItem>
                 );
               })}
@@ -809,9 +855,9 @@ function RuleRowCard({ row, index, last, onChange, onRemove }: { row: RuleRow; i
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.id, disabled: last });
   const [tip, setTip] = useState(false);
   const label = (
-    <span className={mergeClasses(s.rowLabel, !last && s.rowLabelDrag, !last && s.focusRing)} {...(last ? {} : { ...attributes, ...listeners, "aria-roledescription": "可拖动的目录层" })}>
+    <span className={mergeClasses(s.rowLabel, !last && s.rowLabelDrag, !last && s.focusRing)} {...(last ? {} : { ...attributes, ...listeners, "aria-roledescription": tr`可拖动的目录层` })}>
       {last ? <Document20Regular /> : <Folder20Regular />}
-      {last ? "文件名" : `第 ${index + 1} 层目录`}
+      {last ? tr`文件名` : tr`第 ${index + 1} 层目录`}
     </span>
   );
   return (
@@ -831,7 +877,7 @@ function RuleRowCard({ row, index, last, onChange, onRemove }: { row: RuleRow; i
         label
       ) : (
         // 拖动中指针一直在标签上，不让提示挡着
-        <Tooltip content="拖动调整层级" relationship="description" visible={tip && !isDragging} onVisibleChange={(_, d) => setTip(d.visible)}>
+        <Tooltip content={tr`拖动调整层级`} relationship="description" visible={tip && !isDragging} onVisibleChange={(_, d) => setTip(d.visible)}>
           {label}
         </Tooltip>
       )}
@@ -840,12 +886,12 @@ function RuleRowCard({ row, index, last, onChange, onRemove }: { row: RuleRow; i
       </div>
       <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
         {!last && (
-          <Tooltip content="这一层里任意一个变量为空时，不创建这层目录" relationship="description">
-            <Switch checked={row.optional} onChange={(_, d) => onChange({ ...row, optional: d.checked })} label="可选" />
+          <Tooltip content={tr`这一层里任意一个变量为空时，不创建这层目录`} relationship="description">
+            <Switch checked={row.optional} onChange={(_, d) => onChange({ ...row, optional: d.checked })} label={tr`可选`} />
           </Tooltip>
         )}
         {!last && (
-          <Tooltip content="删除这一层" relationship="label">
+          <Tooltip content={tr`删除这一层`} relationship="label">
             <Button size="small" appearance="subtle" icon={<Delete16Regular />} onClick={onRemove} data-remove-row />
           </Tooltip>
         )}
@@ -854,65 +900,126 @@ function RuleRowCard({ row, index, last, onChange, onRemove }: { row: RuleRow; i
   );
 }
 
-interface HintText {
-  level: "warn" | "info";
-  text: string;
+/** 预览与校验：停止改动 150ms 后请求，只采用最后一次的结果 */
+function usePreview(rule: EditorRule | undefined, context: NamingContext) {
+  const [preview, setPreview] = useState<NamingPreview | null>(null);
+  const notify = useNotify();
+  useEffect(() => {
+    if (!rule) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      naming
+        .preview(toTemplate(rule.rows), rule.options, [context])
+        .then((p) => alive && setPreview(p))
+        .catch((e: unknown) => alive && notify.error(e, tr`预览失败`));
+    }, 150);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+    // rule 来自 store 或 useMemo，内容不变时引用不变
+  }, [rule, context, notify]);
+  return preview;
 }
 
-/** 去重后逐个加引号连起来，例如 “集数”“季序号” */
-const quoted = (xs: (string | undefined)[]) =>
-  [...new Set(xs)]
-    .filter(Boolean)
-    .map((x) => `“${x}”`)
-    .join("");
-
-/** 一条预览路径的提示：哪些字符被替换、哪些变量为空、省略了哪几层目录 */
-function hintsOf(rows: RenderedRow[], rule: NamingRule): HintText[] {
-  const out: HintText[] = [];
-  const shown = rows.filter((r) => !r.omitted).flatMap((r) => r.pieces);
-  const chars = quoted(shown.map((p) => p.from));
-  if (chars) out.push({ level: "info", text: `${chars}不能用在文件名中，已替换为“_”` });
-  // 这个类型根本没有的变量由页面统一提示一次，不在每条路径下重复
-  const empty = quoted(shown.map((p) => (p.emptyVar && !unavailableReason(varDef(p.emptyVar), rule.appliesTo) ? varDef(p.emptyVar)?.label : undefined)));
-  if (empty) out.push({ level: "warn", text: `${empty}为空，对应位置留空；放进可选段可以一起省略` });
-  rows.forEach((r, i) => {
-    // 还没有放片段的层不用提示
-    if (!r.omitted || !rule.rows[i].segments.length) return;
-    const vars = quoted(r.pieces.map((p) => (p.emptyVar ? varDef(p.emptyVar)?.label : undefined)));
-    out.push({ level: "info", text: vars ? `${vars}为空，已省略第 ${i + 1} 层目录` : `第 ${i + 1} 层目录为空，已省略` });
-  });
-  return out;
-}
-
-function Hint({ level, text }: HintText) {
-  const s = useStyles();
-  const Icon = level === "warn" ? Warning16Filled : Info16Regular;
+/** 文本视图：core 解析成功后写回编辑稿，解析不了时在下方指出位置 */
+function TextView({ rule, text, onChange, onValid }: { rule: EditorRule; text: string; onChange: (t: Template) => void; onValid: (ok: boolean) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
+  const input = (v: string) => {
+    setTyped(v);
+    // 解析有结果之前不让保存，否则存下的会是上一次的内容
+    onValid(false);
+    const n = ++latest.current;
+    naming
+      .parseText(v)
+      .then((t) => {
+        if (n !== latest.current) return;
+        setError(null);
+        onValid(true);
+        onChange(t);
+      })
+      .catch((e: unknown) => n === latest.current && setError(errorText(e)));
+  };
+  // 离开文本视图时，没有解析成功的文字作废，编辑稿仍是最后一次有效的内容
+  useEffect(
+    () => () => {
+      latest.current++;
+      onValid(true);
+    },
+    [onValid],
+  );
   return (
-    <div className={mergeClasses(s.hint, level === "warn" && s.hintWarn)}>
-      <Icon style={{ flexShrink: 0 }} />
-      {text}
-    </div>
+    <Field validationMessage={error ?? undefined} validationState={error ? "error" : "none"} hint={tr`{变量|格式}，<可选段>，[选项1|选项2]，用 / 分隔文件夹`}>
+      <Textarea
+        aria-label={tr`规则文本`}
+        value={typed ?? text}
+        readOnly={rule.builtin}
+        onChange={(_, d) => input(d.value)}
+        resize="vertical"
+        spellCheck={false}
+        textarea={{ style: { fontFamily: tokens.fontFamilyMonospace, minHeight: 72 } }}
+      />
+    </Field>
   );
 }
 
 export function NamingPage() {
+  const load = useNaming((x) => x.load);
+  const ready = useNaming((x) => !!x.book);
+  const [error, setError] = useState<string | null>(null);
+  const reload = () => {
+    setError(null);
+    load().catch((e: unknown) => setError(errorText(e)));
+  };
+  useEffect(reload, [load]);
+  if (ready) return <RuleEditor />;
+  return (
+    <TwoPane title={tr`命名规则`} sideLabel={tr`规则库`} back={{ label: tr`设置`, onClick: () => useUi.getState().setPage("settings") }} side={null}>
+      {error ? (
+        <div style={{ display: "grid", gap: 12, justifyItems: "start" }}>
+          <Text>{tr`读取命名规则失败：${error}`}</Text>
+          <Button onClick={reload}>{tr`重试`}</Button>
+        </div>
+      ) : (
+        <Spinner size="small" label={tr`正在读取命名规则…`} />
+      )}
+    </TwoPane>
+  );
+}
+
+function RuleEditor() {
   const s = useStyles();
-  const rules = useNaming((x) => x.rules);
+  const notify = useNotify();
+  const surfaceMotion = useSurfaceMotion();
+  const book = useNaming((x) => x.book)!;
+  const drafts = useNaming((x) => x.drafts);
   const activeId = useNaming((x) => x.activeId);
-  const setActive = useNaming((x) => x.setActive);
-  const update = useNaming((x) => x.update);
-  const add = useNaming((x) => x.add);
-  const remove = useNaming((x) => x.remove);
-  const rule = rules.find((r) => r.id === activeId) ?? rules[0];
+  const { setActive, edit, discard, create, save, remove, bind } = useNaming.getState();
+
+  const saved = book.rules.find((r) => r.rule.id === activeId) ?? book.rules[0];
+  const base = useMemo(() => toEditor(saved), [saved]);
+  const rule = drafts[activeId] ?? base;
+  const dirty = !!drafts[rule.id];
+  const update = (r: EditorRule) => !r.builtin && edit(r);
+
   const [mode, setMode] = useState<"visual" | "text">("visual");
+  const [importOpen, setImportOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [textValid, setTextValid] = useState(true);
+  // 预览的类型跟着规则走，手动选过的只对这条规则有效
+  const [picked, setPicked] = useState<{ id: string; context: NamingContext } | null>(null);
+  const context = picked?.id === rule.id ? picked.context : defaultContext(book, rule.id);
+  const preview = usePreview(rule, context);
+  const bound = boundContexts(book, rule.id);
+
   const nameInput = useRef<HTMLInputElement>(null);
   const addRowBtn = useRef<HTMLButtonElement>(null);
-  // 在下载选项里保存过的选择也算数：标"默认"的就是现在下载这个类型时用的那一条
-  const ruleByKind = useNaming((x) => x.ruleByKind);
-  const isDefault = (r: NamingRule) => r.appliesTo !== "全部类型" && pickRule(rules, r.appliesTo, ruleByKind).id === r.id;
 
-  const create = () => {
-    add({ id: segId(), name: "新规则", appliesTo: "全部类型", isDefault: false, rows: [{ id: segId(), optional: false, segments: [newVar("leaf_title")] }] });
+  const startNew = (name: string, rows: RuleRow[], options: EditorRule["options"] = {}) => {
+    create(name, { rows, options });
     setMode("visual");
     // 新建后先起名字
     setTimeout(() => {
@@ -920,13 +1027,17 @@ export function NamingPage() {
       nameInput.current?.select();
     }, 0);
   };
-  const removeRule = () => {
-    remove(rule.id);
-    // 删除按钮可能随之消失，焦点放到侧栏中新的当前规则上
-    setTimeout(() => document.querySelector<HTMLElement>('nav[aria-label="规则库"] [aria-current="true"]')?.focus(), 0);
+  const focusActiveRule = () => setTimeout(() => document.querySelector<HTMLElement>('main nav [aria-current="true"]')?.focus(), 0);
+  const run = async (what: string, f: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      notify.error(e, what);
+    } finally {
+      setBusy(false);
+    }
   };
-  // 一个类型只有一条默认规则：改到已经有默认规则的类型时不抢它的位置，没有时由 store 补上
-  const setType = (type: string) => type !== rule.appliesTo && update({ ...rule, appliesTo: type, isDefault: false });
 
   const setRow = (i: number, row: RuleRow) => update({ ...rule, rows: rule.rows.map((r, j) => (j === i ? row : r)) });
   const removeRow = (i: number) => {
@@ -949,160 +1060,190 @@ export function NamingPage() {
     update({ ...rule, rows: [...arrayMove(dirs, i, j), rule.rows[rule.rows.length - 1]] });
   };
 
-  const samples = useMemo(() => samplesFor(rule.appliesTo).map((sm) => fakeRender(rule, sm)), [rule]);
-  // 规则里用了、但适用的类型没有的变量
-  const unavailable = useMemo(() => {
-    const segs = rule.rows.flatMap((r) => r.segments.flatMap((sg) => (sg.type === "optional" ? sg.children : [sg])));
-    return [...new Set(segs.map((sg) => (sg.type === "var" ? unavailableReason(varDef(sg.name), rule.appliesTo) : undefined)))].filter((x) => x !== undefined);
-  }, [rule]);
+  const number = { value: (rule.options.number ?? "order") as NumberAlias, set: (v: NumberAlias) => update({ ...rule, options: { ...rule.options, number: v } }) };
+
+  const paneItem = (id: string, name: string) => {
+    const used = boundContexts(book, id);
+    const note = [used.length ? tr`用于${used.map(contextLabel).join(tr`、`)}` : "", drafts[id] ? tr`未保存` : ""].filter(Boolean).join(" · ");
+    return (
+      <PaneItem key={id} active={id === rule.id} onClick={() => setActive(id)}>
+        <span style={{ display: "grid", gap: 2 }}>
+          <span>{ruleName(id, name)}</span>
+          {note && (
+            <Text size={200} weight="regular" style={{ color: tokens.colorNeutralForeground3 }}>
+              {note}
+            </Text>
+          )}
+        </span>
+      </PaneItem>
+    );
+  };
+  const heading = (text: string) => (
+    <Text size={200} weight="semibold" style={{ padding: "8px 12px 4px", color: tokens.colorNeutralForeground3 }}>
+      {text}
+    </Text>
+  );
+  const custom = book.rules.filter((r) => !r.builtin);
+  const unsaved = Object.values(drafts).filter((d) => d.isNew);
 
   return (
     <TwoPane
-      title="命名规则"
-      sideLabel="规则库"
-      back={{ label: "设置", onClick: () => useUi.getState().setPage("settings") }}
+      title={tr`命名规则`}
+      sideLabel={tr`规则库`}
+      back={{ label: tr`设置`, onClick: () => useUi.getState().setPage("settings") }}
       contentClassName={s.main}
       side={
         <>
-          {rules.map((r) => (
-            <PaneItem key={r.id} active={r.id === rule.id} onClick={() => setActive(r.id)}>
-              <span style={{ display: "grid", gap: 2 }}>
-                <span>{ruleName(r)}</span>
-                <Text size={200} weight="regular" style={{ color: tokens.colorNeutralForeground3 }}>
-                  {r.appliesTo}
-                  {isDefault(r) ? " · 默认" : ""}
-                </Text>
-              </span>
-            </PaneItem>
-          ))}
-          <Button appearance="subtle" icon={<Add20Regular />} className={s.sideAction} style={{ marginTop: 6 }} onClick={create}>
-            新建规则
+          {custom.length + unsaved.length > 0 && heading(tr`我的规则`)}
+          {custom.map((r) => paneItem(r.rule.id, drafts[r.rule.id]?.name ?? r.rule.name))}
+          {unsaved.map((d) => paneItem(d.id, d.name))}
+          <Button
+            appearance="subtle"
+            icon={<Add20Regular />}
+            className={s.sideAction}
+            onClick={() => startNew(tr`新规则`, [{ id: segId(), optional: false, segments: [newVar("leaf_title")] }])}
+          >
+            {tr`新建规则`}
           </Button>
-          <Button appearance="subtle" icon={<ArrowImport20Regular />} className={s.sideAction} disabled>
-            从 2.x 规则转换…
+          <Button appearance="subtle" icon={<ArrowImport20Regular />} className={s.sideAction} onClick={() => setImportOpen(true)}>
+            {tr`从 2.x 规则转换…`}
           </Button>
+          {heading(tr`内置规则`)}
+          {book.rules.filter((r) => r.builtin).map((r) => paneItem(r.rule.id, r.rule.name))}
         </>
       }
     >
-      <MessageBar intent="warning" layout="multiline">
-        <MessageBarBody>
-          <MessageBarTitle>命名规则还没有接入下载</MessageBarTitle>
-          这里编辑的规则只在本次运行中保存，预览是近似效果；下载时使用内置的默认命名规则。
-        </MessageBarBody>
-      </MessageBar>
       <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
         {/* 窗口窄时由名称让出宽度，这一行不折行 */}
-        <Field label="规则名称" style={{ flex: "1 1 160px", minWidth: 0, maxWidth: 320 }}>
-          <Input ref={nameInput} value={rule.name} onChange={(_, d) => update({ ...rule, name: d.value })} />
+        <Field label={tr`规则名称`} style={{ flex: "1 1 140px", minWidth: 0, maxWidth: 280 }}>
+          <Input ref={nameInput} value={rule.builtin ? ruleName(rule.id, rule.name) : rule.name} readOnly={rule.builtin} onChange={(_, d) => update({ ...rule, name: d.value })} />
         </Field>
-        <Field label="用于">
+        <Field label={tr`下载时用于`}>
+          {/* 一个类型只用一条规则：在这里选上，就不再用原来那条；取消则改回内置规则 */}
           <Dropdown
             {...fitListbox}
-            value={rule.appliesTo}
-            selectedOptions={[rule.appliesTo]}
-            onOptionSelect={(_, d) => d.optionValue && setType(d.optionValue)}
-            style={{ minWidth: 0, width: 140 }}
+            multiselect
+            disabled={rule.isNew || busy}
+            placeholder={rule.isNew ? tr`保存后可以设置` : tr`没有在用`}
+            value={bound.map(contextLabel).join(tr`、`)}
+            selectedOptions={bound}
+            onOptionSelect={(_, d) => {
+              const c = d.optionValue as NamingContext | undefined;
+              if (c) void run(tr`设置失败`, () => bind(c, d.selectedOptions.includes(c) ? rule.id : null));
+            }}
+            style={{ minWidth: 0, width: 180 }}
           >
-            {RULE_TYPES.map((t) => (
-              <Option key={t} value={t}>
-                {t}
+            {CONTEXTS.map(([c, label]) => (
+              <Option key={c} value={c}>
+                {label}
               </Option>
             ))}
           </Dropdown>
         </Field>
         <div style={{ display: "flex", alignItems: "center", gap: 4, marginLeft: "auto" }}>
-          {rules.length > 1 && (
-            <Tooltip content="删除规则" relationship="label">
-              <Button appearance="subtle" icon={<Delete20Regular />} onClick={removeRule} />
+          <Tooltip content={tr`复制为新规则`} relationship="label">
+            <Button appearance="subtle" icon={<Copy20Regular />} onClick={() => startNew(tr`${ruleName(rule.id, rule.name)} 副本`, toRows(toTemplate(rule.rows)), rule.options)} />
+          </Tooltip>
+          {!rule.builtin && !rule.isNew && (
+            <Tooltip content={tr`删除规则`} relationship="label">
+              <Button appearance="subtle" icon={<Delete20Regular />} onClick={() => setConfirmDelete(true)} />
             </Tooltip>
           )}
           <TabList size="small" selectedValue={mode} onTabSelect={(_, d) => setMode(d.value as typeof mode)}>
             <Tab value="visual" icon={<DesignIdeas20Regular />}>
-              可视化
+              {tr`可视化`}
             </Tab>
             <Tab value="text" icon={<Code20Regular />}>
-              文本
+              {tr`文本`}
             </Tab>
           </TabList>
         </div>
       </div>
 
-      {mode === "visual" ? (
-        <div style={{ display: "grid", gap: 8 }}>
-          {/* 目录层可以上下拖动调整顺序（按住左侧"第 N 层目录"拖）；文件名一行固定在最后 */}
-          <RuleTypeCtx.Provider value={rule.appliesTo}>
-            <DndContext
-              sensors={rowSensors}
-              accessibility={zhDndA11y("这一层目录", (id) => `第 ${rule.rows.findIndex((r) => r.id === id) + 1} 层目录`)}
-              collisionDetection={closestCenter}
-              onDragEnd={onRowDragEnd}
-            >
-              <SortableContext items={rule.rows.slice(0, -1).map((r) => r.id)} strategy={verticalListSortingStrategy}>
-                {rule.rows.map((row, i) => (
-                  <RuleRowCard
-                    key={row.id}
-                    row={row}
-                    index={i}
-                    last={i === rule.rows.length - 1}
-                    onChange={(r) => setRow(i, r)}
-                    onRemove={() => removeRow(i)}
-                  />
-                ))}
-              </SortableContext>
-            </DndContext>
-          </RuleTypeCtx.Provider>
-          <Button
-            ref={addRowBtn}
-            appearance="subtle"
-            icon={<Add20Regular />}
-            style={{ justifySelf: "start" }}
-            // 加在文件名上面，也就是最深的一层目录
-            onClick={() => update({ ...rule, rows: [...rule.rows.slice(0, -1), { id: segId(), optional: false, segments: [] }, rule.rows[rule.rows.length - 1]] })}
-          >
-            添加目录层
-          </Button>
-        </div>
-      ) : (
-        <div className={s.code}>{ruleToText(rule)}</div>
+      {rule.builtin && (
+        <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
+          {tr`内置规则不能修改，可以复制为新规则再改。`}
+        </Text>
       )}
 
-      <div className={s.preview}>
-        <Text weight="semibold">预览</Text>
-        {samples.map((rows, i) => (
-          <div key={i} className={s.sample}>
-            <div className={s.path}>
-              {rows
-                .filter((r) => !r.omitted)
-                .map((r, ri) => (
-                  <span key={ri}>
-                    {ri > 0 && <span className={s.sep}>/</span>}
-                    {r.pieces.map((p, pi) =>
-                      p.kind === "dropped" ? (
-                        <Tooltip key={pi} content={p.note ?? ""} relationship="description">
-                          <span className={s.pDrop}>∅</span>
-                        </Tooltip>
-                      ) : p.kind === "sanitized" ? (
-                        <Tooltip key={pi} content={p.note ?? ""} relationship="description">
-                          <span className={s.pSan}>{p.text}</span>
-                        </Tooltip>
-                      ) : (
-                        <span key={pi} className={p.kind === "var" ? s.pVar : undefined}>
-                          {p.text}
-                        </span>
-                      ),
-                    )}
-                  </span>
-                ))}
-            </div>
-            {hintsOf(rows, rule).map((h) => (
-              <Hint key={h.text} {...h} />
-            ))}
-          </div>
-        ))}
-        {unavailable.map((reason) => (
-          <Hint key={reason} level="warn" text={`${reason}，用到它的地方总是空的`} />
-        ))}
-      </div>
+      {mode === "visual" ? (
+        // inert：内置规则只能看，不能点、也不进入 Tab 顺序
+        <div style={{ display: "grid", gap: 8 }} inert={rule.builtin}>
+          {/* 目录层可以上下拖动调整顺序（按住左侧"第 N 层目录"拖）；文件名一行固定在最后 */}
+          <NumberCtx.Provider value={number}>
+            <RuleTypeCtx.Provider value={context}>
+              <DndContext
+                sensors={rowSensors}
+                accessibility={zhDndA11y(tr`这一层目录`, (id) => tr`第 ${rule.rows.findIndex((r) => r.id === id) + 1} 层目录`)}
+                collisionDetection={closestCenter}
+                onDragEnd={onRowDragEnd}
+              >
+                <SortableContext items={rule.rows.slice(0, -1).map((r) => r.id)} strategy={verticalListSortingStrategy}>
+                  {rule.rows.map((row, i) => (
+                    <RuleRowCard key={row.id} row={row} index={i} last={i === rule.rows.length - 1} onChange={(r) => setRow(i, r)} onRemove={() => removeRow(i)} />
+                  ))}
+                </SortableContext>
+              </DndContext>
+            </RuleTypeCtx.Provider>
+          </NumberCtx.Provider>
+          {!rule.builtin && (
+            <Button
+              ref={addRowBtn}
+              appearance="subtle"
+              icon={<Add20Regular />}
+              style={{ justifySelf: "start" }}
+              // 加在文件名上面，也就是最深的一层目录
+              onClick={() => update({ ...rule, rows: [...rule.rows.slice(0, -1), { id: segId(), optional: false, segments: [] }, rule.rows[rule.rows.length - 1]] })}
+            >
+              {tr`添加目录层`}
+            </Button>
+          )}
+        </div>
+      ) : (
+        <TextView key={rule.id} rule={rule} text={preview?.text ?? ""} onChange={(t) => update({ ...rule, rows: toRows(t) })} onValid={setTextValid} />
+      )}
+
+      <PreviewCard preview={preview} layers={rule.rows.length} context={context} onContext={(c) => setPicked({ id: rule.id, context: c })} />
+
+      {dirty && (
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              discard(rule.id);
+              setMode("visual");
+              focusActiveRule();
+            }}
+          >
+            {rule.isNew ? tr`放弃` : tr`撤销修改`}
+          </Button>
+          <Button appearance="primary" disabled={busy || !textValid || !preview?.valid} onClick={() => void run(tr`没有保存命名规则`, () => save(rule.id))}>
+            {tr`保存`}
+          </Button>
+        </div>
+      )}
+
+      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImport={(t) => startNew(tr`从 2.x 转换的规则`, toRows(t))} />
+      <Dialog modalType="alert" open={confirmDelete} onOpenChange={(_, d) => setConfirmDelete(d.open)} {...surfaceMotion}>
+        <DialogSurface style={{ maxWidth: 440 }}>
+          <DialogBody>
+            <DialogTitle>{tr`删除“${ruleName(rule.id, rule.name)}”？`}</DialogTitle>
+            <DialogContent>{tr`${bound.length ? tr`${bound.map(contextLabel).join(tr`、`)}会改用内置规则。` : ""}已经在下载列表里的任务不受影响。删除后不能恢复。`}</DialogContent>
+            <DialogActions>
+              <Button onClick={() => setConfirmDelete(false)}>{tr`取消`}</Button>
+              <Button
+                appearance="primary"
+                onClick={() => {
+                  setConfirmDelete(false);
+                  void run(tr`没有删除命名规则`, () => remove(rule.id)).then(focusActiveRule);
+                }}
+              >
+                {tr`删除`}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
     </TwoPane>
   );
 }

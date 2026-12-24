@@ -9,7 +9,7 @@ use std::time::Duration;
 use bili23_domain::select::{estimate_bytes, select_audio, select_video};
 use bili23_domain::{
     AudioQuality, CoreError, ErrorCode, NodeId, SessionId, StreamOptions, StreamPreference,
-    StreamTarget, VideoCodec, VideoQuality,
+    StreamTarget, SubtitleOption, VideoCodec, VideoQuality,
 };
 use tokio::time::Instant;
 
@@ -112,6 +112,28 @@ impl App {
             });
         }
         Ok(out)
+    }
+
+    /// 条目有哪些字幕（`media.subtitle_options`），供下载选项选择语言。未登录时接口可能不给出字幕。
+    ///
+    /// # Errors
+    ///
+    /// 会话或节点不存在，节点不是已展开的条目（`ARG_INVALID`）；网络与接口错误。
+    pub async fn subtitle_options(
+        &self,
+        session: SessionId,
+        node: NodeId,
+    ) -> Result<Vec<SubtitleOption>, CoreError> {
+        let (view, meta) = self.node_detail(session, node).await?;
+        let item = view.item.filter(|it| !it.item.unresolved).ok_or_else(|| {
+            CoreError::new(ErrorCode::ArgInvalid, "node has no subtitles")
+                .with("node_id", node.to_string())
+        })?;
+        let target = bili23_api::extras::ExtrasTarget::from_item(
+            &item.item,
+            &meta.unwrap_or(serde_json::Value::Null),
+        );
+        bili23_api::extras::subtitle_options(&self.inner.api, &target).await
     }
 
     async fn fetch_stream_info(

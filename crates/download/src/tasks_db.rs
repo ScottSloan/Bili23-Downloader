@@ -1,6 +1,6 @@
 //! 任务库 `tasks.db`（ADR-003 §3：只记录"过程"；草案 03 §7：结果由媒体库登记）。
 //!
-//! - schema v1：任务、任务的文件（每一路流一条）、分片偏移；
+//! - schema v1：任务、任务的文件（每一路流一条）、分片偏移；v2：查重问题的回答；
 //! - [`TaskStore::list`]：排序、筛选与**键集分页**都在 SQL 中完成（ledger 第 4、5 行），
 //!   首屏耗时与总记录数无关；游标对调用方是不透明的字符串。
 //!
@@ -71,10 +71,13 @@ CREATE TABLE task_chunks (
 ) WITHOUT ROWID;
 ";
 
+/// v2：用户对查重问题的回答。暂停后继续、失败后重试、重开程序都要重新取流，回答不存下来就会再问一遍。
+const V2: &str = "ALTER TABLE tasks ADD COLUMN decision TEXT;";
+
 /// `tasks.db` 的定义。迁移脚本只能追加。
 pub const SPEC: DbSpec = DbSpec {
     name: DB_NAME,
-    migrations: &[V1],
+    migrations: &[V1, V2],
     backup_before_migrate: true,
 };
 
@@ -129,9 +132,13 @@ fn like_pattern(text: &str) -> String {
     p
 }
 
-/// 摘要中的封面地址：取自 app 写入的任务规格（`spec.cover`，`bili23-app` 的 `TaskSpec`）。
-/// 规格对本 crate 是不透明的 JSON，这里只读这一个约定的键。
-const COVER_COL: &str = "json_extract(spec, '$.cover') AS cover";
+/// 摘要中的封面、UP 主、时长与页面地址：取自 app 写入的任务规格（`bili23-app` 的 `TaskSpec`）。
+/// 直接解析的投稿、番剧，UP 主只在来源的元数据快照里（`meta.uploader`）。
+/// 规格对本 crate 是不透明的 JSON，这里只读这几个约定的键。
+const SPEC_COLS: &str = "json_extract(spec, '$.cover') AS cover, \
+     COALESCE(NULLIF(json_extract(spec, '$.item.uploader.name'), ''), json_extract(spec, '$.meta.uploader')) AS uploader, \
+     json_extract(spec, '$.item.duration') AS duration, \
+     json_extract(spec, '$.item.url') AS url";
 
 fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<(TaskSummary, i64, Value)> {
     let id: String = row.get("task_id")?;
@@ -162,6 +169,16 @@ fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<(TaskSummary, i64
         cover: row
             .get::<_, Option<String>>("cover")?
             .filter(|c| !c.is_empty()),
+        uploader: row
+            .get::<_, Option<String>>("uploader")?
+            .filter(|c| !c.is_empty()),
+        duration: row
+            .get::<_, Option<i64>>("duration")?
+            .and_then(|d| u64::try_from(d).ok())
+            .filter(|d| *d > 0),
+        url: row
+            .get::<_, Option<String>>("url")?
+            .filter(|u| !u.is_empty()),
     };
     let rid: i64 = row.get("rid")?;
     let key = match row.get_ref("sort_key")? {
@@ -269,7 +286,7 @@ impl TaskStore {
             .read(move |conn| {
                 conn.query_row(
                     &format!(
-                        "SELECT *, rid AS sort_key, {COVER_COL} FROM tasks WHERE task_id = ?1"
+                        "SELECT *, rid AS sort_key, {SPEC_COLS} FROM tasks WHERE task_id = ?1"
                     ),
                     [id.to_string()],
                     row_to_summary,
@@ -344,6 +361,8 @@ pub struct TaskRecord {
     pub spec: Value,
     /// 结果附带信息（错误、警告、待回答的问题）
     pub outcome: Option<Value>,
+    /// 用户对查重问题的回答；再次询问时清除
+    pub decision: Option<Value>,
     /// 是否已登记到媒体库
     pub registered: bool,
 }
@@ -356,7 +375,11 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskRecord> {
     let state: String = row.get("state")?;
     let kind: String = row.get("content_kind")?;
     let spec: String = row.get("spec")?;
-    let outcome: Option<String> = row.get("outcome")?;
+    let json = |text: Option<String>| {
+        text.map(|t| serde_json::from_str(&t))
+            .transpose()
+            .map_err(|e| conv(e.to_string()))
+    };
     Ok(TaskRecord {
         id: id
             .parse()
@@ -372,10 +395,8 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskRecord> {
         preview_path: row.get("preview_path")?,
         final_path: row.get("final_path")?,
         spec: serde_json::from_str(&spec).map_err(|e| conv(e.to_string()))?,
-        outcome: outcome
-            .map(|o| serde_json::from_str(&o))
-            .transpose()
-            .map_err(|e| conv(e.to_string()))?,
+        outcome: json(row.get("outcome")?)?,
+        decision: json(row.get("decision")?)?,
         registered: row.get::<_, i64>("registered")? != 0,
     })
 }
@@ -391,6 +412,8 @@ pub struct StateWrite {
     pub generation: i64,
     /// 结果附带信息；`None` 表示清除
     pub outcome: Option<Value>,
+    /// 对查重问题的回答；`None` 表示清除
+    pub decision: Option<Value>,
 }
 
 impl TaskStore {
@@ -456,7 +479,8 @@ impl TaskStore {
                 let mut stmt = tx
                     .prepare_cached(
                         "UPDATE tasks SET state = ?2, generation = ?3, outcome = ?4, updated_at = ?5,
-                             completed_at = CASE WHEN ?6 THEN COALESCE(completed_at, ?5) ELSE NULL END
+                             completed_at = CASE WHEN ?6 THEN COALESCE(completed_at, ?5) ELSE NULL END,
+                             decision = ?7
                          WHERE task_id = ?1",
                     )
                     .map_err(|e| db_err(DB_NAME, &e))?;
@@ -468,6 +492,7 @@ impl TaskStore {
                         w.outcome.as_ref().map(Value::to_string),
                         now_ms,
                         w.state.is_finished_ok(),
+                        w.decision.as_ref().map(Value::to_string),
                     ])
                     .map_err(|e| db_err(DB_NAME, &e))?;
                 }
@@ -750,7 +775,7 @@ fn list_blocking(conn: &rusqlite::Connection, q: &TaskListQuery) -> Result<TaskP
     };
     let sql = format!(
         "SELECT rid, task_id, state, title, content_kind, source_key, created_at, completed_at,
-                total_bytes, done_bytes, final_path, outcome, {COVER_COL}, {key_col} AS sort_key
+                total_bytes, done_bytes, final_path, outcome, {SPEC_COLS}, {key_col} AS sort_key
          FROM tasks {where_sql} ORDER BY {order} LIMIT {}",
         q.limit + 1
     );

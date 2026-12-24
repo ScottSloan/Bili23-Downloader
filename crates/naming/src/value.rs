@@ -4,10 +4,11 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// 变量的类型。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum VarType {
     /// 文本
@@ -19,7 +20,7 @@ pub enum VarType {
 }
 
 /// 变量的值。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum Value {
     /// 文本
@@ -27,7 +28,7 @@ pub enum Value {
     /// 整数
     Int(i64),
     /// 时间点
-    Time(jiff::Timestamp),
+    Time(#[schemars(with = "String")] jiff::Timestamp),
 }
 
 impl Value {

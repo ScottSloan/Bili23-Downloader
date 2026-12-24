@@ -14,6 +14,7 @@ import {
   PlugDisconnected16Regular,
 } from "@fluentui/react-icons";
 import type { Access, LibStatus } from "../model/parse";
+import { tr } from "../i18n";
 
 const ON_DARK: React.CSSProperties = { color: "#fff", background: "rgba(0,0,0,.6)", borderColor: "rgba(255,255,255,.35)" };
 
@@ -21,14 +22,14 @@ export function FlagBadges({ flags, access, onDark }: { flags: string[]; access:
   return (
     <>
       {access === "restricted" && (
-        <Tooltip content="当前账号可能不能播放（大会员、付费、充电或地区限制），下载时由服务器判定" relationship="description">
+        <Tooltip content={tr`当前账号可能不能播放（大会员、付费、充电或地区限制），下载时由服务器判定`} relationship="description">
           <Badge appearance="outline" color="warning" size="small" shape="rounded" style={onDark ? ON_DARK : undefined}>
-            可能无权限
+            {tr`可能无权限`}
           </Badge>
         </Tooltip>
       )}
       {flags.map((f) => (
-        <Badge key={f} appearance="tint" color={f === "已失效" ? "danger" : f === "会员" ? "important" : "subtle"} size="small" shape="rounded">
+        <Badge key={f} appearance="tint" color={f === tr`已失效` ? "danger" : f === tr`会员` ? "important" : "subtle"} size="small" shape="rounded">
           {f}
         </Badge>
       ))}
@@ -37,12 +38,12 @@ export function FlagBadges({ flags, access, onDark }: { flags: string[]; access:
 }
 
 const LIB_ICON: Record<Exclude<LibStatus, "downloading">, { icon: React.ReactElement; color: "success" | "warning" | "informative" | "brand" | "subtle"; tip: string }> = {
-  complete: { icon: <CheckmarkCircle12Filled />, color: "success", tip: "已下载" },
-  partial: { icon: <CircleHalfFill12Regular />, color: "brand", tip: "只下载了一部分" },
-  none: { icon: <ArrowCircleDown12Regular />, color: "subtle", tip: "未下载" },
-  missing: { icon: <DocumentDismiss16Regular style={{ width: 12, height: 12 }} />, color: "warning", tip: "文件缺失：已不在原来的位置，可以重新下载" },
-  offline: { icon: <PlugDisconnected16Regular style={{ width: 12, height: 12 }} />, color: "informative", tip: "未接入：文件在没有连接的磁盘上" },
-  queued: { icon: <ArrowDownload16Filled className="b23-dl-pulse" style={{ width: 12, height: 12 }} />, color: "informative", tip: "排队中" },
+  complete: { icon: <CheckmarkCircle12Filled />, color: "success", tip: tr`已下载` },
+  partial: { icon: <CircleHalfFill12Regular />, color: "brand", tip: tr`只下载了一部分` },
+  none: { icon: <ArrowCircleDown12Regular />, color: "subtle", tip: tr`未下载` },
+  missing: { icon: <DocumentDismiss16Regular style={{ width: 12, height: 12 }} />, color: "warning", tip: tr`文件缺失：已不在原来的位置，可以重新下载` },
+  offline: { icon: <PlugDisconnected16Regular style={{ width: 12, height: 12 }} />, color: "informative", tip: tr`未接入：文件在没有连接的磁盘上` },
+  queued: { icon: <ArrowDownload16Filled className="b23-dl-pulse" style={{ width: 12, height: 12 }} />, color: "informative", tip: tr`排队中` },
 };
 
 /**
@@ -77,7 +78,7 @@ function ProgressRing({ progress }: { progress: number }) {
 
 export function LibIcon({ status, note, progress }: { status: LibStatus; note?: string; progress?: number }) {
   if (status === "downloading") {
-    const tip = `正在下载 ${Math.round((progress ?? 0) * 100)}%`;
+    const tip = tr`正在下载 ${Math.round((progress ?? 0) * 100)}%`;
     return (
       <Tooltip content={tip} relationship="label">
         <span style={{ display: "inline-flex" }} role="img">
@@ -99,7 +100,7 @@ export function LibIcon({ status, note, progress }: { status: LibStatus; note?: 
 export function QualityBadge({ quality, onDark }: { quality?: string; onDark?: boolean }) {
   if (!quality) return null;
   return (
-    <Tooltip content={`已下载的画质：${quality}`} relationship="description">
+    <Tooltip content={tr`已下载的画质：${quality}`} relationship="description">
       <Badge appearance="outline" color="informative" size="small" shape="rounded" style={onDark ? ON_DARK : undefined}>
         {quality}
       </Badge>

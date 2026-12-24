@@ -23,6 +23,7 @@ bili23-platform.workspace = true
 bili23-store.workspace = true
 jiff = { workspace = true, features = ["std"] }
 regex.workspace = true
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -33,6 +34,7 @@ tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 uuid = { workspace = true, features = ["v7"] }
+zip.workspace = true
 
 [dev-dependencies]
 bili23-app = { path = ".", features = ["dev"] }

@@ -231,7 +231,7 @@ CoreError {
 | 事件 | 类别 | 载荷 |
 |---|---|---|
 | `task.created` | 状态迁移 | `{"items": [TaskTransition…]}`（`from` 为空） |
-| `task.state_changed` | 状态迁移 | `{"items": [TaskTransition…]}`；`detail`：失败时 `{"error", "auto_retry_in_secs"?, "attempt"?}`，`completed_with_warnings` 时 `{"warnings": [...]}`，`awaiting_decision` 时为查重问题，`skipped` 时为原因 |
+| `task.state_changed` | 状态迁移 | `{"items": [TaskTransition…]}`；`detail`：失败时 `{"error", "auto_retry_in_secs"?, "auto_retry_at_ms"?, "attempt"?}`，`completed_with_warnings` 时 `{"warnings": [...]}`，`awaiting_decision` 时为查重问题，`skipped` 时为原因 |
 | `task.progress` | 进度 | `{"items": [TaskProgress…]}`（每任务至多 4 Hz，最后一个值必定送达） |
 | `task.counts_changed` | 聚合值 | `{"counts": {...}}`（只含非 0 的状态） |
 | `task.removed` / `task.queue_drained` | 状态迁移 / 通知 | `{"ids": [...]}` / `{}` |
@@ -319,6 +319,8 @@ CoreError {
 - **覆盖**：新产物合并完成后、改名到位之前，把相同变体的旧文件移入回收站并删除旧变体的记录，新产物改用旧主文件的基名；**替换**：新变体就位之后把其他变体移入回收站并删除记录（`Library::retire_variants`，只处理变体独占的文件）。回收站失败时不降级为永久删除，任务以 `completed_with_warnings` 结束，旧文件保留。
 - CLI `--on-exists` 表达三种意图，套到会询问的各情形上（`DedupPolicy::on_exists`）：`skip`；`download_anyway` / `new_variant`（两份都留）；`overwrite` / `replace`（用新的替换旧的；不可达根目录无法替换，按两份都留）。
 - `resolve_conflicts` 的回答不能是 `ask / proceed / find_first`（拒绝，`ARG_INVALID`）；回答不是该情形允许的动作时按跳过处理。
+- 回答存进任务库（P5 起，`tasks.db` v2 的 `decision` 列）：暂停后继续、失败后重试、重开程序都沿用，不再问一遍；
+  沿用的回答因情形变了而不再适用时，按策略重新判定（询问或执行），不按跳过处理。
 
 ### 退出码（"W21 的结论" a 的细化）
 
@@ -384,3 +386,13 @@ CoreError {
 1. **配置键**：`download.cdn_area`、`download.cdn_mirrors_cn`、`download.cdn_mirrors_ov` 合并为 `download.cdn_mirrors`（不设置时用内置的 10 个镜像，国内在前、海外在后），与 2.x #569 取消地区选择一致（有意差异 D22 修订、D24）。3.x 尚未正式发布，旧键不迁移：配置文件中残留的旧键按未知键提示，不影响使用。配置的 JSON Schema 快照随之更新。上文第 11 条（P5-26）提到的可选数组键相应变为 `download.cdn_mirrors`。
 2. **回退级别与候选层**：`bili23_download::fallback::FallbackStage` 的 `preferred_area / other_area` 改为 `original / mirror`（胜出节点是原始地址还是镜像，只在 core 内部使用）；候选层 `Tier` 的 `preferred / other` 合并为 `mirror`。`Tier` 会出现在 `DL_ALL_CDN_FAILED` 错误的 `context.nodes[].tier` 与 `context.stages[].nodes[].tier` 中，取值相应变为 `original` / `mirror`。
 3. **CLI `download` 的未登录提示**（2.x #544）：要下载音视频流、且 nav 查得未登录时，开始前在标准错误提示一行；`--json` / `--jsonl` / `-q` 时不提示，不改变退出码与输出契约。GUI 的确认对话框见推迟事项 P5-30。
+
+## P5 落地的细节（2026-12-23，通知收件箱）
+
+> 第 2 节的 `notice.pending / dismiss` 与第 4 节"通知类"的实现。本节不改动上文已接受的结论；以本节与对应源码为准。
+
+1. **负载**：`notice` 事件的负载与 `notice.pending` 的条目是同一个类型 `Notice`：`notice_id`（前缀 `ntc`）、`severity`（`info / warning / error`）、`code`、`context`、`scope`、`group_key`、`count`、`at_ms`、`sticky`。此前的 `code`、`context`、`sticky` 三个字段不变，其余是新增。R2 §2.1.1 提议的 `NoticeCode` 与 `error` 字段没有采用：现有的通知都能用 `ErrorCode` 加 `context` 表达。
+2. **收件箱只在内存中**，最多 50 条，超出时丢掉最早的。通知说的是当前运行中的状况，下次启动会重新检查。
+3. **合并**：收件箱中已有同一个 `group_key` 的通知时合并成一条，ID 不变、`count` 加一。
+4. **移除**：新增事件 `notice.dismissed`（状态迁移类，负载 `{"notice_ids": […]}`）。用户关闭与 core 撤回都发这个事件；风控暂停解除时撤回 `RISK_412`。
+5. **环境检查** `App::check_environment`：检查 FFmpeg 与默认保存位置，有问题时发 `error` 级的 sticky 通知，恢复后撤回；结果没有变化时不重复通知。由长期运行的宿主（GUI）启动后调用，之后 `config.set / reset` 改到相关的键时自动再查对应的一项。CLI 不调用，行为不变。

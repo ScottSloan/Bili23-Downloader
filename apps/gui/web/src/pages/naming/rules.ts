@@ -1,21 +1,37 @@
 /**
- * 命名规则编辑器的本地数据，结构对照设计草案 02：规则 = 若干目录层 + 文件名；
- * 片段 = 变量（带格式化器链）/ 字面量 / 可选段（Optional，内含片段）。
+ * 命名规则编辑器的视图模型。规则的数据结构是 core 的 AST（草案 02 §2），这里只做两件事：
  *
- * 【未接入】变量表、渲染预览、清洗与诊断应调用 core 的 `naming.variables` / `naming.preview` /
- * `naming.validate`（ADR-008 职责边界），core 还没有这些用例（P5-04、P5-22，见 docs/phases/P5-backend-gaps.md），
- * 这里先保留 UI demo 的本地实现，规则也不传给 core。
+ * 1. AST 与编辑器里的"行 / 片段"互相转换：片段要有稳定的 id 供拖放使用。转换是无损的，
+ *    可视化编辑器还不能编辑的片段（FirstOf）原样保留（`type: "raw"`），可以在文本视图里改；
+ * 2. 稳定代码 → 界面文案（ADR-006 §6：core 不出文案）。
+ *
+ * 校验、渲染、清洗都在 core（`naming.preview`，ADR-008）。
  */
+import type {
+  Diagnostic,
+  Formatter,
+  Fragment,
+  ImportIssue,
+  NamingContext,
+  NumberAlias,
+  RuleOptions,
+  RuleView,
+  SamplePreview,
+  Template,
+  VarGroup,
+  VarType,
+  VariableView,
+} from "../../core/types.gen";
+import { currentLang } from "../../i18n";
+import { tr } from "../../i18n";
 
-export interface Formatter {
-  kind: "pad" | "truncate" | "date" | "default";
-  arg: string;
-}
+// ---------- 视图模型 ----------
 
 export type Segment =
   | { id: string; type: "var"; name: string; formatters: Formatter[] }
   | { id: string; type: "text"; value: string }
-  | { id: string; type: "optional"; children: Segment[] };
+  | { id: string; type: "optional"; children: Segment[] }
+  | { id: string; type: "raw"; fragment: Fragment };
 
 export interface RuleRow {
   id: string;
@@ -24,165 +40,352 @@ export interface RuleRow {
   segments: Segment[];
 }
 
-export interface NamingRule {
+/** 正在编辑的规则 */
+export interface EditorRule {
   id: string;
   name: string;
-  appliesTo: string;
-  isDefault: boolean;
+  /** 内置规则只读 */
+  builtin: boolean;
+  /** 还没有保存过 */
+  isNew: boolean;
+  options: RuleOptions;
   rows: RuleRow[];
-}
-
-export interface VarDef {
-  name: string;
-  label: string;
-  group: string;
-  example: string;
-  /** 取值类型，决定能加哪些格式（草案 02 §3）；缺省是文本 */
-  type?: "int" | "time";
-  /** 只有这些内容类型才有这个变量；用在别的类型里仍可插入，但显示为灰色并说明原因（见 unavailableReason） */
-  only?: string[];
-  recommended?: boolean;
-}
-
-export const VARIABLES: VarDef[] = [
-  { name: "leaf_title", label: "标题", group: "基本", example: "第 7 话 重逢", recommended: true },
-  { name: "parent_title", label: "稿件标题", group: "基本", example: "城市漫步 4K 合辑" },
-  { name: "p", label: "分P序号", group: "基本", example: "3", type: "int" },
-  { name: "order", label: "序号", group: "基本", example: "7", type: "int" },
-  { name: "season_title", label: "番剧名", group: "番剧", example: "星海旅人", only: ["番剧"], recommended: true },
-  { name: "season_number", label: "季序号", group: "番剧", example: "1", type: "int", only: ["番剧"], recommended: true },
-  { name: "episode_number", label: "集数", group: "番剧", example: "7", type: "int", only: ["番剧"], recommended: true },
-  { name: "episode_title", label: "单集标题", group: "番剧", example: "重逢", only: ["番剧"] },
-  { name: "section_title", label: "章节名", group: "合集", example: "第一章 · 准备环境" },
-  { name: "collection_title", label: "合集名", group: "合集", example: "Rust 入门", only: ["合集"] },
-  { name: "uploader", label: "UP 主", group: "UP 主", example: "代码与咖啡" },
-  { name: "pub_time", label: "发布时间", group: "时间", example: "2026-04-05", type: "time" },
-  { name: "video_quality", label: "画质", group: "媒体", example: "1080P" },
-  { name: "video_codec", label: "编码", group: "媒体", example: "AVC" },
-  { name: "bvid", label: "BV 号", group: "ID", example: "BV1xx0000007" },
-  { name: "ep_id", label: "ep 号", group: "ID", example: "000007" },
-];
-
-/** 规则可以用于哪些内容类型（与解析来源的类型名一致） */
-export const RULE_TYPES = ["全部类型", "番剧", "合集", "多P视频", "收藏夹"];
-
-/** 规则在界面上的名字 */
-export const ruleName = (r: NamingRule) => r.name.trim() || "未命名";
-
-/** 下载某个类型的内容时用哪条规则：手动选过的 → 这个类型的默认规则 → 用于全部类型的 */
-export function pickRule(rules: NamingRule[], kind: string, ruleByKind: Record<string, string>): NamingRule {
-  const type = kind === "订阅合集" ? "合集" : kind;
-  return (
-    rules.find((r) => r.id === ruleByKind[kind]) ??
-    rules.find((r) => r.isDefault && r.appliesTo === type) ??
-    rules.find((r) => r.appliesTo === "全部类型") ??
-    rules[0]
-  );
-}
-
-/** 变量在某个类型的规则里不可用的原因；可用时返回 undefined */
-export function unavailableReason(v: VarDef | undefined, type: string): string | undefined {
-  return v?.only && type !== "全部类型" && !v.only.includes(type) ? `${type}没有“${v.label}”` : undefined;
-}
-
-export const FORMATTER_LABEL: Record<Formatter["kind"], string> = {
-  pad: "补零",
-  truncate: "截断",
-  date: "日期格式",
-  default: "为空时",
-};
-
-/** 某个变量能加的格式：补零只用于整数，日期格式只用于时间，截断只用于文本 */
-export function formattersFor(v: VarDef | undefined): Formatter["kind"][] {
-  return [v?.type === "int" ? "pad" : v?.type === "time" ? "date" : "truncate", "default"];
 }
 
 let sid = 0;
 export const segId = () => `seg${++sid}`;
-const v = (name: string, formatters: Formatter[] = []): Segment => ({ id: segId(), type: "var", name, formatters });
-const t = (value: string): Segment => ({ id: segId(), type: "text", value });
 
-export function initialRules(): NamingRule[] {
-  return [
-    {
-      id: "r-bangumi",
-      name: "媒体服务器友好",
-      appliesTo: "番剧",
-      isDefault: true,
-      rows: [
-        { id: "row1", optional: false, segments: [v("season_title")] },
-        { id: "row2", optional: false, segments: [t("Season "), v("season_number", [{ kind: "pad", arg: "2" }])] },
-        {
-          id: "row3",
-          optional: false,
-          segments: [
-            v("season_title"),
-            t(" - S"),
-            v("season_number", [{ kind: "pad", arg: "2" }]),
-            t("E"),
-            v("episode_number", [{ kind: "pad", arg: "2" }]),
-            { id: segId(), type: "optional", children: [t(" - "), v("episode_title", [{ kind: "truncate", arg: "40" }])] },
-          ],
-        },
-      ],
-    },
-    {
-      id: "r-collection",
-      name: "按章节分文件夹",
-      appliesTo: "合集",
-      isDefault: true,
-      rows: [
-        { id: "rowc1", optional: false, segments: [v("uploader"), t(" - "), v("collection_title")] },
-        { id: "rowc2", optional: true, segments: [v("section_title")] },
-        { id: "rowc3", optional: false, segments: [v("order", [{ kind: "pad", arg: "3" }]), t(". "), v("leaf_title")] },
-      ],
-    },
-    {
-      id: "r-simple",
-      name: "只用标题",
-      appliesTo: "全部类型",
-      isDefault: false,
-      rows: [{ id: "rows1", optional: false, segments: [v("leaf_title")] }],
-    },
-  ];
+function toSegment(f: Fragment): Segment {
+  switch (f.type) {
+    case "literal":
+      return { id: segId(), type: "text", value: f.text };
+    case "var":
+      return { id: segId(), type: "var", name: f.name, formatters: f.formatters ?? [] };
+    case "optional":
+      return { id: segId(), type: "optional", children: f.fragments.map(toSegment) };
+    default:
+      return { id: segId(), type: "raw", fragment: f };
+  }
 }
 
-/** 预览用的样本条目：键是变量名，没有的变量留空 */
-export type Sample = Record<string, string>;
+function toFragment(s: Segment): Fragment {
+  switch (s.type) {
+    case "text":
+      return { type: "literal", text: s.value };
+    case "var":
+      return { type: "var", name: s.name, formatters: s.formatters };
+    case "optional":
+      return { type: "optional", fragments: s.children.map(toFragment) };
+    case "raw":
+      return s.fragment;
+  }
+}
 
-/** 番剧样本（取自"星海旅人"会话） */
-const BANGUMI_SAMPLES: Sample[] = [
-  { leaf_title: "第 7 话 重逢", episode_title: "重逢", order: "7", season_title: "星海旅人", season_number: "1", episode_number: "7", section_title: "正片", uploader: "示例动画工作室", pub_time: "2026-04-05", video_quality: "1080P", video_codec: "AVC", bvid: "BV1xx0000007", ep_id: "000007", p: "", parent_title: "", collection_title: "" },
-  { leaf_title: "第 8 话 回声之海: 上篇/下篇", episode_title: "回声之海: 上篇/下篇", order: "8", season_title: "星海旅人", season_number: "1", episode_number: "8", section_title: "正片", uploader: "示例动画工作室", pub_time: "2026-04-12", video_quality: "1080P", video_codec: "AVC", bvid: "BV1xx0000008", ep_id: "000008", p: "", parent_title: "", collection_title: "" },
-  { leaf_title: "正式预告", episode_title: "正式预告", order: "25", season_title: "星海旅人", season_number: "1", episode_number: "", section_title: "PV", uploader: "示例动画工作室", pub_time: "2026-01-23", video_quality: "1080P", video_codec: "AVC", bvid: "BV1xx0000025", ep_id: "000025", p: "", parent_title: "", collection_title: "" },
+export const toRows = (t: Template): RuleRow[] => t.segments.map((s) => ({ id: segId(), optional: s.optional ?? false, segments: s.fragments.map(toSegment) }));
+
+export const toTemplate = (rows: RuleRow[]): Template => ({ segments: rows.map((r) => ({ optional: r.optional, fragments: r.segments.map(toFragment) })) });
+
+export const toEditor = (v: RuleView): EditorRule => ({
+  id: v.rule.id,
+  name: v.rule.name,
+  builtin: v.builtin,
+  isNew: false,
+  options: v.rule.options ?? {},
+  rows: toRows(v.rule.template),
+});
+
+// ---------- 文案 ----------
+
+export const CONTEXTS: [NamingContext, string][] = [
+  ["normal", tr`单个视频`],
+  ["part", tr`多P视频`],
+  ["collection", tr`合集`],
+  ["interactive", tr`互动视频`],
+  ["bangumi", tr`番剧影视`],
+  ["course", tr`课程`],
+  ["favorite", tr`收藏夹`],
+  ["space", tr`个人空间`],
+  ["history", tr`历史记录`],
+  ["watch_later", tr`稍后再看`],
+  ["weekly", tr`每周必看`],
+  ["audio", tr`音频`],
 ];
 
-const base = { video_quality: "1080P", video_codec: "AVC" };
+export const contextLabel = (c: NamingContext) => CONTEXTS.find(([v]) => v === c)?.[1] ?? c;
 
-/** 合集样本（取自"Rust 入门"会话）；第三条没有章节，用来演示可选的目录层 */
-const COLLECTION_SAMPLES: Sample[] = [
-  { ...base, leaf_title: "Rust 入门 1-1：所有权", order: "1", section_title: "第一章 · 准备环境", collection_title: "Rust 入门", uploader: "代码与咖啡", pub_time: "2026-02-14", bvid: "BV1xx0000201" },
-  { ...base, leaf_title: "Rust 入门 2-3：借用检查 / 常见报错", order: "9", section_title: "第二章 · 所有权与借用", collection_title: "Rust 入门", uploader: "代码与咖啡", pub_time: "2026-03-07", bvid: "BV1xx0000209" },
-  { ...base, leaf_title: "Rust 入门 番外：学习路线", order: "42", section_title: "", collection_title: "Rust 入门", uploader: "代码与咖啡", pub_time: "2026-05-30", bvid: "BV1xx0000242" },
+export const SINGLE_VIDEO_RULE = "builtin.single_video";
+
+/** 内置规则对应的命名上下文；自定义规则与"只用标题"没有 */
+export const builtinContext = (id: string): NamingContext | undefined => CONTEXTS.find(([c]) => id === `builtin.${c}`)?.[0];
+
+/** 规则在界面上的名字 */
+export function ruleName(id: string, name: string): string {
+  if (id === SINGLE_VIDEO_RULE) return tr`只用标题`;
+  const c = builtinContext(id);
+  return c ? tr`默认 · ${contextLabel(c)}` : name.trim() || tr`未命名`;
+}
+
+export const GROUP_LABEL: Record<VarGroup, string> = {
+  common: tr`常用`,
+  title: tr`标题`,
+  index: tr`序号`,
+  time: tr`时间`,
+  id: "ID",
+  source: tr`来源`,
+  media: tr`媒体参数`,
+};
+
+const VAR_LABEL: Record<string, string> = {
+  leaf_title: tr`标题`,
+  parent_title: tr`稿件标题`,
+  source_title: tr`来源标题`,
+  collection_title: tr`合集名`,
+  section_title: tr`章节名`,
+  series_title: tr`课程名`,
+  season_title: tr`番剧名`,
+  episode_title: tr`单集标题`,
+  number: tr`编号`,
+  order: tr`列表序号`,
+  index_in_group: tr`组内序号`,
+  batch_index: tr`本次下载序号`,
+  p: tr`分P序号`,
+  episode_number: tr`集数`,
+  season_number: tr`季序号`,
+  section_index: tr`章节序号`,
+  index_in_section: tr`章节内序号`,
+  section_count: tr`章节总数`,
+  pub_time: tr`发布时间`,
+  pub_ts: tr`发布时间戳`,
+  create_time: tr`下载时间`,
+  create_ts: tr`下载时间戳`,
+  fav_time: tr`收藏时间`,
+  fav_ts: tr`收藏时间戳`,
+  last_watched_time: tr`观看时间`,
+  last_watched_ts: tr`观看时间戳`,
+  aid: tr`AV 号`,
+  bvid: tr`BV 号`,
+  cid: "cid",
+  ep_id: tr`ep 号`,
+  season_id: tr`ss 号`,
+  course_id: tr`课程 ID`,
+  lesson_id: tr`课时 ID`,
+  item_id: tr`商品 ID`,
+  lesson_section_id: tr`课程章节 ID`,
+  content_kind: tr`内容类型`,
+  uploader: tr`UP 主`,
+  uploader_uid: tr`UP 主 UID`,
+  favorites_name: tr`收藏夹名`,
+  favorites_id: tr`收藏夹 ID`,
+  favorites_owner: tr`收藏夹主人`,
+  favorites_owner_id: tr`收藏夹主人 UID`,
+  space_owner: tr`空间主人`,
+  space_owner_id: tr`空间主人 UID`,
+  video_quality: tr`画质`,
+  video_codec: tr`视频编码`,
+  audio_quality: tr`音质`,
+};
+
+export const varLabel = (name: string) => VAR_LABEL[name] ?? name;
+
+/** 把路径里"选定码流后才有值"的占位符 `{video_quality}` 换成中文名 */
+export const localizePlaceholders = (s: string) => s.replace(/\{(video_quality|video_codec|audio_quality)\}/g, (_, name: string) => `{${varLabel(name)}}`);
+
+export const NUMBER_ALIASES: [NumberAlias, string][] = [
+  ["order", tr`列表序号`],
+  ["index_in_group", tr`组内序号`],
+  ["episode_number", tr`集数`],
+  ["batch_index", tr`本次下载序号`],
 ];
 
-/** 多P视频样本 */
-const PARTS_SAMPLES: Sample[] = [
-  { ...base, leaf_title: "老街夜骑", parent_title: "城市漫步 4K 合辑", p: "1", order: "1", uploader: "慢镜头日记", pub_time: "2026-03-21", bvid: "BV1xx0000301" },
-  { ...base, leaf_title: "灯塔旅拍: 日出 / 日落", parent_title: "城市漫步 4K 合辑", p: "12", order: "12", uploader: "慢镜头日记", pub_time: "2026-03-21", bvid: "BV1xx0000301" },
-];
+/** 示例值的显示文字 */
+export function sampleText(v: VariableView): string {
+  return v.sample.type === "time" ? new Date(v.sample.value).toLocaleDateString(currentLang()) : String(v.sample.value);
+}
 
-/** 收藏夹样本：来自不同 UP 主的单个视频 */
-const FAVORITE_SAMPLES: Sample[] = [
-  { ...base, leaf_title: "海边小镇探店", order: "1", uploader: "橘子汽水", pub_time: "2026-06-02", bvid: "BV1xx0000401" },
-  { ...base, leaf_title: "在家做饭：一人食？两人食？", order: "2", uploader: "北纬三十度", pub_time: "2026-06-11", bvid: "BV1xx0000402" },
-];
+/** 变量在某个上下文里不可用的原因；可用时返回 undefined */
+export function unavailableReason(v: VariableView | undefined, ctx: NamingContext): string | undefined {
+  return v?.availability[ctx] === "never" ? tr`${contextLabel(ctx)}没有“${varLabel(v.name)}”` : undefined;
+}
 
-/** 规则预览与下载选项的路径预览用哪些样本：与规则适用的类型一致，"全部类型"各取一条 */
-export function samplesFor(type: string): Sample[] {
-  if (type === "番剧") return BANGUMI_SAMPLES;
-  if (type === "合集" || type === "订阅合集") return COLLECTION_SAMPLES;
-  if (type === "多P视频") return PARTS_SAMPLES;
-  if (type === "全部类型") return [BANGUMI_SAMPLES[0], COLLECTION_SAMPLES[1], PARTS_SAMPLES[0]];
-  return FAVORITE_SAMPLES;
+const FORMATTER_LABEL: Record<Formatter["type"], string> = {
+  pad: tr`补零`,
+  truncate: tr`截断`,
+  date: tr`日期格式`,
+  default: tr`为空时`,
+  tz: tr`时区`,
+  offset: tr`加减`,
+  replace: tr`替换`,
+  upper: tr`转大写`,
+  lower: tr`转小写`,
+};
+export const formatterLabel = (k: Formatter["type"]) => FORMATTER_LABEL[k];
+
+/** 格式的参数，显示在片段上 */
+export function formatterArg(f: Formatter): string {
+  switch (f.type) {
+    case "pad":
+      return `${f.width}${f.fill === "0" ? "" : tr`（${f.fill}）`}`;
+    case "truncate":
+      return String(f.max);
+    case "date":
+      return f.pattern;
+    case "default":
+      return f.text;
+    case "offset":
+      return f.delta >= 0 ? `+${f.delta}` : String(f.delta);
+    case "replace":
+      return tr`“${f.from}”为“${f.to}”`;
+    case "tz":
+      return f.tz.type === "local" ? tr`本地` : `UTC${f.tz.seconds < 0 ? "−" : "+"}${Math.abs(f.tz.seconds) / 3600}`;
+    default:
+      return "";
+  }
+}
+
+/** 可视化编辑器里能加、能改参数的格式；其余格式可以看、可以移除，参数在文本视图里写 */
+export type EditableKind = "pad" | "truncate" | "date" | "default";
+
+export const formattersFor = (t: VarType | undefined): EditableKind[] => [t === "int" ? "pad" : t === "time" ? "date" : "truncate", "default"];
+
+export function newFormatter(k: EditableKind): Formatter {
+  switch (k) {
+    case "pad":
+      return { type: "pad", width: 2, fill: "0" };
+    case "truncate":
+      return { type: "truncate", max: 40, ellipsis: "…" };
+    case "date":
+      return { type: "date", pattern: "YYYY-MM-DD" };
+    case "default":
+      return { type: "default", text: tr`未知` };
+  }
+}
+
+/** 片段的简短说明（FirstOf 等不能展开编辑的片段） */
+export function rawLabel(f: Fragment): string {
+  const brief = (x: Fragment): string =>
+    x.type === "literal" ? x.text : x.type === "var" ? varLabel(x.name) : x.type === "optional" ? x.fragments.map(brief).join("") : x.alternatives.map((a) => a.map(brief).join("")).join(" / ");
+  return f.type === "first_of" ? tr`取第一个有值的：${brief(f)}` : brief(f);
+}
+
+export interface HintText {
+  level: "error" | "warn" | "info";
+  text: string;
+}
+
+const where = (d: Diagnostic, layers: number) => {
+  const i = d.path?.[0];
+  return i == null ? "" : i === layers - 1 ? tr`文件名：` : tr`第 ${i + 1} 层目录：`;
+};
+
+function diagnosticText(d: Diagnostic, ctx: NamingContext): string | undefined {
+  switch (d.code) {
+    case "unknown_variable":
+      return tr`没有“${d.name}”这个变量`;
+    case "formatter":
+      return {
+        type_mismatch: tr`有一种格式不适用于这个变量`,
+        time_without_date: tr`时间变量必须设置日期格式`,
+        illegal_char_in_pattern: tr`日期格式里有不能用在文件名中的字符`,
+        tz_after_date: tr`时区要写在日期格式之前`,
+      }[d.kind];
+    case "literal_separator":
+      return tr`文字里不能有“/”，要分文件夹请添加目录层`;
+    case "first_of_arity":
+      return tr`“取第一个有值的”至少要有两个选项，而且都不能为空`;
+    case "too_deep":
+      return tr`可选段嵌套得太深`;
+    case "optional_without_variable":
+      return tr`可选的部分里没有变量，永远不会被省略`;
+    case "unavailable_variable":
+      return tr`${contextLabel(ctx)}没有“${varLabel(d.name)}”，用到它的地方总是空的`;
+    case "empty_variable":
+      return tr`“${varLabel(d.name)}”为空，对应位置留空；放进可选段可以一起省略`;
+    case "empty_result":
+      return tr`内容为空，用“_”代替`;
+    case "sanitized":
+      return tr`有 ${d.count} 个不能用在文件名中的字符，已替换`;
+    case "reserved_name":
+      return tr`是 Windows 的保留名，已改写`;
+    case "truncated":
+      return tr`太长，已从 ${d.from_chars} 字截断到 ${d.kept_chars} 字`;
+    case "root_too_long":
+      return tr`保存位置本身的路径太长，完整路径可能超过 Windows 的 260 字符限制`;
+    default:
+      return undefined;
+  }
+}
+
+/** 一条诊断的说明；不需要告诉用户的返回 undefined */
+export function diagnosticHint(d: Diagnostic, layers: number, ctx: NamingContext): HintText | undefined {
+  const text = diagnosticText(d, ctx);
+  return text ? { level: d.severity === "warning" ? "warn" : d.severity, text: `${where(d, layers)}${text}` } : undefined;
+}
+
+/** 渲染样本时才会出现的诊断；其余的来自模板本身，只在预览下方提示一次 */
+const SAMPLE_CODES: Diagnostic["code"][] = ["empty_variable", "empty_result", "sanitized", "reserved_name", "truncated", "root_too_long"];
+
+const unique = (hints: (HintText | undefined)[]): HintText[] => {
+  const seen = new Map<string, HintText>();
+  for (const h of hints) if (h && !seen.has(h.text)) seen.set(h.text, h);
+  return [...seen.values()];
+};
+
+export function sampleHints(s: SamplePreview, layers: number): HintText[] {
+  return unique([
+    ...s.diagnostics.filter((d) => SAMPLE_CODES.includes(d.code)).map((d) => diagnosticHint(d, layers, s.context)),
+    // 只提示省略的目录层；段内的可选部分省略后，从结果就能看出来
+    ...s.dropped
+      .filter((d) => d.path.length === 1)
+      .map((d): HintText => ({ level: "info", text: tr`${d.because.map((n) => tr`“${varLabel(n)}”`).join("")}为空，已省略第 ${d.path[0] + 1} 层目录` })),
+  ]);
+}
+
+export const templateHints = (ds: Diagnostic[], layers: number, ctx: NamingContext): HintText[] => unique(ds.map((d) => diagnosticHint(d, layers, ctx)));
+
+/** 把结果里来自变量的部分标出来：按出现顺序逐个找变量的输出（只影响显示） */
+export function highlight(s: SamplePreview): { text: string; isVar: boolean }[][] {
+  const outputs = s.vars.map((v) => v.output).filter((o): o is string => !!o);
+  let next = 0;
+  return s.segments.map((seg) => {
+    const pieces: { text: string; isVar: boolean }[] = [];
+    let at = 0;
+    while (next < outputs.length) {
+      const i = seg.indexOf(outputs[next], at);
+      if (i < 0) break;
+      if (i > at) pieces.push({ text: seg.slice(at, i), isVar: false });
+      pieces.push({ text: outputs[next], isVar: true });
+      at = i + outputs[next].length;
+      next++;
+    }
+    if (at < seg.length) pieces.push({ text: seg.slice(at), isVar: false });
+    return pieces;
+  });
+}
+
+/** 2.x 规则转换中发现的问题 */
+export function importIssueText(i: ImportIssue): HintText {
+  switch (i.code) {
+    case "unknown_variable":
+      return { level: "error", text: tr`没有“${i.name}”这个变量` };
+    case "unsupported": {
+      const why = {
+        bad_braces: tr`花括号没有成对出现`,
+        conversion: tr`不支持“!r”这类转换符`,
+        nested_spec: tr`不支持嵌套的格式`,
+        format_spec: tr`不支持这种格式`,
+        strftime: tr`不支持这种日期格式`,
+        cross_layer_optional: tr`可选段不能跨越多层文件夹`,
+        too_deep: tr`可选段嵌套得太深`,
+      }[i.reason];
+      return { level: "error", text: tr`“${i.text}”要手动改写：${why}` };
+    }
+    case "renamed":
+      return { level: "info", text: tr`变量 ${i.from} 已改名为 ${i.to}` };
+    case "timestamp_unit":
+      return { level: "warn", text: tr`“${varLabel(i.name)}”的单位从毫秒改成了秒` };
+    case "dropped_delimiter":
+      return { level: "info", text: tr`第 ${i.offset + 1} 个字符是多余的尖括号，已去掉` };
+    case "pattern_sanitized":
+      return { level: "info", text: tr`“${varLabel(i.name)}”的日期格式里有不能用在文件名中的字符，已换成“_”` };
+  }
 }

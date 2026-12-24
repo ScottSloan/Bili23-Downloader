@@ -110,6 +110,18 @@ async fn config_get_set_reset_export() {
         .await
         .unwrap();
     assert_eq!(c.value, json!([]));
+    // 还没有设置过的可选数组键同样按逗号拆分（P5-26）
+    let c = a
+        .config_set(
+            "download.cdn_mirrors",
+            json!("a.example.com, b.example.com"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(c.value, json!(["a.example.com", "b.example.com"]));
+    a.config_set("download.cdn_mirrors", Value::Null)
+        .await
+        .unwrap();
 
     // 代理改了要重启；清除可选键用 null
     let c = a
@@ -311,4 +323,172 @@ async fn doctor_offline() {
     // 版本信息与路径
     assert!(!a.system_version().os.is_empty());
     assert_eq!(a.paths().mode, "override");
+}
+
+/// 通知收件箱：环境检查发现问题时放入，修好设置后撤回；用户关闭；CLI 不启用环境检查时改设置不会产生通知。
+#[tokio::test]
+async fn notices_from_environment_check() {
+    use bili23_domain::{EventKind, NoticeSeverity};
+    let tmp = tempfile::tempdir().unwrap();
+    let a = app(tmp.path(), None);
+    let bad = tmp.path().join("no-ffmpeg-here");
+    std::fs::create_dir_all(&bad).unwrap();
+    a.config_set("postprocess.ffmpeg_dir", json!(bad.to_string_lossy()))
+        .await
+        .unwrap();
+    a.config_set("postprocess.ffmpeg_source", json!("custom"))
+        .await
+        .unwrap();
+    assert!(a.notices_pending().is_empty(), "没有启用检查");
+    if a.ffmpeg().is_ok() {
+        eprintln!("跳过：环境变量指定了 FFmpeg");
+        return;
+    }
+
+    let mut sub = a.subscribe(bili23_app::Filter::default(), None);
+    a.check_environment().await;
+    let n = a.notices_pending();
+    assert_eq!(n.len(), 1, "{n:?}");
+    assert_eq!(n[0].code, ErrorCode::MediaFfmpegMissing);
+    assert_eq!((n[0].severity, n[0].count), (NoticeSeverity::Error, 1));
+    // 再查一次，问题没有变：不重复通知，次数不变
+    a.check_environment().await;
+    let again = a.notices_pending();
+    assert_eq!(again, n);
+    let events = sub.drain();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, EventKind::Notice);
+    assert_eq!(events[0].payload, serde_json::to_value(&n[0]).unwrap());
+
+    a.notices_dismiss(&[n[0].notice_id]);
+    assert!(a.notices_pending().is_empty());
+    let events = sub.drain();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, EventKind::NoticeDismissed);
+    assert_eq!(events[0].payload, json!({"notice_ids": [n[0].notice_id]}));
+
+    // 关闭之后，改别的设置不会让它再出现
+    a.config_set("download.default_dir", json!(tmp.path().to_string_lossy()))
+        .await
+        .unwrap();
+    assert!(a.notices_pending().is_empty());
+
+    // 保存位置不可用（上级是普通文件），改回来后撤回
+    let file = tmp.path().join("file");
+    std::fs::write(&file, "x").unwrap();
+    a.config_set(
+        "download.default_dir",
+        json!(file.join("out").to_string_lossy()),
+    )
+    .await
+    .unwrap();
+    let n = a.notices_pending();
+    assert_eq!(n.len(), 1, "{n:?}");
+    assert_eq!(n[0].context.get("field"), Some(&json!("output_dir")));
+    a.config_set("download.default_dir", json!(tmp.path().to_string_lossy()))
+        .await
+        .unwrap();
+    assert!(a.notices_pending().is_empty());
+}
+
+/// `config.import`（P5-23）：替换配置并备份原来的；出错时配置不变；不带走凭据，也不留下悬空的命名规则绑定。
+#[tokio::test]
+async fn config_import_replaces_and_validates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = app(tmp.path(), None);
+    a.config_set("network.proxy.username", json!("u"))
+        .await
+        .unwrap();
+    a.config_set("download.max_concurrent_tasks", json!(4))
+        .await
+        .unwrap();
+    let exported = a.config_export().await;
+    a.config_reset(None).await.unwrap();
+    a.config_set("network.proxy.username", json!("u"))
+        .await
+        .unwrap();
+    a.config_set("download.connections_per_task", json!(2))
+        .await
+        .unwrap();
+
+    let before = std::fs::read_to_string(a.config_path()).unwrap();
+    for (text, code) in [
+        ("not toml", ErrorCode::CfgInvalid),
+        (
+            "[download]\nmax_concurrent_tasks = 99",
+            ErrorCode::CfgInvalid,
+        ),
+        ("schema_version = 9999", ErrorCode::CfgVersionTooNew),
+    ] {
+        let e = a.config_import(text).await.unwrap_err();
+        assert_eq!(e.code, code, "{text}");
+        assert!(!e.context.contains_key("path"), "{e:?}");
+    }
+    assert_eq!(std::fs::read_to_string(a.config_path()).unwrap(), before);
+
+    let r = a.config_import(&exported).await.unwrap();
+    assert!(r.restart_required, "单任务连接数要重启才生效");
+    assert!(r.unknown_keys.is_empty() && r.dropped_bindings.is_empty());
+    assert_eq!(std::fs::read_to_string(r.backup.unwrap()).unwrap(), before);
+    assert_eq!(
+        a.config_get(Some("download.max_concurrent_tasks"))
+            .await
+            .unwrap(),
+        json!(4)
+    );
+    // 导出的文本里没有的代理用户名沿用现有的
+    assert_eq!(
+        a.config_get(Some("network.proxy.username")).await.unwrap(),
+        json!("u")
+    );
+
+    let q = a.config_get(Some("naming.qualifiers")).await.unwrap();
+    let r = a
+        .config_import("future_key = 1\n[naming.bindings]\nvideo = \"nope\"\n")
+        .await
+        .unwrap();
+    assert_eq!(r.unknown_keys, ["future_key"]);
+    assert_eq!(r.dropped_bindings, ["video"]);
+    assert_eq!(
+        a.config_get(Some("naming.bindings")).await.unwrap(),
+        json!({})
+    );
+    assert_eq!(a.config_get(Some("naming.qualifiers")).await.unwrap(), q);
+}
+
+/// 代理密码只进凭据库（G21）：能存、能清除，不出现在配置文件与导出里。
+#[tokio::test]
+async fn proxy_password_only_in_secret_store() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = app(tmp.path(), None);
+    assert!(!a.proxy_password_saved().await.unwrap());
+    a.set_proxy_password(Some("test-pw-1".into()))
+        .await
+        .unwrap();
+    assert!(a.proxy_password_saved().await.unwrap());
+    a.config_set("network.proxy.username", json!("u"))
+        .await
+        .unwrap();
+    let file = std::fs::read_to_string(a.config_path()).unwrap();
+    assert!(!file.contains("test-pw-1") && !a.config_export().await.contains("test-pw-1"));
+    a.set_proxy_password(None).await.unwrap();
+    assert!(!a.proxy_password_saved().await.unwrap());
+}
+
+/// 账号侧列表只查登录账号自己的数据：没有登录时直接报错，不发请求。
+#[tokio::test]
+async fn account_lists_require_login() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = app(tmp.path(), None);
+    assert_eq!(
+        a.account_folders().await.unwrap_err().code,
+        ErrorCode::AuthRequired
+    );
+    assert_eq!(
+        a.account_follows(bili23_domain::FollowKind::Bangumi, 1)
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::AuthRequired
+    );
 }

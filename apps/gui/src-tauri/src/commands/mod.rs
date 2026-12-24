@@ -11,10 +11,14 @@
 // Tauri 从 IPC 反序列化出参数后按值传给命令，`State` 也只能按值接收
 #![allow(clippy::needless_pass_by_value)]
 
+pub mod clipboard;
 pub mod config;
+pub mod desktop;
 pub mod library;
 pub mod login;
 pub mod media;
+pub mod naming;
+pub mod notice;
 pub mod parse;
 pub mod system;
 pub mod task;
@@ -33,18 +37,31 @@ macro_rules! all_commands {
             $crate::commands::system::task_service_start,
             $crate::commands::system::system_version,
             $crate::commands::system::system_paths,
+            $crate::commands::system::open_folder,
             $crate::commands::system::system_check_update,
             $crate::commands::system::system_doctor,
+            $crate::commands::system::system_doctor_bundle,
             $crate::commands::system::ui_prefs_load,
             $crate::commands::system::ui_prefs_save,
             $crate::commands::system::qr_svg,
+            $crate::commands::desktop::desktop_status,
+            $crate::commands::desktop::desktop_apply,
+            $crate::commands::desktop::desktop_close,
+            $crate::commands::desktop::system_legacy_install,
+            $crate::commands::desktop::system_legacy_trash,
+            $crate::commands::clipboard::clipboard_take_link,
+            $crate::commands::clipboard::clipboard_mark_seen,
             $crate::commands::config::config_get,
             $crate::commands::config::config_set,
             $crate::commands::config::config_reset,
             $crate::commands::config::config_schema,
             $crate::commands::config::config_export,
+            $crate::commands::config::config_import,
+            $crate::commands::config::proxy_password_saved,
+            $crate::commands::config::proxy_password_set,
             $crate::commands::login::login_status,
             $crate::commands::login::account_folders,
+            $crate::commands::login::account_follows,
             $crate::commands::login::login_qr_start,
             $crate::commands::login::login_qr_cancel,
             $crate::commands::login::login_captcha_start,
@@ -57,6 +74,8 @@ macro_rules! all_commands {
             $crate::commands::parse::parse_list_sessions,
             $crate::commands::parse::parse_cancel_operation,
             $crate::commands::parse::parse_add_sources,
+            $crate::commands::parse::parse_find_links,
+            $crate::commands::parse::parse_search_url,
             $crate::commands::parse::parse_load_page,
             $crate::commands::parse::parse_load_more,
             $crate::commands::parse::parse_load_range,
@@ -65,6 +84,7 @@ macro_rules! all_commands {
             $crate::commands::parse::parse_make_dormant,
             $crate::commands::parse::parse_session_snapshot,
             $crate::commands::parse::parse_node_detail,
+            $crate::commands::parse::parse_node_tags,
             $crate::commands::parse::parse_resolve_nodes,
             $crate::commands::parse::parse_source_ids,
             $crate::commands::parse::parse_explore_interactive,
@@ -72,6 +92,19 @@ macro_rules! all_commands {
             $crate::commands::parse::selection_resolve,
             $crate::commands::media::media_stream_options,
             $crate::commands::media::media_stream_preference,
+            $crate::commands::media::media_subtitle_options,
+            $crate::commands::media::cover_save,
+            $crate::commands::naming::naming_variables,
+            $crate::commands::naming::naming_rules,
+            $crate::commands::naming::naming_rule_save,
+            $crate::commands::naming::naming_rule_delete,
+            $crate::commands::naming::naming_bind,
+            $crate::commands::naming::naming_parse_text,
+            $crate::commands::naming::naming_import_v2,
+            $crate::commands::naming::naming_preview,
+            $crate::commands::naming::naming_preview_nodes,
+            $crate::commands::notice::notice_pending,
+            $crate::commands::notice::notice_dismiss,
             $crate::commands::task::task_run,
             $crate::commands::task::task_create,
             $crate::commands::task::task_list,
@@ -85,6 +118,7 @@ macro_rules! all_commands {
             $crate::commands::task::task_resolve_conflicts,
             $crate::commands::task::task_default_output_dir,
             $crate::commands::library::library_lookup,
+            $crate::commands::library::library_dedup_cases,
             $crate::commands::library::library_item,
             $crate::commands::library::library_list,
             $crate::commands::library::library_check,

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use bili23_domain::ErrorCode;
-use bili23_store::config::{Config, ProxyMode};
+use bili23_store::config::{Config, Language, ProxyMode};
 use bili23_store::{ConfigStore, Migration, config_schema};
 
 struct TempDir(PathBuf);
@@ -25,6 +25,23 @@ impl Drop for TempDir {
 
 fn read(store: &ConfigStore) -> String {
     std::fs::read_to_string(store.path()).unwrap()
+}
+
+#[test]
+fn ui_language_can_be_read_without_loading() {
+    let dir = TempDir::new("lang");
+    let store = ConfigStore::new(&dir.0);
+    assert_eq!(store.peek_language(), Language::Auto);
+    assert!(!store.path().exists(), "只读，不建文件");
+    for (text, want) in [
+        ("[ui]\nlanguage = \"zh-TW\"", Language::ZhTw),
+        ("[ui]\nlanguage = \"fr\"", Language::Auto),
+        ("schema_version = 1", Language::Auto),
+        ("not toml = = ", Language::Auto),
+    ] {
+        std::fs::write(store.path(), text).unwrap();
+        assert_eq!(store.peek_language(), want, "{text}");
+    }
 }
 
 #[test]
@@ -248,6 +265,36 @@ fn invalid_files_report_location() {
     let mut c = Config::default();
     c.download.max_concurrent_tasks = 0;
     assert_eq!(store.save(&c).unwrap_err().code, ErrorCode::CfgInvalid);
+}
+
+#[test]
+fn ass_styles_are_validated() {
+    let bad = |f: &dyn Fn(&mut Config)| {
+        let mut c = Config::default();
+        f(&mut c);
+        c.validate().unwrap_err().key
+    };
+    Config::default().validate().unwrap();
+    assert_eq!(
+        bad(&|c| c.extras.danmaku_style.font = "黑体,Arial".into()),
+        "extras.danmaku_style.font"
+    );
+    assert_eq!(
+        bad(&|c| c.extras.danmaku_style.opacity = 5),
+        "extras.danmaku_style.opacity"
+    );
+    assert_eq!(
+        bad(&|c| c.extras.danmaku_style.scroll_duration = f64::NAN),
+        "extras.danmaku_style.scroll_duration"
+    );
+    assert_eq!(
+        bad(&|c| c.extras.subtitle_style.primary = "#ffffff".into()),
+        "extras.subtitle_style.primary"
+    );
+    assert_eq!(
+        bad(&|c| c.extras.subtitle_style.alignment = 0),
+        "extras.subtitle_style.alignment"
+    );
 }
 
 #[test]

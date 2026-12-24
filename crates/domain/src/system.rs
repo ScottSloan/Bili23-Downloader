@@ -32,6 +32,32 @@ pub struct ConfigChange {
     pub restart_required: bool,
 }
 
+/// 导入配置的结果（`config.import`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ConfigImport {
+    /// 要重启程序才全部生效
+    pub restart_required: bool,
+    /// 导入的配置来自更早的版本，已按迁移链升级；值是原来的版本号
+    pub migrated_from: Option<u32>,
+    /// 本程序不认识、没有导入的键（点分键）
+    pub unknown_keys: Vec<String>,
+    /// 绑定的命名规则在本机不存在、改回内置规则的命名上下文
+    pub dropped_bindings: Vec<String>,
+    /// 导入之前的配置的备份文件
+    pub backup: Option<String>,
+}
+
+/// 诊断包（`system.doctor_bundle`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DiagnosticsBundle {
+    /// 生成的 zip 文件
+    pub path: String,
+    /// 包里的文件
+    pub files: Vec<String>,
+    /// zip 的大小（字节）
+    pub size: u64,
+}
+
 /// 版本信息（`system.version`）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct VersionInfo {
@@ -112,4 +138,17 @@ impl DoctorReport {
     pub fn healthy(&self) -> bool {
         self.checks.iter().all(|c| c.status != CheckStatus::Fail)
     }
+}
+
+/// 检测到的 1.x / 2.x 安装（`system.legacy_install`，ADR-002 第 4 节）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct LegacyInstall {
+    /// 版本号；读不到时为空
+    pub version: Option<String>,
+    /// 安装位置
+    pub path: Option<String>,
+    /// 可以由 `system.legacy_trash` 移到废纸篓（macOS）
+    pub can_trash: bool,
+    /// 卸载命令，由用户自己在终端中运行（Linux）
+    pub uninstall_command: Option<String>,
 }

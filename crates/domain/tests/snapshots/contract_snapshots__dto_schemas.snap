@@ -200,6 +200,53 @@ expression: "sorted(serde_json::Value::Object(all))"
     "title": "ConfigChange",
     "type": "object"
   },
+  "d::ConfigImport": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "导入配置的结果（`config.import`）。",
+    "properties": {
+      "backup": {
+        "description": "导入之前的配置的备份文件",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "dropped_bindings": {
+        "description": "绑定的命名规则在本机不存在、改回内置规则的命名上下文",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "migrated_from": {
+        "description": "导入的配置来自更早的版本，已按迁移链升级；值是原来的版本号",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "restart_required": {
+        "description": "要重启程序才全部生效",
+        "type": "boolean"
+      },
+      "unknown_keys": {
+        "description": "本程序不认识、没有导入的键（点分键）",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "restart_required",
+      "unknown_keys",
+      "dropped_bindings"
+    ],
+    "title": "ConfigImport",
+    "type": "object"
+  },
   "d::ConflictDecision": {
     "$defs": {
       "DedupAction": {
@@ -797,6 +844,16 @@ expression: "sorted(serde_json::Value::Object(all))"
               "null"
             ]
           },
+          "subtitle_languages": {
+            "description": "只要这些语言的字幕（接口的语言代码）；空表示全部",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "subtitles": {
             "description": "字幕",
             "type": [
@@ -932,6 +989,20 @@ expression: "sorted(serde_json::Value::Object(all))"
         ],
         "description": "附加内容：只覆盖给出的项，其余沿用配置 `extras.*`"
       },
+      "merge": {
+        "description": "是否合并音视频；不设置时用配置 `postprocess.merge`",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "naming_rule": {
+        "description": "这一次临时改用的命名规则 ID，对所有条目生效；不设置时按命名上下文取配置 `naming.bindings`（P5-04）",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "non_interactive": {
         "default": false,
         "description": "非交互（CLI `--non-interactive`、非终端）：查重的\"询问\"按跳过处理（草案 03 §6.1）",
@@ -1024,6 +1095,111 @@ expression: "sorted(serde_json::Value::Object(all))"
     "title": "CreateReport",
     "type": "object"
   },
+  "d::DedupChoice": {
+    "$defs": {
+      "DedupAction": {
+        "description": "查重之后怎么做（草案 03 §6.2 的\"策略\"）。",
+        "oneOf": [
+          {
+            "const": "proceed",
+            "description": "直接下载",
+            "type": "string"
+          },
+          {
+            "const": "skip",
+            "description": "跳过（任务标记为\"已存在，已跳过\"）",
+            "type": "string"
+          },
+          {
+            "const": "ask",
+            "description": "询问用户（任务进入 `awaiting_decision`）",
+            "type": "string"
+          },
+          {
+            "const": "download_anyway",
+            "description": "仍然下载，作为新的一份（按产物组规则改名，不覆盖）",
+            "type": "string"
+          },
+          {
+            "const": "new_variant",
+            "description": "下载为新变体",
+            "type": "string"
+          },
+          {
+            "const": "replace",
+            "description": "替换：新变体完成后可以把旧变体移入回收站",
+            "type": "string"
+          },
+          {
+            "const": "overwrite",
+            "description": "覆盖：先把旧文件移入回收站再写入",
+            "type": "string"
+          },
+          {
+            "const": "find_first",
+            "description": "先查找移动过的文件",
+            "type": "string"
+          }
+        ]
+      },
+      "DedupCase": {
+        "description": "查重命中的情形（草案 03 §6.2）。",
+        "oneOf": [
+          {
+            "const": "not_in_library",
+            "description": "库中没有这个条目，或者条目没有任何变体",
+            "type": "string"
+          },
+          {
+            "const": "same_variant_present",
+            "description": "已有相同变体，且文件存在",
+            "type": "string"
+          },
+          {
+            "const": "other_variant",
+            "description": "只有其他变体",
+            "type": "string"
+          },
+          {
+            "const": "missing",
+            "description": "曾经下载过（相同变体），但文件缺失",
+            "type": "string"
+          },
+          {
+            "const": "unreachable",
+            "description": "相同变体的文件位于不可达的根目录",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "一种查重情形可以怎么处理：设置界面与查重问题的选项由它生成。",
+    "properties": {
+      "actions": {
+        "description": "允许的动作，按显示顺序",
+        "items": {
+          "$ref": "#/$defs/DedupAction"
+        },
+        "type": "array"
+      },
+      "case": {
+        "$ref": "#/$defs/DedupCase",
+        "description": "情形"
+      },
+      "key": {
+        "description": "对应的配置键 `library.dedup.<key>`",
+        "type": "string"
+      }
+    },
+    "required": [
+      "case",
+      "key",
+      "actions"
+    ],
+    "title": "DedupChoice",
+    "type": "object"
+  },
   "d::DedupPolicy": {
     "$defs": {
       "DedupAction": {
@@ -1097,6 +1273,36 @@ expression: "sorted(serde_json::Value::Object(all))"
       }
     },
     "title": "DedupPolicy",
+    "type": "object"
+  },
+  "d::DiagnosticsBundle": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "诊断包（`system.doctor_bundle`）。",
+    "properties": {
+      "files": {
+        "description": "包里的文件",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "path": {
+        "description": "生成的 zip 文件",
+        "type": "string"
+      },
+      "size": {
+        "description": "zip 的大小（字节）",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "path",
+      "files",
+      "size"
+    ],
+    "title": "DiagnosticsBundle",
     "type": "object"
   },
   "d::DoctorReport": {
@@ -1685,6 +1891,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "type": "string"
           },
           {
+            "const": "notice.dismissed",
+            "description": "通知已从收件箱移除：用户关闭，或原因已经消除（负载 `{\"notice_ids\": […]}`）。P5 新增",
+            "type": "string"
+          },
+          {
             "const": "system.update_available",
             "description": "有新版本可用",
             "type": "string"
@@ -1910,6 +2121,16 @@ expression: "sorted(serde_json::Value::Object(all))"
           "null"
         ]
       },
+      "subtitle_languages": {
+        "description": "只要这些语言的字幕（接口的语言代码）；空表示全部",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
       "subtitles": {
         "description": "字幕",
         "type": [
@@ -2030,6 +2251,96 @@ expression: "sorted(serde_json::Value::Object(all))"
       "url"
     ],
     "title": "FolderEntry",
+    "type": "object"
+  },
+  "d::FollowPage": {
+    "$defs": {
+      "FollowEntry": {
+        "description": "登录账号追的一部番剧或影视（`account.follows`；只读本人数据，ADR-000 R6）。",
+        "properties": {
+          "cover": {
+            "description": "封面地址",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest": {
+            "description": "更新到哪一集（接口原文，例如\"全 12 话\"）",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "progress": {
+            "description": "看到哪里（接口原文）",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "season_id": {
+            "description": "季的 ID（ssid）",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "season_type": {
+            "description": "类型的名称（接口原文，例如\"番剧\"\"电影\"）",
+            "type": "string"
+          },
+          "title": {
+            "description": "标题",
+            "type": "string"
+          },
+          "url": {
+            "description": "解析用的链接",
+            "type": "string"
+          }
+        },
+        "required": [
+          "season_id",
+          "title",
+          "season_type",
+          "url"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "追番列表的一页（`account.follows`）。",
+    "properties": {
+      "entries": {
+        "description": "这一页的内容",
+        "items": {
+          "$ref": "#/$defs/FollowEntry"
+        },
+        "type": "array"
+      },
+      "has_more": {
+        "description": "后面还有没有",
+        "type": "boolean"
+      },
+      "page": {
+        "description": "页码，从 1 开始",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "total": {
+        "description": "总数",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "entries",
+      "page",
+      "total",
+      "has_more"
+    ],
+    "title": "FollowPage",
     "type": "object"
   },
   "d::GeetestResult": {
@@ -2779,6 +3090,453 @@ expression: "sorted(serde_json::Value::Object(all))"
     "title": "LookupEntry",
     "type": "object"
   },
+  "d::Notice": {
+    "$defs": {
+      "ErrorCode": {
+        "description": "稳定的错误码。字符串形式是对外契约（CLI `--json`、Tauri、RPC）。",
+        "oneOf": [
+          {
+            "const": "ARG_INVALID_URL",
+            "description": "无法识别的链接",
+            "type": "string"
+          },
+          {
+            "const": "ARG_BAD_SELECTION",
+            "description": "选择表达式无效",
+            "type": "string"
+          },
+          {
+            "const": "ARG_INVALID_NAMING_RULE",
+            "description": "命名规则无效（保存时的严格校验失败，诊断在 context 中）",
+            "type": "string"
+          },
+          {
+            "const": "ARG_INVALID",
+            "description": "其他参数错误",
+            "type": "string"
+          },
+          {
+            "const": "NET_TIMEOUT",
+            "description": "超时",
+            "type": "string"
+          },
+          {
+            "const": "NET_CONNECT",
+            "description": "连接失败",
+            "type": "string"
+          },
+          {
+            "const": "NET_PROXY_TUNNEL",
+            "description": "代理隧道建立失败",
+            "type": "string"
+          },
+          {
+            "const": "NET_TLS",
+            "description": "TLS 失败",
+            "type": "string"
+          },
+          {
+            "const": "NET_HTTP_STATUS",
+            "description": "意外的 HTTP 状态码",
+            "type": "string"
+          },
+          {
+            "const": "NET_PROXY_CONNECT",
+            "description": "连不上代理本身（拒绝连接、超时）。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "NET_PROXY_AUTH",
+            "description": "代理要求认证或认证失败（407）。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "NET_DNS",
+            "description": "域名解析失败。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "NET_REDIRECT_BLOCKED",
+            "description": "跳转目标不在允许的域名内（R5 §6.2 第 5 项）。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "NET_SIGNING_KEYS_UNAVAILABLE",
+            "description": "取不到 wbi 签名密钥（R2 §3.4）。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "NET_API_CODE",
+            "description": "接口返回了未归类的业务错误码（`context.api_code`、`context.api_message`）。P2 新增",
+            "type": "string"
+          },
+          {
+            "const": "AUTH_REQUIRED",
+            "description": "需要登录",
+            "type": "string"
+          },
+          {
+            "const": "AUTH_EXPIRED",
+            "description": "登录已过期",
+            "type": "string"
+          },
+          {
+            "const": "AUTH_PERMISSION",
+            "description": "当前账号无权访问",
+            "type": "string"
+          },
+          {
+            "const": "RISK_412",
+            "description": "请求被拦截（HTTP 412 / 业务码 -412），不重试（ADR-003 §2）",
+            "type": "string"
+          },
+          {
+            "const": "RISK_352",
+            "description": "风控校验失败（-352）",
+            "type": "string"
+          },
+          {
+            "const": "RISK_509",
+            "description": "请求过于频繁（-509）",
+            "type": "string"
+          },
+          {
+            "const": "RISK_CAPTCHA_REQUIRED",
+            "description": "需要人机验证",
+            "type": "string"
+          },
+          {
+            "const": "RES_NOT_FOUND",
+            "description": "资源不存在",
+            "type": "string"
+          },
+          {
+            "const": "RES_REGION_LOCKED",
+            "description": "地区限制",
+            "type": "string"
+          },
+          {
+            "const": "RES_PAID_ONLY",
+            "description": "付费内容",
+            "type": "string"
+          },
+          {
+            "const": "RES_VIP_ONLY",
+            "description": "大会员专享",
+            "type": "string"
+          },
+          {
+            "const": "RES_DRM_PROTECTED",
+            "description": "受 DRM 保护，按 ADR-000 R3 拒绝",
+            "type": "string"
+          },
+          {
+            "const": "PARSE_UNSUPPORTED",
+            "description": "不支持的内容",
+            "type": "string"
+          },
+          {
+            "const": "PARSE_SCHEMA_CHANGED",
+            "description": "接口返回的结构与预期不符",
+            "type": "string"
+          },
+          {
+            "const": "PARSE_SHORT_LINK_INVALID",
+            "description": "短链已失效",
+            "type": "string"
+          },
+          {
+            "const": "DL_ALL_CDN_FAILED",
+            "description": "全部 CDN 都失败",
+            "type": "string"
+          },
+          {
+            "const": "DL_INTEGRITY",
+            "description": "完整性校验失败",
+            "type": "string"
+          },
+          {
+            "const": "DL_DISK_FULL",
+            "description": "磁盘已满",
+            "type": "string"
+          },
+          {
+            "const": "DL_PARTIAL_FAILURE",
+            "description": "批量中部分任务失败",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_FFMPEG_MISSING",
+            "description": "找不到 FFmpeg",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_FFMPEG_FAILED",
+            "description": "FFmpeg 执行失败",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_WATCHDOG",
+            "description": "FFmpeg 被看门狗终止",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_COMPONENT_MISSING",
+            "description": "FFmpeg 缺少组件需求清单中的组件（`docs/ffmpeg-components.md`）",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_DANMAKU_DECODE",
+            "description": "弹幕数据无法解码",
+            "type": "string"
+          },
+          {
+            "const": "MEDIA_SUBTITLE_FORMAT",
+            "description": "字幕数据格式不符",
+            "type": "string"
+          },
+          {
+            "const": "LIB_ROOT_UNREACHABLE",
+            "description": "媒体库根目录不可达",
+            "type": "string"
+          },
+          {
+            "const": "LIB_DUPLICATE",
+            "description": "去重命中且未指定处理方式",
+            "type": "string"
+          },
+          {
+            "const": "LIB_RELOCATE_MISMATCH",
+            "description": "重定位的抽样验证没有达到阈值（`context.matched`、`context.sampled`）。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "LIB_NOT_FOUND",
+            "description": "媒体库中没有这个条目、文件或根目录。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "CFG_INVALID",
+            "description": "配置无效",
+            "type": "string"
+          },
+          {
+            "const": "CFG_VERSION_TOO_NEW",
+            "description": "配置版本高于本程序支持的版本",
+            "type": "string"
+          },
+          {
+            "const": "CFG_MIGRATION_FAILED",
+            "description": "配置迁移失败",
+            "type": "string"
+          },
+          {
+            "const": "IO_PERMISSION",
+            "description": "没有权限",
+            "type": "string"
+          },
+          {
+            "const": "IO_NOT_FOUND",
+            "description": "文件或目录不存在",
+            "type": "string"
+          },
+          {
+            "const": "IO_SECRET_UNAVAILABLE",
+            "description": "系统凭据库不可用（例如 Linux 上没有 Secret Service）",
+            "type": "string"
+          },
+          {
+            "const": "IO_OTHER",
+            "description": "其他 IO 错误",
+            "type": "string"
+          },
+          {
+            "const": "IO_TRASH_UNSUPPORTED",
+            "description": "这个位置不支持回收站（多数网络盘、无权限的挂载点）；不会自动改为永久删除。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "IO_DATABASE",
+            "description": "数据库错误（SQLite 打开、读写、迁移失败；`context.db` 为库名）。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "IO_DB_VERSION_TOO_NEW",
+            "description": "数据库的 schema 版本高于本程序支持的版本，不做任何改动（ADR-002 §5）。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "IO_ENGINE_BUSY",
+            "description": "数据目录的引擎持有者锁被另一个进程持有（`context.pid`、`context.program`、`context.since_ms`；Plan 9.2）。P4 新增",
+            "type": "string"
+          },
+          {
+            "const": "POLICY_BLOCKED",
+            "description": "被合规检查点拦截（ADR-000）",
+            "type": "string"
+          },
+          {
+            "const": "INTERNAL",
+            "description": "内部错误",
+            "type": "string"
+          }
+        ]
+      },
+      "LoginId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^lgn_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "NoticeId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^ntc_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "NoticeSeverity": {
+        "description": "通知的级别。",
+        "oneOf": [
+          {
+            "const": "info",
+            "description": "告知",
+            "type": "string"
+          },
+          {
+            "const": "warning",
+            "description": "需要注意，功能受影响但还能用",
+            "type": "string"
+          },
+          {
+            "const": "error",
+            "description": "有问题，某项功能不能用",
+            "type": "string"
+          }
+        ]
+      },
+      "OperationId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^opr_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "Scope": {
+        "description": "事件的作用域；订阅时可以按它过滤（例如 GUI 的一个标签页只订阅自己的 `session_id`）。",
+        "properties": {
+          "login_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LoginId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "登录尝试"
+          },
+          "operation_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OperationId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "长操作"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SessionId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "解析会话"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TaskId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "任务"
+          }
+        },
+        "type": "object"
+      },
+      "SessionId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^ses_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "TaskId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^tsk_[0-9a-f]{32}$",
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "一条通知（`notice` 事件的负载，也是 `notice.pending` 的条目）。",
+    "properties": {
+      "at_ms": {
+        "description": "最近一次发生的时间（UTC 毫秒）",
+        "format": "int64",
+        "type": "integer"
+      },
+      "code": {
+        "$ref": "#/$defs/ErrorCode",
+        "description": "代码"
+      },
+      "context": {
+        "additionalProperties": true,
+        "description": "结构化参数（脱敏规则与 `CoreError.context` 相同）",
+        "type": "object"
+      },
+      "count": {
+        "description": "发生的次数",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "group_key": {
+        "description": "同类通知的键：收件箱中已有同键的通知时合并成一条，累加 `count`",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "notice_id": {
+        "$ref": "#/$defs/NoticeId",
+        "description": "ID；同类通知合并时不变"
+      },
+      "scope": {
+        "$ref": "#/$defs/Scope",
+        "default": {},
+        "description": "作用域"
+      },
+      "severity": {
+        "$ref": "#/$defs/NoticeSeverity",
+        "description": "级别"
+      },
+      "sticky": {
+        "description": "保留在收件箱中，直到用户关闭或原因消除；为假时是瞬时提示，不进收件箱",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "notice_id",
+      "severity",
+      "code",
+      "count",
+      "at_ms",
+      "sticky"
+    ],
+    "title": "Notice",
+    "type": "object"
+  },
   "d::PathsView": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "description": "四个根目录（`App::paths`，ADR-002）。",
@@ -3470,6 +4228,13 @@ expression: "sorted(serde_json::Value::Object(all))"
           "type": "string"
         },
         "type": "array"
+      },
+      "reachable": {
+        "description": "上次检查时能不能访问；还没有检查过时为空",
+        "type": [
+          "boolean",
+          "null"
+        ]
       },
       "root_id": {
         "description": "根目录 ID",
@@ -4170,9 +4935,163 @@ expression: "sorted(serde_json::Value::Object(all))"
           }
         ]
       },
+      "ExploreStatus": {
+        "description": "互动视频剧情图的探查状态（草案 01 §8）。",
+        "oneOf": [
+          {
+            "const": "unexplored",
+            "description": "还没有探查",
+            "type": "string"
+          },
+          {
+            "const": "exploring",
+            "description": "正在探查",
+            "type": "string"
+          },
+          {
+            "const": "partial",
+            "description": "只探查了一部分（取消、出错或到达节点上限）",
+            "type": "string"
+          },
+          {
+            "const": "complete",
+            "description": "已探查完",
+            "type": "string"
+          }
+        ]
+      },
+      "InteractiveState": {
+        "description": "互动视频来源的探查情况。刷新界面、恢复会话之后也能看出来源需要探查。",
+        "properties": {
+          "node_id": {
+            "$ref": "#/$defs/NodeId",
+            "description": "剧情图根分组的节点 ID，探查时传入"
+          },
+          "operation_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OperationId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "正在进行的探查，可以取消"
+          },
+          "status": {
+            "$ref": "#/$defs/ExploreStatus",
+            "description": "状态"
+          }
+        },
+        "required": [
+          "node_id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ItemAccess": {
+        "description": "当前登录的账号能不能下载这个条目（由 [`Availability`] 与账号状态换算）。",
+        "oneOf": [
+          {
+            "const": "allowed",
+            "description": "可以下载",
+            "type": "string"
+          },
+          {
+            "const": "restricted",
+            "description": "可能没有权限：仍然可以选择，能不能下载由服务器在取流时判定（ADR-000，不绕过限制）",
+            "type": "string"
+          },
+          {
+            "const": "invalid",
+            "description": "已失效，不能下载",
+            "type": "string"
+          }
+        ]
+      },
+      "ItemFlags": {
+        "description": "条目标记，按名字以 ` | ` 连接，例如 `PREVIEW | TRIAL`；没有标记时为空串",
+        "type": "string"
+      },
+      "ItemLibraryState": {
+        "description": "条目的库内状态（草案 03 §6.3）。",
+        "properties": {
+          "parts_complete": {
+            "description": "还没有展开的稿件：已完整下载的分P数",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/$defs/ItemStatus",
+            "description": "汇总状态。还没有展开的稿件由它的分P得出：分P总数已知且都已下载为 `complete`，否则为 `partial`"
+          },
+          "video_quality": {
+            "description": "已有文件的画质代码",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "ItemStatus": {
+        "description": "条目与变体的汇总状态（草案 03 §3）。",
+        "oneOf": [
+          {
+            "const": "complete",
+            "description": "某个变体的主文件（`attachments_only` 为附加文件）全部存在",
+            "type": "string"
+          },
+          {
+            "const": "partial",
+            "description": "有主文件或附加文件缺失",
+            "type": "string"
+          },
+          {
+            "const": "missing",
+            "description": "所有变体的主文件都缺失",
+            "type": "string"
+          },
+          {
+            "const": "unreachable",
+            "description": "全部文件都位于不可达的根目录下",
+            "type": "string"
+          }
+        ]
+      },
+      "ItemTaskState": {
+        "description": "条目对应的没有结束的任务。还没有展开的稿件有多个分P任务时，取进行中的那个。",
+        "properties": {
+          "state": {
+            "$ref": "#/$defs/TaskState",
+            "description": "状态"
+          },
+          "task_id": {
+            "$ref": "#/$defs/TaskId",
+            "description": "任务 ID"
+          }
+        },
+        "required": [
+          "task_id",
+          "state"
+        ],
+        "type": "object"
+      },
       "ItemView": {
         "description": "条目节点的内容。",
         "properties": {
+          "access": {
+            "$ref": "#/$defs/ItemAccess",
+            "description": "当前账号能不能下载（登录状态变化时以 `parse.nodes_updated` 通知）"
+          },
           "aid": {
             "description": "aid",
             "format": "uint64",
@@ -4251,6 +5170,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "format": "int64",
             "type": "integer"
           },
+          "flags": {
+            "$ref": "#/$defs/ItemFlags",
+            "default": "",
+            "description": "由接口字段得出的标记（预告、试看、合作、充电专属）；一个条目可以有多个，角标只有一个"
+          },
           "in_collection": {
             "description": "属于合集",
             "type": "boolean"
@@ -4265,6 +5189,17 @@ expression: "sorted(serde_json::Value::Object(all))"
               }
             ],
             "description": "会员购课程的定位信息"
+          },
+          "library_state": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ItemLibraryState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "库内状态；不在库中、或宿主没有启用条目状态时省略（P5 新增）"
           },
           "meta": {
             "description": "引用的元数据快照（`ParsedSource::metas` 的下标）",
@@ -4343,6 +5278,17 @@ expression: "sorted(serde_json::Value::Object(all))"
             ],
             "description": "业务身份（与媒体库共用）"
           },
+          "task_state": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ItemTaskState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "没有结束的任务；没有、或宿主没有启用条目状态时省略（P5 新增）"
+          },
           "title": {
             "description": "标题",
             "type": "string"
@@ -4405,6 +5351,7 @@ expression: "sorted(serde_json::Value::Object(all))"
           "fav_multi_part",
           "page_count",
           "availability",
+          "access",
           "page",
           "duplicate_in_session"
         ],
@@ -4620,6 +5567,11 @@ expression: "sorted(serde_json::Value::Object(all))"
         ],
         "type": "object"
       },
+      "OperationId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^opr_[0-9a-f]{32}$",
+        "type": "string"
+      },
       "SessionId": {
         "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
         "pattern": "^ses_[0-9a-f]{32}$",
@@ -4756,6 +5708,17 @@ expression: "sorted(serde_json::Value::Object(all))"
             "description": "用户输入的原始链接",
             "type": "string"
           },
+          "interactive": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/InteractiveState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "互动视频的探查情况；其他来源省略"
+          },
           "item_count": {
             "description": "已加载的条目数",
             "format": "uint64",
@@ -4798,6 +5761,13 @@ expression: "sorted(serde_json::Value::Object(all))"
             },
             "type": "array"
           },
+          "search_keyword": {
+            "description": "正在按哪个关键词搜索这个来源的全部内容（空串为没有搜索）；接口不支持搜索的来源为 `None`。\n换关键词用 `parse.search_url`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "source_id": {
             "$ref": "#/$defs/SourceId",
             "description": "来源 ID"
@@ -4827,6 +5797,13 @@ expression: "sorted(serde_json::Value::Object(all))"
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "uploader": {
+            "description": "来源的 UP 主（投稿、番剧等由来源的元数据给出；条目自己带有 UP 主时以条目的为准）",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -4913,6 +5890,76 @@ expression: "sorted(serde_json::Value::Object(all))"
               "state"
             ],
             "type": "object"
+          }
+        ]
+      },
+      "TaskId": {
+        "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+        "pattern": "^tsk_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "TaskState": {
+        "description": "任务状态（P3 清单 Q2）。\n\n主路径：`queued` → `resolving` →（`awaiting_decision`）→ `downloading` → `post_processing`\n→ `registering` → `completed` / `completed_with_warnings`；旁路：`paused`、`failed`、`cancelled`、`skipped`。",
+        "oneOf": [
+          {
+            "const": "queued",
+            "description": "排队中",
+            "type": "string"
+          },
+          {
+            "const": "resolving",
+            "description": "取流、选流、渲染最终路径、查重（第 2 检查点）",
+            "type": "string"
+          },
+          {
+            "const": "awaiting_decision",
+            "description": "等待用户回答查重或冲突问题（草案 03 §6.1）",
+            "type": "string"
+          },
+          {
+            "const": "downloading",
+            "description": "下载中",
+            "type": "string"
+          },
+          {
+            "const": "paused",
+            "description": "已暂停",
+            "type": "string"
+          },
+          {
+            "const": "post_processing",
+            "description": "合并、附加内容、写元数据标签",
+            "type": "string"
+          },
+          {
+            "const": "registering",
+            "description": "登记到媒体库",
+            "type": "string"
+          },
+          {
+            "const": "completed",
+            "description": "已完成",
+            "type": "string"
+          },
+          {
+            "const": "completed_with_warnings",
+            "description": "已完成，但有附加内容失败（#488：只降级）",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "失败",
+            "type": "string"
+          },
+          {
+            "const": "cancelled",
+            "description": "已取消",
+            "type": "string"
+          },
+          {
+            "const": "skipped",
+            "description": "查重命中后按策略跳过",
+            "type": "string"
           }
         ]
       },
@@ -6161,6 +7208,31 @@ expression: "sorted(serde_json::Value::Object(all))"
     "title": "StreamOptions",
     "type": "object"
   },
+  "d::SubtitleOption": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "条目有哪些字幕（`media.subtitle_options`）。",
+    "properties": {
+      "ai": {
+        "description": "自动生成的字幕",
+        "type": "boolean"
+      },
+      "language": {
+        "description": "语言代码（`extras.subtitle_languages` 用它），例如 `zh-CN`、`ai-zh`",
+        "type": "string"
+      },
+      "name": {
+        "description": "可读名称，例如\"中文（简体）\"",
+        "type": "string"
+      }
+    },
+    "required": [
+      "language",
+      "name",
+      "ai"
+    ],
+    "title": "SubtitleOption",
+    "type": "object"
+  },
   "d::TaskListQuery": {
     "$defs": {
       "TaskSort": {
@@ -6430,6 +7502,15 @@ expression: "sorted(serde_json::Value::Object(all))"
             "minimum": 0,
             "type": "integer"
           },
+          "duration": {
+            "description": "时长（秒；未知时省略）",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "final_path": {
             "description": "最终路径（取流后定下，不含扩展名的基名；P4 起提供）",
             "type": [
@@ -6462,6 +7543,20 @@ expression: "sorted(serde_json::Value::Object(all))"
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "uploader": {
+            "description": "UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "条目的页面地址（建任务时的快照；用来重新解析、在浏览器中打开）",
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -7101,6 +8196,15 @@ expression: "sorted(serde_json::Value::Object(all))"
         "minimum": 0,
         "type": "integer"
       },
+      "duration": {
+        "description": "时长（秒；未知时省略）",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "final_path": {
         "description": "最终路径（取流后定下，不含扩展名的基名；P4 起提供）",
         "type": [
@@ -7133,6 +8237,20 @@ expression: "sorted(serde_json::Value::Object(all))"
         "minimum": 0,
         "type": [
           "integer",
+          "null"
+        ]
+      },
+      "uploader": {
+        "description": "UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "url": {
+        "description": "条目的页面地址（建任务时的快照；用来重新解析、在浏览器中打开）",
+        "type": [
+          "string",
           "null"
         ]
       }
@@ -7226,7 +8344,7 @@ expression: "sorted(serde_json::Value::Object(all))"
     "description": "一次状态迁移（`task.state_changed` 的载荷，可以批量携带多项；ADR-006 §4\"不丢、不覆盖\"）。",
     "properties": {
       "detail": {
-        "description": "附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，\n自动重试排队时为 `{\"auto_retry_in_secs\": n, \"attempt\": k}`"
+        "description": "附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，\n自动重试排队时为 `{\"auto_retry_in_secs\": n, \"auto_retry_at_ms\": t, \"attempt\": k}`"
       },
       "from": {
         "anyOf": [

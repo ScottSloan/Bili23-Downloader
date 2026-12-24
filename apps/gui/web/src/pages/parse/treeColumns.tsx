@@ -16,6 +16,8 @@ import { DEFAULT_TREE_COLUMNS, useUi, type SortState, type TreeColumnKey, type T
 import type { ParseItem } from "../../model/parse";
 import { zhDndA11y } from "../../components/dndA11y";
 import { PAGE_PAD } from "../../components/PageTitle";
+import { currentLang } from "../../i18n";
+import { tr } from "../../i18n";
 
 export interface ColumnDef {
   key: TreeColumnKey;
@@ -32,13 +34,13 @@ export const durationOf = (i: ParseItem) => (i.parts ? i.parts.reduce((n, p) => 
 
 // 各列按内容取最小够用的宽度，多出的空间都给标题；默认的列（再加上 UP 主）在 860px 宽的窗口里放得下
 export const COLUMNS: Record<TreeColumnKey, ColumnDef> = {
-  order: { key: "order", label: "序号", width: "48px", align: "right", sortValue: (i) => i.order },
-  title: { key: "title", label: "标题", width: "minmax(140px, 1fr)", sortValue: (i) => i.title },
-  flags: { key: "flags", label: "备注", width: "96px" },
-  lib: { key: "lib", label: "下载状态", width: "88px" },
-  duration: { key: "duration", label: "时长", width: "64px", align: "right", sortValue: durationOf },
-  time: { key: "time", label: "时间", width: "112px", align: "right", sortValue: (i) => i.time ?? 0 },
-  up: { key: "up", label: "UP 主", width: "minmax(64px, 120px)", sortValue: (i) => i.up ?? "" },
+  order: { key: "order", label: tr`序号`, width: "48px", align: "right", sortValue: (i) => i.order },
+  title: { key: "title", label: tr`标题`, width: "minmax(140px, 1fr)", sortValue: (i) => i.title },
+  flags: { key: "flags", label: tr`备注`, width: "96px" },
+  lib: { key: "lib", label: tr`下载状态`, width: "88px" },
+  duration: { key: "duration", label: tr`时长`, width: "64px", align: "right", sortValue: durationOf },
+  time: { key: "time", label: tr`时间`, width: "112px", align: "right", sortValue: (i) => i.time ?? 0 },
+  up: { key: "up", label: tr`UP 主`, width: "minmax(64px, 120px)", sortValue: (i) => i.up ?? "" },
 };
 
 /** 列与列的间距（表头与各行一致） */
@@ -94,7 +96,7 @@ const useStyles = makeStyles({
   handle: { display: "grid", placeItems: "center", width: "20px", color: tokens.colorNeutralForeground3, cursor: "grab", touchAction: "none" },
 });
 
-const zhA11y = zhDndA11y("这一列", (id) => `“${COLUMNS[id as TreeColumnKey]?.label ?? String(id)}”列`);
+const zhA11y = zhDndA11y(tr`这一列`, (id) => tr`“${COLUMNS[id as TreeColumnKey]?.label ?? String(id)}”列`);
 
 // ---------------- 表头 ----------------
 
@@ -116,7 +118,7 @@ function HeaderCell({ col, label, inset, sort, onSort }: { col: ColumnDef; label
         paddingLeft: inset ? inset + 6 : undefined,
       }}
       {...attributes}
-      aria-roledescription="可拖动的列"
+      aria-roledescription={tr`可拖动的列`}
       {...listeners}
       onClick={() => col.sortValue && onSort(col.key)}
       onKeyDown={(e) => {
@@ -124,7 +126,7 @@ function HeaderCell({ col, label, inset, sort, onSort }: { col: ColumnDef; label
         // 回车 = 排序；拿起列之后的回车是放下，不排序
         if (e.key === "Enter" && !isDragging && col.sortValue) onSort(col.key);
       }}
-      title={col.sortValue ? "点击排序，拖动调整列的顺序" : "拖动调整列的顺序"}
+      title={col.sortValue ? tr`点击排序，拖动调整列的顺序` : tr`拖动调整列的顺序`}
     >
       {label}
       {on && (sort!.dir === "asc" ? <ArrowSortUp16Regular /> : <ArrowSortDown16Regular />)}
@@ -157,7 +159,7 @@ export function TreeHeader({ timeLabel, titleInset, sort, onSort }: TreeHeaderPr
     setPrefs(arrayMove(prefs, from, to));
   };
   return (
-    <div className={s.header} style={{ gridTemplateColumns: gridTemplate(visible) }} role="row" aria-label="列表的列">
+    <div className={s.header} style={{ gridTemplateColumns: gridTemplate(visible) }} role="row" aria-label={tr`列表的列`}>
       <ColumnButton />
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd} accessibility={zhA11y}>
         <SortableContext items={visible} strategy={horizontalListSortingStrategy}>
@@ -189,13 +191,13 @@ function EditRow({ pref, onToggle }: { pref: TreeColumnPref; onToggle: () => voi
       className={s.editRow}
       style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined, boxShadow: isDragging ? tokens.shadow16 : undefined }}
     >
-      <span className={s.handle} {...attributes} aria-roledescription="拖动手柄" {...listeners} aria-label={`拖动调整“${COLUMNS[pref.key].label}”的位置`}>
+      <span className={s.handle} {...attributes} aria-roledescription={tr`拖动手柄`} {...listeners} aria-label={tr`拖动调整“${COLUMNS[pref.key].label}”的位置`}>
         <ReOrderDotsVertical16Regular />
       </span>
-      <Checkbox checked={pref.show} disabled={fixed} onChange={onToggle} label={COLUMNS[pref.key].label + (pref.key === "time" ? "（发布 / 收藏 / 观看）" : "")} />
+      <Checkbox checked={pref.show} disabled={fixed} onChange={onToggle} label={COLUMNS[pref.key].label + (pref.key === "time" ? tr`（发布 / 收藏 / 观看）` : "")} />
       {fixed && (
         <Text size={200} style={{ color: tokens.colorNeutralForeground3, marginLeft: "auto", paddingRight: 6 }}>
-          始终显示
+          {tr`始终显示`}
         </Text>
       )}
     </div>
@@ -216,7 +218,7 @@ export function ColumnEditor() {
   return (
     <div className={s.editor}>
       <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-        勾选要显示的列，拖动调整顺序
+        {tr`勾选要显示的列，拖动调整顺序`}
       </Text>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd} accessibility={zhA11y}>
         <SortableContext items={prefs.map((p) => p.key)} strategy={verticalListSortingStrategy}>
@@ -226,7 +228,7 @@ export function ColumnEditor() {
         </SortableContext>
       </DndContext>
       <Button size="small" appearance="subtle" icon={<ArrowReset20Regular />} style={{ justifySelf: "start" }} onClick={() => setPrefs(DEFAULT_TREE_COLUMNS)}>
-        恢复默认
+        {tr`恢复默认`}
       </Button>
     </div>
   );
@@ -237,7 +239,7 @@ function ColumnButton() {
   return (
     <Popover withArrow positioning="below-start">
       <PopoverTrigger disableButtonEnhancement>
-        <Tooltip content="显示哪些列、列的顺序" relationship="label">
+        <Tooltip content={tr`显示哪些列、列的顺序`} relationship="label">
           <Button size="small" appearance="subtle" icon={<ColumnTriple20Regular />} style={{ minWidth: 0, padding: 0, width: 26, height: 26, justifySelf: "center" }} />
         </Tooltip>
       </PopoverTrigger>
@@ -258,7 +260,7 @@ export function sortItems(items: ParseItem[], sort: SortState): ParseItem[] {
   const out = [...items].sort((a, b) => {
     const x = get(a);
     const y = get(b);
-    const d = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "zh-CN");
+    const d = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), currentLang());
     return sort.dir === "asc" ? d : -d;
   });
   return out;

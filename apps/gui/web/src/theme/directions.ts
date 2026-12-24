@@ -12,6 +12,7 @@ import {
   type BrandVariants,
   type Theme,
 } from "@fluentui/react-components";
+import { tr } from "../i18n";
 
 export type DirectionId = "fluent" | "cinema" | "minimal";
 export type CardStyle = "overlay" | "below";
@@ -60,8 +61,8 @@ interface SurfaceSet {
 export const DIRECTIONS: Direction[] = [
   {
     id: "fluent",
-    name: "晴空",
-    tagline: "明亮通透，导航带文字",
+    name: tr`晴空`,
+    tagline: tr`明亮通透，导航带文字`,
     brand: { hue: 205, sat: 88 },
     accent2: "#7A5AF8",
     radius: { s: 6, m: 10, l: 14, xl: 20 },
@@ -94,8 +95,8 @@ export const DIRECTIONS: Direction[] = [
   },
   {
     id: "cinema",
-    name: "放映厅",
-    tagline: "深色沉浸，窄导航给封面留出空间",
+    name: tr`放映厅`,
+    tagline: tr`深色沉浸，窄导航给封面留出空间`,
     brand: { hue: 172, sat: 70 },
     accent2: "#F5A524",
     radius: { s: 4, m: 8, l: 10, xl: 14 },
@@ -128,8 +129,8 @@ export const DIRECTIONS: Direction[] = [
   },
   {
     id: "minimal",
-    name: "简约",
-    tagline: "类似 macOS 的简洁窗口",
+    name: tr`简约`,
+    tagline: tr`类似 macOS 的简洁窗口`,
     brand: { hue: 211, sat: 100 },
     accent2: "#FF9F0A",
     radius: { s: 6, m: 8, l: 10, xl: 12 },
@@ -240,12 +241,12 @@ function brandFgDark(ramp: BrandVariants, card: string): string {
 
 /** 强调色预设（色相、饱和度）；色板上显示的是 80 档的颜色 */
 export const ACCENT_PRESETS: { name: string; hue: number; sat: number }[] = [
-  { name: "天蓝", hue: 205, sat: 88 },
-  { name: "青绿", hue: 172, sat: 70 },
-  { name: "樱粉", hue: 340, sat: 78 },
-  { name: "堇紫", hue: 262, sat: 68 },
-  { name: "琥珀", hue: 32, sat: 90 },
-  { name: "竹青", hue: 142, sat: 55 },
+  { name: tr`天蓝`, hue: 205, sat: 88 },
+  { name: tr`青绿`, hue: 172, sat: 70 },
+  { name: tr`樱粉`, hue: 340, sat: 78 },
+  { name: tr`堇紫`, hue: 262, sat: 68 },
+  { name: tr`琥珀`, hue: 32, sat: 90 },
+  { name: tr`竹青`, hue: 142, sat: 55 },
 ];
 
 /** #RRGGBB → 色相与饱和度 */

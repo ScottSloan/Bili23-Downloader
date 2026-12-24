@@ -4,26 +4,42 @@
  */
 import { call } from "./invoke";
 import type {
+  LinkKind,
   FolderEntry,
+  FollowKind,
+  FollowPage,
   AddSourcesResult,
   AppStatus,
   AuthStatus,
   CaptchaStart,
   CheckScope,
   ConfigChange,
+  ConfigImport,
+  CloseAction,
   ConflictDecision,
   CreateOptions,
   CreateReport,
+  DesktopPrefs,
+  DesktopStatus,
+  DiagnosticsBundle,
   DoctorReport,
   ExpandPolicy,
   GeetestResult,
+  ImportResult,
+  DedupChoice,
   ItemDetail,
+  LegacyInstall,
   LibraryListQuery,
   LibraryPage,
   LookupEntry,
   MediaItemId,
+  NamingContext,
+  NamingPreview,
   NodeDetail,
   NodeId,
+  NodeNaming,
+  Notice,
+  NoticeId,
   NodeRange,
   OperationId,
   PathsView,
@@ -35,6 +51,10 @@ import type {
   RevealOutcome,
   RevealTarget,
   RootView,
+  RuleBook,
+  RuleDraft,
+  RuleOptions,
+  RuleView,
   SelectionResult,
   SessionId,
   SessionSnapshot,
@@ -42,13 +62,16 @@ import type {
   SmsSent,
   SourceId,
   StreamOptions,
+  SubtitleOption,
   StreamPreference,
   TaskListQuery,
   TaskPage,
   TaskRejection,
   TaskState,
   TaskSummary,
+  Template,
   UpdateInfo,
+  VariableView,
   VersionInfo,
 } from "./types.gen";
 
@@ -63,10 +86,40 @@ export const system = {
   startTaskService: () => call<AppStatus>("task_service_start"),
   version: () => call<VersionInfo>("system_version"),
   paths: () => call<PathsView>("system_paths"),
+  /** 用系统的文件管理器打开默认保存位置、日志目录或配置目录 */
+  openFolder: (folder: "downloads" | "logs" | "config") => call<void>("open_folder", { folder }),
   checkUpdate: (manual: boolean) => call<UpdateInfo>("system_check_update", { manual }),
   doctor: (offline: boolean) => call<DoctorReport>("system_doctor", { offline }),
+  /** 导出脱敏诊断包（zip） */
+  doctorBundle: (path: string) => call<DiagnosticsBundle>("system_doctor_bundle", { path }),
   /** 把文本画成二维码 SVG（扫码登录） */
   qrSvg: (text: string) => call<string>("qr_svg", { text }),
+  /** 已安装的旧版（macOS、Linux） */
+  legacyInstall: () => call<LegacyInstall | null>("system_legacy_install"),
+  /** 把旧版移到废纸篓（macOS） */
+  legacyTrash: () => call<void>("system_legacy_trash"),
+};
+
+/** 桌面行为：托盘、窗口、通知 */
+export const desktop = {
+  status: () => call<DesktopStatus>("desktop_status"),
+  apply: (prefs: DesktopPrefs, dark: boolean) => call<void>("desktop_apply", { prefs, dark }),
+  /** 关闭窗口的对话框里的选择 */
+  close: (action: CloseAction) => call<void>("desktop_close", { action }),
+};
+
+/** 识别剪贴板中的链接：内容只在宿主里判断，前端只拿到链接 */
+export const clipboard = {
+  /** 内容变了、并且是要解析的链接时返回它；同一份内容只返回一次 */
+  takeLink: () => call<string | null>("clipboard_take_link"),
+  /** 把当前内容记为已看过（在本程序里复制的内容不算新链接） */
+  markSeen: () => call<void>("clipboard_mark_seen"),
+};
+
+/** 通知收件箱 */
+export const notice = {
+  pending: () => call<Notice[]>("notice_pending"),
+  dismiss: (notice_ids: NoticeId[]) => call<void>("notice_dismiss", { notice_ids }),
 };
 
 export const uiPrefs = {
@@ -79,14 +132,40 @@ export const config = {
   set: (key: string, value: unknown) => call<ConfigChange>("config_set", { key, value }),
   reset: (key?: string) => call<ConfigChange>("config_reset", { key: key ?? null }),
   schema: () => call<Record<string, unknown>>("config_schema"),
-  /** 导出为 TOML 文本（不含凭据） */
-  export: () => call<string>("config_export"),
+  /** 导出为 TOML 文件（不含凭据） */
+  export: (path: string) => call<void>("config_export", { path }),
+  /** 用导出的 TOML 文本替换现有配置（core 先迁移、校验并备份） */
+  import: (text: string) => call<ConfigImport>("config_import", { text }),
+  /** 凭据库里有没有代理密码 */
+  proxyPasswordSaved: () => call<boolean>("proxy_password_saved"),
+  /** 存进系统凭据库；null 表示清除 */
+  setProxyPassword: (password: string | null) => call<void>("proxy_password_set", { password }),
+};
+
+/** 命名规则（草案 02 §10）：校验、预览、转换都在 core */
+export const naming = {
+  variables: () => call<VariableView[]>("naming_variables"),
+  rules: () => call<RuleBook>("naming_rules"),
+  saveRule: (draft: RuleDraft) => call<RuleView>("naming_rule_save", { draft }),
+  deleteRule: (rule_id: string) => call<RuleBook>("naming_rule_delete", { rule_id }),
+  /** `rule_id` 为 null 时改回内置规则 */
+  bind: (context: NamingContext, rule_id: string | null) => call<RuleBook>("naming_bind", { context, rule_id }),
+  parseText: (text: string) => call<Template>("naming_parse_text", { text }),
+  importV2: (text: string) => call<ImportResult>("naming_import_v2", { text }),
+  /** 用示例值预览，兼做校验 */
+  preview: (template: Template, options: RuleOptions, contexts: NamingContext[]) =>
+    call<NamingPreview>("naming_preview", { template, options, contexts }),
+  /** 用真实条目预览；`rule_id` 为 null 时按各自的类型取规则 */
+  previewNodes: (session_id: SessionId, node_ids: NodeId[], rule_id: string | null) =>
+    call<NodeNaming[]>("naming_preview_nodes", { session_id, node_ids, rule_id }),
 };
 
 /** 登录账号自己的数据（只读本人，ADR-000 R6） */
 export const account = {
   /** 自己的收藏夹，以及订阅的收藏夹、合集 */
   folders: () => call<FolderEntry[]>("account_folders"),
+  /** 自己的追番、追剧，按页取（从 1 开始） */
+  follows: (kind: FollowKind, page: number) => call<FollowPage>("account_follows", { kind, page }),
 };
 
 export const login = {
@@ -110,6 +189,10 @@ export const parse = {
   cancelOperation: (operation_id: OperationId) => call<boolean>("parse_cancel_operation", { operation_id }),
   addSources: (session_id: SessionId, inputs: string[]) =>
     call<AddSourcesResult>("parse_add_sources", { session_id, inputs }),
+  /** 在来源的全部内容中搜索用的链接 */
+  searchUrl: (link_kind: LinkKind, url: string, keyword: string) => call<string>("parse_search_url", { link_kind, url, keyword }),
+  /** 从文字中找出链接与编号 */
+  findLinks: (text: string) => call<string[]>("parse_find_links", { text }),
   loadPage: (session_id: SessionId, source_id: SourceId, page: number) =>
     call<OperationId>("parse_load_page", { session_id, source_id, page }),
   loadMore: (session_id: SessionId, source_id: SourceId) =>
@@ -125,6 +208,8 @@ export const parse = {
     call<SessionSnapshot>("parse_session_snapshot", { session_id, projection, range }),
   nodeDetail: (session_id: SessionId, node_id: NodeId) =>
     call<NodeDetail>("parse_node_detail", { session_id, node_id }),
+  /** 标签（投稿才有），每次发一个请求 */
+  nodeTags: (session_id: SessionId, node_id: NodeId) => call<string[]>("parse_node_tags", { session_id, node_id }),
   resolveNodes: (session_id: SessionId, node_ids: NodeId[]) =>
     call<OperationId>("parse_resolve_nodes", { session_id, node_ids }),
   sourceIds: (session_id: SessionId) => call<SourceId[]>("parse_source_ids", { session_id }),
@@ -144,6 +229,11 @@ export const media = {
   streamOptions: (session_id: SessionId, node_ids: NodeId[], force = false) =>
     call<StreamOptions[]>("media_stream_options", { session_id, node_ids, force }),
   streamPreference: () => call<StreamPreference>("media_stream_preference"),
+  /** 条目有哪些字幕；条目要先展开 */
+  subtitleOptions: (session_id: SessionId, node_id: NodeId) =>
+    call<SubtitleOption[]>("media_subtitle_options", { session_id, node_id }),
+  /** 封面另存为文件，格式由扩展名决定（jpg、png、webp、avif） */
+  saveCover: (url: string, path: string) => call<void>("cover_save", { url, path }),
 };
 
 export const task = {
@@ -164,6 +254,7 @@ export const task = {
 
 export const library = {
   lookup: (source_keys: string[]) => call<LookupEntry[]>("library_lookup", { source_keys }),
+  dedupCases: () => call<DedupChoice[]>("library_dedup_cases"),
   item: (id_or_key: string) => call<ItemDetail>("library_item", { id_or_key }),
   list: (query: Partial<LibraryListQuery>) => call<LibraryPage>("library_list", { query }),
   check: (scope: CheckScope, force = false) => call<OperationId>("library_check", { scope, force }),

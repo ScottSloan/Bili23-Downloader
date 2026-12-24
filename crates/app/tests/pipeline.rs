@@ -175,6 +175,28 @@ async fn parse_create_download_merge() {
         None,
     );
     let out = dir.join("downloads");
+    // 自定义命名规则：绑定后按它命名，预览与实际落盘的路径一致（P5-04）
+    let template = app.naming_parse_text("自定义/{bvid}").await.unwrap();
+    let rule = app
+        .naming_rule_save(bili23_app::naming_rules::RuleDraft {
+            id: None,
+            name: "按 BV 号".into(),
+            template,
+            options: bili23_naming::RuleOptions::default(),
+        })
+        .await
+        .unwrap();
+    app.naming_bind(bili23_domain::NamingContext::Normal, Some(&rule.rule.id))
+        .await
+        .unwrap();
+    let previewed = app.naming_preview_nodes(s, &[node], None).await.unwrap();
+    assert_eq!(previewed[0].segments, ["自定义", "BV1GJ411x7h7"]);
+    assert_eq!(previewed[0].rule_id, rule.rule.id);
+    let single = app
+        .naming_preview_nodes(s, &[node], Some("builtin.single_video"))
+        .await
+        .unwrap();
+    assert_eq!(single[0].segments.len(), 1);
     let ids = app
         .task_create(
             s,
@@ -200,6 +222,7 @@ async fn parse_create_download_merge() {
         .filter(|p| p.extension().is_some_and(|e| e == "mp4"))
         .collect();
     assert_eq!(mp4.len(), 1, "{files:?}");
+    assert_eq!(*mp4[0], out.join("自定义").join("BV1GJ411x7h7.mp4"));
     assert!(
         !files
             .iter()

@@ -4,9 +4,9 @@
 //! `tests/snapshots/` 并说明理由（`cargo insta review`，或设置 `INSTA_UPDATE=always` 后重跑）。
 
 use bili23_domain::{
-    AudioCodec, AudioQuality, Availability, ContentKind, ErrorCode, EventKind, LinkKind,
-    NamingContext, NodeKind, Resolution, Shape, SourceKind, TaskSort, TaskState, VideoCodec,
-    VideoQuality,
+    AudioCodec, AudioQuality, Availability, ContentKind, ErrorCode, EventKind, ExploreStatus,
+    ItemAccess, LinkKind, NamingContext, NodeKind, Resolution, Shape, SourceKind, TaskSort,
+    TaskState, VideoCodec, VideoQuality,
 };
 
 #[test]
@@ -59,6 +59,8 @@ fn stable_codes() {
         line("SourceKind", SourceKind::ALL),
         line("NodeKind", NodeKind::ALL),
         line("Availability", Availability::ALL),
+        line("ItemAccess", ItemAccess::ALL),
+        line("ExploreStatus", ExploreStatus::ALL),
         line("Resolution", Resolution::ALL),
         line("NamingContext", NamingContext::ALL),
         line("LinkKind", LinkKind::ALL),
@@ -146,10 +148,12 @@ fn dto_schemas() {
         d::Captcha,
         d::GeetestResult,
         d::FolderEntry,
+        d::FollowPage,
         d::SessionSummary,
         d::SessionSnapshot,
         d::SelectionResult,
         d::StreamOptions,
+        d::SubtitleOption,
         d::CreateOptions,
         d::CreateReport,
         d::ExtrasOverride,
@@ -174,11 +178,15 @@ fn dto_schemas() {
         d::RevealOutcome,
         d::AdoptReport,
         d::DedupPolicy,
+        d::DedupChoice,
         d::PathsView,
         d::ConfigChange,
+        d::ConfigImport,
         d::VersionInfo,
         d::UpdateInfo,
         d::DoctorReport,
+        d::DiagnosticsBundle,
+        d::Notice,
     );
     insta::assert_json_snapshot!(sorted(serde_json::Value::Object(all)));
 }

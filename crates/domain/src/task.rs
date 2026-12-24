@@ -144,6 +144,15 @@ pub struct TaskSummary {
     /// 封面地址（建任务时条目的封面快照；没有封面时省略。P5 起提供）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<String>,
+    /// UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploader: Option<String>,
+    /// 时长（秒；未知时省略）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<u64>,
+    /// 条目的页面地址（建任务时的快照；用来重新解析、在浏览器中打开）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// `task.list` 的一页结果。
@@ -167,7 +176,7 @@ pub struct TaskTransition {
     /// 新状态
     pub to: TaskState,
     /// 附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，
-    /// 自动重试排队时为 `{"auto_retry_in_secs": n, "attempt": k}`
+    /// 自动重试排队时为 `{"auto_retry_in_secs": n, "auto_retry_at_ms": t, "attempt": k}`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<serde_json::Value>,
 }
@@ -222,11 +231,17 @@ pub struct CreateOptions {
     /// 查重策略；不设置时用配置 `library.dedup`（草案 03 §6.2，P4-11）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dedup: Option<DedupPolicy>,
+    /// 这一次临时改用的命名规则 ID，对所有条目生效；不设置时按命名上下文取配置 `naming.bindings`（P5-04）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub naming_rule: Option<String>,
     /// 非交互（CLI `--non-interactive`、非终端）：查重的"询问"按跳过处理（草案 03 §6.1）
     pub non_interactive: bool,
     /// 附加内容：只覆盖给出的项，其余沿用配置 `extras.*`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extras: Option<ExtrasOverride>,
+    /// 是否合并音视频；不设置时用配置 `postprocess.merge`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merge: Option<bool>,
 }
 
 /// `task.create` 对附加内容配置（`extras.*`）的覆盖：`None` 表示沿用配置。
@@ -242,6 +257,9 @@ pub struct ExtrasOverride {
     /// 字幕文件格式（`srt` / `ass` / `lrc` / `txt` / `json`）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitle_format: Option<String>,
+    /// 只要这些语言的字幕（接口的语言代码）；空表示全部
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle_languages: Option<Vec<String>>,
     /// 封面（另存为图片）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover: Option<bool>,

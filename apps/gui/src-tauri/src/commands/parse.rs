@@ -4,8 +4,8 @@
 //! （`parse.source_added`、`parse.nodes_appended`、`parse.operation_finished` 等），前端先取快照再接增量。
 
 use bili23_domain::{
-    ExpandPolicy, NodeId, NodeView, OperationId, Projection, SelectionResult, SessionId,
-    SessionSnapshot, SessionSummary, SourceId,
+    CoreError, ErrorCode, ExpandPolicy, LinkKind, NodeId, NodeView, OperationId, Projection,
+    SelectionResult, SessionId, SessionSnapshot, SessionSummary, SourceId,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -74,6 +74,21 @@ pub async fn parse_add_sources(
         operation_id,
         source_ids,
     })
+}
+
+/// 在来源的全部内容中搜索：返回带关键词的链接，由前端在新标签页中解析。关键词为空时是完整列表的链接。
+/// 只用于 `search_keyword` 有值的来源。
+#[tauri::command(rename_all = "snake_case")]
+pub fn parse_search_url(link_kind: LinkKind, url: String, keyword: String) -> CmdResult<String> {
+    bili23_app::links::search_url(link_kind, &url, &keyword).ok_or_else(|| {
+        CoreError::new(ErrorCode::ArgInvalid, "source does not support search").with("field", "url")
+    })
+}
+
+/// 从一段文字中找出链接与编号（全局搜索用；不发请求）。
+#[tauri::command(rename_all = "snake_case")]
+pub fn parse_find_links(text: String) -> Vec<String> {
+    bili23_app::links::find_links(&text)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -152,6 +167,16 @@ pub async fn parse_node_detail(
 ) -> CmdResult<NodeDetail> {
     let (node, meta) = core.app()?.node_detail(session_id, node_id).await?;
     Ok(NodeDetail { node, meta })
+}
+
+/// 条目的标签（投稿才有），查看详细信息时才取。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn parse_node_tags(
+    core: State<'_, Core>,
+    session_id: SessionId,
+    node_id: NodeId,
+) -> CmdResult<Vec<String>> {
+    core.app()?.node_tags(session_id, node_id).await
 }
 
 #[tauri::command(rename_all = "snake_case")]

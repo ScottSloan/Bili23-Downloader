@@ -11,11 +11,15 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bili23_api::parse::ParseOptions;
+use bili23_api::parse::bangumi::MAIN_SECTION;
 use bili23_domain::{
-    Availability, ContentKind, CoreError, ItemView, LinkKind, NodeId, NodeKind, NodeView, PageInfo,
-    ParsedGroup, ParsedItem, ParsedNode, ParsedSource, SessionId, SourceId, SourceKey, SourceState,
-    SourceSummary, TargetKey, TargetState,
+    Availability, ContentKind, CoreError, ExploreStatus, InteractiveState, ItemAccess, ItemView,
+    LinkKind, NodeId, NodeKind, NodeView, OperationId, PageInfo, ParsedGroup, ParsedItem,
+    ParsedNode, ParsedSource, SessionId, SourceId, SourceKey, SourceState, SourceSummary,
+    TargetKey, TargetState,
 };
+
+use bili23_store::config::DefaultSelection;
 
 use crate::ids;
 
@@ -66,6 +70,31 @@ pub fn availability(it: &ParsedItem) -> Availability {
     }
 }
 
+/// 影响条目能否下载的账号状态。没有登录时为默认值。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Viewer {
+    /// 已登录
+    pub logged_in: bool,
+    /// 有效的大会员
+    pub vip: bool,
+}
+
+/// 角标推出的可用性对某个账号意味着什么。付费、充电、地区限制看不出账号有没有权限，由服务器取流时判定。
+pub fn access(a: Availability, viewer: Viewer) -> ItemAccess {
+    let granted = match a {
+        Availability::Available | Availability::Unknown => true,
+        Availability::Expired => return ItemAccess::Invalid,
+        Availability::VipOnly => viewer.vip,
+        Availability::NeedsLogin => viewer.logged_in,
+        Availability::PaidOnly | Availability::ChargeOnly | Availability::RegionLocked => false,
+    };
+    if granted {
+        ItemAccess::Allowed
+    } else {
+        ItemAccess::Restricted
+    }
+}
+
 /// 一个来源。
 #[derive(Debug, Clone)]
 pub struct SourceEntry {
@@ -87,10 +116,16 @@ pub struct SourceEntry {
     pub pages: BTreeMap<u32, ParsedSource>,
     /// 已经展开的条目（未展开节点的 ID → 展开后的条目）
     pub resolved: HashMap<NodeId, Vec<ParsedItem>>,
+    /// 展开的条目自己的稿件级元数据（简介、UP 主等；所在页的 `metas` 是列表的）
+    pub resolved_metas: HashMap<NodeId, serde_json::Value>,
     /// 休眠前已加载的页码（休眠时 `pages` 被清空）
     pub dormant_pages: Vec<u32>,
     /// 互动视频：可以探查（`parse.explore_interactive`）
     pub interactive: Option<bili23_api::parse::video::Interactive>,
+    /// 正在进行的剧情图探查
+    pub exploring: Option<OperationId>,
+    /// 剧情图已探查完
+    pub explored: bool,
 }
 
 impl SourceEntry {
@@ -111,13 +146,36 @@ impl SourceEntry {
             error: None,
             pages: BTreeMap::new(),
             resolved: HashMap::new(),
+            resolved_metas: HashMap::new(),
             dormant_pages: Vec::new(),
             interactive: None,
+            exploring: None,
+            explored: false,
         }
     }
 
     fn first(&self) -> Option<&ParsedSource> {
         self.pages.values().next()
+    }
+
+    /// 节点的稿件级元数据：所在页列表里的，叠加展开后稿件自己的（分P取所属稿件的）。
+    pub fn node_meta(&self, n: &NodeView) -> Option<serde_json::Value> {
+        let listed = n.item.as_ref().and_then(|it| {
+            self.pages
+                .get(&it.page)
+                .and_then(|p| it.item.meta.and_then(|i| p.metas.get(i).cloned()))
+        });
+        let own = self
+            .resolved_metas
+            .get(&n.node_id)
+            .or_else(|| self.resolved_metas.get(&n.parent_id?));
+        match (listed, own) {
+            (Some(serde_json::Value::Object(mut list)), Some(serde_json::Value::Object(own))) => {
+                list.extend(own.clone());
+                Some(serde_json::Value::Object(list))
+            }
+            (listed, own) => own.cloned().or(listed),
+        }
     }
 
     /// 分页信息（取最后加载的一页）。
@@ -174,12 +232,14 @@ fn kind_name(k: NodeKind) -> &'static str {
     k.as_str()
 }
 
-/// 由来源的各页构造节点（深度优先）。`seen_elsewhere` 是会话内其他来源已出现的 SourceKey。
+/// 由来源的各页构造节点（深度优先）。`seen_elsewhere` 是会话内其他来源已出现的 SourceKey，
+/// `viewer` 决定条目的 `access`。
 #[allow(clippy::implicit_hasher)]
 pub fn build_nodes(
     session: SessionId,
     src: &SourceEntry,
     seen_elsewhere: &HashSet<SourceKey>,
+    viewer: Viewer,
 ) -> Vec<NodeView> {
     let Some(first) = src.first() else {
         return Vec::new();
@@ -209,6 +269,7 @@ pub fn build_nodes(
             page,
             offset,
             seen_elsewhere,
+            viewer,
             key_counts: &mut key_counts,
         };
         for child in &parsed.root.children {
@@ -227,6 +288,7 @@ struct Ctx<'a> {
     page: u32,
     offset: u64,
     seen_elsewhere: &'a HashSet<SourceKey>,
+    viewer: Viewer,
     key_counts: &'a mut HashMap<String, u32>,
 }
 
@@ -244,12 +306,16 @@ fn item_view(it: &ParsedItem, ctx: &mut Ctx<'_>) -> (NodeId, ItemView) {
     let item_key = if *n == 1 { base } else { format!("{base}#{n}") };
     let id = ids::item_node(ctx.session, ctx.src.id, &item_key);
     let duplicate = key.as_ref().is_some_and(|k| ctx.seen_elsewhere.contains(k));
+    let availability = availability(&it);
     let view = ItemView {
-        availability: availability(&it),
+        availability,
+        access: access(availability, ctx.viewer),
         item: it,
         source_key: key,
         page: ctx.page,
         duplicate_in_session: duplicate,
+        library_state: None,
+        task_state: None,
     };
     (id, view)
 }
@@ -278,11 +344,12 @@ fn merge_child(siblings: &mut Vec<TNode>, node: &ParsedNode, path: &[String], ct
             let (id, view) = item_view(it, ctx);
             // 已展开的条目：原节点转为分组（多P）或就地替换（单P），ID 不变（草案 01 §3.4）
             if let Some(parts) = ctx.src.resolved.get(&id) {
+                let listed = view.item.clone();
                 if let [single] = parts.as_slice() {
                     let mut v = view;
                     v.item = ParsedItem {
                         order: v.item.order,
-                        ..single.clone()
+                        ..with_list_fields(single, &listed)
                     };
                     v.source_key = source_key(&v.item);
                     siblings.push(TNode {
@@ -302,6 +369,7 @@ fn merge_child(siblings: &mut Vec<TNode>, node: &ParsedNode, path: &[String], ct
                     };
                     for part in parts {
                         let (pid, mut pv) = item_view(part, ctx);
+                        pv.item = with_list_fields(&pv.item, &listed);
                         pv.item.order = view.item.order;
                         group.children.push(TNode {
                             id: pid,
@@ -323,6 +391,18 @@ fn merge_child(siblings: &mut Vec<TNode>, node: &ParsedNode, path: &[String], ct
                 item: Some(view),
             });
         }
+    }
+}
+
+/// 收藏时间与观看时间只有列表接口（收藏夹、稍后再看、历史记录）逐条给出，稿件详情里没有：
+/// 展开时沿用外层条目的，只补 0 值，分P共用（2.x #582，ledger 第 33 行）。标记同样：合作稿件只有空间的列表给出。
+fn with_list_fields(part: &ParsedItem, listed: &ParsedItem) -> ParsedItem {
+    let or = |own: i64, outer: i64| if own == 0 { outer } else { own };
+    ParsedItem {
+        favtime: or(part.favtime, listed.favtime),
+        viewtime: or(part.viewtime, listed.viewtime),
+        flags: part.flags | listed.flags,
+        ..part.clone()
     }
 }
 
@@ -399,42 +479,101 @@ pub fn locate(src: &SourceEntry, nodes: &[NodeView]) -> TargetState {
     TargetState::Located { node_ids }
 }
 
+/// 番剧的花絮、PV 等：不在"正片"章节里的条目。其他内容没有这个区分。
+fn is_extra(n: &NodeView, by_id: &HashMap<NodeId, &NodeView>) -> bool {
+    if n.item
+        .as_ref()
+        .is_none_or(|it| it.item.content != ContentKind::Pgc)
+    {
+        return false;
+    }
+    let mut at = n.parent_id;
+    while let Some(p) = at.and_then(|id| by_id.get(&id)) {
+        if p.title == MAIN_SECTION {
+            return false;
+        }
+        at = p.parent_id;
+    }
+    true
+}
+
+/// 建议的默认勾选（草案 01 §6 第 1 条；策略来自 `parse.default_selection`）。
+fn suggest(target: &TargetState, nodes: &[NodeView], mode: DefaultSelection) -> Vec<NodeId> {
+    let items = || nodes.iter().filter(|n| n.item.is_some());
+    match mode {
+        DefaultSelection::None => Vec::new(),
+        DefaultSelection::All => items().map(|n| n.node_id).collect(),
+        DefaultSelection::Main => {
+            let by_id: HashMap<NodeId, &NodeView> = nodes.iter().map(|n| (n.node_id, n)).collect();
+            items()
+                .filter(|n| !is_extra(n, &by_id))
+                .map(|n| n.node_id)
+                .collect()
+        }
+        DefaultSelection::Target => match target {
+            TargetState::Located { node_ids } => node_ids.clone(),
+            TargetState::None => items().map(|n| n.node_id).collect(),
+            TargetState::Pending | TargetState::Unresolvable => Vec::new(),
+        },
+    }
+}
+
+/// 互动视频的探查情况。没有加载（休眠）时不知道根分组，为 `None`。
+fn interactive_state(src: &SourceEntry, nodes: &[NodeView]) -> Option<InteractiveState> {
+    let root = nodes
+        .first()
+        .filter(|n| n.kind == NodeKind::InteractiveGraph)?;
+    let status = if src.exploring.is_some() {
+        ExploreStatus::Exploring
+    } else if src.explored {
+        ExploreStatus::Complete
+    } else if root.item_count > 0 {
+        ExploreStatus::Partial
+    } else {
+        ExploreStatus::Unexplored
+    };
+    Some(InteractiveState {
+        node_id: root.node_id,
+        status,
+        operation_id: src.exploring,
+    })
+}
+
 /// 来源摘要。
-pub fn summary(src: &SourceEntry, nodes: &[NodeView]) -> SourceSummary {
+pub fn summary(src: &SourceEntry, nodes: &[NodeView], mode: DefaultSelection) -> SourceSummary {
     let first = src.first();
     let target = locate(src, nodes);
-    let all_items: Vec<NodeId> = nodes
-        .iter()
-        .filter(|n| n.item.is_some())
-        .map(|n| n.node_id)
-        .collect();
-    let suggested = match &target {
-        TargetState::Located { node_ids } => node_ids.clone(),
-        TargetState::None => all_items.clone(),
-        TargetState::Pending | TargetState::Unresolvable => Vec::new(),
-    };
+    let suggested = suggest(&target, nodes, mode);
     let pi = src.page_info();
     let mut loaded_pages: Vec<u32> = src.pages.keys().copied().collect();
     if loaded_pages.is_empty() {
         loaded_pages.clone_from(&src.dormant_pages);
     }
+    let link_kind = first.map(|p| p.link_kind).or(src.link_kind);
     SourceSummary {
         source_id: src.id,
         input: src.input.clone(),
         url: src.input.clone(),
-        link_kind: first.map(|p| p.link_kind).or(src.link_kind),
+        link_kind,
+        search_keyword: link_kind
+            .and_then(|k| bili23_api::parse::flat::search_keyword(k, &src.input)),
         title: first.map(|p| p.title.clone()).unwrap_or_default(),
         category: first.map(|p| p.category.clone()).unwrap_or_default(),
+        uploader: first
+            .and_then(|p| p.metas.first()?.get("uploader")?.as_str())
+            .filter(|u| !u.is_empty())
+            .map(str::to_owned),
         state: src.state,
         error: src.error.clone(),
         loaded_pages,
         page_size: pi.map(|p| p.page_size),
         total_items: pi.and_then(|p| p.total),
         exhausted: src.exhausted(),
-        item_count: all_items.len() as u64,
+        item_count: nodes.iter().filter(|n| n.item.is_some()).count() as u64,
         target,
         suggested,
         redirects: first.map(|p| p.redirects.clone()).unwrap_or_default(),
+        interactive: interactive_state(src, nodes),
     }
 }
 
@@ -446,7 +585,7 @@ pub fn is_empty_group(g: &ParsedGroup) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bili23_domain::LessonIds;
+    use bili23_domain::{ItemFlags, LessonIds};
 
     fn item(order: u64, aid: u64, cid: u64) -> ParsedNode {
         ParsedNode::Item(Box::new(ParsedItem {
@@ -564,12 +703,12 @@ mod tests {
         let mut src = SourceEntry::new("https://space.bilibili.com/1", ParseOptions::default());
         src.pages
             .insert(2, page(2, vec![item(1, 30, 3), item(2, 40, 4)], Some(5)));
-        let nodes_p2 = build_nodes(ses, &src, &HashSet::new());
+        let nodes_p2 = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
         // 跳页加载后（只有第 2 页），下一页是第一个还没加载的页
         assert_eq!(src.next_page(), Some(1));
         src.pages
             .insert(1, page(1, vec![item(1, 10, 1), item(2, 20, 2)], Some(5)));
-        let nodes = build_nodes(ses, &src, &HashSet::new());
+        let nodes = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
         let orders: Vec<u64> = nodes
             .iter()
             .filter_map(|n| n.item.as_ref().map(|i| i.item.order))
@@ -591,7 +730,11 @@ mod tests {
         src.pages.insert(3, page(3, vec![item(1, 50, 5)], Some(5)));
         assert!(src.exhausted());
         assert_eq!(src.next_page(), None);
-        let s = summary(&src, &build_nodes(ses, &src, &HashSet::new()));
+        let s = summary(
+            &src,
+            &build_nodes(ses, &src, &HashSet::new(), Viewer::default()),
+            DefaultSelection::Target,
+        );
         assert_eq!(
             (s.item_count, s.loaded_pages.len(), s.suggested.len()),
             (5, 3, 5)
@@ -624,7 +767,7 @@ mod tests {
         );
         let mut elsewhere = HashSet::new();
         elsewhere.insert(SourceKey::UgcPart { aid: 10, cid: 1 });
-        let nodes = build_nodes(ses, &src, &elsewhere);
+        let nodes = build_nodes(ses, &src, &elsewhere, Viewer::default());
         let u_id = nodes[1].node_id;
         assert!(nodes[2].item.as_ref().unwrap().duplicate_in_session);
         // 展开为多P：原节点变成分组，ID 不变
@@ -642,7 +785,7 @@ mod tests {
             },
         ];
         src.resolved.insert(u_id, parts);
-        let nodes = build_nodes(ses, &src, &HashSet::new());
+        let nodes = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
         assert_eq!(nodes[1].node_id, u_id);
         assert_eq!(nodes[1].kind, NodeKind::MultiPart);
         assert_eq!(nodes[1].item_count, 2);
@@ -654,7 +797,7 @@ mod tests {
                 ..unresolved
             }],
         );
-        let nodes = build_nodes(ses, &src, &HashSet::new());
+        let nodes = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
         assert_eq!(nodes[1].node_id, u_id);
         assert_eq!(
             nodes[1].item.as_ref().unwrap().source_key,
@@ -664,9 +807,57 @@ mod tests {
             build_nodes(
                 ses,
                 &SourceEntry::new("x", ParseOptions::default()),
-                &HashSet::new()
+                &HashSet::new(),
+                Viewer::default()
             )
             .is_empty()
+        );
+    }
+
+    #[test]
+    fn resolved_items_keep_list_times_and_flags() {
+        let ses = ids::session();
+        let mut src = SourceEntry::new("https://space.bilibili.com/1", ParseOptions::default());
+        let listed = ParsedItem {
+            order: 1,
+            aid: 10,
+            bvid: "BVx".into(),
+            unresolved: true,
+            favtime: 111,
+            viewtime: 222,
+            flags: ItemFlags::COOPERATION,
+            ..ParsedItem::default()
+        };
+        src.pages
+            .insert(1, page(1, vec![ParsedNode::Item(Box::new(listed))], None));
+        let id = build_nodes(ses, &src, &HashSet::new(), Viewer::default())[1].node_id;
+        let detail = |cid: u64| ParsedItem {
+            aid: 10,
+            cid,
+            flags: ItemFlags::CHARGING,
+            ..ParsedItem::default()
+        };
+        let times = |src: &SourceEntry| -> Vec<(i64, i64)> {
+            build_nodes(ses, src, &HashSet::new(), Viewer::default())
+                .iter()
+                .filter_map(|n| n.item.as_ref().map(|i| (i.item.favtime, i.item.viewtime)))
+                .collect()
+        };
+        // 单P：就地替换
+        src.resolved.insert(id, vec![detail(7)]);
+        assert_eq!(times(&src), [(111, 222)]);
+        // 多P：各分P共用外层的时间；自己有值的不覆盖
+        let own = ParsedItem {
+            favtime: 5,
+            ..detail(8)
+        };
+        src.resolved.insert(id, vec![detail(7), own]);
+        assert_eq!(times(&src), [(111, 222), (5, 222)]);
+        assert!(
+            build_nodes(ses, &src, &HashSet::new(), Viewer::default())
+                .iter()
+                .filter_map(|n| n.item.as_ref())
+                .all(|i| i.item.flags == ItemFlags::COOPERATION | ItemFlags::CHARGING)
         );
     }
 
@@ -683,7 +874,7 @@ mod tests {
             ParseOptions::default(),
         );
         src.pages.insert(1, p.clone());
-        let nodes = build_nodes(ses, &src, &HashSet::new());
+        let nodes = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
         let TargetState::Located { node_ids } = locate(&src, &nodes) else {
             panic!()
         };
@@ -694,7 +885,7 @@ mod tests {
             ParseOptions::default(),
         );
         src2.pages.insert(1, p.clone());
-        let nodes2 = build_nodes(ses, &src2, &HashSet::new());
+        let nodes2 = build_nodes(ses, &src2, &HashSet::new(), Viewer::default());
         let TargetState::Located { node_ids } = locate(&src2, &nodes2) else {
             panic!()
         };
@@ -705,7 +896,10 @@ mod tests {
         let mut src3 = SourceEntry::new("x", ParseOptions::default());
         src3.pages.insert(1, miss.clone());
         assert_eq!(
-            locate(&src3, &build_nodes(ses, &src3, &HashSet::new())),
+            locate(
+                &src3,
+                &build_nodes(ses, &src3, &HashSet::new(), Viewer::default())
+            ),
             TargetState::Unresolvable
         );
         miss.pagination = Some(PageInfo {
@@ -715,11 +909,75 @@ mod tests {
         });
         src3.pages.insert(1, miss);
         assert_eq!(
-            locate(&src3, &build_nodes(ses, &src3, &HashSet::new())),
+            locate(
+                &src3,
+                &build_nodes(ses, &src3, &HashSet::new(), Viewer::default())
+            ),
             TargetState::Pending
         );
-        let s = summary(&src3, &build_nodes(ses, &src3, &HashSet::new()));
+        let s = summary(
+            &src3,
+            &build_nodes(ses, &src3, &HashSet::new(), Viewer::default()),
+            DefaultSelection::Target,
+        );
         assert!(s.suggested.is_empty());
         assert!(!is_empty_group(&p.root));
+    }
+
+    /// 默认勾选策略（P5-20）：番剧的"正片"只在 `main` 时区分；`target` 与 2.x 之前的行为一致。
+    #[test]
+    fn default_selection_modes() {
+        let ses = crate::ids::session();
+        let ep = |id: u64| {
+            ParsedNode::Item(Box::new(ParsedItem {
+                content: ContentKind::Pgc,
+                ep_id: id,
+                ..ParsedItem::default()
+            }))
+        };
+        let group = |title: &str, children: Vec<ParsedNode>| {
+            ParsedNode::Group(ParsedGroup {
+                kind: NodeKind::Section,
+                title: title.into(),
+                children,
+            })
+        };
+        let mut p = page(1, Vec::new(), None);
+        p.root.children = vec![
+            group(MAIN_SECTION, vec![ep(1), ep(2)]),
+            group("PV", vec![ep(3)]),
+        ];
+        let mut src = SourceEntry::new("x", ParseOptions::default());
+        src.pages.insert(1, p);
+        let nodes = build_nodes(ses, &src, &HashSet::new(), Viewer::default());
+        let count = |target: &TargetState, mode| suggest(target, &nodes, mode).len();
+        let none = TargetState::None;
+        assert_eq!(count(&none, DefaultSelection::Target), 3);
+        assert_eq!(count(&none, DefaultSelection::Main), 2);
+        assert_eq!(count(&none, DefaultSelection::All), 3);
+        assert_eq!(count(&none, DefaultSelection::None), 0);
+        assert_eq!(count(&TargetState::Pending, DefaultSelection::Target), 0);
+        assert_eq!(count(&TargetState::Pending, DefaultSelection::All), 3);
+    }
+
+    #[test]
+    fn access_depends_on_account() {
+        use Availability as A;
+        let user = Viewer {
+            logged_in: true,
+            vip: false,
+        };
+        let vip = Viewer {
+            logged_in: true,
+            vip: true,
+        };
+        let of = |a| [Viewer::default(), user, vip].map(|v| access(a, v).as_str());
+        assert_eq!(of(A::Available), ["allowed"; 3]);
+        assert_eq!(of(A::Expired), ["invalid"; 3]);
+        assert_eq!(of(A::NeedsLogin), ["restricted", "allowed", "allowed"]);
+        assert_eq!(of(A::VipOnly), ["restricted", "restricted", "allowed"]);
+        // 大会员不等于买过、充过电
+        assert_eq!(of(A::PaidOnly), ["restricted"; 3]);
+        assert_eq!(of(A::ChargeOnly), ["restricted"; 3]);
     }
 }

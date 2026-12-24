@@ -55,8 +55,11 @@ keyring-core = "1"
 windows-native-keyring-store = "1"
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
 zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+windows-version = "0.1"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Security_Credentials"] }
 unicode-normalization = "0.1"
+# 系统的界面语言（三平台）
+sys-locale = "0.3"
 
 # bili23-api（P1 只有纯函数模块，P1 执行清单 Q1；P2 加入网络层）
 md-5 = "0.11"
@@ -93,6 +96,9 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std", "ansi"] }
 tracing-appender = "0.2"
 
+# 诊断包（P5-17）：只写 deflate，不要加密与其他压缩算法
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
 # bili23-cli
 clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
@@ -100,10 +106,15 @@ indicatif = "0.18"
 qrcode = { version = "0.15", default-features = false }
 
 # GUI 空壳
-tauri = { version = "2.13", features = [] }
+# tray-icon：系统托盘；Linux 上走 StatusNotifierItem 协议：左键单击有效，不依赖 libappindicator（缺库时它会 panic）
+tauri = { version = "2.13", features = ["tray-icon", "linux-ksni"] }
 tauri-build = { version = "2.8", features = [] }
 tauri-plugin-dialog = "2.7"
+tauri-plugin-notification = "2.3"
 tauri-plugin-opener = "2.5"
+tauri-plugin-single-instance = "2.4"
+# 读剪贴板中的文字（只要文本，不要图片）
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 
 # xtask
 anyhow = "1"

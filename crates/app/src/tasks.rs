@@ -234,7 +234,7 @@ impl App {
     ///
     /// 见 [`App::ensure_tasks_mode`]。
     pub async fn task_run(&self) -> Result<(), CoreError> {
-        self.inner.risk_paused.store(false, Ordering::SeqCst);
+        self.clear_risk();
         self.ensure_tasks_mode(TaskMode::Run).await?;
         self.apply_hold();
         Ok(())
@@ -435,7 +435,7 @@ impl App {
         let svc = self.managed_service().await?;
         let r = rejections(svc.engine.resume(ids).await?);
         // 用户的手动操作：清除风控暂停（P4 清单 Q3）；只管理的方式下仍然不派发
-        self.inner.risk_paused.store(false, Ordering::SeqCst);
+        self.clear_risk();
         self.apply_hold();
         Ok(r)
     }
@@ -460,7 +460,7 @@ impl App {
         let svc = self.managed_service().await?;
         let r = rejections(svc.engine.retry(ids).await?);
         // 用户的手动操作：清除风控暂停（P4 清单 Q3）；只管理的方式下仍然不派发
-        self.inner.risk_paused.store(false, Ordering::SeqCst);
+        self.clear_risk();
         self.apply_hold();
         Ok(r)
     }
@@ -485,7 +485,7 @@ impl App {
         &self,
         decisions: Vec<ConflictDecision>,
     ) -> Result<Vec<TaskRejection>, CoreError> {
-        // "询问"不是回答；"直接下载"与"先查找"不属于任何会询问的情形（草案 03 §6.2）
+        // "询问"不是回答；"直接下载"与"先查找"只用于"文件缺失"，这种情形不会询问（草案 03 §6.2）
         let (bad, ok): (Vec<_>, Vec<_>) = decisions.into_iter().partition(|d| {
             matches!(
                 d.choice,
@@ -534,7 +534,10 @@ impl App {
     pub(crate) async fn shutdown_tasks(&self, budget: Duration) {
         if let Some(svc) = self.inner.task_service.get() {
             svc.engine.shutdown(budget).await;
-            let db = svc.store.db().clone();
+        }
+        // 只查询过任务、没有启动任务服务时，任务库也是打开的
+        if let Some(store) = self.inner.task_store.get() {
+            let db = store.db().clone();
             let _ = tokio::task::spawn_blocking(move || db.close()).await;
         }
     }

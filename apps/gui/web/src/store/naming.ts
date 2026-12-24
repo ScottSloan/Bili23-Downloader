@@ -1,49 +1,77 @@
 /**
- * 命名规则库（前端本地状态）。
- *
- * 【未接入】core 还没有命名规则的用例（变量表、预览、校验、规则库与按类型绑定，P5-04 / P5-22，
- * 见 docs/phases/P5-backend-gaps.md）。在那之前规则只存在于本次运行的内存里，建任务时不传给 core，
- * core 使用内置的默认命名规则（`builtin.<上下文>`）。
+ * 命名规则库。规则、绑定、变量目录都来自 core（`naming.*`）；这里另外保存还没有提交的编辑稿，
+ * 切换规则或离开页面时不丢，关闭程序才丢。
  */
 import { create } from "zustand";
-import { initialRules, type NamingRule } from "../pages/naming/rules";
+import { naming } from "../core/api";
+import type { NamingContext, RuleBook, VariableView } from "../core/types.gen";
+import { builtinContext, ruleName, segId, toTemplate, type EditorRule } from "../pages/naming/rules";
 
 interface NamingState {
-  rules: NamingRule[];
+  book: RuleBook | null;
+  variables: VariableView[];
   activeId: string;
-  /** 下载时手动选过的命名规则，按内容类型分别记住 */
-  ruleByKind: Record<string, string>;
-  setRuleForKinds: (kinds: string[], ruleId: string) => void;
+  /** 编辑稿，按规则 ID；新建的规则在保存前用临时 ID */
+  drafts: Record<string, EditorRule>;
+  /** 失败时抛出 core 的错误 */
+  load: () => Promise<void>;
   setActive: (id: string) => void;
-  update: (rule: NamingRule) => void;
-  /** 加到末尾并设为当前规则 */
-  add: (rule: NamingRule) => void;
-  /** 删的是当前规则时，切到它前面的一条 */
-  remove: (id: string) => void;
+  edit: (rule: EditorRule) => void;
+  /** 放弃编辑；新建的规则随之消失 */
+  discard: (id: string) => void;
+  /** 新建一条规则（未保存）并设为当前 */
+  create: (name: string, rule: Pick<EditorRule, "rows" | "options">) => void;
+  save: (id: string) => Promise<void>;
+  remove: (id: string) => Promise<void>;
+  /** 设置一个类型下载时用的规则；null 改回内置规则 */
+  bind: (context: NamingContext, ruleId: string | null) => Promise<void>;
 }
 
-/** 有规则的类型总有一条默认规则（"全部类型"不算）：原来的默认改作他用或删掉后，由同类型的第一条接替 */
-function fillDefaults(rules: NamingRule[]): NamingRule[] {
-  const typed = rules.filter((r) => r.appliesTo !== "全部类型");
-  const heirs = typed.filter((r) => !typed.some((x) => x.isDefault && x.appliesTo === r.appliesTo) && typed.find((x) => x.appliesTo === r.appliesTo) === r);
-  return heirs.length ? rules.map((r) => (heirs.includes(r) ? { ...r, isDefault: true } : r)) : rules;
-}
+const without = <T>(m: Record<string, T>, id: string): Record<string, T> => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id));
+const firstId = (book: RuleBook | null) => book?.rules[0]?.rule.id ?? "";
 
-export const useNaming = create<NamingState>((set) => {
-  const rules = initialRules();
-  return {
-    rules,
-    activeId: rules[0].id,
-    ruleByKind: {},
-    setRuleForKinds: (kinds, ruleId) => set((s) => ({ ruleByKind: { ...s.ruleByKind, ...Object.fromEntries(kinds.map((k) => [k, ruleId])) } })),
-    setActive: (activeId) => set({ activeId }),
-    update: (rule) => set((s) => ({ rules: fillDefaults(s.rules.map((r) => (r.id === rule.id ? rule : r))) })),
-    add: (rule) => set((s) => ({ rules: [...s.rules, rule], activeId: rule.id })),
-    remove: (id) =>
-      set((s) => {
-        const i = s.rules.findIndex((r) => r.id === id);
-        const rules = fillDefaults(s.rules.filter((r) => r.id !== id));
-        return { rules, activeId: s.activeId === id ? (rules[Math.max(0, i - 1)]?.id ?? "") : s.activeId };
-      }),
-  };
-});
+export const useNaming = create<NamingState>((set, get) => ({
+  book: null,
+  variables: [],
+  activeId: "",
+  drafts: {},
+  load: async () => {
+    const [book, variables] = await Promise.all([naming.rules(), naming.variables()]);
+    set((s) => ({ book, variables, activeId: s.activeId || firstId(book) }));
+  },
+  setActive: (activeId) => set({ activeId }),
+  edit: (rule) => set((s) => ({ drafts: { ...s.drafts, [rule.id]: rule } })),
+  discard: (id) =>
+    set((s) => ({ drafts: without(s.drafts, id), activeId: s.drafts[id]?.isNew && s.activeId === id ? firstId(s.book) : s.activeId })),
+  create: (name, { rows, options }) => {
+    const id = `new-${segId()}`;
+    set((s) => ({ drafts: { ...s.drafts, [id]: { id, name, rows, options, builtin: false, isNew: true } }, activeId: id }));
+  },
+  save: async (id) => {
+    const d = get().drafts[id];
+    if (!d) return;
+    const saved = await naming.saveRule({ id: d.isNew ? null : d.id, name: d.name, template: toTemplate(d.rows), options: d.options });
+    const book = await naming.rules();
+    set((s) => {
+      // 保存期间又改过时留着新的编辑稿
+      const newer = s.drafts[id];
+      const drafts = without(s.drafts, id);
+      if (newer && newer !== d) drafts[saved.rule.id] = { ...newer, id: saved.rule.id, isNew: false };
+      return { book, drafts, activeId: s.activeId === id ? saved.rule.id : s.activeId };
+    });
+  },
+  remove: async (id) => {
+    const book = await naming.deleteRule(id);
+    set((s) => ({ book, drafts: without(s.drafts, id), activeId: s.activeId === id ? firstId(book) : s.activeId }));
+  },
+  bind: async (context, ruleId) => set({ book: await naming.bind(context, ruleId) }),
+}));
+
+/** 下载时用这条规则的类型 */
+export const boundContexts = (book: RuleBook, id: string): NamingContext[] =>
+  (Object.entries(book.bindings) as [NamingContext, string][]).filter(([, r]) => r === id).map(([c]) => c);
+
+/** 预览、判断变量能不能用时默认按哪个类型 */
+export const defaultContext = (book: RuleBook, id: string): NamingContext => builtinContext(id) ?? boundContexts(book, id)[0] ?? "normal";
+
+export const savedRuleName = (book: RuleBook, id: string): string => ruleName(id, book.rules.find((r) => r.rule.id === id)?.rule.name ?? id);

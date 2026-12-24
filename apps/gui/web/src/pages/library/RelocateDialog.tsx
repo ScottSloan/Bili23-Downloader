@@ -9,6 +9,7 @@ import { errorText } from "../../core/errors";
 import type { RelocateReport, RootView } from "../../core/types.gen";
 import { pickDirectory } from "../../components/DirPicker";
 import { useSurfaceMotion } from "../../theme/context";
+import { tr } from "../../i18n";
 
 export function RelocateDialog({ root, onClose, onDone }: { root: RootView; onClose: () => void; onDone: () => void }) {
   const surfaceMotion = useSurfaceMotion();
@@ -17,7 +18,7 @@ export function RelocateDialog({ root, onClose, onDone }: { root: RootView; onCl
   const [error, setError] = useState<string | null>(null);
 
   const choose = async () => {
-    const dir = await pickDirectory(`“${root.label ?? root.path}”现在在哪里？`, root.path);
+    const dir = await pickDirectory(tr`“${root.label ?? root.path}”现在在哪里？`, root.path);
     if (!dir) return;
     setBusy(true);
     setError(null);
@@ -48,30 +49,28 @@ export function RelocateDialog({ root, onClose, onDone }: { root: RootView; onCl
     <Dialog open onOpenChange={(_, d) => !d.open && onClose()} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 560 }}>
         <DialogBody>
-          <DialogTitle>重新指定位置</DialogTitle>
+          <DialogTitle>{tr`重新指定位置`}</DialogTitle>
           <DialogContent style={{ display: "grid", gap: 12 }}>
             <Text>
-              原来的位置：<span style={{ fontFamily: tokens.fontFamilyMonospace }}>{root.path}</span>
+              {tr`原来的位置：`}<span style={{ fontFamily: tokens.fontFamilyMonospace }}>{root.path}</span>
             </Text>
-            {busy && <Spinner size="tiny" label="正在核对…" labelPosition="after" />}
+            {busy && <Spinner size="tiny" label={tr`正在核对…`} labelPosition="after" />}
             {report && (
               <Text style={{ color: report.passed ? tokens.colorNeutralForeground2 : tokens.colorStatusWarningForeground1 }}>
-                新位置：<span style={{ fontFamily: tokens.fontFamilyMonospace }}>{report.new_path}</span>
+                {tr`新位置：`}<span style={{ fontFamily: tokens.fontFamilyMonospace }}>{report.new_path}</span>
                 <br />
-                抽查 {report.sampled} 个文件，找到 {report.matched} 个。
-                {report.passed ? "可以改用这个位置。" : "大部分文件不在这里，确定要改用这个位置吗？"}
-              </Text>
+                {tr`抽查 ${report.sampled} 个文件，找到 ${report.matched} 个。${report.passed ? tr`可以改用这个位置。` : tr`大部分文件不在这里，确定要改用这个位置吗？`}`}</Text>
             )}
             {error && <Text style={{ color: tokens.colorStatusDangerForeground1 }}>{error}</Text>}
           </DialogContent>
           <DialogActions>
-            <Button onClick={onClose}>取消</Button>
+            <Button onClick={onClose}>{tr`取消`}</Button>
             <Button disabled={busy} onClick={() => void choose()}>
-              {report ? "换一个位置…" : "选择新位置…"}
+              {report ? tr`换一个位置…` : tr`选择新位置…`}
             </Button>
             {report && (
               <Button appearance="primary" disabled={busy} onClick={() => void commit()}>
-                {report.passed ? "改用这个位置" : "仍然改用"}
+                {report.passed ? tr`改用这个位置` : tr`仍然改用`}
               </Button>
             )}
           </DialogActions>

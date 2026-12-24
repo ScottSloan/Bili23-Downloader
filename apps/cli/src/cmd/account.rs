@@ -8,19 +8,20 @@ use serde_json::json;
 
 use crate::cli::LoginCmd;
 use crate::ctx::Ctx;
-use crate::exit;
+use crate::{exit, t};
 
 fn print_status(ctx: &Ctx, s: &AuthStatus) {
     ctx.result(s, |c| {
         if s.logged_in {
-            c.out(&format!(
-                "已登录：{}（uid {}）{}",
-                s.uname.as_deref().unwrap_or(""),
-                s.uid.map(|u| u.to_string()).unwrap_or_default(),
-                if s.vip { "，大会员" } else { "" }
-            ));
+            let name = s.uname.as_deref().unwrap_or("");
+            let uid = s.uid.map(|u| u.to_string()).unwrap_or_default();
+            c.out(&if s.vip {
+                t!(c.lang, "已登录：{0}（uid {1}），大会员", name, uid)
+            } else {
+                t!(c.lang, "已登录：{0}（uid {1}）", name, uid)
+            });
         } else {
-            c.out("未登录");
+            c.out(t!(c.lang, "未登录"));
         }
     });
 }
@@ -44,7 +45,7 @@ pub async fn login(ctx: &mut Ctx, c: LoginCmd) -> Result<u8, CoreError> {
             let s = app.login_cookie_import(text.trim()).await?;
             print_status(ctx, &s);
             if !s.logged_in && !ctx.g.machine() {
-                ctx.note("错误：Cookie 无效或已过期");
+                ctx.note(t!(ctx.lang, "错误：Cookie 无效或已过期"));
             }
             Ok(if s.logged_in { exit::OK } else { 4 })
         }
@@ -74,7 +75,10 @@ pub async fn login(ctx: &mut Ctx, c: LoginCmd) -> Result<u8, CoreError> {
                 ),
                 Err(_) => ctx.note(&qr.url),
             }
-            ctx.note("用哔哩哔哩手机客户端扫码并确认（Ctrl-C 取消）");
+            ctx.note(t!(
+                ctx.lang,
+                "用哔哩哔哩手机客户端扫码并确认（Ctrl-C 取消）"
+            ));
             loop {
                 let Ok(Some(e)) = tokio::time::timeout(Duration::from_secs(200), sub.recv()).await
                 else {
@@ -88,7 +92,7 @@ pub async fn login(ctx: &mut Ctx, c: LoginCmd) -> Result<u8, CoreError> {
                     continue;
                 }
                 match e.payload["state"].as_str().unwrap_or_default() {
-                    "waiting_confirm" => ctx.note("已扫码，等待手机确认"),
+                    "waiting_confirm" => ctx.note(t!(ctx.lang, "已扫码，等待手机确认")),
                     "succeeded" => break,
                     "expired" => {
                         return Err(CoreError::new(ErrorCode::AuthRequired, "qr code expired")
@@ -119,6 +123,8 @@ pub async fn login(ctx: &mut Ctx, c: LoginCmd) -> Result<u8, CoreError> {
 pub async fn logout(ctx: &mut Ctx) -> Result<u8, CoreError> {
     let app = ctx.app()?;
     app.logout().await?;
-    ctx.result(&json!({"logged_in": false}), |c| c.out("已退出登录"));
+    ctx.result(&json!({"logged_in": false}), |c| {
+        c.out(t!(c.lang, "已退出登录"));
+    });
     Ok(exit::OK)
 }

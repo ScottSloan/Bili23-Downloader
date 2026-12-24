@@ -4,6 +4,7 @@
 //! 前端据此给出说明（`app_status`），而不是让进程直接退出。
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bili23_app::App;
 use bili23_domain::{CoreError, ErrorCode};
@@ -24,6 +25,8 @@ pub enum EngineState {
 pub struct Core {
     app: Result<App, CoreError>,
     engine: Mutex<EngineState>,
+    /// 前端已经加载并调用过宿主命令（启动自检用）
+    frontend: AtomicBool,
 }
 
 impl Core {
@@ -32,7 +35,18 @@ impl Core {
         Self {
             app,
             engine: Mutex::new(EngineState::Starting),
+            frontend: AtomicBool::new(false),
         }
+    }
+
+    /// 前端调用了宿主命令：说明 `WebView` 能运行、页面已加载、IPC 可用。
+    pub fn mark_frontend_ready(&self) {
+        self.frontend.store(true, Ordering::SeqCst);
+    }
+
+    /// 见 [`Core::mark_frontend_ready`]。
+    pub fn frontend_ready(&self) -> bool {
+        self.frontend.load(Ordering::SeqCst)
     }
 
     /// core 句柄；启动失败时返回启动错误。

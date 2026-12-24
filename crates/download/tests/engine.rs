@@ -562,6 +562,66 @@ async fn ask_decide_skip_pause_resume_cancel_remove() {
     engine.shutdown(Duration::from_secs(1)).await;
 }
 
+/// 回答过的查重问题，暂停后继续、重开程序之后都不再问一遍。
+#[tokio::test(flavor = "multi_thread")]
+async fn answer_survives_pause_and_restart() {
+    let e = env().await;
+    e.cdn.put("big", body(64 * 1024, 1), None);
+    e.cdn.set("a", "big", Behavior::Slow(16 * 1024));
+    let id = |i: u128| TaskId::from_u128(i + 1);
+    let obs = e.observer.clone();
+    let asked = |i: u128| {
+        let l = obs.transitions.lock().unwrap();
+        l.iter()
+            .filter(|t| t.id == id(i) && t.to == TaskState::AwaitingDecision)
+            .count()
+    };
+    let is = |i: u128, s: TaskState| obs.last_state().get(&id(i)) == Some(&s);
+    let mut cfg = engine_cfg();
+    cfg.max_downloads = 1;
+    let engine = start(&e, cfg.clone()).await;
+    let ask = json!({"object": "big", "ask": true});
+    engine
+        .create(vec![new_task(0, ask.clone()), new_task(1, ask)])
+        .await
+        .unwrap();
+    wait_until("都在等待回答", Duration::from_secs(10), || {
+        is(0, TaskState::AwaitingDecision) && is(1, TaskState::AwaitingDecision)
+    })
+    .await;
+    let go = |i| Decision {
+        id: id(i),
+        answer: json!({"choice": "go"}),
+    };
+    engine.decide(vec![go(0)]).await.unwrap();
+    wait_until("开始下载", Duration::from_secs(10), || {
+        is(0, TaskState::Downloading)
+    })
+    .await;
+    engine.pause(vec![id(0)]).await.unwrap();
+    wait_until("已暂停", Duration::from_secs(5), || {
+        is(0, TaskState::Paused)
+    })
+    .await;
+    engine.resume(vec![id(0)]).await.unwrap();
+    wait_until("继续下载", Duration::from_secs(10), || {
+        is(0, TaskState::Downloading)
+    })
+    .await;
+    // 名额只有一个：第二个任务回答了也轮不到，这时退出
+    engine.decide(vec![go(1)]).await.unwrap();
+    engine.shutdown(Duration::from_secs(2)).await;
+    assert_eq!((asked(0), asked(1)), (1, 1));
+
+    e.cdn.set("a", "big", Behavior::Ok);
+    let _engine = start(&e, cfg).await;
+    wait_until("重开后都下完", Duration::from_secs(10), || {
+        is(0, TaskState::Completed) && is(1, TaskState::Completed)
+    })
+    .await;
+    assert_eq!((asked(0), asked(1)), (1, 1));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn auto_retry_then_manual_retry() {
     let e = env().await;
@@ -604,6 +664,11 @@ async fn auto_retry_then_manual_retry() {
         .cloned()
         .collect();
     assert_eq!(fails[0].detail.as_ref().unwrap()["attempt"], 1);
+    assert!(
+        fails[0].detail.as_ref().unwrap()["auto_retry_at_ms"]
+            .as_i64()
+            .is_some_and(|t| t > 0)
+    );
     assert_eq!(fails[1].detail.as_ref().unwrap()["attempt"], 2);
     assert!(fails[2].detail.as_ref().unwrap().get("attempt").is_none());
     assert_eq!(

@@ -47,6 +47,8 @@ code_enum! {
         LoginQrStateChanged => "login.qr_state_changed",
         /// 通知（只携带 code + context）
         Notice => "notice",
+        /// 通知已从收件箱移除：用户关闭，或原因已经消除（负载 `{"notice_ids": […]}`）。P5 新增
+        NoticeDismissed => "notice.dismissed",
         /// 有新版本可用
         UpdateAvailable => "system.update_available",
         /// 配置变化
@@ -94,7 +96,9 @@ impl EventKind {
             Self::TaskCountsChanged | Self::ConfigChanged | Self::PaginationChanged => {
                 EventClass::Aggregate
             }
-            Self::Notice | Self::UpdateAvailable => EventClass::Notification,
+            Self::Notice | Self::UpdateAvailable | Self::TaskQueueDrained => {
+                EventClass::Notification
+            }
             Self::SourceAdded
             | Self::SourceStateChanged
             | Self::NodesAppended
@@ -103,9 +107,9 @@ impl EventKind {
             | Self::TasksCreated
             | Self::TaskStateChanged
             | Self::TasksRemoved
-            | Self::TaskQueueDrained
             | Self::AuthStateChanged
             | Self::LoginQrStateChanged
+            | Self::NoticeDismissed
             | Self::TargetLocated
             | Self::TargetPending
             | Self::TargetUnresolvable

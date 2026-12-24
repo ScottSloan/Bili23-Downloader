@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y", "import", "oxc"],
+  "categories": { "correctness": "error", "suspicious": "error" },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "import/no-unassigned-import": "off",
+    // 只对 React Compiler 有意义，这里没有用它
+    "react/set-state-in-effect": "off",
+    "react/exhaustive-effect-dependencies": "off",
+    "react/memo-dependencies": "off",
+    "react/refs": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/incompatible-library": "off",
+    // 把 zustand store 的 getState 当成了把 hook 当值传递
+    "react/hooks": "off",
+    // 自绘的列表、单选组等用 role 标注；键盘操作由容器统一处理，规则只看单个元素
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/no-static-element-interactions": "off",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/interactive-supports-focus": "off"
+  },
+  "ignorePatterns": ["dist", "src/core/types.gen.ts"]
+}

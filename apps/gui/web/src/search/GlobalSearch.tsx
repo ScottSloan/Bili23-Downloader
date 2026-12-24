@@ -9,6 +9,7 @@ import { Search20Regular } from "@fluentui/react-icons";
 import { usePlatform } from "../shell/WindowControls";
 import { useEffective } from "../theme/context";
 import type { PanelHandle } from "./SearchPanel";
+import { tr } from "../i18n";
 
 const SearchPanel = lazy(() => import("./SearchPanel"));
 
@@ -99,13 +100,13 @@ export function GlobalSearch({ className, compact }: { className?: string; compa
         }}
         contentBefore={<Search20Regular />}
         contentAfter={open || q ? undefined : <span style={{ fontSize: 11, opacity: 0.6, whiteSpace: "nowrap" }}>{mac ? "⌘K" : "Ctrl+K"}</span>}
-        placeholder={compact ? "搜索或粘贴链接" : "搜索功能、媒体，或粘贴链接解析"}
+        placeholder={compact ? tr`搜索或粘贴链接` : tr`搜索功能、媒体，或粘贴链接解析`}
         appearance="filled-darker"
         size="medium"
         // 简约侧栏里的窄框：字小一号，占位文字才放得下
         input={compact ? { style: { fontSize: tokens.fontSizeBase200 } } : undefined}
         role="combobox"
-        aria-label="全局搜索"
+        aria-label={tr`全局搜索`}
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open ? activeId : undefined}

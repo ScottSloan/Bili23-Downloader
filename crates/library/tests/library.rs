@@ -778,6 +778,7 @@ async fn unplugged_disk_is_unreachable_with_timeout() {
     e.volumes.set_online("usb-1", false);
     let ch = check_all(&e.lib).await;
     assert_eq!(ch.roots, vec![(root_id, false)]);
+    assert_eq!(e.lib.roots().await.unwrap()[0].reachable, Some(false));
     assert!(ch.files.iter().all(|(_, s)| *s == FileState::Unreachable));
     let l = e.lib.lookup(vec!["bili:ugc:10:1".into()]).await.unwrap();
     assert_eq!(l[0].status, Some(ItemStatus::Unreachable));

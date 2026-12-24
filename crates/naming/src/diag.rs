@@ -1,12 +1,15 @@
 //! 诊断信息（草案 02 §8.2）。只携带稳定代码与结构化位置，文案由前端按代码查找（ADR-006 规则 2）。
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::ast::AstPath;
 use crate::formatter::FormatErrorKind;
 
 /// 严重程度。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
     /// 提示
@@ -18,7 +21,7 @@ pub enum Severity {
 }
 
 /// 诊断代码。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum DiagCode {
     /// 未知变量（即使它位于会被丢弃的段里也报错）
@@ -85,7 +88,7 @@ pub enum DiagCode {
 }
 
 /// 一条诊断。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub struct Diagnostic {
     /// 严重程度
     pub severity: Severity,

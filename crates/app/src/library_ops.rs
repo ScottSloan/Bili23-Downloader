@@ -6,8 +6,7 @@
 //! - 任何变化都发事件：`library.item_changed`（条目 ID）、`library.file_state_changed`（文件 ID 与新状态）、
 //!   `library.root_reachability_changed`（根目录与可达性）。
 //!
-//! 解析会话按来源键批量查库内状态、订阅 `library.item_changed` 更新节点（草案 01 的 `NodesUpdated`）还没有接上，
-//! 留到 P5 与解析列表的徽标一起做（推迟事项 P5-18）；目前只有选择表达式 `not-in-library` 会查库。
+//! 解析会话的条目带库内状态、随媒体库变化更新，见 [`crate::item_states`]。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -128,6 +127,7 @@ impl App {
         lock(&self.inner.ops).insert(
             op,
             OpHandle {
+                session: None,
                 cancel: cancel.clone(),
                 done: rx,
             },
@@ -317,6 +317,39 @@ impl App {
                 .await?;
             Ok((serde_json::to_value(report).unwrap_or_default(), ch))
         }))
+    }
+
+    /// 查重策略 `find_first`：在 `dir` 中查找这个条目缺失的文件，返回查找之后的各变体（草案 03 §6.2）。
+    ///
+    /// # Errors
+    ///
+    /// 读写库失败。
+    #[doc(hidden)]
+    pub async fn find_missing_files(
+        &self,
+        source_key: &str,
+        dir: &Path,
+    ) -> Result<Vec<(bili23_domain::VariantProfile, bili23_domain::ItemStatus)>, CoreError> {
+        let lib = &self.inner.library;
+        let item_ids: Vec<_> = lib
+            .lookup(vec![source_key.to_owned()])
+            .await?
+            .into_iter()
+            .filter_map(|e| e.item_id)
+            .collect();
+        if !item_ids.is_empty() {
+            let cancel = self.inner.shutdown.child_token();
+            let (report, ch) = lib
+                .find_moved(CheckScope::Items { item_ids }, dir, &cancel, &|_, _| {})
+                .await?;
+            tracing::info!(
+                source_key,
+                ?report,
+                "searched missing files before download"
+            );
+            self.publish_library_changes(None, &ch);
+        }
+        lib.dedup_variants(source_key).await
     }
 
     /// 接受"已变更"文件的新状态（`library.accept_changed`）。

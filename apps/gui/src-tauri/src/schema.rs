@@ -19,10 +19,13 @@ fn schema_file() -> PathBuf {
 }
 
 /// 生成全部定义。根对象的属性逐一引用各类型，`json-schema-to-typescript` 据此为每个类型输出一个具名类型。
+#[allow(clippy::too_many_lines)] // 一份类型清单
 fn generate() -> Value {
+    use bili23_app::{naming as n, naming_rules as nr};
     use bili23_domain as d;
 
     use crate::commands::{login, parse, system};
+    use crate::desktop;
 
     let mut generator = SchemaSettings::draft07().into_generator();
     let mut roots = Map::new();
@@ -46,7 +49,11 @@ fn generate() -> Value {
         d::PathsView,
         d::UpdateInfo,
         d::DoctorReport,
+        d::DiagnosticsBundle,
         d::ConfigChange,
+        d::ConfigImport,
+        d::Notice,
+        d::LegacyInstall,
         // 登录
         d::AuthStatus,
         d::QrStart,
@@ -56,6 +63,8 @@ fn generate() -> Value {
         d::SizeClass,
         d::FolderEntry,
         d::FolderKind,
+        d::FollowPage,
+        d::FollowKind,
         // 解析与选择
         d::ExpandPolicy,
         d::Projection,
@@ -66,6 +75,7 @@ fn generate() -> Value {
         d::SelectionResult,
         // 取流与任务
         d::StreamOptions,
+        d::SubtitleOption,
         d::StreamPreference,
         d::CreateOptions,
         d::CreateReport,
@@ -79,6 +89,7 @@ fn generate() -> Value {
         d::ConflictDecision,
         d::DedupCase,
         d::DedupAction,
+        d::DedupChoice,
         // 媒体库
         d::LookupEntry,
         d::ItemDetail,
@@ -93,8 +104,25 @@ fn generate() -> Value {
         d::RevealTarget,
         d::RevealOutcome,
         d::AdoptReport,
+        // 命名
+        d::NamingContext,
+        n::Template,
+        n::Fragment,
+        n::Formatter,
+        n::RuleOptions,
+        n::Diagnostic,
+        n::ImportResult,
+        n::ImportIssue,
+        nr::VariableView,
+        nr::RuleView,
+        nr::RuleBook,
+        nr::RuleDraft,
+        nr::NamingPreview,
+        nr::NodeNaming,
         // 宿主自己的结构
         system::AppStatus,
+        desktop::DesktopPrefs,
+        desktop::DesktopStatus,
         login::CaptchaStart,
         parse::AddSourcesResult,
         parse::NodeDetail,

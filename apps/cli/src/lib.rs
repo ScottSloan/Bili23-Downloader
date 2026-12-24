@@ -18,6 +18,8 @@ pub mod dev;
 #[cfg(feature = "dev")]
 mod dev_download;
 pub mod exit;
+pub mod help;
+pub mod i18n;
 mod msg;
 mod show;
 mod wait;
@@ -38,14 +40,17 @@ pub async fn run(cli: Cli, env: Env) -> u8 {
     let code = match cli.cmd {
         None => {
             // 只给了全局选项（不带任何参数时 clap 已经显示帮助并以 2 退出）：用法错误
-            ctx.note("缺少命令：bili23 <命令> …（命令列表见 bili23 --help）");
+            ctx.note(t!(
+                ctx.lang,
+                "缺少命令：bili23 <命令> …（命令列表见 bili23 --help）"
+            ));
             exit::USAGE
         }
         Some(cmd) => {
             tokio::select! {
                 code = dispatch(&mut ctx, cmd) => code,
                 () = interrupt.cancelled() => {
-                    ctx.note("已中断，保存进度中（再按 Ctrl-C 立即退出）");
+                    ctx.note(t!(ctx.lang, "已中断，保存进度中（再按 Ctrl-C 立即退出）"));
                     exit::INTERRUPTED
                 }
             }
@@ -53,7 +58,7 @@ pub async fn run(cli: Cli, env: Env) -> u8 {
     };
     ctx.shutdown().await;
     if code == exit::INTERRUPTED && resumable {
-        ctx.note("续传：重新运行同一条命令，或 bili23 task run");
+        ctx.note(t!(ctx.lang, "续传：重新运行同一条命令，或 bili23 task run"));
     }
     code
 }
@@ -67,7 +72,14 @@ async fn dispatch(ctx: &mut Ctx, cmd: Cmd) -> u8 {
         Cmd::Task(c) => cmd::task::run(ctx, c).await,
         Cmd::Config(c) => cmd::config::run(ctx, c).await,
         Cmd::Library(c) => cmd::library::run(ctx, c).await,
-        Cmd::Doctor { offline } => cmd::system::doctor(ctx, offline).await,
+        Cmd::Doctor {
+            offline,
+            bundle: None,
+        } => cmd::system::doctor(ctx, offline).await,
+        Cmd::Doctor {
+            offline,
+            bundle: Some(path),
+        } => cmd::system::doctor_bundle(ctx, path, offline).await,
         Cmd::Version { check } => cmd::system::version(ctx, check).await,
         Cmd::Completions { shell } => cmd::system::completions(ctx, shell),
         #[cfg(feature = "dev")]

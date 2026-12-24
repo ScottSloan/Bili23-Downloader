@@ -235,6 +235,17 @@ pub struct StreamOptions {
     pub estimated_bytes: Option<u64>,
 }
 
+/// 条目有哪些字幕（`media.subtitle_options`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SubtitleOption {
+    /// 语言代码（`extras.subtitle_languages` 用它），例如 `zh-CN`、`ai-zh`
+    pub language: String,
+    /// 可读名称，例如"中文（简体）"
+    pub name: String,
+    /// 自动生成的字幕
+    pub ai: bool,
+}
+
 /// 取流阶段实际选中的流（任务 `outcome.selected`）：前端在任务开始与完成时展示；偏好没有被满足时
 /// （指定的画质不可选、指定的编码不可用、指定的音质不存在）给出提示。画质、编码、音质是码表的稳定代码，
 /// 码表中没有时为接口的数字。

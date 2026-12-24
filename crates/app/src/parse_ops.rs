@@ -13,16 +13,16 @@ use std::time::{Duration, Instant};
 
 use bili23_api::parse::{Outcome, ParseOptions};
 use bili23_domain::{
-    CoreError, ErrorCode, EventKind, ExpandPolicy, LinkTarget, NodeId, NodeView, OperationId,
-    Projection, Scope, SessionId, SessionSnapshot, SessionSummary, SourceId, SourceKey,
-    SourceState, TargetState, VideoRef,
+    ContentKind, CoreError, ErrorCode, EventKind, ExpandPolicy, LinkTarget, NodeId, NodeView,
+    OperationId, Projection, Scope, SessionId, SessionSnapshot, SessionSummary, SourceId,
+    SourceKey, SourceState, TargetState, VideoRef,
 };
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::persist::{SavedSession, SavedSource};
-use crate::session::{SourceEntry, build_nodes, summary};
+use crate::session::{SourceEntry, Viewer, build_nodes, locate, summary};
 use crate::{App, ids};
 
 /// 一个解析会话（标签页）。
@@ -43,6 +43,20 @@ pub struct Session {
     pub last_access: Mutex<Instant>,
     /// `media.stream_options` 的会话内缓存
     pub(crate) streams: crate::media_ops::StreamCache,
+    /// 快照中给出过的条目状态（[`crate::item_states`]），用来判断哪些节点有变化
+    pub(crate) item_states: Mutex<HashMap<NodeId, crate::item_states::ItemStates>>,
+    /// 后台展开失败过的条目，不再自动重试（[`crate::background`]）
+    pub(crate) background_failed: Mutex<HashSet<NodeId>>,
+}
+
+impl Session {
+    /// 标题还是用户输入的链接时，换成解析到的标题；打开时指定的、恢复出来的标题不动。
+    fn adopt_title(&self, input: &str, parsed: &str) {
+        let mut title = lock(&self.title);
+        if !parsed.is_empty() && *title == input {
+            parsed.clone_into(&mut title);
+        }
+    }
 }
 
 impl std::fmt::Debug for Session {
@@ -59,6 +73,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// 正在进行的长操作。
 pub(crate) struct OpHandle {
+    /// 所属会话（媒体库的操作没有）
+    pub(crate) session: Option<SessionId>,
     pub(crate) cancel: CancellationToken,
     pub(crate) done: watch::Receiver<bool>,
 }
@@ -131,6 +147,8 @@ impl App {
             dormant: AtomicBool::new(false),
             last_access: Mutex::new(Instant::now()),
             streams: Mutex::default(),
+            item_states: Mutex::default(),
+            background_failed: Mutex::default(),
         });
         let id = s.id;
         self.inner
@@ -205,6 +223,7 @@ impl App {
         lock(&self.inner.ops).insert(
             op,
             OpHandle {
+                session: Some(session.id),
                 cancel: cancel.clone(),
                 done: rx,
             },
@@ -247,6 +266,8 @@ impl App {
     /// 添加一个或多个来源（`parse.add_sources`，长操作）。批量添加时按会话的展开策略：`TargetOnly` 下，
     /// 投稿链接只保留目标稿件（分P稿件保留全部分P，2.22 `21829991`）。各来源的元数据快照互相隔离（#498）。
     ///
+    /// 输入可以是带标题的分享文案或多行文字，一条输入可能得到多个来源（`url::split_inputs`）。
+    ///
     /// # Errors
     ///
     /// 会话不存在（`ARG_INVALID`）。单条链接的失败体现在该来源的状态中，不影响其他来源。
@@ -256,6 +277,10 @@ impl App {
         inputs: Vec<String>,
     ) -> Result<(OperationId, Vec<SourceId>), CoreError> {
         let s = self.session(session)?;
+        let inputs: Vec<String> = inputs
+            .iter()
+            .flat_map(|x| bili23_api::url::split_inputs(x))
+            .collect();
         let mut ids_out = Vec::new();
         {
             let mut sources = lock(&s.sources);
@@ -344,7 +369,7 @@ impl App {
             .await
     }
 
-    /// 连续加载一段页码（`parse.load_range`），页与页之间按配置的间隔节流；风控暂停时停止。
+    /// 连续加载一段页码（`parse.load_range`），已加载的页跳过；页与页之间按配置的间隔节流；风控暂停时停止。
     ///
     /// # Errors
     ///
@@ -356,8 +381,20 @@ impl App {
         from: u32,
         to: u32,
     ) -> Result<OperationId, CoreError> {
-        self.load_pages(session, source, (from.max(1)..=to).collect(), Trigger::Auto)
-            .await
+        let s = self.session(session)?;
+        let pages = {
+            let sources = lock(&s.sources);
+            let e = sources
+                .iter()
+                .find(|e| e.id == source)
+                .ok_or_else(|| not_found("source", source))?;
+            // 超出总页数的页没有内容，不必请求
+            let to = e.total_pages().map_or(to, |total| to.min(total));
+            (from.max(1)..=to)
+                .filter(|p| !e.pages.contains_key(p))
+                .collect()
+        };
+        self.load_pages(session, source, pages, Trigger::Auto).await
     }
 
     /// 加载全部页（`parse.load_all`），最多 `cap` 页（#489 的前置条件；R5 §6.2 第 6 项要求有上限）。
@@ -513,6 +550,7 @@ impl App {
     }
 
     /// 加载一页并发出事件。
+    #[tracing::instrument(name = "parse", skip_all, fields(session_id = %s.id, source_id = %source))]
     #[allow(clippy::too_many_lines)] // 加载 → 合并 → 依次发出四类事件，拆开反而难以看清事件顺序
     async fn load_one(
         &self,
@@ -556,6 +594,16 @@ impl App {
             () = cancel.cancelled() => Err(CoreError::new(ErrorCode::Internal, "cancelled").with("cancelled", true)),
             r = bili23_api::parse::parse(&self.inner.api, &input, &opts) => r,
         };
+        match &result {
+            Ok(Outcome::Source(p)) => {
+                tracing::info!(page, url_kind = ?p.link_kind, items = p.root.items().len(), "source loaded");
+            }
+            Ok(_) => tracing::info!(page, "source loaded"),
+            Err(e) if e.context.contains_key("cancelled") => {}
+            Err(e) => {
+                tracing::warn!(page, code = %e.code, dev_message = %e.dev_message, "source failed");
+            }
+        }
         let mut hint = None;
         let outcome = {
             let mut sources = lock(&s.sources);
@@ -565,6 +613,7 @@ impl App {
                 .ok_or_else(|| not_found("source", source))?;
             match result {
                 Ok(Outcome::Source(parsed)) => {
+                    s.adopt_title(&e.input, &parsed.title);
                     e.pages.insert(page, *parsed);
                     e.state = SourceState::Loaded;
                     e.error = None;
@@ -583,7 +632,9 @@ impl App {
                             page,
                             bili23_api::interactive::placeholder(&info, Vec::new()),
                         );
+                        e.explored = false;
                     }
+                    s.adopt_title(&e.input, &info.title);
                     e.interactive = Some(info.clone());
                     hint = Some(
                         json!({"interactive_explorable": {"aid": info.aid, "bvid": info.bvid, "cid": info.cid, "title": info.title}}),
@@ -595,6 +646,12 @@ impl App {
                     let err = CoreError::new(ErrorCode::ParseUnsupported, "unexpected redirect")
                         .with("to", to);
                     e.error = Some(err.clone());
+                    Err(err)
+                }
+                // 取消翻页：已加载的内容还在，不算来源失败
+                Err(err) if cancel.is_cancelled() && !e.pages.is_empty() => {
+                    e.state = SourceState::Loaded;
+                    e.error = None;
                     Err(err)
                 }
                 Err(err) => {
@@ -609,7 +666,7 @@ impl App {
             }
         };
         if outcome.is_ok() && trigger == Trigger::Manual {
-            self.inner.risk_paused.store(false, Ordering::SeqCst);
+            self.clear_risk();
             self.apply_hold();
         }
         if outcome.is_ok() {
@@ -624,11 +681,12 @@ impl App {
                 EventKind::NodesAppended,
                 json!({"source_id": source, "page": page, "nodes": new}),
             );
+            let mode = self.config().parse.default_selection;
             let (sum, total_pages) = {
                 let sources = lock(&s.sources);
                 let e = sources.iter().find(|e| e.id == source);
                 (
-                    e.map(|e| summary(e, &nodes)),
+                    e.map(|e| summary(e, &nodes, mode)),
                     e.and_then(SourceEntry::total_pages),
                 )
             };
@@ -676,10 +734,7 @@ impl App {
                 let Some(e) = sources.iter().find(|e| e.id == source) else {
                     return;
                 };
-                (
-                    summary(e, &nodes).target == TargetState::Pending,
-                    e.next_page(),
-                )
+                (locate(e, &nodes) == TargetState::Pending, e.next_page())
             };
             let Some(page) = next.filter(|_| pending) else {
                 return;
@@ -696,12 +751,10 @@ impl App {
         let still = {
             let nodes = self.source_nodes(s, source);
             let sources = lock(&s.sources);
-            sources.iter().find(|e| e.id == source).map(|e| {
-                (
-                    summary(e, &nodes).target == TargetState::Pending,
-                    e.total_pages(),
-                )
-            })
+            sources
+                .iter()
+                .find(|e| e.id == source)
+                .map(|e| (locate(e, &nodes) == TargetState::Pending, e.total_pages()))
         };
         if let Some((true, total)) = still {
             self.emit_state_with(
@@ -725,10 +778,11 @@ impl App {
         hint: Option<Value>,
     ) {
         let nodes = self.source_nodes(s, source);
+        let mode = self.config().parse.default_selection;
         let sum = lock(&s.sources)
             .iter()
             .find(|e| e.id == source)
-            .map(|e| summary(e, &nodes));
+            .map(|e| summary(e, &nodes, mode));
         if let Some(sum) = sum {
             let hints: Vec<Value> = hint.into_iter().collect();
             self.publish(
@@ -748,20 +802,35 @@ impl App {
         sources
             .iter()
             .filter(|e| e.id != except)
-            .flat_map(|e| build_nodes(session, e, &HashSet::new()))
+            .flat_map(|e| build_nodes(session, e, &HashSet::new(), Viewer::default()))
             .filter_map(|n| n.item.and_then(|i| i.source_key))
             .collect()
     }
 
-    #[allow(clippy::unused_self)] // 保持与其他查询一致的调用形式
     pub(crate) fn source_nodes(&self, s: &Session, source: SourceId) -> Vec<NodeView> {
         let sources = lock(&s.sources);
         let others = Self::other_keys(&sources, s.id, source);
         sources
             .iter()
             .find(|e| e.id == source)
-            .map(|e| build_nodes(s.id, e, &others))
+            .map(|e| build_nodes(s.id, e, &others, self.viewer()))
             .unwrap_or_default()
+    }
+
+    /// 会话的全部节点。
+    pub(crate) fn all_nodes(&self, s: &Session) -> Vec<NodeView> {
+        let sources = lock(&s.sources);
+        sources
+            .iter()
+            .flat_map(|e| {
+                build_nodes(
+                    s.id,
+                    e,
+                    &Self::other_keys(&sources, s.id, e.id),
+                    self.viewer(),
+                )
+            })
+            .collect()
     }
 
     pub(crate) fn node_ids(&self, s: &Session, source: SourceId) -> HashSet<NodeId> {
@@ -784,17 +853,21 @@ impl App {
         range: Option<std::ops::Range<usize>>,
     ) -> Result<SessionSnapshot, CoreError> {
         let s = self.session(session)?;
-        let sources = lock(&s.sources);
-        // seq 在持有来源锁时读取：之后的变化都会在快照之后发出对应的事件
-        let seq = self.inner.events.seq(Some(session));
-        let mut all = Vec::new();
-        let mut sums = Vec::new();
-        for e in sources.iter() {
-            let others = Self::other_keys(&sources, session, e.id);
-            let nodes = build_nodes(session, e, &others);
-            sums.push(summary(e, &nodes));
-            all.extend(nodes);
-        }
+        let mode = self.config().parse.default_selection;
+        let (mut all, sums, seq) = {
+            let sources = lock(&s.sources);
+            // seq 在持有来源锁时读取：之后的变化都会在快照之后发出对应的事件
+            let seq = self.inner.events.seq(Some(session));
+            let mut all = Vec::new();
+            let mut sums = Vec::new();
+            for e in sources.iter() {
+                let others = Self::other_keys(&sources, session, e.id);
+                let nodes = build_nodes(session, e, &others, self.viewer());
+                sums.push(summary(e, &nodes, mode));
+                all.extend(nodes);
+            }
+            (all, sums, seq)
+        };
         if projection == Projection::Items {
             all.retain(|n| n.item.is_some());
         }
@@ -802,19 +875,22 @@ impl App {
         let r = range.unwrap_or(0..total);
         let start = r.start.min(total);
         let end = r.end.min(total).max(start);
+        let mut nodes = all[start..end].to_vec();
+        self.fill_item_states(&s, &mut nodes).await;
+        let title = lock(&s.title).clone();
         Ok(SessionSnapshot {
             session_id: session,
-            title: lock(&s.title).clone(),
+            title,
             seq,
             dormant: s.dormant.load(Ordering::SeqCst),
             sources: sums,
-            nodes: all[start..end].to_vec(),
+            nodes,
             total_nodes: total,
             range_start: start,
         })
     }
 
-    /// 节点详情与它引用的元数据快照（`parse.node_detail`）。
+    /// 节点详情与它引用的元数据快照（`parse.node_detail`）。列表里展开过的条目，在列表的元数据之上补上稿件自己的。
     ///
     /// # Errors
     ///
@@ -828,19 +904,36 @@ impl App {
         let sources = lock(&s.sources);
         for e in sources.iter() {
             let others = Self::other_keys(&sources, session, e.id);
-            if let Some(n) = build_nodes(session, e, &others)
+            if let Some(n) = build_nodes(session, e, &others, self.viewer())
                 .into_iter()
                 .find(|n| n.node_id == node)
             {
-                let meta = n.item.as_ref().and_then(|it| {
-                    e.pages
-                        .get(&it.page)
-                        .and_then(|p| it.item.meta.and_then(|i| p.metas.get(i).cloned()))
-                });
+                let meta = e.node_meta(&n);
                 return Ok((n, meta));
             }
         }
         Err(not_found("node", node))
+    }
+
+    /// 条目的标签（`parse.node_tags`），只有投稿有；其他条目为空。每次调用发一个请求。
+    ///
+    /// # Errors
+    ///
+    /// 会话或节点不存在；网络、风控与接口错误。
+    pub async fn node_tags(
+        &self,
+        session: SessionId,
+        node: NodeId,
+    ) -> Result<Vec<String>, CoreError> {
+        let (view, _) = self.node_detail(session, node).await?;
+        match view.item {
+            Some(it) if it.item.content == ContentKind::Ugc && !it.item.bvid.is_empty() => {
+                Ok(bili23_api::extras::tags(&self.inner.api, &it.item.bvid)
+                    .await?
+                    .names())
+            }
+            _ => Ok(Vec::new()),
+        }
     }
 
     /// 二次解析未展开的条目（`parse.resolve_nodes`，长操作）：按 BV 号请求稿件详情，展开后节点 ID 不变。
@@ -853,7 +946,11 @@ impl App {
         session: SessionId,
         node_ids: Vec<NodeId>,
     ) -> Result<OperationId, CoreError> {
-        let s = self.session(session)?;
+        Ok(self.resolve_in(self.session(session)?, node_ids))
+    }
+
+    /// [`App::resolve_nodes`] 的实现。不更新会话的最近访问时间（后台展开也用它）。
+    pub(crate) fn resolve_in(&self, s: Arc<Session>, node_ids: Vec<NodeId>) -> OperationId {
         let (op, cancel, done) = self.begin_op(&s);
         let app = self.clone();
         self.spawn(async move {
@@ -865,7 +962,7 @@ impl App {
                 let found = {
                     let sources = lock(&s.sources);
                     sources.iter().find_map(|e| {
-                        build_nodes(s.id, e, &HashSet::new())
+                        build_nodes(s.id, e, &HashSet::new(), Viewer::default())
                             .into_iter()
                             .find(|n| {
                                 n.node_id == node
@@ -884,9 +981,12 @@ impl App {
                     ..ParseOptions::default()
                 };
                 match bili23_api::parse::parse(&app.inner.api, &url, &opts).await {
-                    Ok(Outcome::Source(p)) => {
+                    Ok(Outcome::Source(mut p)) => {
                         let parts: Vec<_> = p.root.items().into_iter().cloned().collect();
                         if let Some(e) = lock(&s.sources).iter_mut().find(|e| e.id == source) {
+                            if !p.metas.is_empty() {
+                                e.resolved_metas.insert(node, p.metas.swap_remove(0));
+                            }
                             e.resolved.insert(node, parts);
                         }
                         lock(&s.streams).remove(&node);
@@ -911,7 +1011,7 @@ impl App {
             }
             app.finish_op(s.id, op, &done, &result);
         });
-        Ok(op)
+        op
     }
 
     /// 当前会话（按标签顺序）的保存形式（W6）。

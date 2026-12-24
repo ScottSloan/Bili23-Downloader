@@ -7,6 +7,7 @@ import { Button, Input, Tooltip, useMergedRefs } from "@fluentui/react-component
 import { Dismiss12Regular } from "@fluentui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
 import { enter, exit } from "../theme/motion";
+import { tr } from "../i18n";
 
 interface Props {
   open: boolean;
@@ -55,7 +56,7 @@ export function ExpandBox({ open, onOpenChange, value, onChange, icon, label, wi
             aria-label={label}
             placeholder={label}
             contentBefore={icon}
-            contentAfter={<Button size="small" appearance="transparent" icon={<Dismiss12Regular />} aria-label="清空并收起" onClick={clear} />}
+            contentAfter={<Button size="small" appearance="transparent" icon={<Dismiss12Regular />} aria-label={tr`清空并收起`} onClick={clear} />}
             onChange={(_, d) => onChange(d.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape" && !e.nativeEvent.isComposing) clear();

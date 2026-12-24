@@ -59,7 +59,7 @@ pub struct GeetestResult {
 }
 
 code_enum! {
-    /// 封面缩略图的尺寸档位（`cover.thumbnail`）。只分三档，避免同一张图存出很多尺寸。
+    /// 封面缩略图的尺寸档位（`cover.thumbnail`）。只分几档，避免同一张图存出很多尺寸。
     SizeClass {
         /// 列表缩略图
         Small => "small",
@@ -67,6 +67,8 @@ code_enum! {
         Medium => "medium",
         /// 大图
         Large => "large",
+        /// 原图，不缩放、不裁剪（查看封面用）
+        Original => "original",
     }
 }
 
@@ -80,6 +82,51 @@ code_enum! {
         /// 订阅的合集
         Season => "season",
     }
+}
+
+code_enum! {
+    /// 追番列表的两类（`account.follows`）。
+    FollowKind {
+        /// 追番（番剧、国创）
+        Bangumi => "bangumi",
+        /// 追剧（电影、电视剧、纪录片、综艺等）
+        Cinema => "cinema",
+    }
+}
+
+/// 登录账号追的一部番剧或影视（`account.follows`；只读本人数据，ADR-000 R6）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct FollowEntry {
+    /// 季的 ID（ssid）
+    pub season_id: u64,
+    /// 标题
+    pub title: String,
+    /// 类型的名称（接口原文，例如"番剧""电影"）
+    pub season_type: String,
+    /// 更新到哪一集（接口原文，例如"全 12 话"）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest: Option<String>,
+    /// 看到哪里（接口原文）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<String>,
+    /// 封面地址
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
+    /// 解析用的链接
+    pub url: String,
+}
+
+/// 追番列表的一页（`account.follows`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct FollowPage {
+    /// 这一页的内容
+    pub entries: Vec<FollowEntry>,
+    /// 页码，从 1 开始
+    pub page: u32,
+    /// 总数
+    pub total: u64,
+    /// 后面还有没有
+    pub has_more: bool,
 }
 
 /// 登录账号自己的收藏夹与订阅（`account.folders`；只读本人数据，ADR-000 R6）。

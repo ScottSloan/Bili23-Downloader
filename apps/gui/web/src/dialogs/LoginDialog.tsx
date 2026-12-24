@@ -3,7 +3,7 @@
  * - 扫码（默认）：`login.qr_start` 给出二维码内容，宿主画成 SVG；状态经 `login.qr_state_changed` 事件推送；
  *   二维码过期后可以刷新；关闭对话框时取消本次扫码。
  * - 短信：`login.captcha_start` 取极验参数 → WebView 中完成极验 → `login.sms_send` → 输入验证码 → `login.sms_verify`。
- * 不提供 Cookie 粘贴入口（避免引导用户手动处理凭据；core 的 `login.cookie_import` 留给命令行）。
+ * - Cookie（备用，2.x 也有）：前两种都用不了时，粘贴浏览器里的 Cookie（`login.cookie_import`）。内容只交给 core，界面不保存。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -19,10 +19,11 @@ import {
   Spinner,
   Tab,
   TabList,
+  Textarea,
   Text,
   tokens,
 } from "@fluentui/react-components";
-import { ArrowClockwise20Regular, CheckmarkCircle48Filled, Phone24Regular, QrCode24Regular } from "@fluentui/react-icons";
+import { ArrowClockwise20Regular, Cookies24Regular, CheckmarkCircle48Filled, Phone24Regular, QrCode24Regular } from "@fluentui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
 import { login, system } from "../core/api";
 import { onEvent, type QrState } from "../core/events";
@@ -31,6 +32,7 @@ import { useApp, useUi } from "../store";
 import { useSurfaceMotion } from "../theme/context";
 import { enter } from "../theme/motion";
 import { runGeetest } from "./geetest";
+import { tr } from "../i18n";
 
 /** 两种登录方式的内容一样高，切换时对话框不会跳 */
 const PANE: React.CSSProperties = { minHeight: 256, display: "grid", justifyItems: "center", alignContent: "center", gap: 14 };
@@ -38,12 +40,12 @@ const PANE: React.CSSProperties = { minHeight: 256, display: "grid", justifyItem
 type QrPhase = { kind: "loading" } | { kind: "shown"; loginId: string; svg: string; state: QrState } | { kind: "error"; message: string };
 
 const QR_CAPTION: Record<QrState, string> = {
-  waiting_scan: "请使用哔哩哔哩手机客户端扫码登录",
-  waiting_confirm: "已扫码，请在手机上确认登录",
-  succeeded: "登录成功",
-  expired: "二维码已过期",
-  failed: "登录失败",
-  cancelled: "已取消",
+  waiting_scan: tr`请使用哔哩哔哩手机客户端扫码登录`,
+  waiting_confirm: tr`已扫码，请在手机上确认登录`,
+  succeeded: tr`登录成功`,
+  expired: tr`二维码已过期`,
+  failed: tr`登录失败`,
+  cancelled: tr`已取消`,
 };
 
 function QrPane({ active, onDone }: { active: boolean; onDone: () => void }) {
@@ -79,8 +81,8 @@ function QrPane({ active, onDone }: { active: boolean; onDone: () => void }) {
     };
   }, [active, round, onDone]);
 
-  const refresh = <Button icon={<ArrowClockwise20Regular />} onClick={() => setRound((r) => r + 1)}>刷新二维码</Button>;
-  if (phase.kind === "loading") return <div style={PANE}><Spinner label="正在获取二维码…" /></div>;
+  const refresh = <Button icon={<ArrowClockwise20Regular />} onClick={() => setRound((r) => r + 1)}>{tr`刷新二维码`}</Button>;
+  if (phase.kind === "loading") return <div style={PANE}><Spinner label={tr`正在获取二维码…`} /></div>;
   if (phase.kind === "error") {
     return (
       <div style={PANE}>
@@ -154,7 +156,7 @@ function SmsPane({ onDone }: { onDone: () => void }) {
     try {
       const status = await login.smsVerify(sent.loginId, Number(cid), tel.trim(), code.trim(), sent.ticket);
       if (status.logged_in) onDone();
-      else setError("登录没有成功，请重试");
+      else setError(tr`登录没有成功，请重试`);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -165,24 +167,59 @@ function SmsPane({ onDone }: { onDone: () => void }) {
   return (
     <div style={{ ...PANE, justifyItems: "stretch", alignContent: "start", paddingTop: 8 }}>
       <div style={{ display: "grid", gridTemplateColumns: "88px 1fr", gap: 8 }}>
-        <Field label="区号">
+        <Field label={tr`区号`}>
           <Input value={cid} onChange={(_, d) => setCid(d.value.replace(/\D/g, ""))} contentBefore="+" />
         </Field>
-        <Field label="手机号">
+        <Field label={tr`手机号`}>
           <Input value={tel} onChange={(_, d) => setTel(d.value.replace(/\D/g, ""))} inputMode="numeric" />
         </Field>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8, alignItems: "end" }}>
-        <Field label="验证码">
+        <Field label={tr`验证码`}>
           <Input value={code} onChange={(_, d) => setCode(d.value.replace(/\D/g, ""))} inputMode="numeric" disabled={!sent} />
         </Field>
         <Button disabled={busy || !tel || !cid || cooldown > 0} onClick={() => void send()}>
-          {cooldown > 0 ? `${cooldown} 秒后重发` : sent ? "重新发送" : "获取验证码"}
+          {cooldown > 0 ? tr`${cooldown} 秒后重发` : sent ? tr`重新发送` : tr`获取验证码`}
         </Button>
       </div>
       {error && <Text style={{ color: tokens.colorPaletteRedForeground1 }}>{error}</Text>}
       <Button appearance="primary" disabled={busy || !sent || !code} onClick={() => void verify()}>
-        登录
+        {tr`登录`}
+      </Button>
+    </div>
+  );
+}
+
+function CookiePane({ onDone }: { onDone: () => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const status = await login.cookieImport(text);
+      if (status.logged_in) onDone();
+      else setError(tr`登录没有成功：Cookie 可能已经过期`);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ ...PANE, justifyItems: "stretch", alignContent: "start", paddingTop: 8 }}>
+      <Field
+        label="Cookie"
+        hint={tr`扫码和短信都用不了时，从已登录 B 站的浏览器里复制 Cookie（要包含 SESSDATA）。Cookie 等同于登录凭据，不要发给别人。`}
+      >
+        <Textarea value={text} rows={5} spellCheck={false} autoComplete="off" placeholder="SESSDATA=…; bili_jct=…" onChange={(_, d) => setText(d.value)} />
+      </Field>
+      {error && <Text style={{ color: tokens.colorPaletteRedForeground1 }}>{error}</Text>}
+      <Button appearance="primary" disabled={busy || !text.trim()} onClick={() => void submit()}>
+        {tr`登录`}
       </Button>
     </div>
   );
@@ -221,25 +258,28 @@ export function LoginDialog() {
     <Dialog open={open} onOpenChange={(_, d) => setOpen(d.open)} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 420 }}>
         <DialogBody>
-          <DialogTitle>登录</DialogTitle>
+          <DialogTitle>{tr`登录`}</DialogTitle>
           <DialogContent>
             <TabList selectedValue={tab} disabled={done} onTabSelect={(_, d) => setTab(d.value as string)} style={{ margin: "0 0 12px -12px" }}>
-              <Tab value="qr" icon={<QrCode24Regular />}>扫码登录</Tab>
-              <Tab value="sms" icon={<Phone24Regular />}>短信登录</Tab>
+              <Tab value="qr" icon={<QrCode24Regular />}>{tr`扫码登录`}</Tab>
+              <Tab value="sms" icon={<Phone24Regular />}>{tr`短信登录`}</Tab>
+              <Tab value="cookie" icon={<Cookies24Regular />}>Cookie</Tab>
             </TabList>
             {done ? (
               <div style={PANE}>
                 <CheckmarkCircle48Filled color={tokens.colorPaletteGreenForeground1} />
-                <Text weight="semibold">登录成功</Text>
+                <Text weight="semibold">{tr`登录成功`}</Text>
               </div>
             ) : tab === "qr" ? (
               <QrPane active={open && tab === "qr"} onDone={onDone} />
-            ) : (
+            ) : tab === "sms" ? (
               <SmsPane onDone={onDone} />
+            ) : (
+              <CookiePane onDone={onDone} />
             )}
           </DialogContent>
           <DialogActions>
-            <Button ref={closeBtn} appearance="secondary" onClick={() => setOpen(false)}>{done ? "关闭" : "取消"}</Button>
+            <Button ref={closeBtn} appearance="secondary" onClick={() => setOpen(false)}>{done ? tr`关闭` : tr`取消`}</Button>
           </DialogActions>
         </DialogBody>
       </DialogSurface>

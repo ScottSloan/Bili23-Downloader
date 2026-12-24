@@ -90,6 +90,10 @@
           ],
           "description": "引擎锁的持有者"
         },
+        "language": {
+          "description": "界面语言：`zh-CN`、`zh-TW` 或 `en-US`（core 没有启动时按系统语言）",
+          "type": "string"
+        },
         "risk_paused": {
           "description": "风控暂停中（解析的自动加载与下载派发都已停止，`task_run` 解除）",
           "type": "boolean"
@@ -107,6 +111,7 @@
         }
       },
       "required": [
+        "language",
         "engine",
         "risk_paused"
       ],
@@ -469,6 +474,26 @@
         }
       ]
     },
+    "CloseAction": {
+      "description": "关闭窗口时做什么。",
+      "oneOf": [
+        {
+          "const": "ask",
+          "description": "每次询问",
+          "type": "string"
+        },
+        {
+          "const": "tray",
+          "description": "最小化到托盘",
+          "type": "string"
+        },
+        {
+          "const": "exit",
+          "description": "退出程序",
+          "type": "string"
+        }
+      ]
+    },
     "ConfigChange": {
       "description": "修改配置的结果（`config.set` / `config.reset`）。",
       "properties": {
@@ -488,6 +513,51 @@
         "key",
         "value",
         "restart_required"
+      ],
+      "type": "object"
+    },
+    "ConfigImport": {
+      "description": "导入配置的结果（`config.import`）。",
+      "properties": {
+        "backup": {
+          "description": "导入之前的配置的备份文件",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dropped_bindings": {
+          "description": "绑定的命名规则在本机不存在、改回内置规则的命名上下文",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "migrated_from": {
+          "description": "导入的配置来自更早的版本，已按迁移链升级；值是原来的版本号",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "restart_required": {
+          "description": "要重启程序才全部生效",
+          "type": "boolean"
+        },
+        "unknown_keys": {
+          "description": "本程序不认识、没有导入的键（点分键）",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "restart_required",
+        "unknown_keys",
+        "dropped_bindings"
       ],
       "type": "object"
     },
@@ -621,6 +691,20 @@
             }
           ],
           "description": "附加内容：只覆盖给出的项，其余沿用配置 `extras.*`"
+        },
+        "merge": {
+          "description": "是否合并音视频；不设置时用配置 `postprocess.merge`",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "naming_rule": {
+          "description": "这一次临时改用的命名规则 ID，对所有条目生效；不设置时按命名上下文取配置 `naming.bindings`（P5-04）",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "non_interactive": {
           "default": false,
@@ -799,6 +883,36 @@
         }
       ]
     },
+    "DedupChoice": {
+      "description": "一种查重情形可以怎么处理：设置界面与查重问题的选项由它生成。",
+      "properties": {
+        "actions": {
+          "description": "允许的动作，按显示顺序",
+          "items": {
+            "$ref": "#/definitions/DedupAction"
+          },
+          "type": "array"
+        },
+        "case": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/DedupCase"
+            }
+          ],
+          "description": "情形"
+        },
+        "key": {
+          "description": "对应的配置键 `library.dedup.<key>`",
+          "type": "string"
+        }
+      },
+      "required": [
+        "case",
+        "key",
+        "actions"
+      ],
+      "type": "object"
+    },
     "DedupPolicy": {
       "description": "各命中情形的默认策略（草案 03 §11，【已定】）。",
       "properties": {
@@ -840,6 +954,471 @@
         }
       },
       "type": "object"
+    },
+    "DesktopPrefs": {
+      "description": "桌面偏好。默认值与 2.x 相同：除\"每次询问\"外全部关闭。",
+      "properties": {
+        "always_on_top": {
+          "description": "窗口置顶",
+          "type": "boolean"
+        },
+        "close_action": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/CloseAction"
+            }
+          ],
+          "description": "关闭窗口时"
+        },
+        "mica": {
+          "description": "云母效果（Windows 11）",
+          "type": "boolean"
+        },
+        "notify": {
+          "description": "下载完成或失败时发系统通知",
+          "type": "boolean"
+        },
+        "remember_window": {
+          "description": "记住窗口的位置、大小与最大化状态",
+          "type": "boolean"
+        },
+        "silent_start": {
+          "description": "启动时不显示窗口，只留托盘图标",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "close_action",
+        "silent_start",
+        "remember_window",
+        "always_on_top",
+        "notify",
+        "mica"
+      ],
+      "type": "object"
+    },
+    "DesktopStatus": {
+      "description": "桌面环境支持什么，界面据此显示或停用设置项。",
+      "properties": {
+        "mica": {
+          "description": "支持云母效果",
+          "type": "boolean"
+        },
+        "tray": {
+          "description": "托盘图标可用；不可用时关闭窗口就是退出",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tray",
+        "mica"
+      ],
+      "type": "object"
+    },
+    "Diagnostic": {
+      "description": "一条诊断。",
+      "oneOf": [
+        {
+          "description": "未知变量（即使它位于会被丢弃的段里也报错）",
+          "properties": {
+            "code": {
+              "const": "unknown_variable",
+              "type": "string"
+            },
+            "name": {
+              "description": "变量名",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "格式化器链有误",
+          "properties": {
+            "code": {
+              "const": "formatter",
+              "type": "string"
+            },
+            "index": {
+              "description": "第几个格式化器（`None` 表示链的末尾）",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "kind": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/FormatErrorKind"
+                }
+              ],
+              "description": "种类"
+            }
+          },
+          "required": [
+            "code",
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "字面量中含有路径分隔符（路径只能由目录层表达）",
+          "properties": {
+            "code": {
+              "const": "literal_separator",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "FirstOf 的分支少于两个或有空分支",
+          "properties": {
+            "code": {
+              "const": "first_of_arity",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "嵌套超过上限",
+          "properties": {
+            "code": {
+              "const": "too_deep",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "可选段中只有字面量，永远不会被丢弃",
+          "properties": {
+            "code": {
+              "const": "optional_without_variable",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "变量在当前命名上下文中不可用",
+          "properties": {
+            "code": {
+              "const": "unavailable_variable",
+              "type": "string"
+            },
+            "name": {
+              "description": "变量名",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "非可选位置上的变量为空，渲染为空文本",
+          "properties": {
+            "code": {
+              "const": "empty_variable",
+              "type": "string"
+            },
+            "name": {
+              "description": "变量名",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "渲染结果为空，已回退为 `_`",
+          "properties": {
+            "code": {
+              "const": "empty_result",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "字段或字面量中的非法字符已被替换",
+          "properties": {
+            "code": {
+              "const": "sanitized",
+              "type": "string"
+            },
+            "count": {
+              "description": "被替换的字符数",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "code",
+            "count"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Windows 保留名已改写",
+          "properties": {
+            "code": {
+              "const": "reserved_name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "段已截断",
+          "properties": {
+            "code": {
+              "const": "truncated",
+              "type": "string"
+            },
+            "from_chars": {
+              "description": "截断前的字符数",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kept_chars": {
+              "description": "保留的字符数（不含省略符）",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "code",
+            "from_chars",
+            "kept_chars"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "下载根目录本身过长，无法满足\"兼容 260 路径\"",
+          "properties": {
+            "code": {
+              "const": "root_too_long",
+              "type": "string"
+            },
+            "total_utf16": {
+              "description": "完整路径长度（UTF-16 单元）",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "code",
+            "total_utf16"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "选定码流后才有值的变量，此时显示为占位符",
+          "properties": {
+            "code": {
+              "const": "pending_stream_variable",
+              "type": "string"
+            },
+            "name": {
+              "description": "变量名",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "批量预览中与其他样本重名",
+          "properties": {
+            "code": {
+              "const": "duplicate",
+              "type": "string"
+            },
+            "with": {
+              "description": "与之重名的样本下标",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "code",
+            "with"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "path": {
+          "description": "AST 中的位置",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "segment": {
+          "description": "渲染结果中的段下标",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "severity": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Severity"
+            }
+          ],
+          "description": "严重程度"
+        }
+      },
+      "required": [
+        "severity"
+      ],
+      "type": "object"
+    },
+    "DiagnosticsBundle": {
+      "description": "诊断包（`system.doctor_bundle`）。",
+      "properties": {
+        "files": {
+          "description": "包里的文件",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "path": {
+          "description": "生成的 zip 文件",
+          "type": "string"
+        },
+        "size": {
+          "description": "zip 的大小（字节）",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "files",
+        "size"
+      ],
+      "type": "object"
+    },
+    "DispatchReason": {
+      "description": "分派的原因。",
+      "oneOf": [
+        {
+          "description": "按媒体形态（番剧、课程、音频优先于来源）",
+          "properties": {
+            "by": {
+              "const": "media_kind",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/ContentKind"
+            }
+          },
+          "required": [
+            "by",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "按来源",
+          "properties": {
+            "by": {
+              "const": "source",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/SourceKind"
+            }
+          },
+          "required": [
+            "by",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "按结构（合集、分P、互动、单P）",
+          "properties": {
+            "by": {
+              "const": "structure",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/Shape"
+            }
+          },
+          "required": [
+            "by",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "属于合集",
+          "properties": {
+            "by": {
+              "const": "collection",
+              "type": "string"
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "DoctorCheck": {
       "description": "一个诊断项（`system.doctor`）。",
@@ -901,6 +1480,32 @@
       "required": [
         "version",
         "checks"
+      ],
+      "type": "object"
+    },
+    "DropTrace": {
+      "description": "被丢弃的可选段、可选目录层或 FirstOf 分支。",
+      "properties": {
+        "because": {
+          "description": "因为哪些变量为空",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "path": {
+          "description": "AST 位置",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "because"
       ],
       "type": "object"
     },
@@ -1307,6 +1912,21 @@
         }
       ]
     },
+    "EvalStage": {
+      "description": "求值时机（草案 02 §7.2）。",
+      "oneOf": [
+        {
+          "const": "on_create",
+          "description": "建任务时就能确定",
+          "type": "string"
+        },
+        {
+          "const": "on_stream_selected",
+          "description": "选定码流后才能确定（画质、编码……）",
+          "type": "string"
+        }
+      ]
+    },
     "EventKind": {
       "description": "事件种类。字符串是点分 snake 形式（CLI `--jsonl`、JSON-RPC 通知使用这一形式），\nRust 变体是对应的 PascalCase（ADR-006 §4）。",
       "oneOf": [
@@ -1391,6 +2011,11 @@
           "type": "string"
         },
         {
+          "const": "notice.dismissed",
+          "description": "通知已从收件箱移除：用户关闭，或原因已经消除（负载 `{\"notice_ids\": […]}`）。P5 新增",
+          "type": "string"
+        },
+        {
           "const": "system.update_available",
           "description": "有新版本可用",
           "type": "string"
@@ -1462,6 +2087,31 @@
         }
       ]
     },
+    "ExploreStatus": {
+      "description": "互动视频剧情图的探查状态（草案 01 §8）。",
+      "oneOf": [
+        {
+          "const": "unexplored",
+          "description": "还没有探查",
+          "type": "string"
+        },
+        {
+          "const": "exploring",
+          "description": "正在探查",
+          "type": "string"
+        },
+        {
+          "const": "partial",
+          "description": "只探查了一部分（取消、出错或到达节点上限）",
+          "type": "string"
+        },
+        {
+          "const": "complete",
+          "description": "已探查完",
+          "type": "string"
+        }
+      ]
+    },
     "ExtrasOverride": {
       "description": "`task.create` 对附加内容配置（`extras.*`）的覆盖：`None` 表示沿用配置。",
       "properties": {
@@ -1514,6 +2164,16 @@
           "description": "字幕文件格式（`srt` / `ass` / `lrc` / `txt` / `json`）",
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "subtitle_languages": {
+          "description": "只要这些语言的字幕（接口的语言代码）；空表示全部",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
             "null"
           ]
         },
@@ -1733,6 +2393,403 @@
         }
       ]
     },
+    "FollowEntry": {
+      "description": "登录账号追的一部番剧或影视（`account.follows`；只读本人数据，ADR-000 R6）。",
+      "properties": {
+        "cover": {
+          "description": "封面地址",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "latest": {
+          "description": "更新到哪一集（接口原文，例如\"全 12 话\"）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "progress": {
+          "description": "看到哪里（接口原文）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "season_id": {
+          "description": "季的 ID（ssid）",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "season_type": {
+          "description": "类型的名称（接口原文，例如\"番剧\"\"电影\"）",
+          "type": "string"
+        },
+        "title": {
+          "description": "标题",
+          "type": "string"
+        },
+        "url": {
+          "description": "解析用的链接",
+          "type": "string"
+        }
+      },
+      "required": [
+        "season_id",
+        "title",
+        "season_type",
+        "url"
+      ],
+      "type": "object"
+    },
+    "FollowKind": {
+      "description": "追番列表的两类（`account.follows`）。",
+      "oneOf": [
+        {
+          "const": "bangumi",
+          "description": "追番（番剧、国创）",
+          "type": "string"
+        },
+        {
+          "const": "cinema",
+          "description": "追剧（电影、电视剧、纪录片、综艺等）",
+          "type": "string"
+        }
+      ]
+    },
+    "FollowPage": {
+      "description": "追番列表的一页（`account.follows`）。",
+      "properties": {
+        "entries": {
+          "description": "这一页的内容",
+          "items": {
+            "$ref": "#/definitions/FollowEntry"
+          },
+          "type": "array"
+        },
+        "has_more": {
+          "description": "后面还有没有",
+          "type": "boolean"
+        },
+        "page": {
+          "description": "页码，从 1 开始",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "总数",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "entries",
+        "page",
+        "total",
+        "has_more"
+      ],
+      "type": "object"
+    },
+    "FormatErrorKind": {
+      "description": "格式化器链的错误（稳定代码）。",
+      "oneOf": [
+        {
+          "const": "type_mismatch",
+          "description": "格式化器不适用于当前值的类型",
+          "type": "string"
+        },
+        {
+          "const": "time_without_date",
+          "description": "时间变量没有经过 `date` 格式化器",
+          "type": "string"
+        },
+        {
+          "const": "illegal_char_in_pattern",
+          "description": "`date` 模式串中含有文件名非法字符",
+          "type": "string"
+        },
+        {
+          "const": "tz_after_date",
+          "description": "`tz` 写在了 `date` 之后（此时值已经是文本）",
+          "type": "string"
+        }
+      ]
+    },
+    "Formatter": {
+      "description": "格式化器（草案 02 §3）。",
+      "oneOf": [
+        {
+          "description": "时间 → 文本，受限 token：`YYYY` `YY` `MM` `M` `DD` `D` `HH` `mm` `ss`",
+          "properties": {
+            "pattern": {
+              "description": "模式串",
+              "type": "string"
+            },
+            "type": {
+              "const": "date",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "pattern"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "时间换算到指定时区（须写在 `date` 之前）",
+          "properties": {
+            "type": {
+              "const": "tz",
+              "type": "string"
+            },
+            "tz": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/TzSpec"
+                }
+              ],
+              "description": "时区"
+            }
+          },
+          "required": [
+            "type",
+            "tz"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "整数 → 文本，左侧补齐到指定宽度",
+          "properties": {
+            "fill": {
+              "description": "填充字符",
+              "maxLength": 1,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": {
+              "const": "pad",
+              "type": "string"
+            },
+            "width": {
+              "description": "宽度",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "width",
+            "fill"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "整数加上偏移",
+          "properties": {
+            "delta": {
+              "description": "偏移量",
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": {
+              "const": "offset",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "delta"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "文本按字符截断",
+          "properties": {
+            "ellipsis": {
+              "description": "截断时追加的省略符",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "max": {
+              "description": "最多保留的字符数（不含省略符）",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "truncate",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "max"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "文本替换",
+          "properties": {
+            "from": {
+              "description": "原文",
+              "type": "string"
+            },
+            "to": {
+              "description": "替换为",
+              "type": "string"
+            },
+            "type": {
+              "const": "replace",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "拉丁字母转大写",
+          "properties": {
+            "type": {
+              "const": "upper",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "拉丁字母转小写",
+          "properties": {
+            "type": {
+              "const": "lower",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "变量为空时输出这段文本（该变量因此不再触发外层可选段的丢弃）",
+          "properties": {
+            "text": {
+              "description": "默认文本",
+              "type": "string"
+            },
+            "type": {
+              "const": "default",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Fragment": {
+      "description": "片段。",
+      "oneOf": [
+        {
+          "description": "字面量（不得包含路径分隔符 `/`，路径只能由 [`PathSegment`] 表达）",
+          "properties": {
+            "text": {
+              "description": "文本",
+              "type": "string"
+            },
+            "type": {
+              "const": "literal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/VarRef"
+            }
+          ],
+          "description": "变量",
+          "properties": {
+            "type": {
+              "const": "var",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "可选段：段内任一变量为空时整段丢弃",
+          "properties": {
+            "fragments": {
+              "description": "段内片段",
+              "items": {
+                "$ref": "#/definitions/Fragment"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "optional",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "fragments"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "依次尝试各分支，取第一个能完整渲染的",
+          "properties": {
+            "alternatives": {
+              "description": "分支（至少两个）",
+              "items": {
+                "items": {
+                  "$ref": "#/definitions/Fragment"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "first_of",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "alternatives"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "GeetestResult": {
       "description": "geetest 完成后的结果（前端回传）。",
       "properties": {
@@ -1750,6 +2807,226 @@
         "seccode"
       ],
       "type": "object"
+    },
+    "ImportIssue": {
+      "description": "转换中发现的问题。",
+      "oneOf": [
+        {
+          "description": "未知变量（2.x 同样拒绝这条规则）",
+          "properties": {
+            "code": {
+              "const": "unknown_variable",
+              "type": "string"
+            },
+            "name": {
+              "description": "变量名",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "无法转换的写法，需要手动处理",
+          "properties": {
+            "code": {
+              "const": "unsupported",
+              "type": "string"
+            },
+            "reason": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/UnsupportedReason"
+                }
+              ],
+              "description": "原因"
+            },
+            "text": {
+              "description": "原文片段",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "text",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "变量已改名",
+          "properties": {
+            "code": {
+              "const": "renamed",
+              "type": "string"
+            },
+            "from": {
+              "description": "2.x 变量名",
+              "type": "string"
+            },
+            "to": {
+              "description": "3.x 变量名",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "时间戳单位已统一为秒（2.x 的 `create_ts` 是毫秒）",
+          "properties": {
+            "code": {
+              "const": "timestamp_unit",
+              "type": "string"
+            },
+            "name": {
+              "description": "变量名",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "游离的 `<` 或 `>` 已丢弃",
+          "properties": {
+            "code": {
+              "const": "dropped_delimiter",
+              "type": "string"
+            },
+            "offset": {
+              "description": "位置（按字符计）",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "code",
+            "offset"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "strftime 模式中的非法字符已转写为 `_`",
+          "properties": {
+            "code": {
+              "const": "pattern_sanitized",
+              "type": "string"
+            },
+            "name": {
+              "description": "变量名",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ImportResult": {
+      "description": "转换结果。",
+      "properties": {
+        "issues": {
+          "description": "发现的问题",
+          "items": {
+            "$ref": "#/definitions/ImportIssue"
+          },
+          "type": "array"
+        },
+        "template": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Template"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "转换出的模板；有 `UnknownVariable` 或 `Unsupported` 时为 `None`"
+        },
+        "text": {
+          "description": "模板的规范文本",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "issues"
+      ],
+      "type": "object"
+    },
+    "InteractiveState": {
+      "description": "互动视频来源的探查情况。刷新界面、恢复会话之后也能看出来源需要探查。",
+      "properties": {
+        "node_id": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NodeId"
+            }
+          ],
+          "description": "剧情图根分组的节点 ID，探查时传入"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OperationId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "正在进行的探查，可以取消"
+        },
+        "status": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ExploreStatus"
+            }
+          ],
+          "description": "状态"
+        }
+      },
+      "required": [
+        "node_id",
+        "status"
+      ],
+      "type": "object"
+    },
+    "ItemAccess": {
+      "description": "当前登录的账号能不能下载这个条目（由 [`Availability`] 与账号状态换算）。",
+      "oneOf": [
+        {
+          "const": "allowed",
+          "description": "可以下载",
+          "type": "string"
+        },
+        {
+          "const": "restricted",
+          "description": "可能没有权限：仍然可以选择，能不能下载由服务器在取流时判定（ADR-000，不绕过限制）",
+          "type": "string"
+        },
+        {
+          "const": "invalid",
+          "description": "已失效，不能下载",
+          "type": "string"
+        }
+      ]
     },
     "ItemDetail": {
       "description": "`library.item` 的结果。",
@@ -1818,6 +3095,43 @@
       ],
       "type": "object"
     },
+    "ItemFlags": {
+      "description": "条目标记，按名字以 ` | ` 连接，例如 `PREVIEW | TRIAL`；没有标记时为空串",
+      "type": "string"
+    },
+    "ItemLibraryState": {
+      "description": "条目的库内状态（草案 03 §6.3）。",
+      "properties": {
+        "parts_complete": {
+          "description": "还没有展开的稿件：已完整下载的分P数",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ItemStatus"
+            }
+          ],
+          "description": "汇总状态。还没有展开的稿件由它的分P得出：分P总数已知且都已下载为 `complete`，否则为 `partial`"
+        },
+        "video_quality": {
+          "description": "已有文件的画质代码",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
     "ItemStatus": {
       "description": "条目与变体的汇总状态（草案 03 §3）。",
       "oneOf": [
@@ -1843,9 +3157,43 @@
         }
       ]
     },
+    "ItemTaskState": {
+      "description": "条目对应的没有结束的任务。还没有展开的稿件有多个分P任务时，取进行中的那个。",
+      "properties": {
+        "state": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/TaskState"
+            }
+          ],
+          "description": "状态"
+        },
+        "task_id": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/TaskId"
+            }
+          ],
+          "description": "任务 ID"
+        }
+      },
+      "required": [
+        "task_id",
+        "state"
+      ],
+      "type": "object"
+    },
     "ItemView": {
       "description": "条目节点的内容。",
       "properties": {
+        "access": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ItemAccess"
+            }
+          ],
+          "description": "当前账号能不能下载（登录状态变化时以 `parse.nodes_updated` 通知）"
+        },
         "aid": {
           "description": "aid",
           "format": "uint64",
@@ -1932,6 +3280,15 @@
           "format": "int64",
           "type": "integer"
         },
+        "flags": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ItemFlags"
+            }
+          ],
+          "default": "",
+          "description": "由接口字段得出的标记（预告、试看、合作、充电专属）；一个条目可以有多个，角标只有一个"
+        },
         "in_collection": {
           "description": "属于合集",
           "type": "boolean"
@@ -1946,6 +3303,17 @@
             }
           ],
           "description": "会员购课程的定位信息"
+        },
+        "library_state": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ItemLibraryState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "库内状态；不在库中、或宿主没有启用条目状态时省略（P5 新增）"
         },
         "meta": {
           "description": "引用的元数据快照（`ParsedSource::metas` 的下标）",
@@ -2024,6 +3392,17 @@
           ],
           "description": "业务身份（与媒体库共用）"
         },
+        "task_state": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ItemTaskState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "没有结束的任务；没有、或宿主没有启用条目状态时省略（P5 新增）"
+        },
         "title": {
           "description": "标题",
           "type": "string"
@@ -2086,8 +3465,43 @@
         "fav_multi_part",
         "page_count",
         "availability",
+        "access",
         "page",
         "duplicate_in_session"
+      ],
+      "type": "object"
+    },
+    "LegacyInstall": {
+      "description": "检测到的 1.x / 2.x 安装（`system.legacy_install`，ADR-002 第 4 节）。",
+      "properties": {
+        "can_trash": {
+          "description": "可以由 `system.legacy_trash` 移到废纸篓（macOS）",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "安装位置",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uninstall_command": {
+          "description": "卸载命令，由用户自己在终端中运行（Linux）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "description": "版本号；读不到时为空",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "can_trash"
       ],
       "type": "object"
     },
@@ -2403,6 +3817,157 @@
       "pattern": "^med_[0-9a-f]{32}$",
       "type": "string"
     },
+    "NamingContext": {
+      "description": "命名上下文：沿用 2.x 的 11 类，加上音频共 12 个（草案 02 §4.3）。",
+      "oneOf": [
+        {
+          "const": "normal",
+          "description": "普通（单P投稿）",
+          "type": "string"
+        },
+        {
+          "const": "part",
+          "description": "分P",
+          "type": "string"
+        },
+        {
+          "const": "collection",
+          "description": "合集",
+          "type": "string"
+        },
+        {
+          "const": "interactive",
+          "description": "互动视频",
+          "type": "string"
+        },
+        {
+          "const": "bangumi",
+          "description": "番剧",
+          "type": "string"
+        },
+        {
+          "const": "course",
+          "description": "课程（课堂与会员购课程）",
+          "type": "string"
+        },
+        {
+          "const": "favorite",
+          "description": "收藏夹",
+          "type": "string"
+        },
+        {
+          "const": "space",
+          "description": "个人空间",
+          "type": "string"
+        },
+        {
+          "const": "history",
+          "description": "历史记录",
+          "type": "string"
+        },
+        {
+          "const": "watch_later",
+          "description": "稍后再看",
+          "type": "string"
+        },
+        {
+          "const": "weekly",
+          "description": "每周必看",
+          "type": "string"
+        },
+        {
+          "const": "audio",
+          "description": "音频",
+          "type": "string"
+        }
+      ]
+    },
+    "NamingPreview": {
+      "description": "`naming.preview` 的结果。",
+      "properties": {
+        "diagnostics": {
+          "description": "对模板本身的诊断（含\"这个上下文没有这个变量\"的警告）",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
+          },
+          "type": "array"
+        },
+        "samples": {
+          "description": "各样本的渲染结果；模板有错误时为空",
+          "items": {
+            "$ref": "#/definitions/SamplePreview"
+          },
+          "type": "array"
+        },
+        "text": {
+          "description": "模板的规范文本",
+          "type": "string"
+        },
+        "valid": {
+          "description": "能不能保存（没有错误级的诊断）",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text",
+        "valid",
+        "diagnostics",
+        "samples"
+      ],
+      "type": "object"
+    },
+    "NamingRule": {
+      "description": "一条命名规则。",
+      "properties": {
+        "catalog_version": {
+          "description": "编写时依据的变量目录版本",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "规则 ID（规则库内唯一）",
+          "type": "string"
+        },
+        "name": {
+          "description": "显示名",
+          "type": "string"
+        },
+        "options": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/RuleOptions"
+            }
+          ],
+          "default": {
+            "number": "order"
+          },
+          "description": "规则选项"
+        },
+        "schema_version": {
+          "description": "AST 的 schema 版本",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "template": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Template"
+            }
+          ],
+          "description": "模板"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "schema_version",
+        "catalog_version",
+        "template"
+      ],
+      "type": "object"
+    },
     "NodeDetail": {
       "description": "`parse.node_detail` 的结果。",
       "properties": {
@@ -2457,6 +4022,59 @@
           "type": "string"
         }
       ]
+    },
+    "NodeNaming": {
+      "description": "`naming.preview`（真实条目）：一个节点会用哪条规则、存成什么路径。",
+      "properties": {
+        "context": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NamingContext"
+            }
+          ],
+          "description": "命名上下文"
+        },
+        "node_id": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NodeId"
+            }
+          ],
+          "description": "节点"
+        },
+        "reason": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/DispatchReason"
+            }
+          ],
+          "description": "为什么是这个上下文"
+        },
+        "rule_id": {
+          "description": "用的规则",
+          "type": "string"
+        },
+        "rule_name": {
+          "description": "规则的显示名（内置规则与 ID 相同）",
+          "type": "string"
+        },
+        "segments": {
+          "description": "相对输出目录的路径段；选定码流后才有值的变量显示为占位符 `{变量名}`",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "node_id",
+        "context",
+        "reason",
+        "rule_id",
+        "rule_name",
+        "segments"
+      ],
+      "type": "object"
     },
     "NodeRange": {
       "description": "快照的区间（半开区间 `[start, end)`），虚拟列表按需取数用。",
@@ -2554,10 +4172,155 @@
       ],
       "type": "object"
     },
+    "Notice": {
+      "description": "一条通知（`notice` 事件的负载，也是 `notice.pending` 的条目）。",
+      "properties": {
+        "at_ms": {
+          "description": "最近一次发生的时间（UTC 毫秒）",
+          "format": "int64",
+          "type": "integer"
+        },
+        "code": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ErrorCode"
+            }
+          ],
+          "description": "代码"
+        },
+        "context": {
+          "additionalProperties": true,
+          "description": "结构化参数（脱敏规则与 `CoreError.context` 相同）",
+          "type": "object"
+        },
+        "count": {
+          "description": "发生的次数",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_key": {
+          "description": "同类通知的键：收件箱中已有同键的通知时合并成一条，累加 `count`",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notice_id": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NoticeId"
+            }
+          ],
+          "description": "ID；同类通知合并时不变"
+        },
+        "scope": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Scope"
+            }
+          ],
+          "default": {},
+          "description": "作用域"
+        },
+        "severity": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NoticeSeverity"
+            }
+          ],
+          "description": "级别"
+        },
+        "sticky": {
+          "description": "保留在收件箱中，直到用户关闭或原因消除；为假时是瞬时提示，不进收件箱",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "notice_id",
+        "severity",
+        "code",
+        "count",
+        "at_ms",
+        "sticky"
+      ],
+      "type": "object"
+    },
+    "NoticeId": {
+      "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
+      "pattern": "^ntc_[0-9a-f]{32}$",
+      "type": "string"
+    },
+    "NoticeSeverity": {
+      "description": "通知的级别。",
+      "oneOf": [
+        {
+          "const": "info",
+          "description": "告知",
+          "type": "string"
+        },
+        {
+          "const": "warning",
+          "description": "需要注意，功能受影响但还能用",
+          "type": "string"
+        },
+        {
+          "const": "error",
+          "description": "有问题，某项功能不能用",
+          "type": "string"
+        }
+      ]
+    },
+    "NumberAlias": {
+      "description": "`number` 别名的指向。",
+      "oneOf": [
+        {
+          "const": "order",
+          "description": "来源内的全局序号",
+          "type": "string"
+        },
+        {
+          "const": "index_in_group",
+          "description": "所在分组内的序号",
+          "type": "string"
+        },
+        {
+          "const": "episode_number",
+          "description": "正片集号",
+          "type": "string"
+        },
+        {
+          "const": "batch_index",
+          "description": "本次建任务批次中的序号",
+          "type": "string"
+        }
+      ]
+    },
     "OperationId": {
       "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
       "pattern": "^opr_[0-9a-f]{32}$",
       "type": "string"
+    },
+    "PathSegment": {
+      "description": "一个目录层。",
+      "properties": {
+        "fragments": {
+          "description": "片段",
+          "items": {
+            "$ref": "#/definitions/Fragment"
+          },
+          "type": "array"
+        },
+        "optional": {
+          "default": false,
+          "description": "可选目录层：层内（不含嵌套段）引用的变量为空时，整层不创建",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "fragments"
+      ],
+      "type": "object"
     },
     "PathsView": {
       "description": "四个根目录（`App::paths`，ADR-002）。",
@@ -2867,6 +4630,13 @@
           },
           "type": "array"
         },
+        "reachable": {
+          "description": "上次检查时能不能访问；还没有检查过时为空",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "root_id": {
           "description": "根目录 ID",
           "format": "int64",
@@ -2878,6 +4648,167 @@
         "path",
         "path_history",
         "file_count"
+      ],
+      "type": "object"
+    },
+    "RuleBook": {
+      "description": "`naming.rules.list`：规则库与绑定。",
+      "properties": {
+        "bindings": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "每个命名上下文下载时用的规则 ID（没有另外设置的是 `builtin.<上下文>`）",
+          "type": "object"
+        },
+        "rules": {
+          "description": "自定义规则在前（按建立顺序），内置规则在后",
+          "items": {
+            "$ref": "#/definitions/RuleView"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "rules",
+        "bindings"
+      ],
+      "type": "object"
+    },
+    "RuleDraft": {
+      "description": "`naming.rules.save` 的参数。",
+      "properties": {
+        "id": {
+          "default": null,
+          "description": "修改已有的规则时给出；新建时不给",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "显示名",
+          "type": "string"
+        },
+        "options": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/RuleOptions"
+            }
+          ],
+          "default": {
+            "number": "order"
+          },
+          "description": "规则选项"
+        },
+        "template": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Template"
+            }
+          ],
+          "description": "模板"
+        }
+      },
+      "required": [
+        "name",
+        "template"
+      ],
+      "type": "object"
+    },
+    "RuleOptions": {
+      "description": "规则选项（草案 02 §4.2\"编号策略\"）。",
+      "properties": {
+        "number": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NumberAlias"
+            }
+          ],
+          "default": "order",
+          "description": "变量 `number` 指向哪一个序号变量"
+        }
+      },
+      "type": "object"
+    },
+    "RuleView": {
+      "description": "一条规则及其文本形式。",
+      "properties": {
+        "builtin": {
+          "description": "内置规则（只读）",
+          "type": "boolean"
+        },
+        "rule": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NamingRule"
+            }
+          ],
+          "description": "规则"
+        },
+        "text": {
+          "description": "模板的规范文本",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "text",
+        "builtin"
+      ],
+      "type": "object"
+    },
+    "SamplePreview": {
+      "description": "一个样本的渲染结果。",
+      "properties": {
+        "context": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NamingContext"
+            }
+          ],
+          "description": "样本所属的命名上下文"
+        },
+        "diagnostics": {
+          "description": "诊断",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
+          },
+          "type": "array"
+        },
+        "dropped": {
+          "description": "被省略的可选段、可选目录层",
+          "items": {
+            "$ref": "#/definitions/DropTrace"
+          },
+          "type": "array"
+        },
+        "minimal": {
+          "description": "这个样本去掉了\"有时才有\"的变量（用来看可选段、可选目录层省略后的样子）",
+          "type": "boolean"
+        },
+        "segments": {
+          "description": "路径段（最后一段是文件基名，不含扩展名）",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "vars": {
+          "description": "变量的渲染过程",
+          "items": {
+            "$ref": "#/definitions/VarTrace"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "context",
+        "minimal",
+        "segments",
+        "vars",
+        "dropped",
+        "diagnostics"
       ],
       "type": "object"
     },
@@ -3085,6 +5016,26 @@
       ],
       "type": "object"
     },
+    "Severity": {
+      "description": "严重程度。",
+      "oneOf": [
+        {
+          "const": "info",
+          "description": "提示",
+          "type": "string"
+        },
+        {
+          "const": "warning",
+          "description": "警告",
+          "type": "string"
+        },
+        {
+          "const": "error",
+          "description": "错误（规则不能保存 / 不能渲染）",
+          "type": "string"
+        }
+      ]
+    },
     "Shape": {
       "description": "条目形态（替代 NORMAL / PART / INTERACTIVE 位）。分P序号放在条目的 `part_number` 字段中。",
       "oneOf": [
@@ -3106,7 +5057,7 @@
       ]
     },
     "SizeClass": {
-      "description": "封面缩略图的尺寸档位（`cover.thumbnail`）。只分三档，避免同一张图存出很多尺寸。",
+      "description": "封面缩略图的尺寸档位（`cover.thumbnail`）。只分几档，避免同一张图存出很多尺寸。",
       "oneOf": [
         {
           "const": "small",
@@ -3121,6 +5072,11 @@
         {
           "const": "large",
           "description": "大图",
+          "type": "string"
+        },
+        {
+          "const": "original",
+          "description": "原图，不缩放、不裁剪（查看封面用）",
           "type": "string"
         }
       ]
@@ -3256,6 +5212,17 @@
           "description": "用户输入的原始链接",
           "type": "string"
         },
+        "interactive": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/InteractiveState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "互动视频的探查情况；其他来源省略"
+        },
         "item_count": {
           "description": "已加载的条目数",
           "format": "uint64",
@@ -3298,6 +5265,13 @@
           },
           "type": "array"
         },
+        "search_keyword": {
+          "description": "正在按哪个关键词搜索这个来源的全部内容（空串为没有搜索）；接口不支持搜索的来源为 `None`。\n换关键词用 `parse.search_url`",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "source_id": {
           "allOf": [
             {
@@ -3339,6 +5313,13 @@
           "minimum": 0,
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "uploader": {
+          "description": "来源的 UP 主（投稿、番剧等由来源的元数据给出；条目自己带有 UP 主时以条目的为准）",
+          "type": [
+            "string",
             "null"
           ]
         },
@@ -3710,6 +5691,29 @@
         }
       ]
     },
+    "SubtitleOption": {
+      "description": "条目有哪些字幕（`media.subtitle_options`）。",
+      "properties": {
+        "ai": {
+          "description": "自动生成的字幕",
+          "type": "boolean"
+        },
+        "language": {
+          "description": "语言代码（`extras.subtitle_languages` 用它），例如 `zh-CN`、`ai-zh`",
+          "type": "string"
+        },
+        "name": {
+          "description": "可读名称，例如\"中文（简体）\"",
+          "type": "string"
+        }
+      },
+      "required": [
+        "language",
+        "name",
+        "ai"
+      ],
+      "type": "object"
+    },
     "TargetState": {
       "description": "目标定位的状态（草案 01 §5）。",
       "oneOf": [
@@ -4038,6 +6042,15 @@
           "minimum": 0,
           "type": "integer"
         },
+        "duration": {
+          "description": "时长（秒；未知时省略）",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "final_path": {
           "description": "最终路径（取流后定下，不含扩展名的基名；P4 起提供）",
           "type": [
@@ -4080,6 +6093,20 @@
             "integer",
             "null"
           ]
+        },
+        "uploader": {
+          "description": "UP 主（建任务时的快照；番剧、课程等没有 UP 主时省略）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "条目的页面地址（建任务时的快照；用来重新解析、在浏览器中打开）",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -4097,7 +6124,7 @@
       "description": "一次状态迁移（`task.state_changed` 的载荷，可以批量携带多项；ADR-006 §4\"不丢、不覆盖\"）。",
       "properties": {
         "detail": {
-          "description": "附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，\n自动重试排队时为 `{\"auto_retry_in_secs\": n, \"attempt\": k}`"
+          "description": "附带信息：失败时为 `CoreError`，`completed_with_warnings` 时为警告列表，`awaiting_decision` 时为待回答的问题，\n自动重试排队时为 `{\"auto_retry_in_secs\": n, \"auto_retry_at_ms\": t, \"attempt\": k}`"
         },
         "from": {
           "anyOf": [
@@ -4132,6 +6159,98 @@
         "to"
       ],
       "type": "object"
+    },
+    "Template": {
+      "description": "模板：若干目录层，最后一层是文件基名（不含扩展名）。",
+      "properties": {
+        "segments": {
+          "description": "目录层",
+          "items": {
+            "$ref": "#/definitions/PathSegment"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "segments"
+      ],
+      "type": "object"
+    },
+    "TzSpec": {
+      "description": "时区设置。",
+      "oneOf": [
+        {
+          "description": "渲染上下文给出的本地时区（W3：默认系统本地时区）",
+          "properties": {
+            "type": {
+              "const": "local",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "固定偏移（秒）；`UTC` 即偏移 0",
+          "properties": {
+            "seconds": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "fixed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seconds"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "UnsupportedReason": {
+      "description": "无法转换的原因。",
+      "oneOf": [
+        {
+          "const": "bad_braces",
+          "description": "花括号没有闭合，或有游离的 `}`",
+          "type": "string"
+        },
+        {
+          "const": "conversion",
+          "description": "`!r` 之类的转换符",
+          "type": "string"
+        },
+        {
+          "const": "nested_spec",
+          "description": "嵌套的格式串 `{t:{w}}`",
+          "type": "string"
+        },
+        {
+          "const": "format_spec",
+          "description": "不支持的格式说明",
+          "type": "string"
+        },
+        {
+          "const": "strftime",
+          "description": "不支持的 strftime 指令，或模式中的字面量会被 3.x 当成 token",
+          "type": "string"
+        },
+        {
+          "const": "cross_layer_optional",
+          "description": "跨目录层的可选段",
+          "type": "string"
+        },
+        {
+          "const": "too_deep",
+          "description": "嵌套超过上限",
+          "type": "string"
+        }
+      ]
     },
     "UpdateInfo": {
       "description": "检查更新的结果（`system.check_update`，ADR-005 §4）。",
@@ -4205,6 +6324,279 @@
       "required": [
         "name",
         "uid"
+      ],
+      "type": "object"
+    },
+    "Value": {
+      "description": "变量的值。",
+      "oneOf": [
+        {
+          "description": "文本",
+          "properties": {
+            "type": {
+              "const": "text",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "整数",
+          "properties": {
+            "type": {
+              "const": "int",
+              "type": "string"
+            },
+            "value": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "时间点",
+          "properties": {
+            "type": {
+              "const": "time",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "VarAvailability": {
+      "description": "变量在某个命名上下文中的可用性。",
+      "oneOf": [
+        {
+          "const": "always",
+          "description": "总有值",
+          "type": "string"
+        },
+        {
+          "const": "sometimes",
+          "description": "有时有值",
+          "type": "string"
+        },
+        {
+          "const": "never",
+          "description": "本类型下不可用",
+          "type": "string"
+        }
+      ]
+    },
+    "VarGroup": {
+      "description": "变量分组。",
+      "oneOf": [
+        {
+          "const": "common",
+          "description": "常用",
+          "type": "string"
+        },
+        {
+          "const": "title",
+          "description": "标题",
+          "type": "string"
+        },
+        {
+          "const": "index",
+          "description": "序号",
+          "type": "string"
+        },
+        {
+          "const": "time",
+          "description": "时间",
+          "type": "string"
+        },
+        {
+          "const": "id",
+          "description": "标识",
+          "type": "string"
+        },
+        {
+          "const": "source",
+          "description": "来源",
+          "type": "string"
+        },
+        {
+          "const": "media",
+          "description": "媒体参数",
+          "type": "string"
+        }
+      ]
+    },
+    "VarRef": {
+      "description": "变量引用。",
+      "properties": {
+        "formatters": {
+          "default": [],
+          "description": "格式化器链，按书写顺序执行",
+          "items": {
+            "$ref": "#/definitions/Formatter"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "变量名",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "VarTrace": {
+      "description": "一个变量片段的渲染过程。",
+      "properties": {
+        "formatted": {
+          "description": "格式化之后、清洗之前",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "变量名",
+          "type": "string"
+        },
+        "output": {
+          "description": "清洗之后",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "AST 位置",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "raw": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Value"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "原始值"
+        },
+        "replaced": {
+          "description": "被清洗替换的字符位置（按字符计）",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "name",
+        "replaced"
+      ],
+      "type": "object"
+    },
+    "VarType": {
+      "description": "变量的类型。",
+      "oneOf": [
+        {
+          "const": "text",
+          "description": "文本",
+          "type": "string"
+        },
+        {
+          "const": "int",
+          "description": "整数",
+          "type": "string"
+        },
+        {
+          "const": "time",
+          "description": "时间点（UTC），渲染时必须带 `date` 格式化器",
+          "type": "string"
+        }
+      ]
+    },
+    "VariableView": {
+      "description": "变量目录中的一项（`naming.variables`）。",
+      "properties": {
+        "availability": {
+          "additionalProperties": {
+            "$ref": "#/definitions/VarAvailability"
+          },
+          "description": "在各命名上下文中的可用性",
+          "type": "object"
+        },
+        "eval_stage": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/EvalStage"
+            }
+          ],
+          "description": "求值时机"
+        },
+        "group": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/VarGroup"
+            }
+          ],
+          "description": "分组"
+        },
+        "name": {
+          "description": "变量名",
+          "type": "string"
+        },
+        "sample": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Value"
+            }
+          ],
+          "description": "示例值"
+        },
+        "type": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/VarType"
+            }
+          ],
+          "description": "类型"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "group",
+        "eval_stage",
+        "sample",
+        "availability"
       ],
       "type": "object"
     },
@@ -4640,6 +7032,9 @@
     "ConfigChange": {
       "$ref": "#/definitions/ConfigChange"
     },
+    "ConfigImport": {
+      "$ref": "#/definitions/ConfigImport"
+    },
     "ConflictDecision": {
       "$ref": "#/definitions/ConflictDecision"
     },
@@ -4657,6 +7052,21 @@
     },
     "DedupCase": {
       "$ref": "#/definitions/DedupCase"
+    },
+    "DedupChoice": {
+      "$ref": "#/definitions/DedupChoice"
+    },
+    "DesktopPrefs": {
+      "$ref": "#/definitions/DesktopPrefs"
+    },
+    "DesktopStatus": {
+      "$ref": "#/definitions/DesktopStatus"
+    },
+    "Diagnostic": {
+      "$ref": "#/definitions/Diagnostic"
+    },
+    "DiagnosticsBundle": {
+      "$ref": "#/definitions/DiagnosticsBundle"
     },
     "DoctorReport": {
       "$ref": "#/definitions/DoctorReport"
@@ -4679,11 +7089,32 @@
     "FolderKind": {
       "$ref": "#/definitions/FolderKind"
     },
+    "FollowKind": {
+      "$ref": "#/definitions/FollowKind"
+    },
+    "FollowPage": {
+      "$ref": "#/definitions/FollowPage"
+    },
+    "Formatter": {
+      "$ref": "#/definitions/Formatter"
+    },
+    "Fragment": {
+      "$ref": "#/definitions/Fragment"
+    },
     "GeetestResult": {
       "$ref": "#/definitions/GeetestResult"
     },
+    "ImportIssue": {
+      "$ref": "#/definitions/ImportIssue"
+    },
+    "ImportResult": {
+      "$ref": "#/definitions/ImportResult"
+    },
     "ItemDetail": {
       "$ref": "#/definitions/ItemDetail"
+    },
+    "LegacyInstall": {
+      "$ref": "#/definitions/LegacyInstall"
     },
     "LibraryListQuery": {
       "$ref": "#/definitions/LibraryListQuery"
@@ -4694,14 +7125,26 @@
     "LookupEntry": {
       "$ref": "#/definitions/LookupEntry"
     },
+    "NamingContext": {
+      "$ref": "#/definitions/NamingContext"
+    },
+    "NamingPreview": {
+      "$ref": "#/definitions/NamingPreview"
+    },
     "NodeDetail": {
       "$ref": "#/definitions/NodeDetail"
+    },
+    "NodeNaming": {
+      "$ref": "#/definitions/NodeNaming"
     },
     "NodeRange": {
       "$ref": "#/definitions/NodeRange"
     },
     "NodeView": {
       "$ref": "#/definitions/NodeView"
+    },
+    "Notice": {
+      "$ref": "#/definitions/Notice"
     },
     "PathsView": {
       "$ref": "#/definitions/PathsView"
@@ -4730,6 +7173,18 @@
     "RootView": {
       "$ref": "#/definitions/RootView"
     },
+    "RuleBook": {
+      "$ref": "#/definitions/RuleBook"
+    },
+    "RuleDraft": {
+      "$ref": "#/definitions/RuleDraft"
+    },
+    "RuleOptions": {
+      "$ref": "#/definitions/RuleOptions"
+    },
+    "RuleView": {
+      "$ref": "#/definitions/RuleView"
+    },
     "Scope": {
       "$ref": "#/definitions/Scope"
     },
@@ -4757,6 +7212,9 @@
     "StreamPreference": {
       "$ref": "#/definitions/StreamPreference"
     },
+    "SubtitleOption": {
+      "$ref": "#/definitions/SubtitleOption"
+    },
     "TaskListQuery": {
       "$ref": "#/definitions/TaskListQuery"
     },
@@ -4778,8 +7236,14 @@
     "TaskTransition": {
       "$ref": "#/definitions/TaskTransition"
     },
+    "Template": {
+      "$ref": "#/definitions/Template"
+    },
     "UpdateInfo": {
       "$ref": "#/definitions/UpdateInfo"
+    },
+    "VariableView": {
+      "$ref": "#/definitions/VariableView"
     },
     "VersionInfo": {
       "$ref": "#/definitions/VersionInfo"

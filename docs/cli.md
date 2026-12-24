@@ -30,8 +30,24 @@ cargo build -p bili23-cli --release
 | `-q` | 标准错误不输出日志与提示 |
 | `--no-color` | 不用颜色（也认环境变量 `NO_COLOR`） |
 | `--proxy <URL>` | 本次运行使用的 HTTP 代理（只在内存中，不写配置；地址里不能带用户名密码）。同一次运行中的 `config get / set / export` 看到的仍是配置文件中的代理 |
+| `--lang <LANG>` | 界面语言：`zh-CN`、`zh-TW`、`en-US` 或 `auto`（不区分大小写），见下面"界面语言" |
 
 输出约定：**结果写标准输出**（`download` / `task run` 结束时各任务的结局与"共 N 个任务"的计数都在标准输出，按顺序出现），提示、出路、进度条与日志写标准错误。给了 `--json` / `--jsonl` / `--non-interactive`，或标准输入、标准错误有一个不是终端时，视为非交互；给了 `--json` / `--jsonl` / `-q`，或标准错误不是终端时，不画进度条（从管道读链接时仍会画进度条）。
+
+**界面语言**：简体中文、繁体中文、英文。按以下顺序取第一个给出的：
+
+1. `--lang <LANG>`；
+2. 环境变量 `BILI23_LANG`（取值同上，也接受 `zh_TW.UTF-8` 这样的系统写法；空值与 `auto` 等于没有设置）；
+3. 配置 `ui.language`（与 GUI 共用，默认 `auto`；用 `--data-dir` 时看那个目录里的配置）；
+4. 系统语言：台湾、香港、澳门的中文用繁体，其余中文用简体，别的语言一律用英文。
+
+`--lang auto` 跳过环境变量，按配置与系统语言决定。帮助、错误、提示、进度与表格都随语言变化；不随语言变化的有：`--json` / `--jsonl` 的结构、键名与错误码，写进文件的内容，日志，参数解析器自带的英文字样（`Usage`、`Options`、`error: …`），以及 `config schema` 中键的说明（中文）。首次运行时附加文件限定词的默认值（中文系统为 `弹幕`，其他为 `danmaku`）按系统语言决定，不看 `--lang`。
+
+```powershell
+bili23 --lang en-US download --help
+$env:BILI23_LANG = "en-US"; bili23 doctor
+bili23 config set ui.language en-US
+```
 
 ## 3. 命令
 
@@ -48,7 +64,7 @@ cargo build -p bili23-cli --release
 
 ### 3.2 解析：`bili23 parse <链接…>`
 
-列出来源与条目。链接可以是 13 类中的任意一类；`-` 表示从标准输入逐行读取。
+列出来源与条目。链接可以是 13 类中的任意一类；`-` 表示从标准输入逐行读取。带标题的分享文案可以直接粘贴（`【标题】 https://b23.tv/…`），会取出其中的 B 站链接；一行里有几条链接就得到几个来源。
 
 - 来源一行：标题、类别（投稿、番剧、收藏夹……）、UP 主、条目数，还有更多页时提示 `--load-all`；
 - 条目按章节分组（`【章节标题】`），每条一行：**来源内的序号**（与 `--select` 的序号一致）、标题、时长、发布日期、可用性或角标、SourceKey；
@@ -111,8 +127,10 @@ bili23 parse https://space.bilibili.com/<mid> --load-all 5 --json
 | `--dry-run` | 只列出将要下载的条目（来源内的序号），不建任务 |
 | `--danmaku [FORMATS]` | 下载弹幕：`xml` / `json` / `ass`，逗号分隔；不写格式时按配置 `extras.danmaku_formats`（没有设置时为 `ass`） |
 | `--subtitles [FORMAT]`（别名 `--subtitle`） | 下载字幕：`srt` / `ass` / `lrc` / `txt` / `json`；不写格式时按配置 `extras.subtitle_format`（默认 `srt`） |
+| `--subtitle-langs <LANGS>` | 只要这些语言的字幕，逗号分隔（接口的语言代码，不区分大小写），例如 `zh-CN,ai-zh`；写了它就会下载字幕；不给时按配置 `extras.subtitle_languages`（默认全部） |
 | `--cover [FORMAT]` | 另存封面：`jpg` / `png` / `webp` / `avif`（由图片服务器转换）；不写格式时按配置 `extras.cover_format`（默认 `jpg`） |
 | `--nfo`、`--metadata`、`--chapters` | NFO、JSON 元数据、嵌入章节 |
+| `--no-merge` | 不合并，视频与音频各存一个文件（`标题.mp4` 与 `标题.m4a`）；不给时按配置 `postprocess.merge` |
 
 附加内容参数只对这一次生效，覆盖配置 `extras.*` 中的对应项，没给的沿用配置（默认都不下载）。**只要附加内容、不要音视频**时加 `--streams none`，例如只下载 ASS 弹幕：`bili23 download <链接> --streams none --danmaku ass`。
 
@@ -166,22 +184,30 @@ bili23 download <合集链接> --select all -j 3
 | 命令 | 说明 |
 |---|---|
 | `config get [KEY]` | 整份配置或一个点分键 |
-| `config set KEY VALUE` | 值按 JSON 解析（`3`、`true`、`null`、`"x"`），解析不了时当作字符串；数组类的键可以写成逗号分隔（`ass,xml`，空字符串清空），但还没有设置过的可选数组键（`download.cdn_mirrors`）第一次要写成 JSON 数组（`["a.example.com"]`）；`null` 清除可选键。非法值报错，文件不变 |
+| `config set KEY VALUE` | 值按 JSON 解析（`3`、`true`、`null`、`"x"`），解析不了时当作字符串；数组类的键可以写成逗号分隔（`ass,xml`，空字符串清空）；`null` 清除可选键。非法值报错，文件不变 |
 | `config reset [KEY]` | 恢复默认值；省略 KEY 时重置整份配置（附加文件限定词保留） |
 | `config schema` | 配置的 JSON Schema（全部键与说明） |
+| `config naming-variables` | 列出命名规则可以用的变量与示例值；`--json` 另有适用的内容类型 |
 | `config path` | 配置文件与各目录的位置 |
 | `config export [-o 文件]` | 导出完整配置，**不含任何凭据** |
+| `config import <文件>` | 用导出的配置替换现有配置（`-` 表示标准输入）：先迁移、校验，再备份现有的 `config.toml`，出错时现有配置不变。代理用户名与密码、附加文件限定词在文件里没有时沿用现有的；自定义命名规则不在配置里，绑定到本机没有的规则时改回内置规则 |
+| `config proxy-password [--clear]` | 设置（或清除）手动代理的密码：从标准输入读一行，存进系统凭据库，不写进配置文件，重启后生效 |
 
 常用的键：
 
 | 键 | 说明 |
 |---|---|
+| `ui.language` | 界面语言：`auto`（跟随系统，默认）/ `zh-CN` / `zh-TW` / `en-US`，GUI 与 CLI 共用 |
 | `download.default_dir` | 默认输出目录 |
 | `download.max_concurrent_tasks` | 同时下载的任务数（1～10，默认 1：单个任务通常已能跑满带宽，P3 实测；批量时可以调大，或者只对一次运行用 `-j`） |
 | `download.speed_limit_mib_s` | 限速（MiB/s；`null` 不限） |
 | `postprocess.container` | `mp4` / `mkv` |
+| `postprocess.merge` | 是否合并视频与音频（默认 `true`） |
+| `postprocess.keep_original_streams` | 合并后另外保留原始流：`none` / `video` / `audio` / `both`，文件名为 `标题.video.m4s`、`标题.audio.m4s` |
 | `postprocess.ffmpeg_source` / `postprocess.ffmpeg_dir` | `bundled` / `system` / `custom`（custom 时给目录） |
-| `extras.danmaku_formats`、`extras.subtitles`、`extras.subtitle_format`、`extras.cover`、`extras.cover_format`、`extras.nfo`、`extras.json_metadata` | 附加内容与默认格式 |
+| `extras.danmaku_formats`、`extras.subtitles`、`extras.subtitle_format`、`extras.subtitle_languages`、`extras.cover`、`extras.cover_format`、`extras.nfo`、`extras.json_metadata` | 附加内容与默认格式 |
+| `extras.embed_danmaku`、`extras.embed_subtitles`、`extras.embed_cover`、`extras.chapters` | 嵌入主文件的内容；弹幕与字幕只在 `postprocess.container = "mkv"` 时嵌入。是否另存文件由上一行决定，两者互不影响 |
+| `extras.danmaku_style.*`、`extras.subtitle_style.*` | ASS 弹幕、字幕（包括嵌入的）的样式：字体、字号、描边、颜色、画面大小等，全部键见 `config schema` |
 | `network.proxy.mode` / `network.proxy.url` | `system` / `disabled` / `manual`；manual 时先设 url 再设 mode |
 | `library.dedup.same_variant` / `other_variant` / `missing` / `unreachable` | 查重的默认策略 |
 
@@ -212,6 +238,7 @@ bili23 download <合集链接> --select all -j 3
 
 | 命令 | 说明 |
 |---|---|
+| `bili23 doctor [--offline] --bundle <文件>` | 导出诊断包（zip）：自检结果、设置（不含凭据）、最近 7 个日志与崩溃报告。日志再脱敏一遍，用户目录换成 `~`；日志里仍可能有视频标题与链接，公开发送前先看一遍。写成功就退出 0，不看自检结果 |
 | `bili23 doctor [--offline]` | FFmpeg 来源与版本、组件清单核对（缺组件时列出缺的是哪些）、ffprobe、四个目录是否可写、凭据库、数据目录是否被占用、代理、网络连通、检查更新；有"故障"项时退出 1。`--offline` 跳过最后两项 |
 | `bili23 version [--check]` | 版本；`--check` 检查更新（只发版本号与语言，不带 Cookie） |
 | `bili23 completions <shell>` | 生成补全脚本（`bash` / `zsh` / `fish` / `powershell` / `elvish`），例如 `bili23 completions powershell >> $PROFILE` |
@@ -230,7 +257,7 @@ bili23 download <合集链接> --select all -j 3
 | `section:2`、`section:"花絮"` | 按章节（序号或标题） |
 | `page:1-3` | 按页码 |
 | `source:2` | 只看第 2 个来源（一次给多个链接时） |
-| `available` | 去掉不可用的（失效、付费等） |
+| `available` | 只留当前账号可以下载的：去掉失效、付费、充电专属的；大会员内容在大会员账号下保留 |
 | `not-in-library` | 去掉媒体库中已经完整的 |
 
 例：`"main available"`、`"1-10 !not-in-library"`、`"section:1"`。

@@ -10,12 +10,12 @@
     "core:window:allow-is-maximized",
     "core:window:allow-close",
     "core:window:allow-start-dragging",
+    "core:webview:allow-set-webview-zoom",
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-message",
     "dialog:allow-ask",
-    "opener:allow-open-path",
     "opener:allow-reveal-item-in-dir",
-    "opener:allow-open-url"
+    { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://*" }] }
   ]
 }

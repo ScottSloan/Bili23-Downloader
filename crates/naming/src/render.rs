@@ -8,6 +8,7 @@
 //! NFC 放在平台限制之前：NFC 可能改变字符串长度，先截断再 NFC 有可能重新超限。
 
 use jiff::tz::TimeZone;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
@@ -49,7 +50,7 @@ impl<'a> RenderContext<'a> {
 }
 
 /// 一个变量片段的渲染过程。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct VarTrace {
     /// AST 位置
     pub path: AstPath,
@@ -66,7 +67,7 @@ pub struct VarTrace {
 }
 
 /// 被丢弃的可选段、可选目录层或 FirstOf 分支。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DropTrace {
     /// AST 位置
     pub path: AstPath,
@@ -75,7 +76,7 @@ pub struct DropTrace {
 }
 
 /// 渲染结果。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Rendered {
     /// 路径段（最后一段是文件基名，不含扩展名）
     pub segments: Vec<String>,

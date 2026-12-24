@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use bili23_app::{App, Subscription};
 use bili23_domain::{
-    ConflictDecision, CoreError, DedupAction, DedupCase, EventKind, TaskId, TaskListQuery,
+    ConflictDecision, CoreError, DedupAction, DedupCase, EventKind, Lang, TaskId, TaskListQuery,
     TaskState, TaskTransition,
 };
 use indicatif::{ProgressBar, ProgressStyle};
@@ -19,7 +19,7 @@ use serde_json::Value;
 
 use crate::ctx::Ctx;
 use crate::exit::BatchOutcome;
-use crate::{msg, show};
+use crate::{msg, show, t};
 
 /// 一个任务的结果（`--json` 输出的一部分，CLI 契约）。
 #[derive(Debug, Clone, Serialize)]
@@ -124,67 +124,67 @@ fn settled(s: TaskState, detail: Option<&Value>) -> bool {
     }
 }
 
-fn state_name(s: TaskState) -> &'static str {
+fn state_name(l: Lang, s: TaskState) -> &'static str {
     match s {
-        TaskState::Queued => "排队",
-        TaskState::Resolving => "取流",
-        TaskState::AwaitingDecision => "等待决定",
-        TaskState::Downloading => "下载中",
-        TaskState::PostProcessing => "合并中",
-        TaskState::Registering => "入库中",
-        TaskState::Completed => "完成",
-        TaskState::CompletedWithWarnings => "完成（有警告）",
-        TaskState::Paused => "已暂停",
-        TaskState::Failed => "失败",
-        TaskState::Cancelled => "已取消",
-        TaskState::Skipped => "已跳过",
+        TaskState::Queued => t!(l, "排队"),
+        TaskState::Resolving => t!(l, "取流"),
+        TaskState::AwaitingDecision => t!(l, "等待决定"),
+        TaskState::Downloading => t!(l, "下载中"),
+        TaskState::PostProcessing => t!(l, "合并中"),
+        TaskState::Registering => t!(l, "入库中"),
+        TaskState::Completed => t!(l, "完成"),
+        TaskState::CompletedWithWarnings => t!(l, "完成（有警告）"),
+        TaskState::Paused => t!(l, "已暂停"),
+        TaskState::Failed => t!(l, "失败"),
+        TaskState::Cancelled => t!(l, "已取消"),
+        TaskState::Skipped => t!(l, "已跳过"),
     }
 }
 
-fn action_name(a: DedupAction) -> &'static str {
+fn action_name(l: Lang, a: DedupAction) -> &'static str {
     match a {
-        DedupAction::Skip => "跳过",
-        DedupAction::DownloadAnyway => "仍然下载（另存一份）",
-        DedupAction::NewVariant => "下载为新版本",
-        DedupAction::Replace => "替换（新版本完成后旧版本移入回收站）",
-        DedupAction::Overwrite => "覆盖（旧文件移入回收站）",
-        DedupAction::FindFirst => "先查找移动过的文件",
-        DedupAction::Proceed => "直接下载",
-        DedupAction::Ask => "询问",
+        DedupAction::Skip => t!(l, "跳过"),
+        DedupAction::DownloadAnyway => t!(l, "仍然下载（另存一份）"),
+        DedupAction::NewVariant => t!(l, "下载为新版本"),
+        DedupAction::Replace => t!(l, "替换（新版本完成后旧版本移入回收站）"),
+        DedupAction::Overwrite => t!(l, "覆盖（旧文件移入回收站）"),
+        DedupAction::FindFirst => t!(l, "先查找移动过的文件"),
+        DedupAction::Proceed => t!(l, "直接下载"),
+        DedupAction::Ask => t!(l, "询问"),
     }
 }
 
-fn case_name(c: DedupCase) -> &'static str {
+fn case_name(l: Lang, c: DedupCase) -> &'static str {
     match c {
-        DedupCase::SameVariantPresent => "库中已有相同的版本",
-        DedupCase::OtherVariant => "库中已有其他版本（画质、编码等不同）",
-        DedupCase::Missing => "以前下载过，但文件已不在",
-        DedupCase::Unreachable => "已有的文件在无法访问的位置",
-        DedupCase::NotInLibrary => "库中没有",
+        DedupCase::SameVariantPresent => t!(l, "库中已有相同的版本"),
+        DedupCase::OtherVariant => t!(l, "库中已有其他版本（画质、编码等不同）"),
+        DedupCase::Missing => t!(l, "以前下载过，但文件已不在"),
+        DedupCase::Unreachable => t!(l, "已有的文件在无法访问的位置"),
+        DedupCase::NotInLibrary => t!(l, "库中没有"),
     }
 }
 
 /// 一条警告：附加内容没有取到，或者覆盖 / 替换时旧文件没有移入回收站（`context.dedup`，旧文件保留）。
-fn warning_text(w: &Value) -> String {
+fn warning_text(l: Lang, w: &Value) -> String {
     match serde_json::from_value::<CoreError>(w.clone()) {
         Ok(e) if e.context.contains_key("dedup") => {
-            format!("旧文件未移入回收站：{}", msg::message(&e))
+            t!(l, "旧文件未移入回收站：{0}", msg::message(l, &e))
         }
-        Ok(e) => msg::message(&e),
+        Ok(e) => msg::message(l, &e),
         Err(_) => w.to_string(),
     }
 }
 
 /// 一行结果的说明。
-fn describe(t: &TaskOutcome) -> String {
-    let mut line = format!("{}  {}", state_name(t.state), t.title);
+fn describe(l: Lang, t: &TaskOutcome) -> String {
+    let mut line = format!("{}  {}", state_name(l, t.state), t.title);
     let detail = t.detail.as_ref();
     match t.state {
         TaskState::Failed => {
             if let Some(e) = failure(detail) {
-                line.push_str(&format!("：{}", msg::message(&e)));
+                line = t!(l, "{0}：{1}", line, msg::message(l, &e));
             }
-            line.push_str(&format!("\n    任务 {}", t.id));
+            line.push_str(&format!("\n    {}", t!(l, "任务 {0}", t.id)));
         }
         TaskState::Skipped => {
             if let Some(c) = detail
@@ -192,10 +192,10 @@ fn describe(t: &TaskOutcome) -> String {
                 .and_then(Value::as_str)
                 .and_then(DedupCase::from_code)
             {
-                line.push_str(&format!("：{}", case_name(c)));
+                line = t!(l, "{0}：{1}", line, case_name(l, c));
             }
             if let Some(p) = &t.existing {
-                line.push_str(&format!("\n    已有：{p}"));
+                line.push_str(&format!("\n    {}", t!(l, "已有：{0}", p)));
             }
         }
         TaskState::CompletedWithWarnings => {
@@ -204,12 +204,14 @@ fn describe(t: &TaskOutcome) -> String {
                 .and_then(Value::as_array)
                 .map(Vec::as_slice)
                 .unwrap_or_default();
-            let texts: Vec<String> = warnings.iter().map(warning_text).collect();
-            line.push_str(&format!(
-                "：{} 个警告：{}",
+            let texts: Vec<String> = warnings.iter().map(|w| warning_text(l, w)).collect();
+            line = t!(
+                l,
+                "{0}：{1} 个警告：{2}",
+                line,
                 warnings.len(),
-                texts.join("；")
-            ));
+                texts.join(t!(l, "；"))
+            );
         }
         _ => {}
     }
@@ -225,7 +227,7 @@ fn describe(t: &TaskOutcome) -> String {
             None => p.clone(),
         };
         if let Some(s) = &sel {
-            line.push_str(&format!("  {}", show::profile(s)));
+            line.push_str(&format!("  {}", show::profile(l, s)));
         }
         if let Ok(m) = std::fs::metadata(&path) {
             line.push_str(&format!("  {}", show::bytes(m.len())));
@@ -238,18 +240,19 @@ fn describe(t: &TaskOutcome) -> String {
             .flatten()
             .filter_map(Value::as_str)
         {
-            line.push_str(&format!("\n    注意：{}", note_text(n)));
+            line.push_str(&format!("\n    {}", t!(l, "注意：{0}", note_text(l, n))));
         }
     }
     line
 }
 
 /// 完成时的附带说明（`detail.notes`）。
-fn note_text(code: &str) -> String {
+fn note_text(l: Lang, code: &str) -> &str {
     match code {
-        "no_subtitles" => "这个条目没有字幕，没有写出字幕文件".to_owned(),
-        "no_chapters" => "这个条目没有章节，没有嵌入章节".to_owned(),
-        other => other.to_owned(),
+        "no_matching_subtitles" => t!(l, "这个条目没有所选语言的字幕，没有写出字幕文件"),
+        "no_subtitles" => t!(l, "这个条目没有字幕，没有写出字幕文件"),
+        "no_chapters" => t!(l, "这个条目没有章节，没有嵌入章节"),
+        other => other,
     }
 }
 
@@ -305,6 +308,7 @@ async fn ask_conflicts(
     awaiting: Vec<(TaskId, Option<Value>)>,
     titles: &HashMap<TaskId, String>,
 ) -> Result<bool, CoreError> {
+    let l = ctx.lang;
     let mut groups: BTreeMap<DedupCase, Vec<TaskId>> = BTreeMap::new();
     for (id, d) in awaiting {
         let case = d
@@ -328,7 +332,10 @@ async fn ask_conflicts(
                 )
             })
             .collect();
-        ctx.note(&format!("\n{}：{} 个条目", case_name(case), ids.len()));
+        ctx.note(&format!(
+            "\n{}",
+            t!(l, "{0}：{1} 个条目", case_name(l, case), ids.len())
+        ));
         for id in ids.iter().take(10) {
             ctx.note(&format!(
                 "  - {}",
@@ -336,13 +343,13 @@ async fn ask_conflicts(
             ));
         }
         if ids.len() > 10 {
-            ctx.note(&format!("  ……另有 {} 个", ids.len() - 10));
+            ctx.note(&format!("  {}", t!(l, "……另有 {0} 个", ids.len() - 10)));
         }
         for (i, a) in choices.iter().enumerate() {
-            ctx.note(&format!("  {}) {}", i + 1, action_name(*a)));
+            ctx.note(&format!("  {}) {}", i + 1, action_name(l, *a)));
         }
         let choice = loop {
-            let Some(ans) = ctx.ask(&format!("选择 [1-{}，回车=跳过]：", choices.len()))
+            let Some(ans) = ctx.ask(&t!(l, "选择 [1-{0}，回车=跳过]：", choices.len()))
             else {
                 break DedupAction::Skip;
             };
@@ -355,7 +362,7 @@ async fn ask_conflicts(
                 .and_then(|n| choices.get(n.wrapping_sub(1)))
             {
                 Some(a) => break *a,
-                None => ctx.note("无效序号"),
+                None => ctx.note(t!(l, "无效序号")),
             }
         };
         decisions.extend(ids.into_iter().map(|id| ConflictDecision { id, choice }));
@@ -376,6 +383,7 @@ fn on_event(
     titles: &HashMap<TaskId, String>,
     bar: Option<&ProgressBar>,
 ) {
+    let l = ctx.lang;
     ctx.event(e);
     match e.kind {
         EventKind::TasksCreated | EventKind::TaskStateChanged => {
@@ -392,12 +400,13 @@ fn on_event(
                     && let Some(s) = selected_of(t.detail.as_ref())
                 {
                     let mut lines = vec![format!(
-                        "开始  {}  {}",
+                        "{}  {}  {}",
+                        t!(l, "开始"),
                         titles.get(&t.id).map_or("", String::as_str),
-                        show::selected(&s)
+                        show::selected(l, &s)
                     )];
                     lines.extend(
-                        show::selected_warnings(&s)
+                        show::selected_warnings(l, &s)
                             .into_iter()
                             .map(|w| format!("    {w}")),
                     );
@@ -420,7 +429,7 @@ fn on_event(
                     && !ctx.g.machine()
                 {
                     tracker.shown.insert(t.id);
-                    let line = describe(&TaskOutcome {
+                    let outcome = TaskOutcome {
                         id: t.id,
                         title: titles.get(&t.id).cloned().unwrap_or_default(),
                         source_key: String::new(),
@@ -428,7 +437,8 @@ fn on_event(
                         final_path: None,
                         detail: t.detail.clone(),
                         existing: None,
-                    });
+                    };
+                    let line = describe(l, &outcome);
                     match bar {
                         Some(b) => b.println(line),
                         None => ctx.note(&line),
@@ -452,20 +462,20 @@ fn on_event(
                 let err = CoreError::new(code, String::new());
                 tracing::info!(%code, "notice");
                 if e.payload["sticky"] == Value::Bool(true) {
-                    ctx.note(&format!("提示：{}", msg::message(&err)));
+                    ctx.note(&t!(l, "提示：{0}", msg::message(l, &err)));
                 }
             }
         }
         _ => {}
     }
     if let Some(b) = bar {
-        refresh_bar(b, tracker, titles);
+        refresh_bar(l, b, tracker, titles);
     }
 }
 
 /// 进度条：百分比、速度与剩余时间只按运行中的任务计算（一个一个下载时就是当前任务的进度），
 /// 后面写"已结束数/总数"、阶段与当前任务的标题。
-fn refresh_bar(b: &ProgressBar, tracker: &Tracker, titles: &HashMap<TaskId, String>) {
+fn refresh_bar(l: Lang, b: &ProgressBar, tracker: &Tracker, titles: &HashMap<TaskId, String>) {
     let (done, total) = tracker
         .states
         .iter()
@@ -483,7 +493,7 @@ fn refresh_bar(b: &ProgressBar, tracker: &Tracker, titles: &HashMap<TaskId, Stri
         .current
         .and_then(|id| Some((tracker.states.get(&id)?.0, titles.get(&id)?)))
         .filter(|(s, _)| running(*s))
-        .map(|(s, title)| format!("  {} {title}", state_name(s)))
+        .map(|(s, title)| format!("  {} {title}", state_name(l, s)))
         .unwrap_or_default();
     b.set_message(format!("{finished}/{}{current}", tracker.states.len()));
 }
@@ -544,7 +554,12 @@ pub(crate) async fn follow(
         let b = ProgressBar::new(0);
         b.set_style(
             ProgressStyle::with_template(
-                "{spinner} [{bar:24}] {percent:>3}% {bytes}/{total_bytes} {binary_bytes_per_sec} 剩余 {eta}  {wide_msg}",
+                &[
+                    "{spinner} [{bar:24}] {percent:>3}% {bytes}/{total_bytes} {binary_bytes_per_sec} ",
+                    t!(ctx.lang, "剩余 {eta}"),
+                    "  {wide_msg}",
+                ]
+                .concat(),
             )
             .unwrap_or_else(|_| ProgressStyle::default_bar())
             .progress_chars("=> "),
@@ -644,29 +659,31 @@ async fn existing_main(app: &App, source_key: &str, detail: Option<&Value>) -> O
 /// 人类可读的汇总。结果（各任务的结局与计数）都写标准输出，按顺序出现；出路与提示写标准错误。
 /// 此前计数写在标准错误，与标准输出的完成行分开缓冲、分开读取时顺序会颠倒（复测反馈）。
 pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
+    let l = ctx.lang;
     for t in &r.tasks {
         if matches!(
             t.state,
             TaskState::Completed | TaskState::CompletedWithWarnings
         ) {
-            ctx.out(&describe(t));
+            ctx.out(&describe(l, t));
         }
     }
     // 没有成功、过程中又没有提示过的（例如在开始跟踪之前就已经失败了）：这里补上原因
     for t in &r.tasks {
         if matches!(t.state, TaskState::Failed | TaskState::Skipped) && !r.shown.contains(&t.id) {
-            ctx.out(&describe(t));
+            ctx.out(&describe(l, t));
         }
     }
     let parts: Vec<String> = r
         .counts
         .iter()
-        .map(|(s, n)| format!("{} {n}", state_name(*s)))
+        .map(|(s, n)| format!("{} {n}", state_name(l, *s)))
         .collect();
-    ctx.out(&format!(
-        "共 {} 个任务：{}",
+    ctx.out(&t!(
+        l,
+        "共 {0} 个任务：{1}",
         r.tasks.len(),
-        parts.join("，")
+        parts.join(t!(l, "，"))
     ));
     let failed: Vec<&TaskOutcome> = r
         .tasks
@@ -677,16 +694,85 @@ pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
     if !failed.is_empty() {
         let ids: Vec<String> = failed.iter().map(|t| t.id.to_string()).collect();
         let ids = ids.join(" ");
-        ctx.note(&format!(
-            "处理失败的任务：重试 bili23 task retry {ids}；放弃 bili23 task remove {ids}；改了选项（例如 -o、--quality）时直接重新运行 download，会按新选项重新下载"
+        ctx.note(&t!(
+            l,
+            "处理失败的任务：重试 bili23 task retry {0}；放弃 bili23 task remove {0}；改了选项（例如 -o、--quality）时直接重新运行 download，会按新选项重新下载",
+            ids
         ));
     }
     if r.risk_paused {
-        ctx.note("风控暂停：其余任务保持排队（稍后 bili23 task run）");
+        ctx.note(t!(l, "风控暂停：其余任务保持排队（稍后 bili23 task run）"));
     }
     if r.counts.contains_key(&TaskState::AwaitingDecision) {
-        ctx.note(
-            "有任务等待决定（bili23 task list --state awaiting_decision；bili23 task resolve）",
+        ctx.note(t!(
+            l,
+            "有任务等待决定（bili23 task list --state awaiting_decision；bili23 task resolve）"
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bili23_domain::ErrorCode;
+    use serde_json::json;
+
+    /// 端到端测试依赖本地录制，这里直接核对各种结局的说明（中文与英文）。
+    #[test]
+    fn outcomes_in_chinese_and_english() {
+        let id = "tsk_0190f5a0000070008000000000000001";
+        let t = |state, detail, existing: Option<&str>| TaskOutcome {
+            id: id.parse().unwrap(),
+            title: "标题".into(),
+            source_key: String::new(),
+            state,
+            final_path: None,
+            detail: Some(detail),
+            existing: existing.map(ToOwned::to_owned),
+        };
+        let timeout = CoreError::new(ErrorCode::NetTimeout, "");
+        let failed = t(TaskState::Failed, json!({"error": timeout}), None);
+        let skipped = t(
+            TaskState::Skipped,
+            json!({"kind": "exists", "case": DedupCase::Missing}),
+            Some("D:/a.mp4"),
         );
+        let trash = CoreError::new(ErrorCode::IoTrashUnsupported, "").with("dedup", "x");
+        let warned = t(
+            TaskState::CompletedWithWarnings,
+            json!({"warnings": [timeout, trash]}),
+            None,
+        );
+        for (l, o, want) in [
+            (
+                Lang::ZhCn,
+                &failed,
+                format!("失败  标题：网络超时\n    任务 {id}"),
+            ),
+            (
+                Lang::EnUs,
+                &failed,
+                format!("Failed  标题: Network timeout\n    Task {id}"),
+            ),
+            (
+                Lang::ZhCn,
+                &skipped,
+                "已跳过  标题：以前下载过，但文件已不在\n    已有：D:/a.mp4".into(),
+            ),
+            (
+                Lang::EnUs,
+                &skipped,
+                "Skipped  标题: Downloaded before, but the file is gone\n    Existing file: D:/a.mp4"
+                    .into(),
+            ),
+            (
+                Lang::ZhCn,
+                &warned,
+                "完成（有警告）  标题：2 个警告：网络超时；旧文件未移入回收站：这个位置不支持回收站（不会改为永久删除）"
+                    .into(),
+            ),
+        ] {
+            assert_eq!(describe(l, o), want);
+        }
     }
 }

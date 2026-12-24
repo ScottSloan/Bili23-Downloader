@@ -2,14 +2,14 @@
 
 use bili23_app::{App, Filter};
 use bili23_domain::{
-    Availability, CoreError, ExpandPolicy, NodeId, NodeKind, NodeView, Projection, SessionId,
+    Availability, CoreError, ExpandPolicy, Lang, NodeId, NodeKind, NodeView, Projection, SessionId,
     SourceState, SourceSummary, StreamOptions,
 };
 use serde::Serialize;
 
 use crate::cli::ParseArgs;
 use crate::ctx::Ctx;
-use crate::{exit, show};
+use crate::{exit, show, t};
 
 /// `parse` 的结果（CLI 契约）。
 #[derive(Debug, Serialize)]
@@ -25,16 +25,16 @@ pub struct ParseReport {
     pub streams: Option<Vec<StreamOptions>>,
 }
 
-fn availability_note(a: Availability) -> &'static str {
+fn availability_note(l: Lang, a: Availability) -> &'static str {
     match a {
         Availability::Available => "",
-        Availability::Expired => "（已失效）",
-        Availability::NeedsLogin => "（需要登录）",
-        Availability::PaidOnly => "（付费）",
-        Availability::VipOnly => "（大会员）",
-        Availability::ChargeOnly => "（充电专属）",
-        Availability::RegionLocked => "（地区限制）",
-        Availability::Unknown => "（状态未知）",
+        Availability::Expired => t!(l, "（已失效）"),
+        Availability::NeedsLogin => t!(l, "（需要登录）"),
+        Availability::PaidOnly => t!(l, "（付费）"),
+        Availability::VipOnly => t!(l, "（大会员）"),
+        Availability::ChargeOnly => t!(l, "（充电专属）"),
+        Availability::RegionLocked => t!(l, "（地区限制）"),
+        Availability::Unknown => t!(l, "（状态未知）"),
     }
 }
 
@@ -82,10 +82,11 @@ pub(crate) async fn open_and_parse(
     }
     for f in failed {
         if let Some(e) = &f.error {
-            ctx.note(&format!(
-                "来源解析失败：{}：{}",
+            ctx.note(&t!(
+                ctx.lang,
+                "来源解析失败：{0}：{1}",
                 f.input,
-                crate::msg::message(e)
+                crate::msg::message(ctx.lang, e)
             ));
         }
     }
@@ -168,13 +169,14 @@ fn print_human(
     uploaders: &std::collections::HashMap<bili23_domain::SourceId, String>,
     pref: &bili23_domain::StreamPreference,
 ) {
+    let l = c.lang;
     let multi = report.sources.len() > 1;
     for (i, src) in report.sources.iter().enumerate() {
         let uploader = uploaders.get(&src.source_id);
         c.out(&format!(
-            "{}{}  [{}]{}  {} 个条目{}",
+            "{}{}  [{}]{}  {}{}",
             if multi {
-                format!("[来源 {}] ", i + 1)
+                format!("{} ", t!(l, "[来源 {0}]", i + 1))
             } else {
                 String::new()
             },
@@ -183,16 +185,17 @@ fn print_human(
             } else {
                 &src.title
             },
-            show::category(&src.category),
+            show::category(l, &src.category),
             uploader
-                .map(|u| format!("  UP 主：{u}"))
+                .map(|u| format!("  {}", t!(l, "UP 主：{0}", u)))
                 .unwrap_or_default(),
-            src.item_count,
+            t!(l, "{0} 个条目", src.item_count),
             if src.exhausted {
                 String::new()
             } else {
-                format!(
-                    "（已加载 {} 页，还有更多：--load-all）",
+                t!(
+                    l,
+                    "（已加载 {0} 页，还有更多：--load-all）",
                     src.loaded_pages.len()
                 )
             }
@@ -222,7 +225,7 @@ fn print_items(
         if let Some(g) = n.parent_id.and_then(|p| groups.get(&p))
             && last_group != n.parent_id
         {
-            c.out(&format!("  【{g}】"));
+            c.out(&format!("  {}", t!(c.lang, "【{0}】", g)));
         }
         last_group = n.parent_id;
         let mut cols = vec![format!("{:>4}. {}", it.item.order, n.title)];
@@ -233,18 +236,18 @@ fn print_items(
         if let Some(date) = app.display_date(it.item.pubtime) {
             cols.push(date);
         }
-        let note = availability_note(it.availability);
+        let note = availability_note(c.lang, it.availability);
         if !note.is_empty() {
             cols.push(note.to_owned());
         } else if !it.item.badge.is_empty() {
-            cols.push(format!("（{}）", it.item.badge));
+            cols.push(t!(c.lang, "（{0}）", it.item.badge));
         }
         if let Some(k) = &it.source_key {
             cols.push(k.to_string());
         }
         c.out(&cols.join("  "));
         if let Some(o) = streams.get(&n.node_id) {
-            for line in show::stream_table(o, pref) {
+            for line in show::stream_table(c.lang, o, pref) {
                 c.out(&line);
             }
         }

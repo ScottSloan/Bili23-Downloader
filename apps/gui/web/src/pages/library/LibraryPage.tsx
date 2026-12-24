@@ -62,6 +62,7 @@ import { useSurfaceMotion } from "../../theme/context";
 import { enter } from "../../theme/motion";
 import { PAGE_PAD, PageTitle, SCROLL_PAD_RIGHT } from "../../components/PageTitle";
 import { useUi } from "../../store";
+import { tr } from "../../i18n";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", height: "100%" },
@@ -118,19 +119,19 @@ const useStyles = makeStyles({
 type BadState = Exclude<ItemStatus, "complete">;
 
 const STATE_LABEL: Record<ItemStatus, string> = {
-  complete: "完整",
-  partial: "部分下载",
-  missing: "文件缺失",
-  unreachable: "未接入",
+  complete: tr`完整`,
+  partial: tr`部分下载`,
+  missing: tr`文件缺失`,
+  unreachable: tr`未接入`,
 };
 const FILE_STATE_LABEL: Record<FileState, string> = {
-  present: "存在",
-  changed: "已改动",
-  missing: "文件缺失",
-  unreachable: "未接入",
-  unknown: "未检查",
+  present: tr`存在`,
+  changed: tr`已改动`,
+  missing: tr`文件缺失`,
+  unreachable: tr`未接入`,
+  unknown: tr`未检查`,
 };
-const CONTENT_LABEL: Record<string, string> = { ugc: "视频", pgc: "番剧", cheese: "课程", lesson: "课程", audio: "音频" };
+const CONTENT_LABEL: Record<string, string> = { ugc: tr`视频`, pgc: tr`番剧`, cheese: tr`课程`, lesson: tr`课程`, audio: tr`音频` };
 
 // 图标与解析页的库内状态一致
 const STATE_BADGE: Record<BadState, { color: "warning" | "informative" | "subtle"; icon?: React.ReactElement }> = {
@@ -153,14 +154,13 @@ function StateBadge({ state, text }: { state: ItemStatus; text?: string }) {
 function variantLabel(v: VariantView): string {
   const p = v.profile;
   const q = p.video_quality ? (VIDEO_QUALITY_LABEL[p.video_quality as keyof typeof VIDEO_QUALITY_LABEL] ?? p.video_quality) : undefined;
-  return [q, p.video_codec, p.audio_quality, p.container?.toUpperCase(), p.kind === "attachments_only" ? "仅附加内容" : undefined].filter(Boolean).join(" · ") || "默认";
+  return [q, p.video_codec, p.audio_quality, p.container?.toUpperCase(), p.kind === "attachments_only" ? tr`仅附加内容` : undefined].filter(Boolean).join(" · ") || tr`默认`;
 }
 
 export function LibraryPage() {
   const s = useStyles();
   const items = useLibrary((x) => x.items);
   const roots = useLibrary((x) => x.roots);
-  const unreachableRoots = useLibrary((x) => x.unreachableRoots);
   const loadError = useLibrary((x) => x.loadError);
   const checking = useLibrary((x) => x.checking);
   const notify = useNotify();
@@ -181,7 +181,7 @@ export function LibraryPage() {
       void libApi
         .item(id)
         .then(setDetail)
-        .catch((e: unknown) => notify.error(e, "读取条目详情失败")),
+        .catch((e: unknown) => notify.error(e, tr`读取条目详情失败`)),
     [notify],
   );
   const show = useCallback(
@@ -222,35 +222,35 @@ export function LibraryPage() {
   }, [ql, filter, view]);
   const shown = useMemo(() => items.filter((w) => (filter === "all" || w.status === filter) && w.title.toLowerCase().includes(ql)), [items, filter, ql]);
   const count = (st: BadState) => items.filter((w) => w.status === st).length;
-  const offlineRoots = roots.filter((r) => unreachableRoots.has(r.root_id));
+  const offlineRoots = roots.filter((r) => r.reachable === false);
 
   const run = (p: Promise<unknown>, what: string) => void p.catch((e: unknown) => notify.error(e, what));
-  const check = (scope: CheckScope = { scope: "all" }) => run(useLibrary.getState().check(scope), "检查文件失败");
+  const check = (scope: CheckScope = { scope: "all" }) => run(useLibrary.getState().check(scope), tr`检查文件失败`);
   const adopt = async () => {
-    const dir = await pickDirectory("选择已有下载所在的文件夹");
+    const dir = await pickDirectory(tr`选择已有下载所在的文件夹`);
     if (!dir) return;
     run(
       useLibrary
         .getState()
         .adopt(dir)
-        .then(() => notify.info("已收编文件夹里的下载", dir, "success")),
-      "收编文件夹失败",
+        .then(() => notify.info(tr`已收编文件夹里的下载`, dir, "success")),
+      tr`收编文件夹失败`,
     );
   };
   const findMoved = async (w: LibraryListItem) => {
-    const dir = await pickDirectory("在哪个文件夹里查找移走的文件？");
-    if (dir) run(useLibrary.getState().findMoved({ scope: "items", item_ids: [w.item_id] }, dir), "查找文件失败");
+    const dir = await pickDirectory(tr`在哪个文件夹里查找移走的文件？`);
+    if (dir) run(useLibrary.getState().findMoved({ scope: "items", item_ids: [w.item_id] }, dir), tr`查找文件失败`);
   };
-  const reveal = (target: RevealTarget) => run(libApi.reveal(target), "无法打开所在文件夹");
+  const reveal = (target: RevealTarget) => run(libApi.reveal(target), tr`无法打开所在文件夹`);
   const removeRecord = async (w: LibraryListItem) => {
-    const ok = await ask(`从媒体库中移除“${w.title}”的记录？已下载的文件会保留。`, { title: "移除记录", kind: "warning", okLabel: "移除", cancelLabel: "取消" });
+    const ok = await ask(tr`从媒体库中移除“${w.title}”的记录？已下载的文件会保留。`, { title: tr`移除记录`, kind: "warning", okLabel: tr`移除`, cancelLabel: tr`取消` });
     if (!ok) return;
     run(
       libApi.removeRecords([w.item_id], "none").then(() => {
         setDrawerOpen(false);
         return useLibrary.getState().reload();
       }),
-      "移除记录失败",
+      tr`移除记录失败`,
     );
   };
   const checkIcon = <ArrowSync20Regular className={checking ? "b23-spin" : undefined} />;
@@ -259,9 +259,9 @@ export function LibraryPage() {
     <div className={s.root}>
       <div className={s.head}>
         <div className={s.heading}>
-          <PageTitle>媒体库</PageTitle>
+          <PageTitle>{tr`媒体库`}</PageTitle>
           <span className={s.muted}>
-            {items.length} 个条目 · {roots.length} 个文件夹
+            {tr`${items.length} 个条目 · ${roots.length} 个文件夹`}
           </span>
         </div>
         <div className={s.tools}>
@@ -271,22 +271,22 @@ export function LibraryPage() {
             className={s.search}
             value={q}
             onChange={(_, d) => setQ(d.value)}
-            placeholder="搜索条目"
-            aria-label="搜索条目"
-            dismiss={{ "aria-label": "清空" }}
+            placeholder={tr`搜索条目`}
+            aria-label={tr`搜索条目`}
+            dismiss={{ "aria-label": tr`清空` }}
           />
           <div className={s.iconGroup}>
             {/* 按状态筛选：只有图标；正在筛选时按钮变为强调色，悬停提示写明当前条件 */}
             <Menu checkedValues={{ state: [filter] }} onCheckedValueChange={(_, d) => setFilter((d.checkedItems[0] ?? "all") as typeof filter)} positioning={{ align: "end" }}>
               <MenuTrigger disableButtonEnhancement>
-                <Tooltip content={filter === "all" ? "筛选" : `筛选：${STATE_LABEL[filter]}`} relationship="label">
+                <Tooltip content={filter === "all" ? tr`筛选` : tr`筛选：${STATE_LABEL[filter]}`} relationship="label">
                   <Button size="small" appearance="subtle" className={filter === "all" ? undefined : s.filterOn} icon={<Filter20Regular />} />
                 </Tooltip>
               </MenuTrigger>
               <MenuPopover>
                 <MenuList>
                   <MenuItemRadio name="state" value="all" secondaryContent={items.length}>
-                    全部
+                    {tr`全部`}
                   </MenuItemRadio>
                   {(["partial", "missing", "unreachable"] as const).map((st) => (
                     <MenuItemRadio key={st} name="state" value={st} secondaryContent={count(st)}>
@@ -296,7 +296,7 @@ export function LibraryPage() {
                 </MenuList>
               </MenuPopover>
             </Menu>
-            <Tooltip content={checking ? "正在检查文件…" : "检查文件"} relationship="label">
+            <Tooltip content={checking ? tr`正在检查文件…` : tr`检查文件`} relationship="label">
               <Button size="small" appearance="subtle" icon={checkIcon} aria-busy={checking} onClick={() => check()} />
             </Tooltip>
           </div>
@@ -304,13 +304,13 @@ export function LibraryPage() {
             value={view}
             onChange={setView}
             options={[
-              { value: "wall", label: "海报墙", icon: <Grid20Regular /> },
-              { value: "list", label: "列表", icon: <TextBulletListTree20Regular /> },
+              { value: "wall", label: tr`海报墙`, icon: <Grid20Regular /> },
+              { value: "list", label: tr`列表`, icon: <TextBulletListTree20Regular /> },
             ]}
           />
-          <Tooltip content="把一个文件夹里已有的下载收编进媒体库" relationship="description">
+          <Tooltip content={tr`把一个文件夹里已有的下载收编进媒体库`} relationship="description">
             <Button size="small" appearance="primary" icon={<Add20Regular />} onClick={() => void adopt()}>
-              添加文件夹
+              {tr`添加文件夹`}
             </Button>
           </Tooltip>
         </div>
@@ -320,11 +320,11 @@ export function LibraryPage() {
           <MessageBar intent="warning">
             <MessageBarBody>
               <MessageBarTitle>{r.label ?? r.path}</MessageBarTitle>
-              未找到，请检查磁盘是否接入，或重新指定位置。
+              {tr`未找到，请检查磁盘是否接入，或重新指定位置。`}
             </MessageBarBody>
             <MessageBarActions>
               <Button size="small" icon={<ArrowRouting20Regular />} onClick={() => setRelocating(r)}>
-                重新指定位置
+                {tr`重新指定位置`}
               </Button>
             </MessageBarActions>
           </MessageBar>
@@ -333,10 +333,10 @@ export function LibraryPage() {
       {loadError ? (
         <div className={s.notice}>
           <MessageBar intent="error">
-            <MessageBarBody>读取媒体库失败：{errorText(loadError)}</MessageBarBody>
+            <MessageBarBody>{tr`读取媒体库失败：${errorText(loadError)}`}</MessageBarBody>
             <MessageBarActions>
               <Button size="small" onClick={() => void useLibrary.getState().reload()}>
-                重试
+                {tr`重试`}
               </Button>
             </MessageBarActions>
           </MessageBar>
@@ -347,7 +347,7 @@ export function LibraryPage() {
           ql || filter !== "all" ? (
             <EmptyHint
               icon={<Search24Regular />}
-              text="没有找到匹配的条目"
+              text={tr`没有找到匹配的条目`}
               action={
                 <Button
                   onClick={() => {
@@ -357,17 +357,17 @@ export function LibraryPage() {
                     searchBox.current?.focus();
                   }}
                 >
-                  清除搜索和筛选
+                  {tr`清除搜索和筛选`}
                 </Button>
               }
             />
           ) : (
             <EmptyHint
               icon={<Library24Regular />}
-              text="媒体库还是空的：下载完成的内容会登记在这里"
+              text={tr`媒体库还是空的：下载完成的内容会登记在这里`}
               action={
                 <Button appearance="primary" icon={<Add20Regular />} onClick={() => void adopt()}>
-                  添加已有的下载
+                  {tr`添加已有的下载`}
                 </Button>
               }
             />
@@ -394,7 +394,7 @@ export function LibraryPage() {
                 <div className={s.posterTitle} title={w.title}>
                   {w.title}
                 </div>
-                <div className={s.muted}>{[CONTENT_LABEL[w.content_kind], w.variant_count > 1 && `${w.variant_count} 个版本`, fmtWhen(w.first_added_at_ms)].filter(Boolean).join(" · ")}</div>
+                <div className={s.muted}>{[CONTENT_LABEL[w.content_kind], w.variant_count > 1 && tr`${w.variant_count} 个版本`, fmtWhen(w.first_added_at_ms)].filter(Boolean).join(" · ")}</div>
               </motion.button>
             ))}
           </div>
@@ -403,16 +403,16 @@ export function LibraryPage() {
             <thead>
               <tr className={s.muted} style={{ textAlign: "left" }}>
                 <th scope="col" className={s.td}>
-                  条目
+                  {tr`条目`}
                 </th>
                 <th scope="col" className={s.td}>
-                  类型
+                  {tr`类型`}
                 </th>
                 <th scope="col" className={s.td}>
-                  版本
+                  {tr`版本`}
                 </th>
                 <th scope="col" className={s.td}>
-                  加入时间
+                  {tr`加入时间`}
                 </th>
               </tr>
             </thead>
@@ -456,7 +456,7 @@ export function LibraryPage() {
         {item && (
           <>
             <DrawerHeader>
-              <DrawerHeaderTitle action={<Button appearance="subtle" icon={<Dismiss24Regular />} onClick={() => setDrawerOpen(false)} aria-label="关闭" />}>{item.title}</DrawerHeaderTitle>
+              <DrawerHeaderTitle action={<Button appearance="subtle" icon={<Dismiss24Regular />} onClick={() => setDrawerOpen(false)} aria-label={tr`关闭`} />}>{item.title}</DrawerHeaderTitle>
             </DrawerHeader>
             <DrawerBody>
               <div className={s.work}>
@@ -465,7 +465,7 @@ export function LibraryPage() {
                 </div>
                 <div className={s.workInfo}>
                   <Text>
-                    {CONTENT_LABEL[item.content_kind]} · {fmtTime(item.first_added_at_ms)} 加入
+                    {tr`${CONTENT_LABEL[item.content_kind]} · ${fmtTime(item.first_added_at_ms)} 加入`}
                   </Text>
                   <span className={mergeClasses(s.muted, s.path)}>{item.source_key}</span>
                   <StateBadge state={item.status} />
@@ -476,28 +476,28 @@ export function LibraryPage() {
                         .filter((r) => detail?.variants.some((v) => v.files.some((f) => f.root_id === r.root_id)))
                         .map((r) => (
                           <Button key={r.root_id} size="small" icon={<ArrowRouting20Regular />} onClick={() => setRelocating(r)}>
-                            重新指定位置
+                            {tr`重新指定位置`}
                           </Button>
                         ))}
                     <Button size="small" icon={<FolderOpen20Regular />} disabled={item.status === "unreachable"} onClick={() => reveal({ target: "item", item_id: item.item_id })}>
-                      打开文件夹
+                      {tr`打开文件夹`}
                     </Button>
                     <Button size="small" icon={checkIcon} aria-busy={checking} onClick={() => check({ scope: "items", item_ids: [item.item_id] })}>
-                      检查文件
+                      {tr`检查文件`}
                     </Button>
                     {item.status === "missing" && (
                       <Button size="small" onClick={() => void findMoved(item)}>
-                        查找文件
+                        {tr`查找文件`}
                       </Button>
                     )}
                     <Button size="small" appearance="subtle" icon={<Delete20Regular />} onClick={() => void removeRecord(item)}>
-                      移除记录
+                      {tr`移除记录`}
                     </Button>
                   </div>
                 </div>
               </div>
               {!detail ? (
-                <Spinner size="tiny" label="正在读取…" labelPosition="after" style={{ marginTop: 12 }} />
+                <Spinner size="tiny" label={tr`正在读取…`} labelPosition="after" style={{ marginTop: 12 }} />
               ) : (
                 detail.variants.map((v) => (
                   <div key={v.variant_id} className={s.entry}>
@@ -506,7 +506,7 @@ export function LibraryPage() {
                         {variantLabel(v)}
                       </Badge>
                       <StateBadge state={v.status} />
-                      <span className={s.muted}>{fmtWhen(v.completed_at_ms)} 完成</span>
+                      <span className={s.muted}>{tr`${fmtWhen(v.completed_at_ms)} 完成`}</span>
                     </span>
                     {v.files.map((f) => (
                       <div key={f.file_id} className={s.variant}>
@@ -520,13 +520,13 @@ export function LibraryPage() {
                           {f.rel_path}
                         </span>
                         {f.state === "present" && (
-                          <Tooltip content="在文件夹中显示" relationship="label">
+                          <Tooltip content={tr`在文件夹中显示`} relationship="label">
                             <Button size="small" appearance="subtle" icon={<FolderOpen20Regular />} onClick={() => reveal({ target: "file", file_id: f.file_id })} />
                           </Tooltip>
                         )}
                         {f.state === "changed" && (
-                          <Button size="small" appearance="subtle" onClick={() => run(libApi.acceptChanged([f.file_id]).then(() => loadDetail(item.item_id)), "操作失败")}>
-                            接受改动
+                          <Button size="small" appearance="subtle" onClick={() => run(libApi.acceptChanged([f.file_id]).then(() => loadDetail(item.item_id)), tr`操作失败`)}>
+                            {tr`接受改动`}
                           </Button>
                         )}
                       </div>

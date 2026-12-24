@@ -1,5 +1,7 @@
 /** 界面上的数字、时长、大小与时间格式。 */
 
+import { tr } from "../i18n";
+
 export function fmtDuration(sec: number): string {
   sec = Math.max(0, Math.round(sec));
   const h = Math.floor(sec / 3600);
@@ -33,7 +35,7 @@ export function fmtTime(ms: number): string {
 export function fmtWhen(ms: number): string {
   const [day, clock] = fmtTime(ms).split(" ");
   const now = Date.now();
-  if (day === fmtTime(now).slice(0, 10)) return `今天 ${clock}`;
-  if (day === fmtTime(now - 86_400_000).slice(0, 10)) return `昨天 ${clock}`;
+  if (day === fmtTime(now).slice(0, 10)) return tr`今天 ${clock}`;
+  if (day === fmtTime(now - 86_400_000).slice(0, 10)) return tr`昨天 ${clock}`;
   return `${day.startsWith(`${new Date(now).getFullYear()}-`) ? day.slice(5) : day} ${clock}`;
 }

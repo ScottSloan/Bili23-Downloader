@@ -17,6 +17,8 @@ interface Props<R> {
   render: (r: R, opts: { stuck: boolean }) => React.ReactNode;
   className?: string;
   onScrollEl?: (el: HTMLDivElement | null) => void;
+  /** 屏幕外上下各多渲染几行；行越高、内容越重就应当越少 */
+  overscan?: number;
   /** 改变时重新测量（例如列数变化） */
   measureKey?: string | number;
   /** 滚动到某一行（同一个 scrollKey 下每个 nonce 只执行一次；只在该行不完整可见时滚动；index 为 -1 时等它出现） */
@@ -37,7 +39,7 @@ const doneNonce = new Map<string, number>();
 
 const ROW_PAD = `0 ${SCROLL_PAD_RIGHT}px 0 ${PAGE_PAD.x}px`;
 
-export function VirtualRows<R>({ rows, rowKey, estimate, isSticky, isBoundary, render, className, onScrollEl, measureKey, scrollTo, scrollKey, condition = "" }: Props<R>) {
+export function VirtualRows<R>({ rows, rowKey, estimate, isSticky, isBoundary, render, className, onScrollEl, overscan = 6, measureKey, scrollTo, scrollKey, condition = "" }: Props<R>) {
   const ref = useRef<HTMLDivElement>(null);
   const posKey = scrollKey === undefined ? undefined : `${scrollKey}|${condition}`;
   const stickyIndexes = useMemo(() => rows.flatMap((r, i) => (isSticky(r) ? [i] : [])), [rows, isSticky]);
@@ -59,7 +61,7 @@ export function VirtualRows<R>({ rows, rowKey, estimate, isSticky, isBoundary, r
     getScrollElement: () => ref.current,
     estimateSize: (i) => estimate(rows[i]),
     getItemKey: (i) => rowKey(rows[i]),
-    overscan: 6,
+    overscan,
     rangeExtractor,
     // 顶部不另外留白：第一行总是分组标题，或者自己带上边距的来源行
     paddingEnd: 24,
@@ -114,7 +116,7 @@ export function VirtualRows<R>({ rows, rowKey, estimate, isSticky, isBoundary, r
                   ? // 上移 1px：显示器缩放比例不是整数时，容器上沿与吸顶行之间会有不到一个像素的缝，漏出下面的内容；
                     // 底色铺满整行，两侧留白里也不露出卡片的阴影
                     { position: "sticky", top: -1, zIndex: 2, height: vi.size, padding: ROW_PAD, background: "var(--b23-canvas)" }
-                  : { position: "absolute", top: 0, left: 0, width: "100%", height: vi.size, transform: `translateY(${vi.start}px)`, padding: ROW_PAD }
+                  : { position: "absolute", top: 0, left: 0, width: "100%", height: vi.size, contain: "layout style", transform: `translateY(${vi.start}px)`, padding: ROW_PAD }
               }
             >
               {render(r, { stuck: pinned && (v.scrollOffset ?? 0) > vi.start })}

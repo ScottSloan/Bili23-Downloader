@@ -200,6 +200,11 @@ pub fn system_download_dir() -> Option<PathBuf> {
     dirs::download_dir()
 }
 
+/// 当前用户的主目录（诊断包把它换成 `~`）；取不到时为 `None`。
+pub fn home_dir() -> Option<PathBuf> {
+    dirs::home_dir()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

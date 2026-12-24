@@ -142,6 +142,12 @@ typed_id!(
     "lgn"
 );
 
+typed_id!(
+    /// 通知（ADR-006 §4）。
+    NoticeId,
+    "ntc"
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,6 +215,7 @@ mod tests {
             OperationId::PREFIX,
             MediaItemId::PREFIX,
             LoginId::PREFIX,
+            NoticeId::PREFIX,
         ];
         p.sort_unstable();
         let before = p.len();

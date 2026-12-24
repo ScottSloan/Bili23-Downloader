@@ -5,12 +5,14 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::content::{Availability, NodeKind, code_enum};
+use crate::content::{Availability, ItemAccess, NodeKind, code_enum};
 use crate::error::CoreError;
-use crate::ids::{NodeId, SessionId, SourceId};
+use crate::ids::{NodeId, OperationId, SessionId, SourceId, TaskId};
+use crate::library::ItemStatus;
 use crate::link::LinkKind;
 use crate::parse::ParsedItem;
 use crate::source_key::SourceKey;
+use crate::task::TaskState;
 
 code_enum! {
     /// 来源的加载状态（草案 01 §4.3）。
@@ -48,6 +50,32 @@ code_enum! {
     }
 }
 
+code_enum! {
+    /// 互动视频剧情图的探查状态（草案 01 §8）。
+    ExploreStatus {
+        /// 还没有探查
+        Unexplored => "unexplored",
+        /// 正在探查
+        Exploring => "exploring",
+        /// 只探查了一部分（取消、出错或到达节点上限）
+        Partial => "partial",
+        /// 已探查完
+        Complete => "complete",
+    }
+}
+
+/// 互动视频来源的探查情况。刷新界面、恢复会话之后也能看出来源需要探查。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct InteractiveState {
+    /// 剧情图根分组的节点 ID，探查时传入
+    pub node_id: NodeId,
+    /// 状态
+    pub status: ExploreStatus,
+    /// 正在进行的探查，可以取消
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation_id: Option<OperationId>,
+}
+
 /// 目标定位的状态（草案 01 §5）。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -77,10 +105,17 @@ pub struct SourceSummary {
     pub url: String,
     /// 链接类型（识别失败时为 `None`）
     pub link_kind: Option<LinkKind>,
+    /// 正在按哪个关键词搜索这个来源的全部内容（空串为没有搜索）；接口不支持搜索的来源为 `None`。
+    /// 换关键词用 `parse.search_url`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_keyword: Option<String>,
     /// 标题
     pub title: String,
     /// 来源类别（2.x 的键，例如 `USER_UPLOADS`）
     pub category: String,
+    /// 来源的 UP 主（投稿、番剧等由来源的元数据给出；条目自己带有 UP 主时以条目的为准）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploader: Option<String>,
     /// 状态
     pub state: SourceState,
     /// 失败的原因
@@ -102,6 +137,9 @@ pub struct SourceSummary {
     pub suggested: Vec<NodeId>,
     /// 解析中经过的跳转
     pub redirects: Vec<String>,
+    /// 互动视频的探查情况；其他来源省略
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interactive: Option<InteractiveState>,
 }
 
 /// 条目节点的内容。
@@ -114,10 +152,40 @@ pub struct ItemView {
     pub source_key: Option<SourceKey>,
     /// 可用性（由角标推出，原始角标见 `badge`）
     pub availability: Availability,
+    /// 当前账号能不能下载（登录状态变化时以 `parse.nodes_updated` 通知）
+    pub access: ItemAccess,
     /// 所在页码
     pub page: u32,
     /// 同一会话中另一个来源也有这个条目（建任务时去重，草案 01 §3.3）
     pub duplicate_in_session: bool,
+    /// 库内状态；不在库中、或宿主没有启用条目状态时省略（P5 新增）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_state: Option<ItemLibraryState>,
+    /// 没有结束的任务；没有、或宿主没有启用条目状态时省略（P5 新增）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_state: Option<ItemTaskState>,
+}
+
+/// 条目的库内状态（草案 03 §6.3）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ItemLibraryState {
+    /// 汇总状态。还没有展开的稿件由它的分P得出：分P总数已知且都已下载为 `complete`，否则为 `partial`
+    pub status: ItemStatus,
+    /// 已有文件的画质代码
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_quality: Option<String>,
+    /// 还没有展开的稿件：已完整下载的分P数
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts_complete: Option<u32>,
+}
+
+/// 条目对应的没有结束的任务。还没有展开的稿件有多个分P任务时，取进行中的那个。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ItemTaskState {
+    /// 任务 ID
+    pub task_id: TaskId,
+    /// 状态
+    pub state: TaskState,
 }
 
 /// 快照中的一个节点。

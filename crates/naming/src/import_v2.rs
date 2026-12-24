@@ -11,6 +11,7 @@
 //! 不带格式的时间变量转写为 `date:YYYY-MM-DD HH_mm_ss`，与 2.22 的实际输出（`str(datetime)` 后冒号被清洗）逐字节一致
 //! （P1 执行清单 Q4②）。strftime 模式中的文件名非法字符（例如 `%H:%M` 的冒号）转写为 `_`，渲染结果与 2.x 相同。
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::ast::{Formatter, Fragment, MAX_DEPTH, PathSegment, Template, VarRef};
@@ -20,7 +21,7 @@ use crate::text;
 use crate::value::VarType;
 
 /// 转换中发现的问题。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum ImportIssue {
     /// 未知变量（2.x 同样拒绝这条规则）
@@ -60,7 +61,7 @@ pub enum ImportIssue {
 }
 
 /// 无法转换的原因。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UnsupportedReason {
     /// 花括号没有闭合，或有游离的 `}`
@@ -80,7 +81,7 @@ pub enum UnsupportedReason {
 }
 
 /// 转换结果。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ImportResult {
     /// 转换出的模板；有 `UnknownVariable` 或 `Unsupported` 时为 `None`
     pub template: Option<Template>,

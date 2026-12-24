@@ -52,6 +52,9 @@ Options:
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
+
 退出码：
   0    成功
   1    未分类错误（数据目录被另一个 bili23 占用、配置无效等）
@@ -133,6 +136,9 @@ Options:
           
           [alias: --subtitle]
 
+      --subtitle-langs <LANGS>
+          只要这些语言的字幕，逗号分隔，例如 zh-CN,ai-zh（同时打开 --subtitles）；不给时按配置 extras.subtitle_languages
+
       --cover [<FORMAT>]
           另存封面：jpg、png、webp、avif；不写格式时按配置 extras.cover_format
 
@@ -144,6 +150,9 @@ Options:
 
       --chapters
           嵌入章节
+
+      --no-merge
+          不合并视频与音频，各存一个文件；不给时按配置 postprocess.merge
 
   -h, --help
           Print help (see a summary with '-h')
@@ -172,6 +181,9 @@ Options:
 
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
+
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
 
 示例：
   bili23 download https://www.bilibili.com/video/BV1GJ411x7h7
@@ -232,6 +244,9 @@ Options:
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
+
 ===== library
 管理媒体库
 
@@ -283,19 +298,25 @@ Options:
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
 
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
+
 ===== config
 查看与修改配置
 
 Usage: config [OPTIONS] <COMMAND>
 
 Commands:
-  get     查看整份配置或一个键（点分键，例如 download.max_concurrent_tasks）
-  set     设置一个键。值按 JSON 解析（3、true、"x"、null），解析不了时当作字符串
-  reset   把一个键（或整份配置）恢复为默认值
-  schema  配置的 JSON Schema
-  path    配置文件与各目录的位置
-  export  导出配置（不含任何凭据）
-  help    Print this message or the help of the given subcommand(s)
+  get               查看整份配置或一个键（点分键，例如 download.max_concurrent_tasks）
+  set               设置一个键。值按 JSON 解析（3、true、"x"、null），解析不了时当作字符串
+  reset             把一个键（或整份配置）恢复为默认值
+  schema            配置的 JSON Schema
+  path              配置文件与各目录的位置
+  naming-variables  列出命名规则可以用的变量（名称、示例值、可用的内容类型）
+  export            导出配置（不含任何凭据）
+  import            导入配置（替换现有配置，先备份；代理用户名与密码不受影响）
+  proxy-password    设置手动代理的密码：从标准输入读一行，存进系统凭据库
+  help              Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help
@@ -325,6 +346,9 @@ Options:
 
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
+
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
 
 ===== login
 登录与登录状态
@@ -365,3 +389,6 @@ Options:
 
       --proxy <URL>
           本次运行使用的 HTTP 代理，例如 http://127.0.0.1:7890（不写入配置）
+
+      --lang <LANG>
+          界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language

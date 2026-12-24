@@ -2,13 +2,14 @@
  * 解析页的视图模型：会话（标签页）→ 来源 → 分组 → 条目（可带分P）。由 core 的会话快照
  * （`parse.session_snapshot`，树投影，草案 01 §7）换算而来，界面组件只认这里的结构。
  *
- * 库内状态与任务状态：core 的节点还没有这两个字段（P5-18），这里用 `library.lookup` 与任务列表按来源键补上，
- * 只用于显示。
+ * 库内状态与任务状态由 core 随节点给出（`library_state` / `task_state`），这里只换算成图标与说明；
+ * 下载进度变化太快，不经过快照，取自下载任务列表。
  */
 import { describeError } from "../core/errors";
 import type {
   Availability,
-  ItemStatus,
+  ExploreStatus,
+  ItemAccess, ItemView,
   LinkKind,
   NodeView,
   SessionSnapshot,
@@ -16,20 +17,15 @@ import type {
   TaskState,
 } from "../core/types.gen";
 import { VIDEO_QUALITY_LABEL } from "./quality";
+import { tr } from "../i18n";
 
 /** 库内状态；queued = 已在下载队列中排队，downloading = 正在下载（带进度） */
 export type LibStatus = "none" | "complete" | "missing" | "offline" | "partial" | "queued" | "downloading";
 /**
- * 能不能下载：ok = 可以；restricted = 角标表明有门槛（大会员、付费、充电、地区等），当前账号可能不能播放，
+ * 当前账号能不能下载（core 给出）：allowed = 可以；restricted = 角标表明有门槛（大会员、付费、充电、地区等），
  * 仍然可以选，由服务器取流时判定（ADR-000：只取账号本来能播放的内容，不绕过）；invalid = 已失效，不能选。
  */
-export type Access = "ok" | "restricted" | "invalid";
-
-/** 当前账号（决定"大会员专享""需要登录"这类角标对它是否构成门槛） */
-export interface Account {
-  loggedIn: boolean;
-  vip: boolean;
-}
+export type Access = ItemAccess;
 
 export interface ParseItem {
   /** 节点 ID（`nod_…`），建任务、选择表达式都用它 */
@@ -40,10 +36,12 @@ export interface ParseItem {
   duration: number;
   /** B 站图床上的封面地址 */
   cover?: string;
+  /** 在网页端的地址 */
+  url?: string;
   access: Access;
   /** 不能下载时的原因（显示在提示里） */
   accessNote?: string;
-  /** 结构化标记，例如"预告""独家"（来自角标原文） */
+  /** 要显示的标记：core 给出的条目标记，加上没有对应标记的角标原文（例如"会员""独家"） */
   flags: string[];
   lib: LibStatus;
   libNote?: string;
@@ -54,8 +52,8 @@ export interface ParseItem {
   isTarget?: boolean;
   /** 还没展开（收藏夹里的稿件等），建任务前要二次解析 */
   unresolved?: boolean;
-  /** 来源键：与媒体库、任务关联 */
-  sourceKey?: string;
+  /** 正在排队或下载的任务 */
+  taskId?: string;
   /** 多P视频的分P（树视图里可展开；卡片视图里成为二级分组） */
   parts?: ParseItem[];
   /** 时间（毫秒）：按来源不同是发布时间、收藏时间、观看时间 */
@@ -78,6 +76,8 @@ export type SourceState = "loaded" | "loading" | "partial" | "failed";
 
 export interface ParseSource {
   id: string;
+  /** 添加来源时的链接（已去掉分享文案里的其他文字） */
+  input: string;
   url: string;
   title: string;
   kindLabel: string;
@@ -95,8 +95,12 @@ export interface ParseSource {
   loadedPages: number[];
   /** 下一个要加载的页码 */
   nextPage?: number;
+  /** 接口支持按关键词搜索全部内容；值是当前的关键词，空串为没有搜索 */
+  searchKeyword?: string;
   /** core 建议勾选的条目（目标定位结果 + 默认策略） */
   suggested: string[];
+  /** 互动视频剧情分支的读取情况；count 是已找到的节点数 */
+  interactive?: { nodeId: string; status: ExploreStatus; operationId?: string; count: number };
   groups: ParseGroup[];
 }
 
@@ -108,108 +112,82 @@ export interface ParseSession {
 }
 
 const LINK_KIND_LABEL: Record<LinkKind, string> = {
-  video: "视频",
-  bangumi: "番剧",
-  cheese: "课程",
-  lesson: "课程",
-  list: "合集",
-  favlist: "收藏夹",
-  space: "个人空间",
-  popular: "热门",
-  watch_later: "稍后再看",
-  history: "历史记录",
-  festival: "活动页",
-  b23: "短链",
-  audio: "音频",
+  video: tr`视频`,
+  bangumi: tr`番剧`,
+  cheese: tr`课程`,
+  lesson: tr`课程`,
+  list: tr`合集`,
+  favlist: tr`收藏夹`,
+  space: tr`个人空间`,
+  popular: tr`热门`,
+  watch_later: tr`稍后再看`,
+  history: tr`历史记录`,
+  festival: tr`活动页`,
+  b23: tr`短链`,
+  audio: tr`音频`,
 };
 
-export const kindLabelOf = (k: LinkKind | null | undefined) => (k ? LINK_KIND_LABEL[k] : "链接");
+export const kindLabelOf = (k: LinkKind | null | undefined) => (k ? LINK_KIND_LABEL[k] : tr`链接`);
 
 /** 列表视图"时间"列在这个来源里代表什么（2.x 的 dyn_time：发布 / 收藏 / 观看时间） */
 export function timeLabelOf(src: { linkKind?: LinkKind }): string {
-  if (src.linkKind === "favlist") return "收藏时间";
-  if (src.linkKind === "history") return "观看时间";
-  if (src.linkKind === "watch_later") return "添加时间";
-  return "发布时间";
+  if (src.linkKind === "favlist") return tr`收藏时间`;
+  if (src.linkKind === "history") return tr`观看时间`;
+  if (src.linkKind === "watch_later") return tr`添加时间`;
+  return tr`发布时间`;
 }
 
 const AVAILABILITY_NOTE: Record<Availability, string | undefined> = {
   available: undefined,
-  expired: "已失效",
-  needs_login: "需要登录",
-  paid_only: "付费内容",
-  vip_only: "大会员专享",
-  charge_only: "充电专属",
-  region_locked: "地区限制",
+  expired: tr`已失效`,
+  needs_login: tr`需要登录`,
+  paid_only: tr`付费内容`,
+  vip_only: tr`大会员专享`,
+  charge_only: tr`充电专属`,
+  region_locked: tr`地区限制`,
   unknown: undefined,
 };
 
-/**
- * core 的可用性只按角标原文推出，不看账号（crates/app/src/session.rs `availability`），
- * 这里结合当前账号换算：大会员账号看"大会员专享"、已登录看"需要登录"都不构成门槛。
- */
-function accessOf(a: Availability, acc: Account): Access {
-  switch (a) {
-    case "available":
-    case "unknown":
-      return "ok";
-    case "expired":
-      return "invalid";
-    case "vip_only":
-      return acc.vip ? "ok" : "restricted";
-    case "needs_login":
-      return acc.loggedIn ? "ok" : "restricted";
-    default:
-      return "restricted";
-  }
+/** `ItemFlags` 按名字以 ` | ` 连接 */
+const FLAG_LABEL: Record<string, string> = { PREVIEW: tr`预告`, TRIAL: tr`试看`, COOPERATION: tr`合作`, CHARGING: tr`充电专属`, UNION: tr`联合投稿` };
+
+function flagLabels(flags: string | undefined, badge: string): string[] {
+  const labels = (flags ?? "")
+    .split("|")
+    .map((x) => FLAG_LABEL[x.trim()])
+    // 角标说得更具体时（"部分试看"）以角标为准，不重复显示
+    .filter((x) => x && (x === badge || !badge.includes(x)));
+  return badge && !labels.includes(badge) ? [...labels, badge] : labels;
 }
 
 /** 可以勾选、下载（已失效的不行） */
 export const selectable = (it: { access: Access }) => it.access !== "invalid";
 
-/** 库内的情况（`library.lookup` 按来源键的结果） */
-export interface LibraryHint {
-  status: ItemStatus;
-  quality?: string;
-  partsComplete?: number;
-}
-
-/** 正在进行的任务（按来源键） */
-export interface TaskHint {
-  state: TaskState;
-  progress?: number;
-}
-
 export interface Hints {
-  library: Map<string, LibraryHint>;
-  tasks: Map<string, TaskHint>;
-  account: Account;
+  /** 进行中任务的进度（0～1，按任务 ID）；状态本身由 core 随节点给出 */
+  progress: Map<string, number>;
 }
 
 const ACTIVE: TaskState[] = ["downloading", "post_processing", "registering", "resolving"];
 const WAITING: TaskState[] = ["queued", "awaiting_decision", "paused"];
 
-function libStatus(key: string | undefined, hints: Hints): Pick<ParseItem, "lib" | "libNote" | "quality" | "progress"> {
-  if (key) {
-    const t = hints.tasks.get(key);
-    if (t && ACTIVE.includes(t.state)) return { lib: "downloading", progress: t.progress, libNote: "正在下载" };
-    if (t && WAITING.includes(t.state)) return { lib: "queued", libNote: t.state === "paused" ? "已暂停" : "排队中" };
-    const l = hints.library.get(key);
-    if (l) {
-      const quality = l.quality ? (VIDEO_QUALITY_LABEL[l.quality as keyof typeof VIDEO_QUALITY_LABEL] ?? l.quality).replace(/ .*/, "") : undefined;
-      switch (l.status) {
-        case "complete":
-          return { lib: "complete", libNote: "已下载", quality };
-        case "partial":
-          return { lib: "partial", libNote: l.partsComplete ? `已下载 ${l.partsComplete} 个分P` : "部分已下载", quality };
-        case "missing":
-          return { lib: "missing", libNote: "文件缺失" };
-        case "unreachable":
-          return { lib: "offline", libNote: "磁盘未接入" };
-      }
-    }
+/** 节点上的任务状态与库内状态 → 一个图标：有进行中或等待的任务时显示任务，否则显示库内状态 */
+function libStatus({ library_state: l, task_state: t }: ItemView, hints: Hints): Pick<ParseItem, "lib" | "libNote" | "quality" | "progress" | "taskId"> {
+  if (t && ACTIVE.includes(t.state)) return { lib: "downloading", taskId: t.task_id, progress: hints.progress.get(t.task_id), libNote: tr`正在下载` };
+  if (t && WAITING.includes(t.state)) return { lib: "queued", taskId: t.task_id, libNote: t.state === "paused" ? tr`已暂停` : tr`排队中` };
+  if (!l) return { lib: "none" };
+  const code = l.video_quality;
+  const quality = code ? (VIDEO_QUALITY_LABEL[code as keyof typeof VIDEO_QUALITY_LABEL] ?? code).replace(/ .*/, "") : undefined;
+  switch (l.status) {
+    case "complete":
+      return { lib: "complete", libNote: tr`已下载`, quality };
+    case "partial":
+      return { lib: "partial", libNote: l.parts_complete ? tr`已下载 ${l.parts_complete} 个分P` : tr`部分已下载`, quality };
+    case "missing":
+      return { lib: "missing", libNote: tr`文件缺失` };
+    case "unreachable":
+      return { lib: "offline", libNote: tr`磁盘未接入` };
   }
-  return { lib: "none" };
 }
 
 function timeOf(n: NodeView, kind: LinkKind | null | undefined): number | undefined {
@@ -221,23 +199,22 @@ function timeOf(n: NodeView, kind: LinkKind | null | undefined): number | undefi
 
 function itemOf(n: NodeView, src: SourceSummary, targets: Set<string>, hints: Hints): ParseItem {
   const it = n.item!;
-  const key = it.source_key ?? undefined;
   return {
     id: n.node_id,
     order: it.order,
     title: it.title || n.title,
     duration: it.duration,
     cover: it.cover || undefined,
-    access: accessOf(it.availability, hints.account),
+    url: it.url.replace(/^http:/, "https:") || undefined,
+    access: it.access,
     accessNote: AVAILABILITY_NOTE[it.availability],
-    flags: it.badge ? [it.badge] : [],
+    flags: flagLabels(it.flags, it.badge),
     isTarget: targets.has(n.node_id) || undefined,
     unresolved: it.unresolved || undefined,
-    sourceKey: key,
     time: timeOf(n, src.link_kind),
-    up: it.uploader?.name || undefined,
+    up: it.uploader?.name || src.uploader || undefined,
     page: it.page,
-    ...libStatus(key, hints),
+    ...libStatus(it, hints),
   };
 }
 
@@ -258,11 +235,11 @@ function sourceState(s: SourceSummary): SourceState {
 function withParts(parent: ParseItem, parts: ParseItem[]): ParseItem {
   const done = parts.filter((p) => p.lib === "complete").length;
   const active = parts.find((p) => p.lib === "downloading");
-  if (active) return { ...parent, parts, lib: "downloading", progress: active.progress, libNote: "正在下载" };
-  if (parts.some((p) => p.lib === "queued")) return { ...parent, parts, lib: "queued", libNote: "排队中" };
+  if (active) return { ...parent, parts, lib: "downloading", progress: active.progress, libNote: tr`正在下载` };
+  if (parts.some((p) => p.lib === "queued")) return { ...parent, parts, lib: "queued", libNote: tr`排队中` };
   if (!done) return { ...parent, parts };
-  if (done < parts.length) return { ...parent, parts, lib: "partial", libNote: `已下载 ${done}/${parts.length} 个分P` };
-  return { ...parent, parts, lib: "complete", libNote: "已下载", quality: parts[0].quality };
+  if (done < parts.length) return { ...parent, parts, lib: "partial", libNote: tr`已下载 ${done}/${parts.length} 个分P` };
+  return { ...parent, parts, lib: "complete", libNote: tr`已下载`, quality: parts[0].quality };
 }
 
 const GROUP_KIND: Partial<Record<NodeView["kind"], ParseGroup["kind"]>> = {
@@ -301,7 +278,9 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
         title: n.title,
         duration: parts.reduce((t, p) => t + p.duration, 0),
         cover: first?.cover,
-        access: parts.some((p) => p.access === "ok") ? "ok" : parts.some(selectable) ? "restricted" : (first?.access ?? "ok"),
+        // 分P的地址去掉页码就是稿件的地址
+        url: first?.url?.replace(/\?p=\d+$/, ""),
+        access: parts.some((p) => p.access === "allowed") ? "allowed" : parts.some(selectable) ? "restricted" : (first?.access ?? "allowed"),
         flags: [],
         lib: "none",
         up: first?.up,
@@ -333,10 +312,12 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
     const maxPage = src.loaded_pages.length ? Math.max(...src.loaded_pages) : 0;
     return {
       id: src.source_id,
+      input: src.input,
       url: src.url || src.input,
       title: src.title || src.input,
       kindLabel: kindLabelOf(src.link_kind),
       linkKind: src.link_kind ?? undefined,
+      searchKeyword: src.search_keyword ?? undefined,
       upName: all.find((i) => i.up)?.up ?? "",
       cover: all.find((i) => i.cover)?.cover,
       state: sourceState(src),
@@ -347,11 +328,14 @@ export function buildSession(snap: SessionSnapshot, hints: Hints): ParseSession 
       loadedPages: [...src.loaded_pages].sort((a, b) => a - b),
       nextPage: src.exhausted ? undefined : maxPage + 1,
       suggested: src.suggested,
+      interactive: src.interactive
+        ? { nodeId: src.interactive.node_id, status: src.interactive.status, operationId: src.interactive.operation_id ?? undefined, count: src.item_count }
+        : undefined,
       groups,
     };
   });
   // 会话没有标题时：单个来源用来源标题，多个来源是"批量解析"
-  const title = snap.title || (sources.length === 1 ? sources[0].title : sources.length ? `批量解析（${sources.length} 个来源）` : "正在解析…");
+  const title = snap.title || (sources.length === 1 ? sources[0].title : sources.length ? tr`批量解析（${sources.length} 个来源）` : tr`正在解析…`);
   return { id: snap.session_id, title, dormant: snap.dormant, sources };
 }
 
@@ -363,11 +347,4 @@ export function* leaves(s: ParseSession): Generator<ParseItem> {
         if (it.parts) yield* it.parts;
         else yield it;
       }
-}
-
-/** 会话里全部条目的来源键（查媒体库用） */
-export function sourceKeys(s: ParseSession): string[] {
-  const keys = new Set<string>();
-  for (const it of leaves(s)) if (it.sourceKey) keys.add(it.sourceKey);
-  return [...keys];
 }

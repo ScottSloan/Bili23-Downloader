@@ -6,6 +6,7 @@
 //! （指向由规则选项决定，见 [`crate::ast::NumberAlias`]）。
 
 use bili23_domain::NamingContext;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::value::{Value, VarType};
@@ -14,7 +15,7 @@ use crate::value::{Value, VarType};
 pub const CATALOG_VERSION: u32 = 1;
 
 /// 变量分组。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum VarGroup {
     /// 常用
@@ -34,7 +35,7 @@ pub enum VarGroup {
 }
 
 /// 求值时机（草案 02 §7.2）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EvalStage {
     /// 建任务时就能确定
@@ -44,8 +45,9 @@ pub enum EvalStage {
 }
 
 /// 变量在某个命名上下文中的可用性。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "VarAvailability")] // 与 domain 的 `Availability`（条目可用性）区分
 pub enum Availability {
     /// 总有值
     Always,
@@ -56,7 +58,7 @@ pub enum Availability {
 }
 
 /// 一个变量的定义。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct VarDef {
     /// 稳定的变量名
     pub name: String,
@@ -113,7 +115,7 @@ impl VarDef {
 }
 
 /// 变量目录。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Catalog {
     /// 目录版本
     pub version: u32,

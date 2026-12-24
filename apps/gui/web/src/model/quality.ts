@@ -3,33 +3,34 @@
  * 代码由 core 定义，这里只负责显示；选择“默认画质”时生成的优先级列表交给 core 校验。
  */
 import type { AudioQuality, VideoCodec, VideoQuality } from "../core/types.gen";
+import { tr } from "../i18n";
 
 export const VIDEO_QUALITY_LABEL: Record<VideoQuality, string> = {
-  "8K": "8K 超高清",
-  DOLBY_VISION: "杜比视界",
-  HDR: "HDR 真彩",
-  "4K_SDR": "4K 超清（SDR）",
-  "4K": "4K 超清",
-  "1080P60": "1080P 60 帧",
-  "1080P+": "1080P 高码率",
-  AI: "智能修复",
-  "1080P": "1080P 高清",
-  "720P": "720P 准高清",
-  "480P": "480P 标清",
-  "360P": "360P 流畅",
+  "8K": tr`8K 超高清`,
+  DOLBY_VISION: tr`杜比视界`,
+  HDR: tr`HDR 真彩`,
+  "4K_SDR": tr`4K 超清（SDR）`,
+  "4K": tr`4K 超清`,
+  "1080P60": tr`1080P 60 帧`,
+  "1080P+": tr`1080P 高码率`,
+  AI: tr`智能修复`,
+  "1080P": tr`1080P 高清`,
+  "720P": tr`720P 准高清`,
+  "480P": tr`480P 标清`,
+  "360P": tr`360P 流畅`,
 };
 
 export const AUDIO_QUALITY_LABEL: Record<AudioQuality, string> = {
-  HI_RES: "Hi-Res 无损",
-  DOLBY_ATMOS: "杜比全景声",
+  HI_RES: tr`Hi-Res 无损`,
+  DOLBY_ATMOS: tr`杜比全景声`,
   "192K": "192K",
   "132K": "132K",
   "64K": "64K",
 };
 
 export const VIDEO_CODEC_LABEL: Record<VideoCodec, string> = {
-  AVC: "AVC（H.264）",
-  HEVC: "HEVC（H.265）",
+  AVC: tr`AVC（H.264）`,
+  HEVC: tr`HEVC（H.265）`,
   AV1: "AV1",
 };
 

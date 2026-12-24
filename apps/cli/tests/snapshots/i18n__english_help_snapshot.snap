@@ -1,0 +1,198 @@
+---
+source: apps/cli/tests/i18n.rs
+expression: "format!(\"{root}\\n\\n===== download\\n{}\", download.render_long_help())"
+---
+Bili23 Downloader 3.x command line (preview: commands and output may still change before 3.0)
+
+Usage: bili23 [OPTIONS] [COMMAND]
+
+Commands:
+  login        Log in and show the login status
+  logout       Log out (deletes the credentials saved on this computer)
+  parse        Parse links and list the items
+  download     Parse links and download
+  task         Manage download tasks
+  config       Show and change settings
+  library      Manage the media library
+  doctor       Run diagnostics: FFmpeg, folders, credential store, proxy, network, updates
+  version      Show the version
+  completions  Generate shell completion scripts
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+Global options:
+      --data-dir <DIR>
+          Data root folder (overrides BILI23_DATA_DIR)
+
+      --json
+          Print one JSON document: {schema_version, result or error}
+
+      --jsonl
+          Print events line by line (JSON Lines); the last line is the result or error
+
+      --non-interactive
+          Never prompt: exit with 4 when login is required, and skip items when the duplicate policy is "ask"
+
+  -v, --verbose...
+          Print more logs to standard error (-v for info, -vv for debug)
+
+  -q, --quiet
+          Do not print logs or messages to standard error
+
+      --no-color
+          Disable colors (same as NO_COLOR)
+
+      --proxy <URL>
+          HTTP proxy for this run, e.g. http://127.0.0.1:7890 (not saved to the config)
+
+      --lang <LANG>
+          Display language: zh-CN, zh-TW, en-US, or auto (from the config, then the system); overrides BILI23_LANG and ui.language in the config
+
+Exit codes:
+  0    Success
+  1    Other error (data folder in use by another bili23, invalid config, etc.)
+  2    Usage error (arguments, selection expression, link or BV ID format, unusable output folder)
+  3    Network error
+  4    Login required
+  5    Blocked by risk control (continue later with bili23 task run)
+  6    Some tasks in the batch failed
+  7    FFmpeg not found or merging failed
+  8    Content unavailable (taken down, region-locked, paid, premium only)
+  9    Already in the library, skipped (use --on-exists to choose what to do)
+  130  Interrupted (run the same command again to resume)
+
+Full documentation: docs/cli.md.
+
+===== download
+Parse links and download
+
+Usage: bili23 download [OPTIONS] <URL>...
+
+Arguments:
+  [URL]...
+          Links; use - to read from standard input (one per line)
+
+Options:
+  -o, --dir <DIR>
+          Output folder (defaults to download.default_dir from the config, or the system Downloads folder if not set)
+
+      --select <EXPR>
+          Selection expression (same syntax as parse --select). The default, auto, downloads only the item a link points to, or everything for list links
+          
+          [default: auto]
+
+      --max-pages <N>
+          Maximum number of pages to load from list sources when selecting "all"
+          
+          [default: 100]
+
+      --limit <N>
+          Maximum number of tasks to create (taken in selection order)
+
+      --quality <QUALITY>
+          Video quality (e.g. 1080p, 1080p+, 1080p60, 4k, hdr, dolby_vision, case-insensitive, or a qn number); defaults to the priority in the config
+
+      --codec <CODEC>
+          Video codec: avc / hevc / av1 or a codecid; defaults to the priority in the config
+
+      --audio <QUALITY>
+          Audio quality (e.g. 192k, 132k, hi_res, dolby_atmos, or an id); defaults to the priority in the config
+
+      --streams <STREAMS>
+          Which streams to download
+
+          Possible values:
+          - av:         Video and audio
+          - video-only: Video only
+          - audio-only: Audio only
+          - none:       Extras only
+
+      --on-exists <ACTION>
+          What to do when an item is already in the library (regardless of the output folder: using another -o still counts). Defaults to library.dedup from the config: ask in a terminal, skip in non-interactive mode
+
+          Possible values:
+          - skip:      Skip
+          - keep_both: Keep both: save the same variant as "name (1)", download other variants as new ones
+          - replace:   Replace the old one: the old file goes to the recycle bin once the new one is complete
+
+  -j, --jobs <N>
+          Number of concurrent downloads for this run (1-10, not saved to the config; defaults to download.max_concurrent_tasks, which is 1)
+
+      --dry-run
+          Only list the items that would be downloaded, without creating tasks
+
+      --danmaku [<FORMATS>]
+          Download danmaku: xml, json, ass, comma-separated; without a format, uses extras.danmaku_formats from the config (ass if not set)
+
+      --subtitles [<FORMAT>]
+          Download subtitles: srt, ass, lrc, txt or json; without a format, uses extras.subtitle_format from the config
+          
+          [alias: --subtitle]
+
+      --subtitle-langs <LANGS>
+          Only these subtitle languages, comma-separated, e.g. zh-CN,ai-zh (implies --subtitles); defaults to extras.subtitle_languages from the config
+
+      --cover [<FORMAT>]
+          Save the cover as a separate file: jpg, png, webp or avif; without a format, uses extras.cover_format from the config
+
+      --nfo
+          Write NFO files (Kodi / Jellyfin)
+
+      --metadata
+          Write JSON metadata
+
+      --chapters
+          Embed chapters
+
+      --no-merge
+          Do not merge video and audio, save them as separate files; defaults to postprocess.merge from the config
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+Global options:
+      --data-dir <DIR>
+          Data root folder (overrides BILI23_DATA_DIR)
+
+      --json
+          Print one JSON document: {schema_version, result or error}
+
+      --jsonl
+          Print events line by line (JSON Lines); the last line is the result or error
+
+      --non-interactive
+          Never prompt: exit with 4 when login is required, and skip items when the duplicate policy is "ask"
+
+  -v, --verbose...
+          Print more logs to standard error (-v for info, -vv for debug)
+
+  -q, --quiet
+          Do not print logs or messages to standard error
+
+      --no-color
+          Disable colors (same as NO_COLOR)
+
+      --proxy <URL>
+          HTTP proxy for this run, e.g. http://127.0.0.1:7890 (not saved to the config)
+
+      --lang <LANG>
+          Display language: zh-CN, zh-TW, en-US, or auto (from the config, then the system); overrides BILI23_LANG and ui.language in the config
+
+Examples:
+  bili23 download https://www.bilibili.com/video/BV1GJ411x7h7
+  bili23 download <anime URL> --select "1-12 main" --quality 1080p --codec hevc
+  bili23 download <collection URL> --select all --dry-run
+  bili23 download <URL> --danmaku ass --subtitles srt --cover png -o D:\Videos
+  bili23 download <URL> --streams none --danmaku ass      Danmaku only, no video or audio
+  bili23 download <URL> --on-exists keep_both             Keep both if already in the library
+  bili23 download <collection URL> --select all -j 3      Download 3 at a time
+
+To resume after an interruption, run the same command again (with the same options it continues where it stopped; with changed options it downloads again using the new ones), or run bili23 task run.
+
+Exit codes: 0 success; 2 usage error; 3 network; 4 login required; 5 risk control; 6 partial failure; 7 FFmpeg; 8 content unavailable; 9 skipped; 130 interrupted (see bili23 --help for the full table)

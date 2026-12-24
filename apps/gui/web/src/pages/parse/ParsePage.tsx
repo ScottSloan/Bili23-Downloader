@@ -29,12 +29,16 @@ import {
   tokens,
   useRestoreFocusTarget,
   useToastController,
+  Checkbox,
 } from "@fluentui/react-components";
 import {
   Add16Regular,
   ArrowDownload16Filled,
   CheckmarkCircle16Filled,
+  ArrowClockwise20Regular,
   ErrorCircle16Filled,
+  DocumentDismiss24Regular,
+  ErrorCircle24Regular,
   MoreHorizontal16Regular,
   Checkmark16Regular,
   ArrowDownload20Filled,
@@ -61,7 +65,7 @@ import {
   type DragOverEvent,
 } from "@dnd-kit/core";
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
-import { useParse, useUi, type ViewMode } from "../../store";
+import { useApp, useParse, useUi, type ViewMode } from "../../store";
 import { useEffective } from "../../theme/context";
 import { getDirection } from "../../theme/directions";
 import { leaves, type ParseItem, type ParseSession } from "../../model/parse";
@@ -70,8 +74,12 @@ import { enter, exit, layoutSpring } from "../../theme/motion";
 import { CardView, TreeView, type PickMods } from "./Views";
 import { hasMatch, locate, orderedSelectable } from "./rows";
 import { Pager, isPaged, pageView } from "./Pager";
+import { InteractiveBar, InteractiveHint } from "./InteractiveBranch";
+import { ItemMenu, type MenuTarget } from "./ItemMenu";
+import { SINGLE_VIDEO_RULE } from "../naming/rules";
 import type { MarqueePhase } from "../../components/marquee";
 import { DEFAULT_CREATE_OPTIONS, DownloadOptionsDialog, useOptionChips } from "./DownloadOptionsDialog";
+import { useDownloadAfter } from "./useDownloadAfter";
 import { task as taskApi } from "../../core/api";
 import type { CreateOptions } from "../../core/types.gen";
 import { useNotify } from "../../components/notify";
@@ -81,13 +89,16 @@ import { EmptyHint } from "../../components/EmptyHint";
 import { ExpandBox } from "../../components/ExpandBox";
 import { PAGE_PAD } from "../../components/PageTitle";
 import { ViewSwitch } from "../../components/ViewSwitch";
+import { SourceSearch } from "./SourceSearch";
 import { StartSections } from "./StartSections";
 import { ExprDialog } from "./ExprDialog";
+import { AnonymousDownloadDialog } from "../../dialogs/AnonymousDownloadDialog";
 import { kindIcon } from "./kindIcon";
 import { AppMark } from "../../components/AppMark";
 import { usePlatform } from "../../shell/WindowControls";
 import { zhDndA11y } from "../../components/dndA11y";
 import { flyToDownloads } from "../../components/fly";
+import { tr } from "../../i18n";
 
 /** 标签的基准宽度：随窗口变化，最大 200px */
 const TAB_W = "clamp(120px, 15%, 200px)";
@@ -246,6 +257,8 @@ function EmptyState() {
   const s = useStyles();
   const openUrl = useParse((x) => x.openUrl);
   const notify = useNotify();
+  const downloadAfter = useDownloadAfter();
+  const { autoDownload, setAutoDownload } = useUi();
   const [v, setV] = useState("");
   const ta = useRef<HTMLTextAreaElement>(null);
   const lines = v.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -263,11 +276,15 @@ function EmptyState() {
     if (!lines.length) return;
     const text = lines.join("\n");
     setV("");
-    // 失败时把输入放回去，方便改
-    void openUrl(text).catch((e: unknown) => {
-      setV(text);
-      notify.error(e, "无法开始解析");
-    });
+    const batch = lines.length > 1 && autoDownload;
+    void openUrl(text)
+      // 批量解析后直接下载：每个链接只要它指向的稿件，不带上所在合集的其他视频（2.x #497）
+      .then((r) => r && batch && void downloadAfter(r.sessionId, r.op, (view) => view.sources.flatMap((x) => x.suggested)))
+      // 失败时把输入放回去，方便改
+      .catch((e: unknown) => {
+        setV(text);
+        notify.error(e, tr`无法开始解析`);
+      });
   };
 
   return (
@@ -287,16 +304,17 @@ function EmptyState() {
                 submit();
               }
             }}
-            placeholder="粘贴视频、番剧、合集、收藏夹或 UP 主空间的链接，也可以输入 BV 号"
-            aria-label="要解析的链接，Shift+Enter 换行"
+            placeholder={tr`粘贴视频、番剧、合集、收藏夹或 UP 主空间的链接，也可以输入 BV 号`}
+            aria-label={tr`要解析的链接，Shift+Enter 换行`}
             spellCheck={false}
           />
-          <Tooltip content={lines.length > 1 ? `解析 ${lines.length} 个链接（Enter）` : "解析（Enter）"} relationship="label">
+          <Tooltip content={lines.length > 1 ? tr`解析 ${lines.length} 个链接（Enter）` : tr`解析（Enter）`} relationship="label">
             <button className={s.linkGo} disabled={!lines.length} onClick={submit}>
               <ArrowRight20Filled />
             </button>
           </Tooltip>
         </div>
+        {lines.length > 1 && <Checkbox checked={autoDownload} onChange={(_, d) => setAutoDownload(d.checked === true)} label={tr`解析后按默认设置直接加入下载`} />}
       </motion.div>
       <motion.div style={{ width: "100%", display: "grid", justifyItems: "center" }} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: { ...enter, delay: 0.06 } }}>
         <StartSections />
@@ -311,9 +329,9 @@ function EmptyState() {
  * → 可下载的条目都已下载（绿色对勾）→ 其余按来源类型显示（番剧、合集、收藏夹、批量……）。
  */
 function tabStatus(session: ParseSession, loading: boolean): { icon: React.ReactElement; tip: string } {
-  if (loading) return { icon: <Spinner size="extra-tiny" />, tip: "正在解析" };
+  if (loading) return { icon: <Spinner size="extra-tiny" />, tip: tr`正在解析` };
   const failed = session.sources.filter((x) => x.state === "failed").length;
-  if (failed) return { icon: <ErrorCircle16Filled color={tokens.colorStatusDangerForeground1} />, tip: `${failed} 个来源解析失败` };
+  if (failed) return { icon: <ErrorCircle16Filled color={tokens.colorStatusDangerForeground1} />, tip: tr`${failed} 个来源解析失败` };
   let downloading = 0;
   let queued = 0;
   let ok = 0;
@@ -329,11 +347,11 @@ function tabStatus(session: ParseSession, loading: boolean): { icon: React.React
   if (downloading || queued)
     return {
       icon: <ArrowDownload16Filled color="var(--b23-brand-fg)" className={downloading ? undefined : "b23-dl-pulse"} />,
-      tip: [downloading && `${downloading} 项正在下载`, queued && `${queued} 项排队中`].filter(Boolean).join("，"),
+      tip: [downloading && tr`${downloading} 项正在下载`, queued && tr`${queued} 项排队中`].filter(Boolean).join(tr`，`),
     };
-  if (ok > 0 && done === ok) return { icon: <CheckmarkCircle16Filled color={tokens.colorPaletteGreenForeground1} />, tip: "全部已下载" };
-  const kind = session.sources.length > 1 ? "批量" : (session.sources[0]?.kindLabel ?? "");
-  return { icon: kindIcon(kind), tip: kind || "已解析" };
+  if (ok > 0 && done === ok) return { icon: <CheckmarkCircle16Filled color={tokens.colorPaletteGreenForeground1} />, tip: tr`全部已下载` };
+  if (session.sources.length > 1) return { icon: kindIcon("batch"), tip: tr`批量` };
+  return { icon: kindIcon(session.sources[0]?.linkKind), tip: session.sources[0]?.kindLabel || tr`已解析` };
 }
 
 /** 列表视图骨架各行的宽度 */
@@ -343,7 +361,7 @@ const SKELETON_ROWS = ["48%", "36%", "56%", "42%", "60%", "38%", "52%", "45%", "
 function LoadingSkeleton({ view, overlay, batch }: { view: ViewMode; overlay: boolean; batch: boolean }) {
   const s = useStyles();
   return (
-    <Skeleton appearance="translucent" aria-label="正在解析" style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+    <Skeleton appearance="translucent" aria-label={tr`正在解析`} style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
       <div className={s.head}>
         {!batch && <SkeletonItem style={{ width: 112, height: 63, borderRadius: "var(--b23-r-m)", flexShrink: 0 }} />}
         <div style={{ flex: 1, display: "grid", gap: 8 }}>
@@ -388,10 +406,10 @@ function SessionHead({ session, actions }: { session: ParseSession; actions: Rea
         <div>
           <div className={s.headTitle}>{session.title}</div>
           <div className={s.meta}>
-            <span>{session.sources.length} 个来源</span>
+            <span>{tr`${session.sources.length} 个来源`}</span>
             {failed > 0 && (
               <Badge appearance="tint" color="danger" size="small">
-                {failed} 个失败
+                {tr`${failed} 个失败`}
               </Badge>
             )}
           </div>
@@ -439,7 +457,7 @@ function SortableTab({ session, on, loading, onSelect, onClose, onMove }: { sess
       role="tab"
       data-tab-id={session.id}
       aria-selected={on}
-      aria-roledescription="可拖动的标签页"
+      aria-roledescription={tr`可拖动的标签页`}
       aria-keyshortcuts="Delete Control+Shift+ArrowLeft Control+Shift+ArrowRight"
       className={mergeClasses(s.tab, on && s.tabOn)}
       onClick={onSelect}
@@ -459,7 +477,8 @@ function SortableTab({ session, on, loading, onSelect, onClose, onMove }: { sess
       animate={{ opacity: isDragging ? 0.4 : 1, y: 0, transition: enter }}
       exit={{ opacity: 0, scale: 0.9, transition: exit }}
       transition={layoutSpring}
-      title={`${session.title}\n${tip}`}
+      title={`${session.title}
+${tip}`}
     >
       <span className={s.tabIcon} role="img" aria-label={tip}>
         {icon}
@@ -468,7 +487,7 @@ function SortableTab({ session, on, loading, onSelect, onClose, onMove }: { sess
       {/* 只给鼠标用；键盘按 Delete 关闭 */}
       <span
         className={s.tabClose}
-        title="关闭标签页"
+        title={tr`关闭标签页`}
         aria-hidden
         onPointerDown={(e) => e.stopPropagation() /* 点关闭不触发拖动 */}
         onClick={(e) => {
@@ -490,6 +509,8 @@ const shownTarget = new Set<string>();
 const revealActiveTab = (el: HTMLDivElement | null) => {
   el?.querySelector<HTMLElement>("[data-active-tab]")?.scrollIntoView({ block: "nearest" });
 };
+
+const NO_SELECTION: ReadonlySet<string> = new Set<string>();
 
 export function ParsePage() {
   const s = useStyles();
@@ -565,7 +586,7 @@ export function ParsePage() {
 
   const session = sessions.find((x) => x.id === activeId);
   const view: ViewMode = session ? (viewMap[session.id] ?? "cards") : "cards";
-  const selection = session ? (selMap[session.id] ?? new Set<string>()) : new Set<string>();
+  const selection = (session && selMap[session.id]) ?? NO_SELECTION;
   const loading = session ? loadingIds.has(session.id) : false;
   const all = useMemo(() => (session ? [...leaves(session)] : []), [session]);
   // 分页来源只显示当前页（勾选与建任务仍以整个会话为准）
@@ -694,41 +715,66 @@ export function ParsePage() {
       if (dlBtn.current && !reduce) flyToDownloads(dlBtn.current, items.slice(0, 5).map((i) => i.cover));
       setTimeout(pulse, reduce ? 0 : 520);
       const notes = [
-        report.reused?.length ? `${report.reused.length} 项沿用已有任务` : "",
-        report.replaced?.length ? `${report.replaced.length} 项按新选项重建` : "",
-        report.duplicates.length ? `${report.duplicates.length} 项与同批其他条目重复，已略过` : "",
+        report.reused?.length ? tr`${report.reused.length} 项沿用已有任务` : "",
+        report.replaced?.length ? tr`${report.replaced.length} 项按新选项重建` : "",
+        report.duplicates.length ? tr`${report.duplicates.length} 项与同批其他条目重复，已略过` : "",
       ].filter(Boolean);
       dispatchToast(
         <Toast>
           <ToastTitle
             action={
               <ToastTrigger>
-                <Link onClick={() => setPage("downloads")}>查看</Link>
+                <Link onClick={() => setPage("downloads")}>{tr`查看`}</Link>
               </ToastTrigger>
             }
           >
-            已加入下载队列：{report.tasks.length} 项
+            {tr`已加入下载队列：${report.tasks.length} 项`}
           </ToastTitle>
-          {notes.length > 0 && <ToastBody>{notes.join("；")}</ToastBody>}
+          {notes.length > 0 && <ToastBody>{notes.join(tr`；`)}</ToastBody>}
         </Toast>,
         { intent: "success", timeout: 3500 },
       );
     } catch (e) {
-      notify.error(e, "没有建立下载任务");
+      notify.error(e, tr`没有建立下载任务`);
     } finally {
       setCreating(false);
     }
   };
 
+  // 未登录时先确认；选了登录的，登录成功后接着下载，没登录就关掉登录对话框的当作取消
+  const [anonymous, setAnonymous] = useState<{ items: ParseItem[]; options: CreateOptions; waiting?: boolean } | null>(null);
+  const loggedIn = useApp((x) => x.auth?.logged_in);
+  const loginOpen = useUi((x) => x.loginOpen);
+  const confirmThenCommit = (items: ParseItem[], options: CreateOptions) => {
+    // 登录状态还没读到（undefined）时不拦：由服务器按实际账号给出画质
+    if (loggedIn === false && options.streams !== "none" && useUi.getState().confirmAnonymous) setAnonymous({ items, options });
+    else void commit(items, options);
+  };
+  // commit 每次渲染都不同；第一行保证只在等待登录时才改状态
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!anonymous?.waiting || loginOpen) return;
+    setAnonymous(null);
+    if (loggedIn) void commit(anonymous.items, anonymous.options);
+  });
+
   // 点"下载"：先弹出下载选项（2.x 的习惯；可以设为不再弹出）
   const download = () => {
     if (!selectedItems.length || creating) return;
     if (askOptions) setOptsOpen(true);
-    else void commit(selectedItems, DEFAULT_CREATE_OPTIONS);
+    else confirmThenCommit(selectedItems, DEFAULT_CREATE_OPTIONS);
   };
+  // 剪贴板里的链接解析完，直接弹出下载选项
+  const optionsFor = useParse((x) => x.optionsFor);
+  const setOptionsFor = useParse((x) => x.setOptionsFor);
+  useEffect(() => {
+    if (!optionsFor || optionsFor !== session?.id || loading) return;
+    setOptionsFor(null);
+    if (selectedItems.length) setOptsOpen(true);
+  }, [optionsFor, session, loading, selectedItems, setOptionsFor]);
   const afterOptions = (o: CreateOptions) => {
     setOptsOpen(false);
-    void commit(selectedItems, o);
+    confirmThenCommit(selectedItems, o);
   };
 
   // Ctrl+Enter 下载；解析中、任何对话框打开时不响应（下载选项与查重对话框自己处理这个快捷键）
@@ -744,11 +790,24 @@ export function ParsePage() {
     return () => removeEventListener("keydown", on);
   });
 
+  // 条目的右键菜单；"作为单个视频下载"立即按默认选项建任务，不弹下载选项（2.x 同样）
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  useEffect(() => setMenu(null), [activeId]);
+  const downloadSingle = (it: ParseItem) => confirmThenCommit([it], { ...DEFAULT_CREATE_OPTIONS, naming_rule: SINGLE_VIDEO_RULE });
+
   const chips = useOptionChips();
+  const retrySource = useParse((x) => x.retrySource);
+  // 批量解析时每个来源各有一行，失败原因与重试按钮在那一行里；只有一个来源时没有那一行，单独提示
+  const onlySource = session?.sources.length === 1 ? session.sources[0] : undefined;
+  const onlyFailed = onlySource?.state === "failed" ? onlySource : undefined;
+  // 互动视频要先读取剧情分支才有条目
+  const onlyBranch = onlySource?.interactive && !onlySource.interactive.count ? onlySource : undefined;
+  // 解析成功但一个条目也没有（例如还没有上架剧集的番剧、空的收藏夹）
+  const onlyEmpty = onlySource?.state === "loaded" && !onlyBranch && !onlySource.groups.some((g) => g.items.length) ? onlySource : undefined;
 
   return (
     <div className={s.root}>
-      <div className={s.tabs} role="tablist" aria-label="解析标签页">
+      <div className={s.tabs} role="tablist" aria-label={tr`解析标签页`}>
         <span aria-live="polite" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
           {tabAnnounce}
         </span>
@@ -756,7 +815,7 @@ export function ParsePage() {
           {/* 标签可以左右拖动调整顺序（按下后移动 6px 才开始拖，单击仍是切换标签） */}
           <DndContext
             sensors={tabSensors}
-            accessibility={zhDndA11y("这个标签页", (id) => `“${sessions.find((x) => x.id === id)?.title ?? ""}”标签页`, "按住鼠标左右拖动可以调整标签页的顺序；用键盘时按 Ctrl+Shift+左右方向键移动，按 Delete 关闭。")}
+            accessibility={zhDndA11y(tr`这个标签页`, (id) => tr`“${sessions.find((x) => x.id === id)?.title ?? ""}”标签页`, tr`按住鼠标左右拖动可以调整标签页的顺序；用键盘时按 Ctrl+Shift+左右方向键移动，按 Delete 关闭。`)}
             collisionDetection={closestCenter}
             measuring={{ droppable: { measure: (el) => getClientRect(el, { ignoreTransform: true }) } }}
             onDragStart={(e) => setDragTab(String(e.active.id))}
@@ -785,7 +844,7 @@ export function ParsePage() {
                       const to = sessions[i + d];
                       if (!to) return;
                       moveTab(x.id, to.id);
-                      setTabAnnounce(`“${x.title}”标签页移到了第 ${i + d + 1} 个，共 ${sessions.length} 个`);
+                      setTabAnnounce(tr`“${x.title}”标签页移到了第 ${i + d + 1} 个，共 ${sessions.length} 个`);
                       // 移动后焦点留在这个标签上，方便连续移动
                       setTimeout(() => document.querySelector<HTMLElement>(`[data-tab-id="${x.id}"]`)?.focus(), 0);
                     }}
@@ -812,8 +871,8 @@ export function ParsePage() {
                 animate={{ opacity: 1, y: 0, transition: enter }}
               >
                 <Add16Regular style={{ flexShrink: 0 }} />
-                <span className={s.tabTitle}>新标签页</span>
-                <span className={s.tabClose} title="关闭标签页" aria-hidden onClick={closeNewTab}>
+                <span className={s.tabTitle}>{tr`新标签页`}</span>
+                <span className={s.tabClose} title={tr`关闭标签页`} aria-hidden onClick={closeNewTab}>
                   <Dismiss12Regular />
                 </span>
                 <motion.span layoutId="tab-line" className={s.tabLine} transition={layoutSpring} />
@@ -828,7 +887,7 @@ export function ParsePage() {
               ) : null}
             </DragOverlay>
           </DndContext>
-          <Tooltip content="新建标签页" relationship="label">
+          <Tooltip content={tr`新建标签页`} relationship="label">
             <Button appearance="subtle" size="small" icon={<Add16Regular />} onClick={() => setActive("")} style={{ marginBottom: 4, flexShrink: 0 }} />
           </Tooltip>
         </LayoutGroup>
@@ -836,7 +895,7 @@ export function ParsePage() {
         {/* 标签菜单：标签变窄后标题看不全，这里列出全部标签；以及批量关闭 */}
         <Menu positioning={{ align: "end" }}>
           <MenuTrigger disableButtonEnhancement>
-            <Tooltip content="标签页菜单" relationship="label">
+            <Tooltip content={tr`标签页菜单`} relationship="label">
               <Button appearance="subtle" size="small" icon={<MoreHorizontal16Regular />} style={{ marginBottom: 4, flexShrink: 0 }} />
             </Tooltip>
           </MenuTrigger>
@@ -858,23 +917,23 @@ export function ParsePage() {
               </div>
               {sessions.length > 0 && <MenuDivider />}
               <MenuItem icon={<Add16Regular />} onClick={() => setActive("")}>
-                新建标签页
+                {tr`新建标签页`}
               </MenuItem>
               <MenuDivider />
               <MenuItem disabled={!sessions.length} onClick={() => (activeId ? close(activeId) : closeNewTab())}>
-                关闭当前标签页
+                {tr`关闭当前标签页`}
               </MenuItem>
               <MenuItem disabled={sessions.length < 2 || !activeId} onClick={() => closeTabs(sessions.filter((x) => x.id !== activeId).map((x) => x.id))}>
-                关闭其他标签页
+                {tr`关闭其他标签页`}
               </MenuItem>
               <MenuItem
                 disabled={!activeId || sessions.findIndex((x) => x.id === activeId) === sessions.length - 1}
                 onClick={() => closeTabs(sessions.slice(sessions.findIndex((x) => x.id === activeId) + 1).map((x) => x.id))}
               >
-                关闭右侧标签页
+                {tr`关闭右侧标签页`}
               </MenuItem>
               <MenuItem disabled={!sessions.length} onClick={() => closeTabs(sessions.map((x) => x.id))}>
-                关闭所有标签页
+                {tr`关闭所有标签页`}
               </MenuItem>
             </MenuList>
           </MenuPopover>
@@ -894,19 +953,19 @@ export function ParsePage() {
                 {/* 选择：快捷选择菜单；"用表达式选择…"打开对话框 */}
                 <Menu>
                   <MenuTrigger disableButtonEnhancement>
-                    <Tooltip content="选择" relationship="label">
+                    <Tooltip content={tr`选择`} relationship="label">
                       <Button size="small" appearance="subtle" icon={<SelectAllOn20Regular />} {...returnFocus} />
                     </Tooltip>
                   </MenuTrigger>
                   <MenuPopover>
                     <MenuList>
-                      <MenuItem onClick={selectAll}>全选</MenuItem>
-                      <MenuItem onClick={() => selectOnly("not-in-library")}>只选未下载</MenuItem>
-                      {session.sources.some((x) => x.linkKind === "bangumi") && <MenuItem onClick={() => selectOnly("main")}>只选正片</MenuItem>}
-                      <MenuItem onClick={invert}>反选</MenuItem>
-                      <MenuItem onClick={() => setSelection(session.id, new Set())}>全不选</MenuItem>
+                      <MenuItem onClick={selectAll}>{tr`全选`}</MenuItem>
+                      <MenuItem onClick={() => selectOnly("not-in-library")}>{tr`只选未下载`}</MenuItem>
+                      {session.sources.some((x) => x.linkKind === "bangumi") && <MenuItem onClick={() => selectOnly("main")}>{tr`只选正片`}</MenuItem>}
+                      <MenuItem onClick={invert}>{tr`反选`}</MenuItem>
+                      <MenuItem onClick={() => setSelection(session.id, new Set())}>{tr`全不选`}</MenuItem>
                       <MenuDivider />
-                      <MenuItem onClick={() => setExprOpen(true)}>用表达式选择…</MenuItem>
+                      <MenuItem onClick={() => setExprOpen(true)}>{tr`用表达式选择…`}</MenuItem>
                     </MenuList>
                   </MenuPopover>
                 </Menu>
@@ -920,7 +979,7 @@ export function ParsePage() {
                     setQuery(session.id, v);
                   }}
                   icon={<Filter20Regular />}
-                  label="筛选标题或序号"
+                  label={tr`筛选标题或序号`}
                   width={200}
                   buttonRef={filterBtn}
                 />
@@ -928,8 +987,8 @@ export function ParsePage() {
                   value={view}
                   onChange={switchView}
                   options={[
-                    { value: "cards", label: "卡片", icon: <Grid20Regular /> },
-                    { value: "tree", label: "列表", icon: <TextBulletListTree20Regular /> },
+                    { value: "cards", label: tr`卡片`, icon: <Grid20Regular /> },
+                    { value: "tree", label: tr`列表`, icon: <TextBulletListTree20Regular /> },
                   ]}
                 />
               </>
@@ -945,12 +1004,41 @@ export function ParsePage() {
               setExprOpen(false);
             }}
           />
+          {session.sources.length === 1 && <SourceSearch src={session.sources[0]} query={query} />}
           <div className={s.results}>
-            {noHit ? (
+            {onlyFailed ? (
+              <div className={s.viewLayer}>
+                <EmptyHint
+                  icon={<ErrorCircle24Regular />}
+                  text={onlyFailed.error ?? tr`解析失败`}
+                  action={
+                    <Button icon={<ArrowClockwise20Regular />} onClick={() => void retrySource(session.id, onlyFailed.id).catch((e: unknown) => notify.error(e, tr`重新解析失败`))}>
+                      {tr`重试`}
+                    </Button>
+                  }
+                />
+              </div>
+            ) : onlyBranch ? (
+              <div className={s.viewLayer}>
+                <InteractiveHint src={onlyBranch} sessionId={session.id} />
+              </div>
+            ) : onlyEmpty ? (
+              <div className={s.viewLayer}>
+                <EmptyHint
+                  icon={<DocumentDismiss24Regular />}
+                  text={tr`这个链接里没有可以下载的条目`}
+                  action={
+                    <Button icon={<ArrowClockwise20Regular />} onClick={() => void retrySource(session.id, onlyEmpty.id).catch((e: unknown) => notify.error(e, tr`重新解析失败`))}>
+                      {tr`重新解析`}
+                    </Button>
+                  }
+                />
+              </div>
+            ) : noHit ? (
               <div className={s.viewLayer}>
                 <EmptyHint
                   icon={<Filter24Regular />}
-                  text={`没有符合“${query}”的条目`}
+                  text={tr`没有符合“${query}”的条目`}
                   action={
                     <Button
                       onClick={() => {
@@ -959,7 +1047,7 @@ export function ParsePage() {
                         setTimeout(() => filterBtn.current?.focus(), 0);
                       }}
                     >
-                      清除筛选
+                      {tr`清除筛选`}
                     </Button>
                   }
                 />
@@ -968,11 +1056,11 @@ export function ParsePage() {
               <LayoutGroup id={`views-${session.id}`}>
                 {view === "cards" ? (
                   <motion.div key="cards" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1, transition: enter }}>
-                    <CardView session={shown!} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} flat={dir.flatCards} query={query} />
+                    <CardView session={shown!} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} flat={dir.flatCards} query={query} onMenu={setMenu} />
                   </motion.div>
                 ) : (
                   <motion.div key="tree" className={s.viewLayer} initial={{ opacity: morph ? 1 : 0 }} animate={{ opacity: 1, transition: enter }}>
-                    <TreeView session={shown!} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} query={query} />
+                    <TreeView session={shown!} selection={selection} onToggle={onToggle} onPick={onPick} onBox={onBox} focus={focus} morph={morph} overlayTitles={overlay} query={query} onMenu={setMenu} />
                   </motion.div>
                 )}
               </LayoutGroup>
@@ -983,17 +1071,20 @@ export function ParsePage() {
               <Pager key={session.sources[0].id} src={session.sources[0]} sessionId={session.id} />
             </div>
           )}
+          {onlySource?.interactive && !onlyFailed && !onlyBranch && onlySource.interactive.status !== "complete" && (
+            <div className={s.pagerBar}>
+              <InteractiveBar src={onlySource} sessionId={session.id} />
+            </div>
+          )}
           <div className={s.dock}>
             <div style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
               <Text weight="semibold">
-                已选{" "}
-                <motion.span key={selectedItems.length} initial={{ y: -6, opacity: 0 }} animate={{ y: 0, opacity: 1, transition: enter }} style={{ display: "inline-block" }}>
+                {tr`已选 `}<motion.span key={selectedItems.length} initial={{ y: -6, opacity: 0 }} animate={{ y: 0, opacity: 1, transition: enter }} style={{ display: "inline-block" }}>
                   {selectedItems.length}
-                </motion.span>{" "}
-                / {all.length} 项
+                </motion.span>{tr` / ${all.length} 项`}
               </Text>
             </div>
-            <Tooltip content="修改下载选项" relationship="description">
+            <Tooltip content={tr`修改下载选项`} relationship="description">
               <button className={s.chips} disabled={!selectedItems.length} onClick={() => setOptsOpen(true)} {...returnFocus}>
                 <Options20Regular style={{ flexShrink: 0, color: tokens.colorNeutralForeground3 }} />
                 <span className={s.chipRow}>
@@ -1006,9 +1097,22 @@ export function ParsePage() {
               </button>
             </Tooltip>
             <Button ref={dlBtn} appearance="primary" size="large" icon={<ArrowDownload20Filled />} disabled={!selectedItems.length || creating} onClick={download} style={{ flexShrink: 0 }} {...returnFocus}>
-              {selectedItems.length ? `下载 ${selectedItems.length} 项` : "下载"}<span className={s.kbd}>{mac ? "⌘↩" : "Ctrl+Enter"}</span>
+              {selectedItems.length ? tr`下载 ${selectedItems.length} 项` : tr`开始下载`}<span className={s.kbd}>{mac ? "⌘↩" : "Ctrl+Enter"}</span>
             </Button>
           </div>
+          <ItemMenu key={`menu-${session.id}`} session={session} target={menu} onClose={() => setMenu(null)} onDownloadSingle={downloadSingle} />
+          <AnonymousDownloadDialog
+            open={!!anonymous && !anonymous.waiting}
+            onCancel={() => setAnonymous(null)}
+            onContinue={() => {
+              setAnonymous(null);
+              if (anonymous) void commit(anonymous.items, anonymous.options);
+            }}
+            onLogin={() => {
+              setAnonymous((a) => a && { ...a, waiting: true });
+              useUi.getState().setLoginOpen(true);
+            }}
+          />
           <DownloadOptionsDialog
             open={optsOpen}
             session={session}

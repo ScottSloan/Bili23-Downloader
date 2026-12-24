@@ -6,6 +6,7 @@
  */
 import type { CoreError, TaskProgress, TaskState, TaskSummary } from "../core/types.gen";
 import { describeError } from "../core/errors";
+import { tr } from "../i18n";
 
 /** 界面上的状态：把 core 的 12 种状态归并成卡片能区分的几种 */
 export type TaskStatus =
@@ -37,11 +38,11 @@ const STATUS_OF: Record<TaskState, TaskStatus> = {
 };
 
 const CONTENT_LABEL: Record<TaskSummary["content_kind"], string> = {
-  ugc: "视频",
-  pgc: "番剧",
-  cheese: "课程",
-  lesson: "课程",
-  audio: "音频",
+  ugc: tr`视频`,
+  pgc: tr`番剧`,
+  cheese: tr`课程`,
+  lesson: tr`课程`,
+  audio: tr`音频`,
 };
 
 /** 查重问题（`outcome.question`，crates/app/src/pipeline.rs） */
@@ -73,6 +74,8 @@ export interface Task {
   /** 当前阶段的说明，例如"正在取流""正在合并" */
   stage?: string;
   error?: string;
+  /** 失败后会自动重试：重试的时刻与第几次（2.x 的重试倒计时） */
+  autoRetry?: { at: number; attempt: number };
   /** 完成但有警告时的说明 */
   warning?: string;
   /** 跳过的原因 */
@@ -83,14 +86,20 @@ export interface Task {
   finalPath?: string;
   /** 封面地址（B 站图床，建任务时的快照） */
   cover?: string;
+  /** UP 主（建任务时的快照） */
+  uploader?: string;
+  /** 时长（秒） */
+  duration?: number;
+  /** 页面地址（含 BV 号） */
+  url?: string;
   createdAt: number;
   completedAt?: number;
 }
 
 const STAGE_OF: Partial<Record<TaskState, string>> = {
-  resolving: "正在取流",
-  post_processing: "正在合并音视频",
-  registering: "正在登记到媒体库",
+  resolving: tr`正在取流`,
+  post_processing: tr`正在合并音视频`,
+  registering: tr`正在登记到媒体库`,
 };
 
 function obj(v: unknown): Record<string, unknown> | undefined {
@@ -103,12 +112,12 @@ function str(v: unknown): string | undefined {
 
 function warningText(v: unknown): string | undefined {
   if (!Array.isArray(v) || !v.length) return undefined;
-  const codes = v.map((w) => str(obj(w)?.code) ?? "").filter(Boolean);
-  return codes.length ? `完成，但有 ${v.length} 条警告（${codes.join("、")}）` : `完成，但有 ${v.length} 条警告`;
+  const texts = [...new Set(v.flatMap((w) => (str(obj(w)?.code) ? [describeError(w as CoreError)] : [])))];
+  return texts.length ? tr`完成，但有 ${v.length} 条警告：${texts.join(tr`；`)}` : tr`完成，但有 ${v.length} 条警告`;
 }
 
 const SKIP_TEXT: Record<string, string> = {
-  exists: "媒体库中已有，已跳过",
+  exists: tr`媒体库中已有，已跳过`,
 };
 
 export function taskOf(t: TaskSummary): Task {
@@ -134,12 +143,20 @@ export function taskOf(t: TaskSummary): Task {
     speed: 0,
     stage: STAGE_OF[t.state],
     error: err?.code ? describeError(err) : undefined,
+    // 时刻已过说明是上次运行留下的，不会再自动重试
+    autoRetry:
+      t.state === "failed" && typeof o.auto_retry_at_ms === "number" && o.auto_retry_at_ms > Date.now()
+        ? { at: o.auto_retry_at_ms, attempt: Number(o.attempt ?? 1) }
+        : undefined,
     warning: warningText(o.warnings),
-    skipReason: reason ? (SKIP_TEXT[str(reason.kind) ?? ""] ?? "已跳过") : t.state === "skipped" ? "已跳过" : undefined,
+    skipReason: reason ? (SKIP_TEXT[str(reason.kind) ?? ""] ?? tr`已跳过`) : t.state === "skipped" ? tr`已跳过` : undefined,
     question: t.state === "awaiting_decision" ? (obj(o.question) as DedupQuestion | undefined) : undefined,
     interrupted: o.interrupted === true || undefined,
     finalPath: t.final_path ?? undefined,
     cover: t.cover ?? undefined,
+    uploader: t.uploader ?? undefined,
+    duration: t.duration ?? undefined,
+    url: t.url?.replace(/^http:/, "https:"),
     createdAt: t.created_at_ms,
     completedAt: t.completed_at_ms ?? undefined,
   };

@@ -191,6 +191,17 @@ jobs:
           }
           if ($failed) { throw "随包 FFmpeg 或许可文件核对未通过" }
 
+      # 启动自检（P5-33）：真正启动一次便携版（与安装包是同一个 exe），检查 WebView、数据库、凭据库与随包 FFmpeg
+      - name: 启动自检
+        run: |
+          $report = "$env:RUNNER_TEMP/self-check.json"
+          $p = Start-Process "portable/Bili23-Downloader-Next/Bili23 Downloader Next.exe" -ArgumentList "--self-check", "`"$report`"" -PassThru
+          $done = $p.WaitForExit(120000)
+          if (Test-Path $report) { Get-Content $report -Raw }
+          if (-not $done) { $p.Kill(); throw "启动自检超时" }
+          if ($p.ExitCode -ne 0) { throw "启动自检未通过" }
+          "Bili23-Downloader-Next_${env:VERSION}_windows_x64_portable.zip`tself-check`tok" | Add-Content dist/verification.tsv
+
       - name: 上传产物
         if: always()
         uses: actions/upload-artifact@v7
@@ -408,6 +419,18 @@ jobs:
           spctl --assess --type execute --verbose=4 "$RUNNER_TEMP/$APP_NAME" 2>&1 | tee "$RUNNER_TEMP/gatekeeper.txt"
           grep -q "source=Notarized Developer ID" "$RUNNER_TEMP/gatekeeper.txt"
           printf '%s\tgatekeeper\taccepted (Notarized Developer ID)\n' "$DMG" >> dist/verification.tsv
+          echo "APP_PATH=$RUNNER_TEMP/$APP_NAME" >> "$GITHUB_ENV"
+
+      # 启动自检（P5-33）。先去掉 quarantine：首次打开的确认框没有人点
+      - name: 启动自检
+        run: |
+          xattr -dr com.apple.quarantine "$APP_PATH"
+          EXE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Contents/Info.plist")"
+          status=0
+          "$APP_PATH/Contents/MacOS/$EXE" --self-check "$RUNNER_TEMP/self-check.json" || status=$?
+          cat "$RUNNER_TEMP/self-check.json"
+          [ "$status" = 0 ]
+          printf '%s\tself-check\tok\n' "$DMG" >> dist/verification.tsv
 
       - name: 清理签名材料
         if: always()
@@ -451,7 +474,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev \
-            musl-tools libfuse2 file rpm2cpio cpio
+            musl-tools libfuse2 file rpm2cpio cpio \
+            xvfb dbus-x11 gnome-keyring
 
       - name: 安装工具链
         run: |
@@ -551,6 +575,17 @@ jobs:
             printf '%s\tffmpeg\t%s\n' "$name" "$line" >> dist/verification.tsv
           done
           [ "$failed" = 0 ]
+
+      # 启动自检（P5-33）：用 deb 解开的目录，在虚拟显示器与临时的 D-Bus 会话中运行；凭据库要先解锁一个空密码的钥匙串
+      - name: 启动自检
+        run: |
+          export REPORT="$RUNNER_TEMP/self-check.json" APP="$RUNNER_TEMP/extracted/deb/usr/bin/bili23-gui"
+          status=0
+          xvfb-run -a dbus-run-session -- bash -c \
+            'printf "\n" | gnome-keyring-daemon --unlock --components=secrets > /dev/null; "$APP" --self-check "$REPORT"' || status=$?
+          cat "$REPORT"
+          [ "$status" = 0 ]
+          printf '%s\tself-check\tok\n' "Bili23-Downloader-Next_${VERSION}_linux_${{ matrix.arch }}.deb" >> dist/verification.tsv
 
       - name: 上传产物
         if: always()

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- 菜单栏显示的名称（ADR-002 §1）；Dock 与启动台仍用 productName -->
+  <key>CFBundleName</key>
+  <string>Bili23 Downloader</string>
+  <key>CFBundleDisplayName</key>
+  <string>Bili23 Downloader Next</string>
+</dict>
+</plist>

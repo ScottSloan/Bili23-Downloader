@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bili23_domain::{
-    CheckStatus, CoreError, DoctorCheck, DoctorReport, ErrorCode, PathsView, UpdateInfo,
-    VersionInfo,
+    CheckStatus, CoreError, DoctorCheck, DoctorReport, ErrorCode, LegacyInstall, PathsView,
+    UpdateInfo, VersionInfo,
 };
 use serde_json::{Map, Value, json};
 
@@ -30,7 +30,7 @@ fn check(id: &str, status: CheckStatus, detail: Value, error: Option<CoreError>)
 }
 
 /// 目录可写：建目录，写入并删除一个探测文件。
-fn dir_writable(dir: &Path) -> Result<(), CoreError> {
+pub(crate) fn dir_writable(dir: &Path) -> Result<(), CoreError> {
     let io = |e: &std::io::Error, p: &Path| {
         let code = if e.kind() == std::io::ErrorKind::PermissionDenied {
             ErrorCode::IoPermission
@@ -55,18 +55,38 @@ fn mode_name(m: bili23_platform::paths::Mode) -> &'static str {
     }
 }
 
+fn paths_view(p: &bili23_platform::paths::AppPaths) -> PathsView {
+    let s = |x: &PathBuf| x.to_string_lossy().into_owned();
+    PathsView {
+        config: s(&p.config),
+        data: s(&p.data),
+        cache: s(&p.cache),
+        logs: s(&p.logs),
+        mode: mode_name(p.mode).to_owned(),
+    }
+}
+
 impl App {
     /// 四个根目录（ADR-002）。
     pub fn paths(&self) -> PathsView {
-        let p = &self.inner.paths;
-        let s = |x: &PathBuf| x.to_string_lossy().into_owned();
-        PathsView {
-            config: s(&p.config),
-            data: s(&p.data),
-            cache: s(&p.cache),
-            logs: s(&p.logs),
-            mode: mode_name(p.mode).to_owned(),
-        }
+        paths_view(&self.inner.paths)
+    }
+
+    /// 不受 `--data-dir`、环境变量与便携模式影响的系统默认目录；取不到系统目录时为 `None`。
+    /// 启动自检用它确认与 Tauri 的 path API 一致（ADR-002 §2）。
+    pub fn system_paths() -> Option<PathsView> {
+        use bili23_platform::paths::{BaseDirs, Os, Overrides, compute};
+        Some(paths_view(&compute(
+            Os::current(),
+            &BaseDirs::system()?,
+            &Overrides::default(),
+        )))
+    }
+
+    /// 当前的界面语言：配置里指定的，否则按系统语言。
+    pub fn language(&self) -> bili23_domain::Lang {
+        let system = || bili23_domain::Lang::from_locale(&self.inner.locale);
+        self.config().ui.language.chosen().unwrap_or_else(system)
     }
 
     /// 日志目录（日志初始化用）。
@@ -83,6 +103,31 @@ impl App {
         }
     }
 
+    /// `system.legacy_install`：已安装的 1.x / 2.x（ADR-002 第 4 节）。Windows 由安装程序检测，这里总是 `None`。
+    pub async fn system_legacy_install(&self) -> Option<LegacyInstall> {
+        tokio::task::spawn_blocking(bili23_platform::legacy::detect)
+            .await
+            .unwrap_or_default()
+    }
+
+    /// `system.legacy_trash`：把检测到的旧版移到废纸篓，不碰它的数据。要先由用户确认。
+    ///
+    /// # Errors
+    ///
+    /// 没有可以移走的旧版（`IO_NOT_FOUND`）；移动失败（`IO_TRASH_UNSUPPORTED`）。
+    pub async fn system_legacy_trash(&self) -> Result<(), CoreError> {
+        // 重新检测一次，不接受调用方给出的路径
+        let path = self
+            .system_legacy_install()
+            .await
+            .filter(|l| l.can_trash)
+            .and_then(|l| l.path)
+            .ok_or_else(|| CoreError::new(ErrorCode::IoNotFound, "no legacy app to remove"))?;
+        tokio::task::spawn_blocking(move || bili23_platform::trash::trash(Path::new(&path)))
+            .await
+            .map_err(|e| CoreError::new(ErrorCode::Internal, e.to_string()))?
+    }
+
     /// `system.check_update`（ADR-005 §4、R2 U1）：问一次 verhub。自动检查（`manual == false`）时命中
     /// `update.skipped_version` 的结果标为 `skipped`，手动检查时忽略跳过的版本。请求不带 B 站 Cookie。
     ///
@@ -96,7 +141,7 @@ impl App {
             current_version: version.to_owned(),
             comparable_version: bili23_api::update::comparable_version(version),
             include_preview: cfg.update.include_prerelease,
-            locale: bili23_api::update::verhub_locale(&self.inner.locale),
+            locale: bili23_api::update::verhub_locale(self.language().tag()),
             app_identifier: format!("Bili23-Downloader/{version}"),
         };
         let transport = self.update_transport()?;

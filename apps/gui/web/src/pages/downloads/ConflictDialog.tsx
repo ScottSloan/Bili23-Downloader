@@ -7,11 +7,12 @@ import { useState } from "react";
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Link, Option, tokens } from "@fluentui/react-components";
 import type { ConflictDecision, DedupAction } from "../../core/types.gen";
 import type { Task } from "../../model/task";
-import { DEDUP_ACTION_LABEL, DEDUP_CASES, dedupCaseOf, type DedupCaseDef } from "../../model/dedup";
+import { DEDUP_ACTION_LABEL, type DedupCaseDef, useDedupCases } from "../../model/dedup";
 import { useConfig } from "../../store";
 import { useSurfaceMotion } from "../../theme/context";
 import { useNotify } from "../../components/notify";
 import { CONTROL_WIDTH_WIDE, OptionGroup, OptionRow, fitListbox } from "../../components/OptionList";
+import { tr } from "../../i18n";
 
 /** 先列出的条目数，其余的点"展开"再看 */
 const PREVIEW = 3;
@@ -28,7 +29,7 @@ function CaseItems({ items }: { items: Task[] }) {
       </ul>
       {more > 0 && (
         <Link onClick={() => setOpen(!open)} aria-expanded={open} style={{ justifySelf: "start", marginLeft: 20, fontSize: 12 }}>
-          {open ? "收起" : `展开其余 ${more} 项`}
+          {open ? tr`收起` : tr`展开其余 ${more} 项`}
         </Link>
       )}
     </>
@@ -45,8 +46,9 @@ export function ConflictDialog({ tasks, onClose, onResolve }: { tasks: Task[]; o
   const [choice, setChoice] = useState<Record<string, DedupAction>>({});
   const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState(false);
-  const groups = DEDUP_CASES.map((c) => ({ c, items: tasks.filter((t) => dedupCaseOf(t.question?.case)?.code === c.code) })).filter((g) => g.items.length);
-  const value = (c: DedupCaseDef) => choice[c.code] ?? answers(c)[0];
+  const cases = useDedupCases();
+  const groups = cases.map((c) => ({ c, items: tasks.filter((t) => t.question?.case === c.case) })).filter((g) => g.items.length);
+  const value = (c: DedupCaseDef) => choice[c.case] ?? answers(c)[0];
 
   const confirm = async () => {
     setBusy(true);
@@ -56,7 +58,7 @@ export function ConflictDialog({ tasks, onClose, onResolve }: { tasks: Task[]; o
       if (remember) for (const { c } of groups) await setConfig(`library.dedup.${c.key}`, value(c));
       onClose();
     } catch (e) {
-      notify.error(e, "没有完成处理");
+      notify.error(e, tr`没有完成处理`);
     } finally {
       setBusy(false);
     }
@@ -66,20 +68,20 @@ export function ConflictDialog({ tasks, onClose, onResolve }: { tasks: Task[]; o
     <Dialog open onOpenChange={(_, d) => !d.open && onClose()} {...surfaceMotion}>
       <DialogSurface style={{ maxWidth: 600 }}>
         <DialogBody style={{ maxHeight: "calc(100vh - 88px)" }}>
-          <DialogTitle>有 {tasks.length} 项可能已经下载过</DialogTitle>
+          <DialogTitle>{tr`有 ${tasks.length} 项可能已经下载过`}</DialogTitle>
           <DialogContent>
             <OptionGroup>
               {groups.map(({ c, items }) => (
                 <OptionRow
-                  key={c.code}
-                  label={`${c.label}（${items.length}）`}
+                  key={c.case}
+                  label={tr`${c.label}（${items.length}）`}
                   desc={c.desc}
                   control={
                     <Dropdown
                       {...fitListbox}
                       value={DEDUP_ACTION_LABEL[value(c)]}
                       selectedOptions={[value(c)]}
-                      onOptionSelect={(_, d) => d.optionValue && setChoice({ ...choice, [c.code]: d.optionValue as DedupAction })}
+                      onOptionSelect={(_, d) => d.optionValue && setChoice({ ...choice, [c.case]: d.optionValue as DedupAction })}
                       style={{ minWidth: 0, width: CONTROL_WIDTH_WIDE }}
                     >
                       {answers(c).map((a) => (
@@ -95,13 +97,13 @@ export function ConflictDialog({ tasks, onClose, onResolve }: { tasks: Task[]; o
             </OptionGroup>
           </DialogContent>
           <DialogActions fluid position="start" style={{ gridColumn: "1 / -1", width: "100%", justifyContent: "space-between", alignItems: "center" }}>
-            <Checkbox label="以后都这样处理" checked={remember} onChange={(_, d) => setRemember(!!d.checked)} style={{ marginLeft: -8 }} />
+            <Checkbox label={tr`以后都这样处理`} checked={remember} onChange={(_, d) => setRemember(!!d.checked)} style={{ marginLeft: -8 }} />
             <span style={{ display: "flex", gap: 8 }}>
               <Button appearance="secondary" onClick={onClose}>
-                稍后处理
+                {tr`稍后处理`}
               </Button>
               <Button appearance="primary" disabled={busy || !groups.length} onClick={() => void confirm()}>
-                确定
+                {tr`确定`}
               </Button>
             </span>
           </DialogActions>

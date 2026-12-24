@@ -1,6 +1,7 @@
 //! 格式化器的类型检查与执行（草案 02 §3）。格式化器按书写顺序执行；类型不匹配在保存时就报错（见 `validate`）。
 
 use jiff::tz::{Offset, TimeZone};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::ast::{Formatter, TzSpec};
@@ -8,7 +9,7 @@ use crate::sanitize::is_forbidden;
 use crate::value::{Value, VarType};
 
 /// 格式化器链的错误（稳定代码）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FormatErrorKind {
     /// 格式化器不适用于当前值的类型

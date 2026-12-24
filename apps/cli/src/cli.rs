@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 
+use bili23_domain::Lang;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// Bili23 Downloader 3.x 命令行（预览版）
@@ -80,6 +81,46 @@ pub struct Global {
         hide_short_help = true
     )]
     pub proxy: Option<String>,
+    /// 界面语言：zh-CN、zh-TW、en-US，或 auto（按配置与系统语言）；优先于 BILI23_LANG 与配置 ui.language
+    #[arg(
+        long,
+        global = true,
+        value_enum,
+        value_name = "LANG",
+        ignore_case = true,
+        hide_possible_values = true,
+        help_heading = "全局选项",
+        hide_short_help = true
+    )]
+    pub lang: Option<LangArg>,
+}
+
+/// `--lang` 的取值。解析参数之前就由 [`crate::i18n::detect`] 读出，这里只负责校验与帮助。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum LangArg {
+    /// 按配置与系统语言
+    Auto,
+    /// 简体中文
+    #[value(name = "zh-CN")]
+    ZhCn,
+    /// 繁体中文
+    #[value(name = "zh-TW")]
+    ZhTw,
+    /// English
+    #[value(name = "en-US")]
+    EnUs,
+}
+
+impl LangArg {
+    /// 指定的语言；`auto` 为 `None`。
+    pub fn chosen(self) -> Option<Lang> {
+        match self {
+            Self::Auto => None,
+            Self::ZhCn => Some(Lang::ZhCn),
+            Self::ZhTw => Some(Lang::ZhTw),
+            Self::EnUs => Some(Lang::EnUs),
+        }
+    }
 }
 
 impl Global {
@@ -123,6 +164,9 @@ pub enum Cmd {
         /// 跳过联网的诊断项（连通性、检查更新）
         #[arg(long)]
         offline: bool,
+        /// 把诊断结果、设置与最近的日志写成一个 zip（已去掉登录信息），反馈问题时附上
+        #[arg(long, value_name = "FILE")]
+        bundle: Option<PathBuf>,
     },
     /// 显示版本
     Version {
@@ -299,6 +343,9 @@ pub struct DownloadArgs {
     /// 下载字幕：srt、ass、lrc、txt、json；不写格式时按配置 extras.subtitle_format
     #[arg(long, visible_alias = "subtitle", value_name = "FORMAT", num_args = 0..=1, default_missing_value = "")]
     pub subtitles: Option<String>,
+    /// 只要这些语言的字幕，逗号分隔，例如 zh-CN,ai-zh（同时打开 --subtitles）；不给时按配置 extras.subtitle_languages
+    #[arg(long, value_name = "LANGS", value_delimiter = ',')]
+    pub subtitle_langs: Vec<String>,
     /// 另存封面：jpg、png、webp、avif；不写格式时按配置 extras.cover_format
     #[arg(long, value_name = "FORMAT", num_args = 0..=1, default_missing_value = "")]
     pub cover: Option<String>,
@@ -311,6 +358,9 @@ pub struct DownloadArgs {
     /// 嵌入章节
     #[arg(long)]
     pub chapters: bool,
+    /// 不合并视频与音频，各存一个文件；不给时按配置 postprocess.merge
+    #[arg(long)]
+    pub no_merge: bool,
 }
 
 /// `task` 子命令。
@@ -395,11 +445,24 @@ pub enum ConfigCmd {
     Schema,
     /// 配置文件与各目录的位置
     Path,
+    /// 列出命名规则可以用的变量（名称、示例值、可用的内容类型）
+    NamingVariables,
     /// 导出配置（不含任何凭据）
     Export {
         /// 写到文件；省略时输出到标准输出
         #[arg(short, long, value_name = "FILE")]
         output: Option<PathBuf>,
+    },
+    /// 导入配置（替换现有配置，先备份；代理用户名与密码不受影响）
+    Import {
+        /// `config export` 导出的文件；`-` 表示标准输入
+        file: PathBuf,
+    },
+    /// 设置手动代理的密码：从标准输入读一行，存进系统凭据库
+    ProxyPassword {
+        /// 清除已保存的密码
+        #[arg(long)]
+        clear: bool,
     },
 }
 

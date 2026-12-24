@@ -12,8 +12,8 @@ use serde::Serialize;
 
 use crate::cli::{DownloadArgs, OnExists, StreamsArg};
 use crate::ctx::Ctx;
-use crate::exit;
 use crate::wait::{self, BatchReport};
+use crate::{exit, t};
 
 /// `download --dry-run` 的一项（CLI 契约）。
 #[derive(Debug, Serialize)]
@@ -139,8 +139,9 @@ pub(crate) fn extras_override(
     let on = |b: bool| b.then_some(true);
     let o = ExtrasOverride {
         danmaku_formats: danmaku,
-        subtitles: on(a.subtitles.is_some()),
+        subtitles: on(a.subtitles.is_some() || !a.subtitle_langs.is_empty()),
         subtitle_format,
+        subtitle_languages: (!a.subtitle_langs.is_empty()).then(|| a.subtitle_langs.clone()),
         cover: on(a.cover.is_some()),
         cover_format,
         nfo: on(a.nfo),
@@ -208,7 +209,11 @@ async fn dry_run(ctx: &Ctx, app: &App, s: SessionId, nodes: &[NodeId]) -> Result
                 it.source_key.as_deref().unwrap_or("")
             ));
         }
-        c.note(&format!("共 {} 个条目（--dry-run，未建任务）", items.len()));
+        c.note(&t!(
+            c.lang,
+            "共 {0} 个条目（--dry-run，未建任务）",
+            items.len()
+        ));
     });
     Ok(exit::OK)
 }
@@ -249,37 +254,43 @@ async fn hint_if_anonymous(ctx: &Ctx, app: &App, streams: Option<StreamSelection
         return;
     }
     if app.login_status().await.is_ok_and(|s| !s.logged_in) {
-        ctx.note(
-            "提示：未登录（或登录已失效），只能下载未登录可看的画质（通常最高 480P）；用 `bili23 login qr` 登录后再下载可以拿到更高画质",
-        );
+        ctx.note(t!(
+            ctx.lang,
+            "提示：未登录（或登录已失效），只能下载未登录可看的画质（通常最高 480P）；用 `bili23 login qr` 登录后再下载可以拿到更高画质"
+        ));
     }
 }
 
 /// 建任务之后的提示：新建、替换、续传各几个（B7：新建 0 个时不说"保存到"）。
 fn announce(ctx: &Ctx, created: &bili23_domain::CreateReport, output_dir: &std::path::Path) {
     if !created.duplicates.is_empty() {
-        ctx.note(&format!(
-            "{} 个条目重复，只下载一次",
+        ctx.note(&t!(
+            ctx.lang,
+            "{0} 个条目重复，只下载一次",
             created.duplicates.len()
         ));
     }
     // 先说删掉了什么，再说新建了什么（复测反馈：反过来读不顺）
     if !created.replaced.is_empty() {
-        ctx.note(&format!(
-            "{} 个条目原有没有结束的任务，但这次的选项（输出目录、画质、编码、附加内容等）不同：已删除旧任务",
+        ctx.note(&t!(
+            ctx.lang,
+            "{0} 个条目原有没有结束的任务，但这次的选项（输出目录、画质、编码、附加内容等）不同：已删除旧任务",
             created.replaced.len()
         ));
     }
     let fresh = created.tasks.len() - created.reused.len();
     if fresh > 0 {
-        ctx.note(&format!(
-            "新建 {fresh} 个任务，保存到 {}",
+        ctx.note(&t!(
+            ctx.lang,
+            "新建 {0} 个任务，保存到 {1}",
+            fresh,
             output_dir.display()
         ));
     }
     if !created.reused.is_empty() {
-        ctx.note(&format!(
-            "接着运行 {} 个没有结束的任务（选项与这次相同，从断点继续）",
+        ctx.note(&t!(
+            ctx.lang,
+            "接着运行 {0} 个没有结束的任务（选项与这次相同，从断点继续）",
             created.reused.len()
         ));
     }
@@ -354,6 +365,7 @@ pub async fn run(ctx: &mut Ctx, mut a: DownloadArgs) -> Result<u8, CoreError> {
         preference,
         streams,
         dedup,
+        merge: a.no_merge.then_some(false),
         non_interactive: !ctx.interactive(),
         ..CreateOptions::default()
     };
@@ -372,9 +384,10 @@ pub async fn run(ctx: &mut Ctx, mut a: DownloadArgs) -> Result<u8, CoreError> {
     };
     ctx.result(&report, |c| wait::print_report(c, &report.batch));
     if code == exit::EXISTS {
-        ctx.note(
-            "提示：查重按条目、不分输出目录。另存一份：--on-exists keep_both；用新的替换旧的：--on-exists replace",
-        );
+        ctx.note(t!(
+            ctx.lang,
+            "提示：查重按条目、不分输出目录。另存一份：--on-exists keep_both；用新的替换旧的：--on-exists replace"
+        ));
     }
     Ok(code)
 }
@@ -488,6 +501,15 @@ mod tests {
         assert_eq!(o.danmaku_formats, Some(vec!["xml".into()]));
         assert_eq!((o.subtitles, o.subtitle_format), (Some(true), None));
         assert_eq!((o.cover, o.cover_format), (Some(true), None));
+        // 只写语言也会打开字幕
+        let o = parse(&["--subtitle-langs", "zh-CN,ai-zh"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(o.subtitles, Some(true));
+        assert_eq!(
+            o.subtitle_languages,
+            Some(vec!["zh-CN".into(), "ai-zh".into()])
+        );
         for (flag, v) in [
             ("--danmaku", "srt"),
             ("--subtitles", "vtt"),
@@ -495,7 +517,10 @@ mod tests {
         ] {
             let e = parse(&[flag, v]).unwrap_err();
             assert_eq!(e.code, ErrorCode::ArgInvalid);
-            assert_eq!(crate::msg::message(&e), format!("参数无效：{flag} {v}"));
+            assert_eq!(
+                crate::msg::message(bili23_domain::Lang::ZhCn, &e),
+                format!("参数无效：{flag} {v}")
+            );
         }
     }
 }

@@ -31,6 +31,14 @@ function scheduleWrite() {
   }, 300);
 }
 
+/** 立即写盘（程序马上要退出时） */
+export async function flushUiPrefs(): Promise<void> {
+  if (!inTauri) return;
+  const data = await all();
+  clearTimeout(timer);
+  await uiPrefs.save(data).catch((e) => console.warn("保存 ui.json 失败", e));
+}
+
 const tauriStorage: StateStorage = {
   getItem: async (name) => {
     const v = (await all())[name];

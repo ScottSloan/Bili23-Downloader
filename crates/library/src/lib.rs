@@ -900,7 +900,8 @@ impl Library {
                 let mut stmt = conn
                     .prepare(
                         "SELECT r.root_id, r.path, r.label, r.last_reachable_at, r.path_history,
-                                (SELECT COUNT(*) FROM files f WHERE f.root_id = r.root_id)
+                                (SELECT COUNT(*) FROM files f WHERE f.root_id = r.root_id),
+                                r.reachable
                          FROM roots r ORDER BY r.root_id",
                     )
                     .map_err(|e| err(&e))?;
@@ -911,6 +912,7 @@ impl Library {
                         root_id: r.get(0)?,
                         path: r.get(1)?,
                         label: r.get(2)?,
+                        reachable: r.get(6)?,
                         last_reachable_at_ms: r.get(3)?,
                         path_history: hist.into_iter().map(|h| h.path).collect(),
                         file_count: u64_of(r.get(5)?),

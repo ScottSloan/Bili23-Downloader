@@ -1,9 +1,12 @@
 //! `system.*`、宿主状态、界面偏好与二维码。
 
-use bili23_domain::{CoreError, DoctorReport, PathsView, UpdateInfo, VersionInfo};
+use bili23_domain::{
+    CoreError, DiagnosticsBundle, DoctorReport, ErrorCode, PathsView, UpdateInfo, VersionInfo,
+};
 use serde::Serialize;
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt as _;
 
 use super::CmdResult;
 use crate::prefs;
@@ -32,6 +35,8 @@ pub enum EngineStatus {
 /// 宿主状态：启动是否成功、任务服务是否在运行、是否处于风控暂停。
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct AppStatus {
+    /// 界面语言：`zh-CN`、`zh-TW` 或 `en-US`（core 没有启动时按系统语言）
+    pub language: String,
     /// `App::start` 失败时的错误；有值时其余命令都不可用
     pub start_error: Option<CoreError>,
     /// 任务服务
@@ -46,13 +51,19 @@ pub struct AppStatus {
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn app_status(core: State<'_, Core>) -> AppStatus {
+    core.mark_frontend_ready();
     let (engine, engine_error) = match core.engine() {
         EngineState::Starting => (EngineStatus::Starting, None),
         EngineState::Running => (EngineStatus::Running, None),
         EngineState::Failed(e) => (EngineStatus::Failed, Some(e)),
     };
     let app = core.app().ok();
+    let language = app.map_or_else(
+        || bili23_app::startup_language(None),
+        bili23_app::App::language,
+    );
     AppStatus {
+        language: language.tag().to_owned(),
         start_error: core.start_error(),
         engine,
         engine_error,
@@ -96,6 +107,38 @@ pub fn system_paths(core: State<'_, Core>) -> CmdResult<PathsView> {
     Ok(core.app()?.paths())
 }
 
+/// 可以从界面打开的文件夹。
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Folder {
+    /// 默认保存位置
+    Downloads,
+    /// 日志目录
+    Logs,
+    /// 配置目录
+    Config,
+}
+
+/// 用系统的文件管理器打开文件夹。路径由 core 给出，不接受前端传来的路径，
+/// 因此不必给网页放开 `opener:allow-open-path`（它按路径范围放行，放开就等于能运行任意文件）。
+#[tauri::command(rename_all = "snake_case")]
+pub fn open_folder(app: AppHandle, core: State<'_, Core>, folder: Folder) -> CmdResult<()> {
+    let app_core = core.app()?;
+    let path = match folder {
+        Folder::Downloads => app_core
+            .default_output_dir()
+            .ok_or_else(|| internal("no default output directory"))?,
+        Folder::Logs => app_core.paths().logs.into(),
+        Folder::Config => app_core.paths().config.into(),
+    };
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| {
+            CoreError::new(ErrorCode::IoNotFound, e.to_string())
+                .with("path", path.display().to_string())
+        })
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn system_check_update(core: State<'_, Core>, manual: bool) -> CmdResult<UpdateInfo> {
     core.app()?.system_check_update(manual).await
@@ -104,6 +147,15 @@ pub async fn system_check_update(core: State<'_, Core>, manual: bool) -> CmdResu
 #[tauri::command(rename_all = "snake_case")]
 pub async fn system_doctor(core: State<'_, Core>, offline: bool) -> CmdResult<DoctorReport> {
     Ok(core.app()?.system_doctor(offline).await)
+}
+
+/// 导出脱敏诊断包到 `path`（zip）；保存到哪里由前端经文件对话框决定。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn system_doctor_bundle(
+    core: State<'_, Core>,
+    path: std::path::PathBuf,
+) -> CmdResult<DiagnosticsBundle> {
+    core.app()?.system_doctor_bundle(path, false).await
 }
 
 #[tauri::command(rename_all = "snake_case")]

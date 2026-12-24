@@ -4,8 +4,8 @@
 //! （2.x `episode/audio.py:116-139` 只设 `AUDIO_BIT`）。
 
 use bili23_domain::{
-    AudioRef, ContentKind, CoreError, LinkKind, NodeKind, ParsedGroup, ParsedItem, ParsedNode,
-    ParsedSource, SourceKind, Uploader,
+    AudioRef, ContentKind, CoreError, ErrorCode, LinkKind, NodeKind, ParsedGroup, ParsedItem,
+    ParsedNode, ParsedSource, SourceKind, Uploader,
 };
 use serde_json::Value;
 
@@ -65,7 +65,8 @@ async fn menu_songs(api: &ApiClient, sid: u64) -> Result<Vec<Value>, CoreError> 
                     .param("pn", pn.to_string())
                     .param("ps", MENU_PAGE_SIZE.to_string()),
             )
-            .await?;
+            .await
+            .map_err(menu_gone)?;
         let data = v
             .get("data")
             .filter(|d| d.is_object())
@@ -77,6 +78,16 @@ async fn menu_songs(api: &ApiClient, sid: u64) -> Result<Vec<Value>, CoreError> 
         }
         pn += 1;
     }
+}
+
+/// 曲目接口直接回 HTTP 404 时按"不存在或已下架"报错。
+///
+/// 2026-12-23 实测：网页端已经停用歌单，热门榜上的歌单也是这样，网页自己显示"音频不见了"。
+fn menu_gone(e: CoreError) -> CoreError {
+    if e.code == ErrorCode::NetHttpStatus && e.dev_message == "http 404" {
+        return CoreError::new(ErrorCode::ResNotFound, "audio menu: http 404");
+    }
+    e
 }
 
 /// 是否还有下一页：优先看 `pageCount`，没有时按 `totalSize` 推算；本页为空或到达上限时停止。
@@ -213,6 +224,19 @@ mod tests {
         assert!(parse(&a, &AudioRef::Menu(5)).await.is_err());
         let (a, _) = api(&[json!({"code": 0, "data": {"data": []}}), json!({"code": 0})]);
         assert!(parse(&a, &AudioRef::Menu(5)).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn retired_menu_is_not_found() {
+        let mut gone = WireResponse::ok(Payload::Text("<!DOCTYPE HTML>".to_owned()));
+        gone.status = 404;
+        let api = ApiClient::new(
+            Scripted::new(vec![Ok(gone)]),
+            Arc::new(CookieStore::new()),
+            ProxyMode::Disabled,
+        );
+        let e = parse(&api, &AudioRef::Menu(5)).await.unwrap_err();
+        assert_eq!(e.code, ErrorCode::ResNotFound);
     }
 
     #[test]

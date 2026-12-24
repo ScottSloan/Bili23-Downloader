@@ -1,9 +1,9 @@
 //! ID 的生成（ADR-006 §3；P1 清单 Q6：domain 只定义类型，生成在 app 中完成）。
 //!
-//! - 会话、来源、长操作、登录尝试、任务：UUIDv7（按时间有序）；
+//! - 会话、来源、长操作、登录尝试、任务、通知：UUIDv7（按时间有序）；
 //! - 节点：稳定哈希（草案 01 §3.3），同一条目在刷新、翻页、展开后 ID 不变。
 
-use bili23_domain::{LoginId, NodeId, OperationId, SessionId, SourceId, TaskId};
+use bili23_domain::{LoginId, NodeId, NoticeId, OperationId, SessionId, SourceId, TaskId};
 use sha2::Digest as _;
 use uuid::Uuid;
 
@@ -25,6 +25,11 @@ pub fn operation() -> OperationId {
 /// 新的登录尝试 ID。
 pub fn login() -> LoginId {
     LoginId::from_uuid(Uuid::now_v7())
+}
+
+/// 新的通知 ID。
+pub fn notice() -> NoticeId {
+    NoticeId::from_uuid(Uuid::now_v7())
 }
 
 /// 新的任务 ID。
