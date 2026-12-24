@@ -791,10 +791,11 @@ impl TaskPipeline for AppPipeline {
                 original_files: layout != Streams::Merged || spec.keep_streams,
                 inferred: false,
             };
-            // 查重第 2 检查点：按实际变体判定（草案 03 §6.1）。用户回答过时按回答执行
+            // 查重第 2 检查点：按实际变体判定（草案 03 §6.1）。用户回答过时按回答执行。
+            // "不合并，直接保留"不查重：用户已经明确要这些流，跳过会把它们丢在临时目录里；已有的版本也不覆盖
             let source_key = ctx.record.source_key.clone();
             let mut retire = None;
-            if !source_key.is_empty() {
+            if !source_key.is_empty() && !spec.keep_streams {
                 let mut variants = app.inner.library.dedup_variants(&source_key).await?;
                 let mut case = bili23_library::dedup::assess(&variants, &profile);
                 let policy =

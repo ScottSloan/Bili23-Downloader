@@ -351,6 +351,81 @@ async fn keep_streams_after_merge_failure() {
     env.app.shutdown(Duration::from_secs(2)).await;
 }
 
+/// 审查后修复："不合并，直接保留"是用户的明确要求，不再查重：库里已有同样的未合并版本时不能跳过
+/// （流会留在临时目录里，也不能再选一次），不能再问一遍，也不能覆盖已有的版本。
+#[tokio::test(flavor = "multi_thread")]
+async fn keep_streams_ignores_dedup() {
+    if !ffmpeg_available() {
+        eprintln!("跳过：没有 FFmpeg");
+        return;
+    }
+    for policy in ["skip", "ask", "overwrite"] {
+        let env = Env::new(&format!(
+            "[library.dedup]\nother_variant = \"new_variant\"\nsame_variant = \"{policy}\"\n"
+        ))
+        .await;
+        let split = CreateOptions {
+            merge: Some(false),
+            ..CreateOptions::default()
+        };
+        let (done, old) = env.download("a", split).await;
+        assert_eq!(done["to"], "completed", "{done}");
+        assert_eq!(old.len(), 2);
+        // 之后下载合并的版本：不是媒体文件，合并失败
+        env.cdn.put("v.m4s", vec![7u8; 40_000], None);
+        env.cdn.put("a.m4s", vec![9u8; 9_000], None);
+        let out = env.out.join("a");
+        let id = env
+            .app
+            .task_create(
+                env.session,
+                vec![env.node],
+                CreateOptions {
+                    output_dir: Some(out.clone()),
+                    ..CreateOptions::default()
+                },
+            )
+            .await
+            .unwrap()
+            .tasks[0];
+        let ended = async || {
+            for _ in 0..400 {
+                env.app.task_sync().await.unwrap();
+                let t = env.app.task_get(id).await.unwrap().unwrap();
+                if matches!(
+                    t.state,
+                    TaskState::Failed
+                        | TaskState::Skipped
+                        | TaskState::AwaitingDecision
+                        | TaskState::Completed
+                        | TaskState::CompletedWithWarnings
+                ) {
+                    return t;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            panic!("任务没有结束");
+        };
+        assert_eq!(ended().await.state, TaskState::Failed);
+        let rejected = env.app.task_keep_streams(vec![id]).await.unwrap();
+        assert!(rejected.is_empty(), "{rejected:?}");
+        let done = ended().await;
+        assert_eq!(
+            done.state,
+            TaskState::Completed,
+            "{policy}: {:?}",
+            done.outcome
+        );
+        assert!(!out.join(".bili23-tmp").exists());
+        // 新旧两个版本都在，各有两个文件
+        let item = env.app.library_item(&done.source_key).await.unwrap();
+        assert_eq!(item.variants.len(), 2, "{policy}");
+        let files = item.variants.iter().flat_map(|v| &v.files);
+        assert_eq!(files.filter(|f| Path::new(&f.path).is_file()).count(), 4);
+        env.app.shutdown(Duration::from_secs(2)).await;
+    }
+}
+
 /// 字幕：先查有哪些语言；只取选中的语言；没有选中的语言时给出说明；只打开"嵌入"时也会取。
 #[tokio::test(flavor = "multi_thread")]
 async fn subtitle_languages() {
