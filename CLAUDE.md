@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-本文件是 Bili23 Downloader 3.x（代号 Next）的工作约定。这个项目用 Rust + Tauri 2 + React 重写 2.x。规划与 P0～P4 已完成；P5（Tauri GUI）的功能迁移与本机 Windows 验证已完成，剩下的收尾事项见 STATUS 第 6.1 节。下一阶段是 P6（媒体库 L2），在新会话中进行。在每个会话中处理本项目之前，都要先读完本文件。
+本文件是 Bili23 Downloader 3.x（代号 Next）的工作约定。这个项目用 Rust + Tauri 2 + React 重写 2.x。规划与 P0～P4 已完成；P5（Tauri GUI）的功能迁移与本机 Windows 验证已完成，剩下的收尾事项见 STATUS 第 6.1 节。P6（媒体库 L2）的功能已完成，剩下的收尾事项见 STATUS 第 6.2 节。在每个会话中处理本项目之前，都要先读完本文件。
 
 ## 先读这两份
 
