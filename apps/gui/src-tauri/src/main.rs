@@ -22,8 +22,8 @@ mod state;
 use std::path::Path;
 use std::time::Duration;
 
+use bili23_app::handoff::TAKE_OVER_WAIT;
 use bili23_app::logging::{LogOptions, write_crash_report};
-use bili23_app::tasks::TaskMode;
 use bili23_app::{App, AppOptions};
 use tauri::{Manager, RunEvent};
 
@@ -153,7 +153,8 @@ fn spawn_startup(core_app: App, handle: tauri::AppHandle) {
     tauri::async_runtime::spawn({
         let core_app = core_app.clone();
         async move {
-            let state = match core_app.ensure_tasks_mode(TaskMode::Run).await {
+            // `bili23 mcp` 正在下载时请它让出，接着下载（ADR-010 方案 C）
+            let state = match core_app.start_tasks_or_take_over(TAKE_OVER_WAIT).await {
                 Ok(()) => EngineState::Running,
                 Err(e) => {
                     tracing::warn!(code = %e.code, dev_message = %e.dev_message, "task service failed to start");

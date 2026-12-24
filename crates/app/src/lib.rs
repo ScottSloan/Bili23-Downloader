@@ -22,6 +22,7 @@ pub mod cover_cache;
 #[cfg(feature = "dev")]
 pub mod dev;
 pub mod events;
+pub mod handoff;
 pub mod ids;
 pub mod interactive_ops;
 pub mod item_states;
@@ -104,7 +105,7 @@ pub struct AppOptions {
     pub secrets: Option<Arc<dyn SecretStore>>,
     /// 传输层（测试与 `bili23 dev parse --replay` 用；默认按配置建立真实的 HTTP 客户端）
     pub transport: Option<Arc<dyn Transport>>,
-    /// 程序名，写进引擎持有者锁的诊断信息（`bili23`、`bili23-gui`）；空时为 `bili23`
+    /// 程序名，写进引擎持有者锁的诊断信息（`bili23`、`bili23-gui`、[`handoff::MCP_PROGRAM`]）；空时为 `bili23`
     pub program: String,
     /// 检查更新用的传输层（测试注入；默认按代理配置新建一个不带 B 站 Cookie 的客户端）
     pub update_transport: Option<Arc<dyn Transport>>,
@@ -152,8 +153,12 @@ pub(crate) struct Inner {
     pub ops: parse_ops::Ops,
     pub shutdown: CancellationToken,
     pub tasks: tokio_util::task::TaskTracker,
-    /// 下载任务服务（第一次使用时启动，见 [`tasks`]）
-    pub task_service: tokio::sync::OnceCell<tasks::TaskService>,
+    /// 下载任务服务（第一次使用时启动，见 [`tasks`]；[`App::release_engine`] 之后可以再次启动）
+    pub task_service: RwLock<Option<Arc<tasks::TaskService>>>,
+    /// 启动、停下任务服务时持有
+    pub engine_switch: tokio::sync::Mutex<()>,
+    /// 愿意把引擎让给界面（[`App::share_engine`]）
+    pub shares_engine: AtomicBool,
     /// 只用于查询的任务库（任务服务没有启动时，P4 清单 Q1）
     pub task_store: tokio::sync::OnceCell<bili23_download::TaskStore>,
     /// 引擎持有者锁（P4 清单 Q1）
@@ -169,6 +174,12 @@ pub(crate) struct Inner {
     pub library_wake: tokio::sync::Notify,
     /// 修改命名规则文件时持有（读、改、写是一个整体）
     pub naming_rules: Mutex<()>,
+    /// 读写配置文件并替换内存中的配置时持有
+    pub config_io: Mutex<()>,
+    /// 上次读写 `device.json` 时的内容（[`persist`]）
+    pub device_seen: Mutex<persist::Seen>,
+    /// 退出时保存会话（[`App::restore_sessions`] 调用过）
+    pub owns_sessions: AtomicBool,
     /// 本次运行同时下载的任务数（`AppOptions::max_concurrent_tasks`）
     pub jobs: Option<usize>,
     /// `AppOptions::proxy_override`：(覆盖用的代理, 配置文件中的代理)。后者随 `config.*` 的修改更新
@@ -313,7 +324,9 @@ impl App {
             ops: Mutex::new(HashMap::new()),
             shutdown: CancellationToken::new(),
             tasks: tokio_util::task::TaskTracker::new(),
-            task_service: tokio::sync::OnceCell::new(),
+            task_service: RwLock::new(None),
+            engine_switch: tokio::sync::Mutex::new(()),
+            shares_engine: AtomicBool::new(false),
             task_store: tokio::sync::OnceCell::new(),
             engine_lock: Mutex::new(None),
             program: if opts.program.is_empty() {
@@ -326,6 +339,9 @@ impl App {
             library,
             library_wake: tokio::sync::Notify::new(),
             naming_rules: Mutex::new(()),
+            config_io: Mutex::new(()),
+            device_seen: Mutex::default(),
+            owns_sessions: AtomicBool::new(false),
             jobs,
             proxy_override: Mutex::new(proxy_override),
         });
@@ -421,12 +437,13 @@ impl App {
         self.inner.risk_paused.load(Ordering::SeqCst)
     }
 
-    /// 取得数据目录的引擎持有者锁（P4 清单 Q1；Plan 9.2），持有到 [`App::shutdown`]。已经持有时什么也不做。
+    /// 取得数据目录的引擎持有者锁（P4 清单 Q1；Plan 9.2），持有到 [`App::shutdown`] 或 [`App::release_engine`]。已经持有时什么也不做。
     /// 启动调度器、修改任务或媒体库之前调用；只读查询不需要。
     ///
     /// # Errors
     ///
-    /// 锁被另一个进程持有（`IO_ENGINE_BUSY`，`context` 带对方的 `pid`、`program`、`since_ms`）、建不了锁文件（`IO_*`）。
+    /// 锁被另一个进程持有、或者界面正在请求交接（`IO_ENGINE_BUSY`，`context` 带对方的 `pid`、`program`、`since_ms`）、
+    /// 建不了锁文件（`IO_*`）。
     pub fn acquire_engine(&self) -> Result<(), CoreError> {
         let mut g = self
             .inner
@@ -434,6 +451,7 @@ impl App {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if g.is_none() {
+            self.yield_to_request()?;
             *g = Some(bili23_platform::lock::EngineLock::try_acquire(
                 &self.inner.paths.data,
                 &self.inner.program,

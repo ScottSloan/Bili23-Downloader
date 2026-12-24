@@ -1,7 +1,7 @@
 //! 下载任务的用例（ADR-006 §2 `task.*`；P3 清单第 7 项）。
 //!
 //! 调度器（`bili23_download::Engine`）在第一次用到任务功能时启动（它需要 tokio 运行时，而 [`App::start`] 是同步的），
-//! 之后常驻到 [`App::shutdown`]。调度器的事件经 `HubObserver` 转成事件封套，发布到全局流（`scope` 为空）：
+//! 之后常驻到 [`App::shutdown`] 或 [`App::release_engine`]（`bili23 mcp` 把下载让给界面，见 [`crate::handoff`]）。调度器的事件经 `HubObserver` 转成事件封套，发布到全局流（`scope` 为空）：
 //!
 //! | 调度器回调 | 事件 | 载荷 |
 //! |---|---|---|
@@ -163,16 +163,22 @@ pub(crate) fn speed_limit(cfg: &bili23_store::Config) -> Option<f64> {
 }
 
 impl App {
-    fn task_service(&self) -> Result<&TaskService, CoreError> {
+    pub(crate) fn running_service(&self) -> Option<Arc<TaskService>> {
         self.inner
             .task_service
-            .get()
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    fn task_service(&self) -> Result<Arc<TaskService>, CoreError> {
+        self.running_service()
             .ok_or_else(|| CoreError::new(ErrorCode::Internal, "task service has not been started"))
     }
 
     /// 任务服务；还没有启动时以"只管理"的方式启动（要取得引擎持有者锁）。
-    async fn managed_service(&self) -> Result<&TaskService, CoreError> {
-        if self.inner.task_service.get().is_none() {
+    async fn managed_service(&self) -> Result<Arc<TaskService>, CoreError> {
+        if self.running_service().is_none() {
             self.ensure_tasks_mode(TaskMode::Manage).await?;
         }
         self.task_service()
@@ -180,7 +186,7 @@ impl App {
 
     /// 任务库（查询用）：任务服务已启动时用它的，否则只打开任务库，不取锁、不启动调度器（P4 清单 Q1）。
     pub(crate) async fn task_store(&self) -> Result<TaskStore, CoreError> {
-        if let Some(svc) = self.inner.task_service.get() {
+        if let Some(svc) = self.running_service() {
             return Ok(svc.store.clone());
         }
         let path = self
@@ -202,7 +208,7 @@ impl App {
 
     /// 按"只管理"与风控暂停两种原因决定调度器是否暂停派发（P4 清单 Q2、Q3）。
     pub(crate) fn apply_hold(&self) {
-        if let Some(svc) = self.inner.task_service.get() {
+        if let Some(svc) = self.running_service() {
             let held = svc.manage.load(Ordering::SeqCst) || self.risk_paused();
             svc.engine.set_held(held);
         }
@@ -215,7 +221,7 @@ impl App {
     ///
     /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）；见 [`App::start_tasks`]。
     pub async fn ensure_tasks_mode(&self, mode: TaskMode) -> Result<(), CoreError> {
-        if let Some(svc) = self.inner.task_service.get() {
+        if let Some(svc) = self.running_service() {
             if mode == TaskMode::Run && svc.manage.swap(false, Ordering::SeqCst) {
                 self.apply_hold();
             }
@@ -252,71 +258,78 @@ impl App {
         self.start_tasks_with(pipeline, false).await
     }
 
-    async fn start_tasks_with(
+    pub(crate) async fn start_tasks_with(
         &self,
         pipeline: Arc<dyn TaskPipeline>,
         manage: bool,
     ) -> Result<(), CoreError> {
+        let _switch = self.inner.engine_switch.lock().await;
+        // 等锁期间别人启动好了
+        if let Some(svc) = self.running_service() {
+            if !manage && svc.manage.swap(false, Ordering::SeqCst) {
+                self.apply_hold();
+            }
+            return Ok(());
+        }
+        if self.inner.shutdown.is_cancelled() {
+            return Err(CoreError::new(ErrorCode::Internal, "shutting down"));
+        }
         self.acquire_engine()?;
         let store = self.task_store().await?;
         let inner = self.inner.clone();
         let risk = self.risk_paused();
-        self.inner
+        let cfg = inner
+            .config
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let password = if cfg.network.proxy.mode == bili23_store::config::ProxyMode::Manual {
+            inner.vault.raw_get(PROXY_SECRET).ok().flatten()
+        } else {
+            None
+        };
+        let proxy = proxy_config(&cfg, password);
+        let client = |purpose| {
+            let mut http = HttpConfig::new(purpose, proxy.clone(), cfg.network.user_agent.clone());
+            http.max_idle_per_host = usize::from(cfg.download.connections_per_task.max(1)) * 2;
+            StreamClient::new(&http)
+        };
+        let limiter = Arc::new(RateLimiter::new(speed_limit(&cfg)));
+        let fetcher = Fetcher::new(
+            client(Purpose::Download)?,
+            client(Purpose::Probe)?,
+            Arc::new(HostHealth::default()),
+            limiter.clone(),
+        );
+        let observer = Arc::new(HubObserver {
+            events: inner.events.clone(),
+        });
+        let engine = Engine::start(
+            store.clone(),
+            fetcher,
+            pipeline,
+            observer,
+            EngineConfig {
+                start_held: manage || risk,
+                max_downloads: inner
+                    .jobs
+                    .unwrap_or_else(|| engine_config(&cfg).max_downloads),
+                ..engine_config(&cfg)
+            },
+        )
+        .await?;
+        bili23_platform::perm::harden_db(store.db().path());
+        *self
+            .inner
             .task_service
-            .get_or_try_init(|| async move {
-                let cfg = inner
-                    .config
-                    .read()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .clone();
-                let password = if cfg.network.proxy.mode == bili23_store::config::ProxyMode::Manual
-                {
-                    inner.vault.raw_get(PROXY_SECRET).ok().flatten()
-                } else {
-                    None
-                };
-                let proxy = proxy_config(&cfg, password);
-                let client = |purpose| {
-                    let mut http =
-                        HttpConfig::new(purpose, proxy.clone(), cfg.network.user_agent.clone());
-                    http.max_idle_per_host =
-                        usize::from(cfg.download.connections_per_task.max(1)) * 2;
-                    StreamClient::new(&http)
-                };
-                let limiter = Arc::new(RateLimiter::new(speed_limit(&cfg)));
-                let fetcher = Fetcher::new(
-                    client(Purpose::Download)?,
-                    client(Purpose::Probe)?,
-                    Arc::new(HostHealth::default()),
-                    limiter.clone(),
-                );
-                let observer = Arc::new(HubObserver {
-                    events: inner.events.clone(),
-                });
-                let engine = Engine::start(
-                    store.clone(),
-                    fetcher,
-                    pipeline,
-                    observer,
-                    EngineConfig {
-                        start_held: manage || risk,
-                        max_downloads: inner
-                            .jobs
-                            .unwrap_or_else(|| engine_config(&cfg).max_downloads),
-                        ..engine_config(&cfg)
-                    },
-                )
-                .await?;
-                bili23_platform::perm::harden_db(store.db().path());
-                Ok::<_, CoreError>(TaskService {
-                    engine,
-                    store,
-                    limiter,
-                    manage: AtomicBool::new(manage),
-                })
-            })
-            .await
-            .map(|_| ())
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(TaskService {
+            engine,
+            store,
+            limiter,
+            manage: AtomicBool::new(manage),
+        }));
+        Ok(())
     }
 
     /// `task.create` 的底层：写入已经准备好的任务（任务参数的生成见第 B9 批的 `task.create`）。
@@ -402,7 +415,7 @@ impl App {
     /// 任务库中"运行中"的状态是不是残留：本进程没有任务服务，也没有别的进程持有引擎锁（例如上一个进程被强行结束）。
     /// 这时任何任务都不可能在运行；下一次启动任务服务时，启动恢复会把它们改回排队（引擎的启动恢复）。
     fn stale_running(&self) -> bool {
-        self.inner.task_service.get().is_none() && self.engine_holder().is_none()
+        self.running_service().is_none() && self.engine_holder().is_none()
     }
 
     /// 把调度器中还在攒批的状态变化立即写库并发出事件（[`bili23_download::Engine::sync`]）。
@@ -566,7 +579,9 @@ impl App {
 
     /// 退出协议中任务服务的部分：取消工作者、有界等待、落盘，然后关闭任务库。
     pub(crate) async fn shutdown_tasks(&self, budget: Duration) {
-        if let Some(svc) = self.inner.task_service.get() {
+        // 正在启动或让出引擎（[`App::release_engine`]）时等它做完，才能关闭任务库
+        let _switch = tokio::time::timeout(budget, self.inner.engine_switch.lock()).await;
+        if let Some(svc) = self.running_service() {
             svc.engine.shutdown(budget).await;
         }
         // 只查询过任务、没有启动任务服务时，任务库也是打开的

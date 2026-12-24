@@ -314,6 +314,80 @@ fn read_only_offers_only_queries() {
     s.close();
 }
 
+/// 界面打开时，`bili23 mcp` 在几秒内让出下载，自己继续运行；界面退出之后又能管下载（ADR-010 方案 C）。
+#[tokio::test(flavor = "multi_thread")]
+async fn hands_downloads_over_to_the_gui() {
+    let tmp = tempfile::tempdir().unwrap();
+    seed(tmp.path()).await;
+    let id = TaskId::from_u128(1).to_string();
+    let mut s = Server::start(tmp.path(), &[]);
+    s.initialize("2025-06-18");
+    // 只查询时不占用；操作任务时才占用
+    s.request(&call(1, "list_tasks", &json!({})));
+    let gui = Harness::new(tmp.path(), "", None).app();
+    assert_eq!(gui.engine_holder(), None);
+    let pause = |n| call(n, "pause_tasks", &json!({"task_ids": [&id]}));
+    let r = s.request(&pause(2));
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert_eq!(gui.engine_holder().unwrap().1, "bili23-mcp");
+
+    let start = Instant::now();
+    gui.start_tasks_or_take_over(Duration::from_secs(20))
+        .await
+        .unwrap();
+    assert!(start.elapsed() < Duration::from_secs(5), "{start:?}");
+    assert_eq!(gui.engine_holder().unwrap().0, std::process::id());
+    let r = s.request(&pause(3));
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    assert!(
+        r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("IO_ENGINE_BUSY"),
+        "{r}"
+    );
+    let r = s.request(&call(4, "list_tasks", &json!({})));
+    assert_eq!(r["result"]["structuredContent"]["tasks"][0]["title"], TITLE);
+    gui.shutdown(Duration::from_secs(5)).await;
+    let r = s.request(&pause(5));
+    assert_eq!(r["result"]["isError"], false, "{r}");
+
+    // 强行结束之后，界面照常启动
+    let gui = Harness::new(tmp.path(), "", None).app();
+    s.child.kill().unwrap();
+    s.child.wait().unwrap();
+    gui.start_tasks_or_take_over(Duration::from_secs(20))
+        .await
+        .unwrap();
+    gui.shutdown(Duration::from_secs(5)).await;
+}
+
+/// 界面在 `bili23 mcp` 运行期间登录、保存标签页、改设置：改设置马上生效，它退出时不盖掉另外两样（P7 清单 F1～F3）。
+#[tokio::test(flavor = "multi_thread")]
+async fn keeps_what_the_gui_wrote() {
+    let tmp = tempfile::tempdir().unwrap();
+    let gui = Harness::new(tmp.path(), "[parse]\nrestore_sessions = true\n", None).app();
+    let mut s = Server::start(tmp.path(), &[]);
+    s.initialize("2025-06-18");
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    assert_eq!(tools(&s.request(&list)), ALL);
+    gui.config_set("mcp.read_only", json!(true)).await.unwrap();
+    assert_eq!(tools(&s.request(&list)), READ_ONLY);
+
+    let state = tmp.path().join("data/state");
+    std::fs::create_dir_all(&state).unwrap();
+    let device = json!({"device": {"cookies": {}, "buvid_expires": 0}, "active_uid": "test-user", "login_at_ms": 5});
+    let tabs = json!({"sessions": [{"title": TITLE, "policy": "natural", "sources": []}]});
+    std::fs::write(state.join("device.json"), device.to_string()).unwrap();
+    std::fs::write(state.join("sessions.json"), tabs.to_string()).unwrap();
+    s.close();
+    let read = |name: &str| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(state.join(name)).unwrap()).unwrap()
+    };
+    assert_eq!(read("device.json")["active_uid"], "test-user");
+    assert_eq!(read("sessions.json"), tabs);
+}
+
 /// 标准输入一开始就是关闭的：正常退出，标准输出为空。
 #[test]
 fn exits_when_stdin_is_closed() {

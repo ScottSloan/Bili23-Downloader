@@ -1102,7 +1102,11 @@ impl App {
     }
 
     /// 恢复上次保存的会话（只在打开了 `parse.restore_sessions` 时有内容）：重建会话并重新解析各来源已加载的页。
+    /// 调用过它的宿主在退出时保存会话；没有调用过的（命令行、MCP）不动保存的内容。
     pub async fn restore_sessions(&self) -> Vec<SessionId> {
+        self.inner
+            .owns_sessions
+            .store(true, std::sync::atomic::Ordering::SeqCst);
         let mut out = Vec::new();
         for saved in crate::persist::load_sessions(self) {
             let id = self

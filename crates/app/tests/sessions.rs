@@ -593,6 +593,7 @@ async fn dormant_refresh_and_restore_sessions() {
         "restore_sessions = true\n",
         secrets.clone(),
     );
+    assert!(app.restore_sessions().await.is_empty());
     let s = app
         .open_session(Some("标签一".into()), ExpandPolicy::Natural)
         .await;
@@ -945,6 +946,131 @@ async fn cookie_login_persists_and_logout_clears() {
     app2.logout().await.unwrap();
     assert!(secrets.get("account:42").unwrap().is_none());
     assert!(!app2.login_status().await.unwrap().logged_in);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// 同一个数据目录上的几个进程（这里用几个 App 实例模拟）互不覆盖：命令行退出时不改界面的登录状态与标签页
+/// （P7 清单 F1、F2）；一直开着的 MCP 在用到之前读到新的配置与账号（F3）。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[allow(clippy::too_many_lines)] // 一个用例按时间顺序走完登录、重新登录、换号、退出
+async fn processes_do_not_overwrite_each_other() {
+    let cookie = |uid: u32, sess: &str| {
+        format!("SESSDATA={sess}; bili_jct=j; DedeUserID={uid}; DedeUserID__ckMd5=m")
+    };
+    let route = |req: &WireRequest| match req.endpoint {
+        "L01" => Some(
+            if req
+                .header("Cookie")
+                .unwrap_or_default()
+                .contains("SESSDATA")
+            {
+                json!({"code": 0, "data": {"isLogin": true, "mid": 42, "uname": "测试", "face": "", "vipStatus": 1,
+                "wbi_img": {"img_url": "https://i0.hdslb.com/bfs/wbi/a.png", "sub_url": "https://i0.hdslb.com/bfs/wbi/b.png"}}})
+            } else {
+                nav()
+            },
+        ),
+        "L07" => Some(json!({"code": 0})),
+        _ => list_route(Arc::new(AtomicUsize::new(0)))(req),
+    };
+    let secrets = Arc::new(MemoryStore::default());
+    let dir = temp_dir("processes");
+    let conf = "restore_sessions = true\n";
+    let fake = || Fake::new(route);
+    let sent = |t: &Fake| {
+        t.seen
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .header("Cookie")
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let state = |name: &str| std::fs::read_to_string(dir.join("data/state").join(name)).unwrap();
+
+    // 三个进程都在登录之前启动
+    let cli = start(fake(), &dir, conf, secrets.clone());
+    let mcp_net = fake();
+    let mcp = start(mcp_net.clone(), &dir, conf, secrets.clone());
+    let gui = start(fake(), &dir, conf, secrets.clone());
+    gui.restore_sessions().await;
+    let tab = gui
+        .open_session(Some("界面的标签".into()), ExpandPolicy::Natural)
+        .await;
+    let (op, _) = gui
+        .add_sources(tab, vec!["https://www.bilibili.com/list/9?sid=7".into()])
+        .await
+        .unwrap();
+    finish(&gui, op).await;
+    gui.login_cookie_import(&cookie(42, "one")).await.unwrap();
+    assert!(state("device.json").contains("\"42\""));
+
+    // F1：命令行初始化风控参数、退出，都不改登录状态
+    cli.open_session(Some("命令行的".into()), ExpandPolicy::Natural)
+        .await;
+    cli.bootstrap().await;
+    cli.shutdown(Duration::from_secs(5)).await;
+    assert!(state("device.json").contains("\"42\""));
+    // F2：界面先退出、保存了标签页，之后退出的命令行不换掉它
+    let late = start(fake(), &dir, conf, secrets.clone());
+    late.open_session(Some("命令行的".into()), ExpandPolicy::Natural)
+        .await;
+    gui.shutdown(Duration::from_secs(5)).await;
+    late.shutdown(Duration::from_secs(5)).await;
+    let saved = state("sessions.json");
+    assert!(
+        saved.contains("界面的标签") && !saved.contains("命令行的"),
+        "{saved}"
+    );
+
+    // F3：一直开着的进程发现登录、同一个账号重新登录、换号、退出
+    assert!(!mcp.login_status().await.unwrap().logged_in);
+    mcp.reload_external().await;
+    mcp.ensure_account().await;
+    assert!(sent(&mcp_net).contains("SESSDATA=one"));
+    let gui = start(fake(), &dir, conf, secrets.clone());
+    gui.login_cookie_import(&cookie(42, "two")).await.unwrap();
+    mcp.reload_external().await;
+    assert!(mcp.login_status().await.unwrap().logged_in);
+    assert!(sent(&mcp_net).contains("SESSDATA=two"));
+    gui.login_cookie_import(&cookie(43, "three")).await.unwrap();
+    mcp.bootstrap().await;
+    assert!(state("device.json").contains("\"43\""));
+    mcp.reload_external().await;
+    mcp.login_status().await.unwrap();
+    assert!(sent(&mcp_net).contains("SESSDATA=three"));
+    gui.logout().await.unwrap();
+    mcp.reload_external().await;
+    assert!(!mcp.login_status().await.unwrap().logged_in);
+
+    // 配置：改动读得到；文件暂时不合法时沿用原来的
+    assert_eq!(
+        mcp.config_get(Some("mcp.read_only")).await.unwrap(),
+        json!(false)
+    );
+    gui.config_set("mcp.read_only", json!(true)).await.unwrap();
+    mcp.reload_external().await;
+    assert_eq!(
+        mcp.config_get(Some("mcp.read_only")).await.unwrap(),
+        json!(true)
+    );
+    std::fs::write(gui.config_path(), "[mcp\n").unwrap();
+    mcp.reload_external().await;
+    assert_eq!(
+        mcp.config_get(Some("mcp.read_only")).await.unwrap(),
+        json!(true)
+    );
+
+    // 退出登录时，别的进程已经换成另一个账号：不动它
+    start(fake(), &dir, conf, secrets.clone())
+        .login_cookie_import(&cookie(42, "four"))
+        .await
+        .unwrap();
+    let old = start(fake(), &dir, conf, secrets.clone());
+    gui.login_cookie_import(&cookie(43, "five")).await.unwrap();
+    old.logout().await.unwrap();
+    assert!(state("device.json").contains("\"43\""));
     let _ = std::fs::remove_dir_all(dir);
 }
 

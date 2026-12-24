@@ -6,9 +6,9 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bili23_app::Filter;
+use bili23_app::{App, AppOptions, Filter};
 use bili23_domain::{
-    ContentKind, ErrorCode, FileRole, MediaMeta, TaskId, VariantKind, VariantProfile,
+    ContentKind, ErrorCode, EventKind, FileRole, MediaMeta, TaskId, VariantKind, VariantProfile,
 };
 use bili23_library::{RegFile, Registration};
 use bili23_rpc::catalog;
@@ -22,6 +22,45 @@ fn now() -> Call {
     let mut c = call();
     c.deadline = Instant::now() + Duration::from_millis(50);
     c
+}
+
+/// 界面在 MCP 运行期间登录、改设置：下一次调用就按新的来（P7 清单 F3）；解析之前先查明账号，否则大会员的条目会被标成不能下载。
+#[tokio::test(flavor = "multi_thread")]
+async fn follows_the_gui() {
+    let w = World::new("");
+    let gui = App::start(AppOptions {
+        data_dir: Some(w.dir.path().to_path_buf()),
+        locale: "zh-CN".into(),
+        secrets: Some(w.secrets.clone()),
+        transport: Some(w.net.clone()),
+        ..AppOptions::default()
+    })
+    .unwrap();
+    w.net.logged_in.store(true, Ordering::SeqCst);
+    gui.login_cookie_import("SESSDATA=s; bili_jct=j; DedeUserID=42; DedeUserID__ckMd5=m")
+        .await
+        .unwrap();
+    let mut events = w.app.subscribe(Filter::default(), None);
+    let before = w.net.count("L01");
+    w.parse(LIST).await;
+    assert!(
+        events
+            .drain()
+            .iter()
+            .any(|e| e.kind == EventKind::AuthStateChanged && e.payload["status"]["vip"] == true)
+    );
+    // 只查一次
+    w.parse(LIST).await;
+    assert_eq!(w.net.count("L01"), before + 1);
+
+    gui.config_set("mcp.read_only", json!(true)).await.unwrap();
+    let e = w
+        .err(
+            "pause_tasks",
+            json!({"task_ids": [TaskId::from_u128(1).to_string()]}),
+        )
+        .await;
+    assert_eq!(e.code, ErrorCode::PolicyBlocked);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -70,6 +70,8 @@ struct State {
     hits: HashMap<String, usize>,
     /// 节点 → 收到的 HEAD 请求数
     heads: HashMap<String, usize>,
+    /// 节点 → 发出的正文字节数
+    sent: HashMap<String, u64>,
 }
 
 /// 一个节点。
@@ -229,6 +231,21 @@ impl FakeCdn {
             .unwrap_or(0)
     }
 
+    /// 节点发出的正文字节数（用于检查续传有没有重复下载）。
+    ///
+    /// # Panics
+    ///
+    /// 内部锁中毒时。
+    pub fn sent(&self, node: &str) -> u64 {
+        self.state
+            .lock()
+            .unwrap()
+            .sent
+            .get(node)
+            .copied()
+            .unwrap_or(0)
+    }
+
     /// 当前仍然打开的连接数（用于检查连接是否被释放）。
     pub fn open_connections(&self) -> usize {
         self.open.load(Ordering::SeqCst)
@@ -323,7 +340,15 @@ async fn serve(sock: TcpStream, node: &str, state: &Mutex<State>) -> std::io::Re
                 .entry(node.to_owned())
                 .or_default() += 1;
         }
-        let keep = respond(reader.get_mut(), object, &behavior, req.range, head).await?;
+        let sent = |n: usize| {
+            *state
+                .lock()
+                .unwrap()
+                .sent
+                .entry(node.to_owned())
+                .or_default() += n as u64;
+        };
+        let keep = respond(reader.get_mut(), object, &behavior, req.range, head, &sent).await?;
         if !keep {
             return Ok(());
         }
@@ -357,6 +382,7 @@ async fn respond(
     behavior: &Behavior,
     range: Option<(u64, Option<u64>)>,
     head: bool,
+    sent: &(dyn Fn(usize) + Sync),
 ) -> std::io::Result<bool> {
     let Some(obj) = object else {
         write_simple(sock, 404, "text/plain", b"no such object", head).await?;
@@ -438,8 +464,10 @@ async fn respond(
     let body = &obj.data[start as usize..=end as usize];
     match behavior {
         Behavior::DropAfter(n) => {
-            sock.write_all(&body[..(*n).min(body.len())]).await?;
+            let body = &body[..(*n).min(body.len())];
+            sock.write_all(body).await?;
             sock.flush().await?;
+            sent(body.len());
             return Ok(false);
         }
         Behavior::Corrupt => {
@@ -448,16 +476,21 @@ async fn respond(
                 b[i] ^= 0xFF;
             }
             sock.write_all(&b).await?;
+            sent(b.len());
         }
         Behavior::Slow(rate) => {
             let step = (*rate / 10).max(1);
             for part in body.chunks(step) {
                 sock.write_all(part).await?;
                 sock.flush().await?;
+                sent(part.len());
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         }
-        _ => sock.write_all(body).await?,
+        _ => {
+            sock.write_all(body).await?;
+            sent(body.len());
+        }
     }
     Ok(true)
 }

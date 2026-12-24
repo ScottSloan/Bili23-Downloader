@@ -51,13 +51,36 @@ impl App {
 
     /// 同 [`App::viewer`]，但有凭据而还没有查过账号时先查一次（CLI 不会主动查）。查不到时按未登录处理。
     pub(crate) async fn known_viewer(&self) -> Viewer {
+        self.ensure_account().await;
+        self.viewer()
+    }
+
+    /// 有凭据而还没有查过账号时查一次：条目能不能下载要看账号。查不到时只记日志。
+    pub async fn ensure_account(&self) {
         if lock(&self.inner.account).is_none()
             && self.inner.api.cookies().credentials().is_some()
             && let Err(e) = self.login_status().await
         {
             tracing::warn!(code = %e.code, dev_message = %e.dev_message, "account status unknown");
         }
-        self.viewer()
+    }
+
+    /// 别的进程（界面、命令行）登录或退出后，跟着换成同样的凭据。账号信息留到用到时再查（[`App::ensure_account`]）。
+    pub(crate) async fn reload_login(&self) {
+        let app = self.clone();
+        match tokio::task::spawn_blocking(move || persist::reload_login(&app)).await {
+            Ok(Ok(false)) | Err(_) => {}
+            Ok(Ok(true)) => {
+                tracing::info!("login changed by another process");
+                *lock(&self.inner.account) = None;
+                if self.inner.api.cookies().credentials().is_none() {
+                    self.publish_auth(&AuthStatus::default());
+                }
+            }
+            Ok(Err(e)) => {
+                tracing::warn!(code = %e.code, dev_message = %e.dev_message, "failed to reload login");
+            }
+        }
     }
 
     fn publish_auth(&self, status: &AuthStatus) {
@@ -135,7 +158,7 @@ impl App {
             CoreError::new(ErrorCode::AuthRequired, "login returned no credentials")
         })?;
         self.inner.vault.put(&creds.dede_user_id, &creds).await?;
-        persist::save_device(self);
+        persist::save_login(self, None);
         // 查到账号信息时由 `login_status` 通知；换成同一个账号重新登录也要通知，所以先清掉上次的
         *lock(&self.inner.account) = None;
         if let Ok(status) = self.login_status().await {
@@ -278,10 +301,11 @@ impl App {
             .credentials()
             .map(|c| c.dede_user_id);
         let _ = auth::logout(&self.inner.api).await;
-        if let Some(uid) = uid.filter(|u| !u.is_empty()) {
-            self.inner.vault.delete(&uid).await?;
+        let uid = uid.filter(|u| !u.is_empty());
+        if let Some(uid) = &uid {
+            self.inner.vault.delete(uid).await?;
         }
-        persist::save_device(self);
+        persist::save_login(self, uid.as_deref());
         self.publish_auth(&AuthStatus::default());
         Ok(())
     }

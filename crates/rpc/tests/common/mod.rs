@@ -34,6 +34,8 @@ pub struct Fake {
     pub hang_lists: AtomicBool,
     /// 列表的下一次请求被风控拦截
     pub risk: AtomicBool,
+    /// 账号接口返回已登录的大会员
+    pub logged_in: AtomicBool,
 }
 
 impl Fake {
@@ -102,6 +104,9 @@ fn playurl() -> Value {
 impl Fake {
     fn answer(&self, req: &WireRequest) -> Option<Value> {
         Some(match req.endpoint {
+            "L01" if self.logged_in.load(Ordering::SeqCst) => {
+                json!({"code": 0, "data": {"isLogin": true, "mid": 42, "uname": "测试", "face": "", "vipStatus": 1}})
+            }
             "L01" => json!({"code": -101, "data": {"isLogin": false, "wbi_img": {
                 "img_url": "https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png",
                 "sub_url": "https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"}}}),
@@ -148,6 +153,7 @@ impl Transport for Fake {
 pub struct World {
     pub dir: tempfile::TempDir,
     pub net: Arc<Fake>,
+    pub secrets: Arc<MemorySecrets>,
     pub app: App,
     pub tools: Tools,
 }
@@ -176,11 +182,13 @@ impl World {
             hang_streams: AtomicBool::new(false),
             hang_lists: AtomicBool::new(false),
             risk: AtomicBool::new(false),
+            logged_in: AtomicBool::new(false),
         });
+        let secrets = Arc::new(MemorySecrets::default());
         let app = App::start(AppOptions {
             data_dir: Some(dir.path().to_path_buf()),
             locale: "zh-CN".into(),
-            secrets: Some(Arc::new(MemorySecrets::default())),
+            secrets: Some(secrets.clone()),
             transport: Some(net.clone()),
             ..AppOptions::default()
         })
@@ -189,6 +197,7 @@ impl World {
         Self {
             dir,
             net,
+            secrets,
             app,
             tools,
         }

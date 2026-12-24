@@ -5,6 +5,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use bili23_app::handoff::{IDLE_RELEASE, MCP_PROGRAM};
 use bili23_domain::{CoreError, ErrorCode};
 use bili23_rpc::{McpServer, Tools};
 
@@ -40,7 +41,10 @@ impl Write for Output {
 }
 
 pub async fn run(ctx: &mut Ctx, read_only: bool) -> Result<u8, CoreError> {
+    ctx.env.options.program = MCP_PROGRAM.into();
     let app = ctx.app()?;
+    // 只在下载期间占用引擎，界面打开时让给它（ADR-010 方案 C）
+    app.share_engine(IDLE_RELEASE);
     if ctx.env.interactive {
         ctx.note(t!(
             ctx.lang,

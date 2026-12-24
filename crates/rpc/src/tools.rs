@@ -226,8 +226,13 @@ impl Tools {
         serde_json::from_value(v).map_err(|e| CoreError::new(ErrorCode::CfgInvalid, e.to_string()))
     }
 
-    /// 现在是不是只提供查看类工具。读不了设置时按"是"处理。
+    /// 现在是不是只提供查看类工具，按配置文件此刻的内容。读不了设置时按"是"处理。
     pub async fn read_only(&self) -> bool {
+        self.app().reload_external().await;
+        self.is_read_only().await
+    }
+
+    async fn is_read_only(&self) -> bool {
         self.inner.read_only || self.settings().await.map_or(true, |s| s.read_only)
     }
 
@@ -243,7 +248,9 @@ impl Tools {
         call: &Call,
     ) -> ToolResult<Value> {
         let def = crate::catalog::find(name).ok_or(ToolError::UnknownTool)?;
-        if !def.read_only && self.read_only().await {
+        // 界面或命令行可能在这期间改过设置、换过账号（P7 清单 F3）
+        self.app().reload_external().await;
+        if !def.read_only && self.is_read_only().await {
             return Err(CoreError::new(
                 ErrorCode::PolicyBlocked,
                 "read-only mode is on: tools that create or change downloads are turned off",
@@ -293,6 +300,12 @@ impl Tools {
                 self.app().bootstrap().await;
             })
             .await;
+    }
+
+    /// 解析之前：初始化风控参数，并查明账号，否则大会员的条目会被标成不能下载。
+    async fn prepare(&self) {
+        self.bootstrap().await;
+        self.app().ensure_account().await;
     }
 
     // ---- 会话 ----
@@ -459,7 +472,7 @@ impl Tools {
                     error,
                 });
             }
-            self.bootstrap().await;
+            self.prepare().await;
             let events = self.watch(session);
             let op = self.app().resolve_nodes(session, pending.clone()).await?;
             let e = match self.wait(call, session, op, events).await? {
@@ -499,7 +512,7 @@ impl Tools {
             ));
         }
         self.ensure_not_held()?;
-        self.bootstrap().await;
+        self.prepare().await;
         let session = self.open().await?;
         let events = self.watch(session);
         let (op, _) = self
@@ -666,7 +679,7 @@ impl Tools {
                 .into());
         }
         let rest = nodes.split_off(nodes.len().min(MAX));
-        self.bootstrap().await;
+        self.prepare().await;
         let options = tokio::select! {
             () = call.cancel.cancelled() => return Err(ToolError::Cancelled),
             r = self.app().stream_options(session, nodes, false) => r?,

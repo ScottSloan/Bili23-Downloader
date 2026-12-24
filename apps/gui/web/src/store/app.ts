@@ -55,7 +55,11 @@ export const useApp = create<AppState>((set, get) => ({
   },
   refreshStatus: async () => {
     try {
-      set({ status: await system.status() });
+      const starting = get().status?.engine === "starting";
+      const status = await system.status();
+      set({ status });
+      // 可能刚从 `bili23 mcp` 手里接过下载，启动阶段读到的任务已经过时
+      if (starting && status.engine === "running") await useDownloads.getState().reload();
     } catch (e) {
       console.warn("读取宿主状态失败", errorText(e));
     }

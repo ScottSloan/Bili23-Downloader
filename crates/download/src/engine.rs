@@ -180,6 +180,7 @@ enum Cmd {
     SetLimits(Option<usize>, Option<usize>),
     SetHeld(bool),
     Sync(oneshot::Sender<()>),
+    Busy(oneshot::Sender<bool>),
     Shutdown(Duration, oneshot::Sender<()>),
 }
 
@@ -208,6 +209,8 @@ struct Rt {
     record: TaskRecord,
     cancel: Option<CancellationToken>,
     worker: Option<Slot>,
+    /// 中止工作者（退出时到了时限还没有停下的）
+    abort: Option<tokio::task::AbortHandle>,
     attempts: u32,
     done_at_fail: u64,
     /// 本次尝试中取流阶段给出的 `selected`（每次开始时清空）
@@ -353,6 +356,7 @@ impl Engine {
                     record,
                     cancel: None,
                     worker: None,
+                    abort: None,
                     attempts: 0,
                     done_at_fail: 0,
                     selected: None,
@@ -511,7 +515,18 @@ impl Engine {
         self.call(Cmd::Sync).await
     }
 
-    /// 退出协议：停止接收 → 取消所有工作者 → 最多等待 `budget` → 运行中的任务以 `queued` 落盘。
+    /// 还有没有事情要做：有工作者在运行，或者有会自己开始的任务（排队，已回答的查重，等待自动重试）。
+    /// 暂停派发期间（[`Engine::set_held`]）排队的任务不会开始，不算。
+    ///
+    /// # Errors
+    ///
+    /// 调度器已关闭。
+    pub async fn is_busy(&self) -> Result<bool, CoreError> {
+        self.call(Cmd::Busy).await
+    }
+
+    /// 退出协议：停止接收 → 取消所有工作者 → 最多等待 `budget`，还没有停下的直接中止 → 运行中的任务以 `queued` 落盘。
+    /// 返回之后不再有工作者写文件，其他进程可以接着下载。
     pub async fn shutdown(&self, budget: Duration) {
         let _ = self.call(|tx| Cmd::Shutdown(budget, tx)).await;
     }
@@ -658,6 +673,7 @@ impl Actor {
                                 record,
                                 cancel: None,
                                 worker: None,
+                                abort: None,
                                 attempts: 0,
                                 done_at_fail: 0,
                                 selected: None,
@@ -729,6 +745,7 @@ impl Actor {
                                         record,
                                         cancel: None,
                                         worker: None,
+                                        abort: None,
                                         attempts: 0,
                                         done_at_fail: 0,
                                         selected: None,
@@ -863,6 +880,9 @@ impl Actor {
                 self.held = held;
                 self.schedule();
             }
+            Cmd::Busy(reply) => {
+                let _ = reply.send(self.is_busy());
+            }
             Cmd::Sync(reply) => {
                 self.flush().await;
                 let _ = reply.send(());
@@ -941,7 +961,7 @@ impl Actor {
         let mtx = self.mtx.clone();
         let fetch = self.cfg.fetch.clone();
         let other_codec = self.cfg.other_codec;
-        tokio::spawn(async move {
+        let worker = tokio::spawn(async move {
             let epoch = ctx.generation;
             let span = tracing::info_span!("task", task_id = %id);
             let outcome = work(&ctx, &deps, &mtx, &fetch, other_codec, &cancel)
@@ -950,6 +970,21 @@ impl Actor {
                 .unwrap_or_else(Outcome::Failed);
             let _ = mtx.send(Msg::Done(id, epoch, outcome));
         });
+        rt.abort = Some(worker.abort_handle());
+    }
+
+    fn is_busy(&self) -> bool {
+        self.tasks.values().any(|rt| {
+            rt.worker.is_some()
+                || crate::state::is_running(rt.record.state)
+                || (!self.held
+                    && match rt.record.state {
+                        // 留在这里的失败任务都在等待自动重试
+                        TaskState::Queued | TaskState::Failed => true,
+                        TaskState::AwaitingDecision => rt.record.decision.is_some(),
+                        _ => false,
+                    })
+        })
     }
 
     fn release(&mut self, id: TaskId) {
@@ -958,6 +993,7 @@ impl Actor {
                 self.downloads = self.downloads.saturating_sub(1);
             }
             rt.cancel = None;
+            rt.abort = None;
         }
     }
 
@@ -1175,6 +1211,11 @@ impl Actor {
     }
 
     async fn finish_shutdown(&mut self) {
+        for rt in self.tasks.values_mut() {
+            if let Some(a) = rt.abort.take() {
+                a.abort();
+            }
+        }
         let running: Vec<TaskId> = self
             .tasks
             .iter()

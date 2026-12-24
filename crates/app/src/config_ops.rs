@@ -138,6 +138,11 @@ impl App {
     /// 写回并替换内存中的配置；运行中可以生效的项（并发数、限速）立即应用。`new` 以 [`App::saved_config`]
     /// 为底稿，本次运行的临时代理（`--proxy`）不写进文件，写完后在内存中重新套上（P5-28）。
     pub(crate) fn commit_config(&self, key: &str, new: Config) -> Result<ConfigChange, CoreError> {
+        let _io = self
+            .inner
+            .config_io
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let old = self.saved_config();
         let store = self.config_store();
         store.save(&new)?;
@@ -151,6 +156,16 @@ impl App {
         };
         let restart_required = needs_restart(&old, &new);
         tracing::info!(key, restart_required, "config changed");
+        self.adopt_config(new);
+        Ok(ConfigChange {
+            key: key.to_owned(),
+            value,
+            restart_required,
+        })
+    }
+
+    /// 换成配置文件中的内容 `new`，运行中可以生效的项立即应用。
+    fn adopt_config(&self, new: Config) {
         let mut effective = new;
         if let Some((applied, saved)) = self
             .inner
@@ -168,11 +183,38 @@ impl App {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = effective;
         self.task_apply_limits();
         self.inner.library_wake.notify_one();
-        Ok(ConfigChange {
-            key: key.to_owned(),
-            value,
-            restart_required,
-        })
+    }
+
+    /// 重新读取别的进程（界面、命令行）改过的配置与登录状态。长时间运行的宿主（MCP）在每次使用之前调用；
+    /// 没有变化时只读两个小文件。读不了的沿用原来的，只记日志。要重启才生效的项（代理、HTTP/2 等）仍然要重启。
+    pub async fn reload_external(&self) {
+        match self.reload_config() {
+            Ok(false) => {}
+            Ok(true) => tracing::info!("config changed by another process"),
+            Err(e) => {
+                tracing::warn!(code = %e.code, dev_message = %e.dev_message, "failed to reload config");
+            }
+        }
+        self.reload_login().await;
+    }
+
+    fn reload_config(&self) -> Result<bool, CoreError> {
+        let _io = self
+            .inner
+            .config_io
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let store = self.config_store();
+        // 文件不在时不新建
+        if !store.path().exists() {
+            return Ok(false);
+        }
+        let new = store.load_or_init(&self.inner.locale)?.config;
+        if new == self.saved_config() {
+            return Ok(false);
+        }
+        self.adopt_config(new);
+        Ok(true)
     }
 
     /// `config.get`：整份配置（`key` 为 `None`）或一个键的值（JSON）。可选的键没有设置时为 `null`。

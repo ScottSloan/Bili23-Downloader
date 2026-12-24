@@ -86,7 +86,7 @@ pub async fn task_service_start(core: State<'_, Core>) -> CmdResult<AppStatus> {
         core.set_engine(EngineState::Starting);
         let state = match core
             .app()?
-            .ensure_tasks_mode(bili23_app::tasks::TaskMode::Run)
+            .start_tasks_or_take_over(bili23_app::handoff::TAKE_OVER_WAIT)
             .await
         {
             Ok(()) => EngineState::Running,
