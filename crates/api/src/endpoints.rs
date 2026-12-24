@@ -159,6 +159,8 @@ pub const REFERER: &str = "https://www.bilibili.com/";
 pub const GO_URL: &str = "https://www.bilibili.com/";
 
 // 条目网页地址的前缀（2.x 各 episode parser 拼接的 `url` 字段）。只用于展示与"在浏览器中打开"，不发请求。
+/// 图床：`IMAGE_ROOT + "bfs/…"`，`*.biliimg.com` 的封面换成同一路径的这个地址
+pub const IMAGE_ROOT: &str = "https://i0.hdslb.com/";
 /// 投稿：`VIDEO_PAGE + bvid`，分P再加 `?p=N`（2.x `episode/video.py:57,96`）
 pub const VIDEO_PAGE: &str = "https://www.bilibili.com/video/";
 /// 番剧：`BANGUMI_EP_PAGE + ep_id`

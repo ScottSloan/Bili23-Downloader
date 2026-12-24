@@ -47,7 +47,7 @@ pub(crate) fn normalize_url(url: &str) -> String {
     };
     match rest.split_once('/') {
         Some((host, path)) if host.ends_with(".biliimg.com") && path.starts_with("bfs/") => {
-            format!("https://i0.hdslb.com/{path}")
+            format!("{}{path}", endpoints::IMAGE_ROOT)
         }
         _ => format!("https://{rest}"),
     }

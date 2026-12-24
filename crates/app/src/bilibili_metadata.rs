@@ -3,6 +3,9 @@
 
 use std::collections::BTreeMap;
 
+use bili23_api::endpoints::{
+    AUDIO_PAGE, BANGUMI_EP_PAGE, BANGUMI_SS_PAGE, CHEESE_PAGE, LESSON_PAGE, VIDEO_PAGE,
+};
 use bili23_api::net::ApiClient;
 use bili23_api::parse::{Outcome, ParseOptions, video::Interactive};
 use bili23_domain::{
@@ -55,16 +58,16 @@ fn link_of(item: &RefreshItem) -> Result<(String, ParseOptions), CoreError> {
                 .target_bvid
                 .clone()
                 .unwrap_or_else(|| format!("av{aid}"));
-            format!("https://www.bilibili.com/video/{id}")
+            format!("{VIDEO_PAGE}{id}")
         }
         SourceKey::UgcBvid { .. } => return Err(unsupported("unknown_key")),
         SourceKey::PgcEpisode { ep_id } => season_of(item, SEASON).map_or_else(
-            || format!("https://www.bilibili.com/bangumi/play/ep{ep_id}"),
-            |ss| format!("https://www.bilibili.com/bangumi/play/ss{ss}"),
+            || format!("{BANGUMI_EP_PAGE}{ep_id}"),
+            |ss| format!("{BANGUMI_SS_PAGE}{ss}"),
         ),
         SourceKey::CheeseEpisode { ep_id } => season_of(item, COURSE).map_or_else(
-            || format!("https://www.bilibili.com/cheese/play/ep{ep_id}"),
-            |ss| format!("https://www.bilibili.com/cheese/play/ss{ss}"),
+            || format!("{CHEESE_PAGE}ep{ep_id}"),
+            |ss| format!("{CHEESE_PAGE}ss{ss}"),
         ),
         SourceKey::LessonSection { .. } => {
             // 早期版本登记的条目没有记下课程链接需要的编号
@@ -77,11 +80,9 @@ fn link_of(item: &RefreshItem) -> Result<(String, ParseOptions), CoreError> {
                 .meta
                 .lesson
                 .ok_or_else(|| unsupported("lesson_ids_missing"))?;
-            format!(
-                "https://mall.bilibili.com/lesson/play?courseId={course_id}&lessonId={lesson_id}&itemId={item_id}"
-            )
+            format!("{LESSON_PAGE}?courseId={course_id}&lessonId={lesson_id}&itemId={item_id}")
         }
-        SourceKey::Audio { sid } => format!("https://www.bilibili.com/audio/au{sid}"),
+        SourceKey::Audio { sid } => format!("{AUDIO_PAGE}{sid}"),
     };
     Ok((url, opts))
 }
