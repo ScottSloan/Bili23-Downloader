@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use bili23_domain::CheckScope;
-use bili23_platform::watch::{Change, Watch};
+use bili23_platform::watch::{Change, Target, Watch};
 use tokio::sync::Notify;
 
 use crate::App;
@@ -38,7 +38,9 @@ const BACKGROUND_BATCH: u32 = 200;
 /// 一个文件夹的监听状态。
 enum Slot {
     /// 正在监听；丢弃时停止
-    Active(#[allow(dead_code)] Watch),
+    Active(Watch),
+    /// 监听着的时候文件夹不见了：每次核对都看它回来没有
+    Gone,
     /// 不能监听，到时间再试
     Waiting(Instant),
 }
@@ -111,6 +113,16 @@ async fn start(path: PathBuf, pending: Arc<Pending>) -> Option<Watch> {
     tokio::time::timeout(PROBE_TIMEOUT, task).await.ok()?.ok()?
 }
 
+/// 文件夹现在是哪一个；不存在时为 `Some(None)`，超时或读不了时为 `None`（不能断定）。
+async fn probe(path: PathBuf) -> Option<Option<Target>> {
+    let task = tokio::task::spawn_blocking(move || bili23_platform::watch::target(&path));
+    tokio::time::timeout(PROBE_TIMEOUT, task)
+        .await
+        .ok()?
+        .ok()?
+        .ok()
+}
+
 impl App {
     /// 监听媒体库的文件夹，直到程序退出（配置 `library.watch`，可以随时开关）。
     pub async fn library_watch(&self) {
@@ -162,19 +174,33 @@ impl App {
         slots.retain(|p, _| roots.iter().any(|(_, r, _)| Path::new(r) == p));
         for (root_id, path, reachable) in &roots {
             let path = PathBuf::from(path);
-            if match slots.get(&path) {
-                Some(Slot::Active(_)) => true,
-                Some(Slot::Waiting(until)) => Instant::now() < *until,
-                None => false,
-            } {
-                continue;
+            let scope = CheckScope::Root { root_id: *root_id };
+            // 中断过的监听，这期间的变化没有收到
+            let mut interrupted = *reachable == Some(false);
+            match slots.get(&path) {
+                // 监听打开的可能就是这个文件夹自己：它被删除、改名、换成另一个时，系统不一定通知，
+                // 而且不会跟到新的文件夹上
+                Some(Slot::Active(w)) => match probe(path.clone()).await {
+                    None => continue,
+                    Some(Some(t)) if t == *w.target() => continue,
+                    Some(Some(_)) => interrupted = true,
+                    Some(None) => {
+                        slots.insert(path, Slot::Gone);
+                        self.check_scope(scope).await;
+                        continue;
+                    }
+                },
+                Some(Slot::Gone) => match probe(path.clone()).await {
+                    Some(Some(_)) => interrupted = true,
+                    _ => continue,
+                },
+                Some(Slot::Waiting(until)) if Instant::now() < *until => continue,
+                Some(Slot::Waiting(_)) | None => {}
             }
             let slot = match start(path.clone(), pending.clone()).await {
                 Some(w) => {
-                    // 之前访问不了，现在又能监听了：马上更新状态
-                    if *reachable == Some(false) {
-                        self.check_scope(CheckScope::Root { root_id: *root_id })
-                            .await;
+                    if interrupted {
+                        self.check_scope(scope).await;
                     }
                     Slot::Active(w)
                 }

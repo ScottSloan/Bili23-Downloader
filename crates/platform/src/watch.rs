@@ -22,6 +22,98 @@ use crate::volume::real_path;
 #[derive(Debug)]
 pub struct Watch {
     _inner: RecommendedWatcher,
+    target: Target,
+}
+
+impl Watch {
+    /// 开始监听时的文件夹，与 [`target`] 现在的结果不同时，这个监听已经失效。
+    pub const fn target(&self) -> &Target {
+        &self.target
+    }
+}
+
+/// 认出"还是不是同一个文件夹"：删掉重建、换成另一个同名的，都不是。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    /// 媒体库文件夹自己
+    dir: imp::DirId,
+    /// 实际监听的上层文件夹
+    top: imp::DirId,
+}
+
+/// `dir` 现在是哪个文件夹；不存在时为 `None`。会阻塞，调用方放在阻塞线程中并设超时。
+///
+/// # Errors
+///
+/// 读不了（没有权限、磁盘出错），不能断定它不在了。
+pub fn target(dir: &Path) -> std::io::Result<Option<Target>> {
+    target_in(dir, dirs::home_dir().as_deref())
+}
+
+fn target_in(dir: &Path, home: Option<&Path>) -> std::io::Result<Option<Target>> {
+    let real = real_path(dir);
+    let top = anchor(&real, home.map(real_path).as_deref());
+    let ids = imp::dir_id(&real).and_then(|dir| Ok((dir, imp::dir_id(top)?)));
+    match ids {
+        Ok((dir, top)) => Ok(Some(Target { dir, top })),
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(windows)]
+mod imp {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    use std::os::windows::io::AsRawHandle as _;
+    use std::path::Path;
+
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, GetFileInformationByHandle,
+    };
+
+    /// 卷序列号与文件编号。NTFS 的编号带有使用次数，删掉之后不会原样再用。
+    pub(super) type DirId = (u32, u32, u32);
+
+    #[allow(unsafe_code)] // 文件编号只有 C 接口（ADR-004 §4：platform 中的 FFI 逐处豁免）
+    pub(super) fn dir_id(path: &Path) -> std::io::Result<DirId> {
+        // 不申请任何访问权限，只查询属性；打开文件夹需要这个标志
+        let f = std::fs::OpenOptions::new()
+            .access_mode(0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(path)?;
+        // SAFETY: 全是整数的结构体，全零是合法的初值
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: 句柄在 `f` 存活期间有效，结构体指针有效
+        if unsafe { GetFileInformationByHandle(f.as_raw_handle(), &raw mut info) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok((
+            info.dwVolumeSerialNumber,
+            info.nFileIndexHigh,
+            info.nFileIndexLow,
+        ))
+    }
+}
+
+#[cfg(unix)]
+mod imp {
+    use std::os::unix::fs::MetadataExt as _;
+    use std::path::Path;
+
+    /// 设备号、inode 与创建时间：inode 删掉之后可能马上再用，创建时间（文件系统支持时）用来区分。
+    pub(super) type DirId = (u64, u64, Option<std::time::SystemTime>);
+
+    pub(super) fn dir_id(path: &Path) -> std::io::Result<DirId> {
+        let md = std::fs::metadata(path)?;
+        Ok((md.dev(), md.ino(), md.created().ok()))
+    }
 }
 
 /// 一处变化。
@@ -97,7 +189,10 @@ fn watch_in(
 ) -> Result<Watch, CoreError> {
     let root = dir.to_path_buf();
     // 目标不存在时直接报错，不能因为上级存在就当作监听成功。系统报告的是真实路径
-    std::fs::metadata(dir).map_err(|e| watch_err(&notify::Error::io(e), dir))?;
+    // 先记下是哪个文件夹再开始监听：这中间换掉了的，下次核对时能发现
+    let target = target_in(dir, home)
+        .and_then(|t| t.ok_or_else(|| std::io::ErrorKind::NotFound.into()))
+        .map_err(|e| watch_err(&notify::Error::io(e), dir))?;
     let real = real_path(dir);
     let top = anchor(&real, home.map(real_path).as_deref()).to_path_buf();
     let everything = {
@@ -136,7 +231,10 @@ fn watch_in(
     inner
         .watch(&top, RecursiveMode::Recursive)
         .map_err(|e| watch_err(&e, dir))?;
-    Ok(Watch { _inner: inner })
+    Ok(Watch {
+        _inner: inner,
+        target,
+    })
 }
 
 fn watch_err(e: &notify::Error, dir: &Path) -> CoreError {
@@ -175,6 +273,33 @@ mod tests {
             }
         }
         false
+    }
+
+    #[test]
+    fn target_tells_a_recreated_folder_apart() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("top").join("lib");
+        let now = || target_in(&dir, Some(tmp.path())).unwrap();
+        assert_eq!(now(), None);
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = now().unwrap();
+        std::fs::write(dir.join("a"), b"x").unwrap();
+        assert_eq!(now().unwrap(), first, "里面的变化不算");
+        // 改名再改回来仍是同一个；删掉重建、换掉上层文件夹的不是
+        let away = tmp.path().join("away");
+        std::fs::rename(tmp.path().join("top"), &away).unwrap();
+        assert_eq!(now(), None);
+        std::fs::rename(&away, tmp.path().join("top")).unwrap();
+        assert_eq!(now().unwrap(), first);
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::create_dir(&dir).unwrap();
+        let second = now().unwrap();
+        assert_ne!(second, first);
+        std::fs::rename(tmp.path().join("top"), &away).unwrap();
+        std::fs::create_dir(tmp.path().join("top")).unwrap();
+        std::fs::rename(away.join("lib"), &dir).unwrap();
+        // 只有 Windows 监听上层文件夹
+        assert_eq!(now().unwrap() == second, !cfg!(windows));
     }
 
     #[test]
