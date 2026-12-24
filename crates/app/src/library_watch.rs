@@ -38,7 +38,7 @@ const BACKGROUND_BATCH: u32 = 200;
 /// 一个文件夹的监听状态。
 enum Slot {
     /// 正在监听；丢弃时停止
-    Active(Watch),
+    Active(Box<Watch>),
     /// 监听着的时候文件夹不见了：每次核对都看它回来没有
     Gone,
     /// 不能监听，到时间再试
@@ -202,7 +202,7 @@ impl App {
                     if interrupted {
                         self.check_scope(scope).await;
                     }
-                    Slot::Active(w)
+                    Slot::Active(Box::new(w))
                 }
                 None => Slot::Waiting(Instant::now() + RETRY),
             };
