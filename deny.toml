@@ -52,7 +52,14 @@ ignore = true
 
 [advisories]
 # 每条忽略都要写明理由与复审日期，并在每个大版本发布前复审（R4 §3.5）
-ignore = []
+#
+# 以下三条都是"停止维护"公告，不是漏洞；维护者 2026-12-24 决定忽略（推迟事项总表 P5-38）。
+# 解除条件：ksni 与 tauri 插件换用 zbus 6 之后删除。复审日期：3.0 正式版发布前。
+ignore = [
+  { id = "RUSTSEC-2026-0370", reason = "zvariant 停止维护：只在 Linux 上经 zbus 5 间接用到（tauri → tray-icon → ksni、三个 tauri 插件、zbus-secret-service-keyring-store），已并入 zbus 6，本身没有可升级的版本" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names 停止维护：只在 Linux 上经 zbus 5 间接用到（tauri → tray-icon → ksni、三个 tauri 插件、zbus-secret-service-keyring-store），已并入 zbus 6，本身没有可升级的版本" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 停止维护：只在 Linux 上经 zbus 5 间接用到（tauri → tray-icon → ksni、三个 tauri 插件、zbus-secret-service-keyring-store），已并入 zbus 6，本身没有可升级的版本" },
+]
 
 [bans]
 multiple-versions = "warn"
