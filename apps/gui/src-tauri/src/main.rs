@@ -105,6 +105,7 @@ fn main() {
                 // MCP 端点按设置打开（ADR-010）。先于任务服务启动，`bili23 mcp` 看到界面接管下载时就能转发过来
                 let endpoint = Endpoint::new(core_app.clone());
                 handle.manage(endpoint.clone());
+                tauri::async_runtime::spawn(commands::mcp::watch(endpoint.clone(), handle.clone()));
                 tauri::async_runtime::spawn(async move { endpoint.run().await });
                 spawn_startup(core_app, handle);
             }

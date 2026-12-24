@@ -150,6 +150,10 @@ fn parse<T: DeserializeOwned>(args: Map<String, Value>) -> ToolResult<T> {
     })
 }
 
+fn task_not_found(id: TaskId) -> CoreError {
+    CoreError::new(ErrorCode::ArgInvalid, "task not found").with("task_id", id.to_string())
+}
+
 fn page_limit(field: &str, given: Option<usize>, default: usize) -> ToolResult<usize> {
     let n = given.unwrap_or(default);
     if (1..=MAX_LIMIT).contains(&n) {
@@ -964,15 +968,32 @@ impl Tools {
             .into_iter()
             .filter(|id| !rejected.iter().any(|r| r.id == *id))
             .collect();
+        let mut refused = Vec::with_capacity(rejected.len());
+        for r in rejected {
+            refused.push(v::Rejection {
+                task_id: r.id.to_string(),
+                error: v::ErrorView::from(&self.refusal(r).await?),
+            });
+        }
         Ok(v::TaskOpResult {
             tasks: self.views(&done).await?,
-            rejected: rejected
-                .iter()
-                .map(|r| v::Rejection {
-                    task_id: r.id.to_string(),
-                    error: v::ErrorView::from(&r.error),
-                })
-                .collect(),
+            rejected: refused,
+        })
+    }
+
+    /// 引擎只认得还没结束的任务，其余的一律说成"已完成"。这里按库里的记录改成实际的状态，或说明任务不存在。
+    async fn refusal(&self, r: TaskRejection) -> ToolResult<CoreError> {
+        if r.error.code != ErrorCode::ArgInvalid {
+            return Ok(r.error);
+        }
+        Ok(match self.app().task_get(r.id).await? {
+            Some(t) => CoreError::new(
+                ErrorCode::ArgInvalid,
+                format!("not possible while the task is in state {}", t.state),
+            )
+            .with("task_id", r.id.to_string())
+            .with("state", t.state.as_str()),
+            None => task_not_found(r.id),
         })
     }
 
@@ -1065,9 +1086,11 @@ impl Tools {
 
     async fn get_task(&self, a: &p::GetTask) -> ToolResult<v::TaskDetail> {
         let id = a.task_id.0;
-        let t = self.app().task_get(id).await?.ok_or_else(|| {
-            CoreError::new(ErrorCode::ArgInvalid, "task not found").with("task_id", id.to_string())
-        })?;
+        let t = self
+            .app()
+            .task_get(id)
+            .await?
+            .ok_or_else(|| task_not_found(id))?;
         Ok(v::TaskDetail::from(&t))
     }
 

@@ -3,6 +3,8 @@
 //!
 //! 只在用户打开了这个选项、并且窗口获得焦点时读一次，不在后台轮询。剪贴板的内容不交给前端、不写日志，
 //! 宿主只记住它的散列，用来判断"和上次相比有没有变"。
+//!
+//! 写剪贴板一般由前端做；含令牌的内容不经过前端，用这里的 [`write_text`]。
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Mutex;
@@ -43,6 +45,44 @@ async fn read_text() -> CmdResult<Option<String>> {
     })
     .await
     .map_err(|e| internal(e.to_string()))
+}
+
+/// 写进剪贴板，并记为已看过。`secret` 为真时请系统不要留进剪贴板历史、不要同步到其他设备。
+pub async fn write_text(seen: &ClipboardSeen, text: String, secret: bool) -> CmdResult<()> {
+    seen.update(&text);
+    tauri::async_runtime::spawn_blocking(move || set_text(text, secret))
+        .await
+        .map_err(|e| internal(e.to_string()))?
+        .map_err(|e| internal(format!("clipboard unavailable: {e}")))
+}
+
+fn set_text(text: String, secret: bool) -> Result<(), arboard::Error> {
+    #[cfg(target_os = "macos")]
+    use arboard::SetExtApple as _;
+    #[cfg(target_os = "linux")]
+    use arboard::SetExtLinux as _;
+    #[cfg(windows)]
+    use arboard::SetExtWindows as _;
+
+    let mut clipboard = arboard::Clipboard::new()?;
+    let mut set = clipboard.set();
+    if secret {
+        set = set.exclude_from_history();
+        #[cfg(windows)]
+        {
+            set = set.exclude_from_cloud();
+        }
+    }
+    set.text(text)?;
+    // X11 的剪贴板内容由写入的程序提供，释放之后就取不到了
+    #[cfg(target_os = "linux")]
+    {
+        static OWNER: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
+        *OWNER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(clipboard);
+    }
+    Ok(())
 }
 
 /// 剪贴板的内容变了、并且是要解析的链接时返回这条链接。同一份内容只返回一次。

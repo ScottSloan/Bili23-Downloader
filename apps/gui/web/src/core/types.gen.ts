@@ -470,6 +470,20 @@ export type WorkKind = ("season" | "collection" | "archive" | "course" | "single
  */
 export type WorkSort = ("added" | "title" | "uploader" | "pubtime")
 /**
+ * HTTP 端点是否在运行。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "McpState".
+ */
+export type McpState = ("off" | "running" | "failed")
+/**
+ * 为什么给不出 `bili23 mcp` 的配置。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "McpProgramProblem".
+ */
+export type McpProgramProblem = ("app_image" | "translocated" | "missing")
+/**
  * 视频的动态范围。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -893,6 +907,7 @@ LibraryWorkDetail?: LibraryWorkDetail
 LibraryWorksPage?: LibraryWorksPage
 LibraryWorksQuery?: LibraryWorksQuery
 LookupEntry?: LookupEntry
+McpStatus?: McpStatus
 MediaInfoEntry?: MediaInfoEntry
 NamingContext?: NamingContext
 NamingPreview?: NamingPreview
@@ -2290,6 +2305,35 @@ status: ItemStatus
  * 变体 ID
  */
 variant_id: number
+}
+/**
+ * 设置页显示的内容。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "McpStatus".
+ */
+export interface McpStatus {
+/**
+ * 打不开的原因；端口被占用时 `context.reason` 是 `port_in_use`
+ */
+error?: (CoreError | null)
+/**
+ * 直接连接的配置，令牌用圆点代替；没有运行时为空
+ */
+http_config?: (string | null)
+/**
+ * 正在运行的端口
+ */
+port?: (number | null)
+state: McpState
+/**
+ * 由客户端启动 `bili23 mcp` 的配置，不含令牌
+ */
+stdio_config?: (string | null)
+/**
+ * 没有 `stdio_config` 的原因
+ */
+stdio_problem?: (McpProgramProblem | null)
 }
 /**
  * `library.media_info` 的一项：读到了信息，或者说明为什么读不到。

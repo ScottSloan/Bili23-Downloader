@@ -16,6 +16,7 @@ pub mod config;
 pub mod desktop;
 pub mod library;
 pub mod login;
+pub mod mcp;
 pub mod media;
 pub mod naming;
 pub mod notice;
@@ -59,6 +60,10 @@ macro_rules! all_commands {
             $crate::commands::config::config_import,
             $crate::commands::config::proxy_password_saved,
             $crate::commands::config::proxy_password_set,
+            $crate::commands::mcp::mcp_status,
+            $crate::commands::mcp::mcp_retry,
+            $crate::commands::mcp::mcp_reset_token,
+            $crate::commands::mcp::mcp_copy,
             $crate::commands::login::login_status,
             $crate::commands::login::account_folders,
             $crate::commands::login::account_follows,

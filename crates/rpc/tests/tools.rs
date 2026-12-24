@@ -355,6 +355,10 @@ async fn create_and_manage_downloads() {
     assert_eq!(r["tasks"][0]["state"], "cancelled", "{r}");
     let r = w.ok("pause_tasks", one).await;
     assert_eq!(len(&r["rejected"]), 1, "{r}");
+    assert_eq!(
+        r["rejected"][0]["error"]["details"]["state"], "cancelled",
+        "{r}"
+    );
 
     // 取不到流：任务失败，能看到原因，可以重试
     w.net.hang_streams.store(false, Ordering::SeqCst);
@@ -406,6 +410,10 @@ async fn create_and_manage_downloads() {
             .ok(op, json!({"task_ids": [TaskId::from_u128(5).to_string()]}))
             .await;
         assert_eq!((len(&r["tasks"]), len(&r["rejected"])), (0, 1), "{op}: {r}");
+        assert_eq!(
+            r["rejected"][0]["error"]["message"], "task not found",
+            "{op}: {r}"
+        );
     }
     w.err(
         "get_task",

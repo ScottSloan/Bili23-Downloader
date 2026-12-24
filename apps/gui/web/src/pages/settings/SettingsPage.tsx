@@ -39,6 +39,7 @@ import {
   Rename20Regular,
   Library20Regular,
   Globe20Regular,
+  Bot20Regular,
   Person20Regular,
   Wrench20Regular,
   Info20Regular,
@@ -62,6 +63,7 @@ import { PolicyLinks } from "../../dialogs/Policies";
 import { checkUpdate } from "../../dialogs/UpdateDialog";
 import { ConfigTransfer } from "./ConfigTransfer";
 import { DesktopSection, MicaItem } from "./DesktopSection";
+import { McpSection } from "./McpSection";
 import { ProxyFields } from "./ProxyFields";
 import { AssStyleButton } from "./AssStyleDialog";
 import { ListItem, NumberBox, NumberItem, TextItem } from "./ConfigItems";
@@ -108,6 +110,7 @@ const SECTIONS = [
   { id: "library", title: tr`媒体库`, icon: <Library20Regular /> },
   { id: "network", title: tr`网络`, icon: <Globe20Regular /> },
   { id: "account", title: tr`账号`, icon: <Person20Regular /> },
+  { id: "mcp", title: tr`AI 助手`, icon: <Bot20Regular /> },
   { id: "advanced", title: tr`高级`, icon: <Wrench20Regular /> },
   { id: "about", title: tr`关于`, icon: <Info20Regular /> },
 ];
@@ -707,6 +710,7 @@ export function SettingsPage() {
           )}
         </Item>
       </Section>
+      <McpSection className={s.section} onSave={save} />
       <Section id="advanced" title={tr`高级`}>
         <Item
           label="FFmpeg"

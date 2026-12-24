@@ -4213,6 +4213,104 @@
       ],
       "type": "object"
     },
+    "McpProgramProblem": {
+      "description": "为什么给不出 `bili23 mcp` 的配置。",
+      "oneOf": [
+        {
+          "const": "app_image",
+          "description": "`AppImage` 里的路径每次运行都不同",
+          "type": "string"
+        },
+        {
+          "const": "translocated",
+          "description": "macOS 上还没有移到\"应用程序\"",
+          "type": "string"
+        },
+        {
+          "const": "missing",
+          "description": "没有找到命令行程序",
+          "type": "string"
+        }
+      ]
+    },
+    "McpState": {
+      "description": "HTTP 端点是否在运行。",
+      "oneOf": [
+        {
+          "const": "off",
+          "description": "没有打开",
+          "type": "string"
+        },
+        {
+          "const": "running",
+          "description": "正在运行",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "打不开（见 `error`）",
+          "type": "string"
+        }
+      ]
+    },
+    "McpStatus": {
+      "description": "设置页显示的内容。",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CoreError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "打不开的原因；端口被占用时 `context.reason` 是 `port_in_use`"
+        },
+        "http_config": {
+          "description": "直接连接的配置，令牌用圆点代替；没有运行时为空",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "port": {
+          "description": "正在运行的端口",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/definitions/McpState"
+        },
+        "stdio_config": {
+          "description": "由客户端启动 `bili23 mcp` 的配置，不含令牌",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stdio_problem": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/McpProgramProblem"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "没有 `stdio_config` 的原因"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
     "MediaForm": {
       "description": "媒体形式（2.x `MediaType`，`previewer.py:111-124`）。",
       "oneOf": [
@@ -8129,6 +8227,9 @@
     },
     "LookupEntry": {
       "$ref": "#/definitions/LookupEntry"
+    },
+    "McpStatus": {
+      "$ref": "#/definitions/McpStatus"
     },
     "MediaInfoEntry": {
       "$ref": "#/definitions/MediaInfoEntry"

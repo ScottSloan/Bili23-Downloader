@@ -24,7 +24,7 @@ fn generate() -> Value {
     use bili23_app::{naming as n, naming_rules as nr};
     use bili23_domain as d;
 
-    use crate::commands::{login, parse, system};
+    use crate::commands::{login, mcp, parse, system};
     use crate::desktop;
 
     let mut generator = SchemaSettings::draft07().into_generator();
@@ -131,6 +131,7 @@ fn generate() -> Value {
         desktop::DesktopPrefs,
         desktop::DesktopStatus,
         login::CaptchaStart,
+        mcp::McpStatus,
         parse::AddSourcesResult,
         parse::NodeDetail,
         parse::NodeRange,

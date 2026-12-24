@@ -141,3 +141,10 @@ export function onEvent<K extends EventKind>(kind: K, handler: Handler<K>): () =
     set.delete(handler as unknown as Handler<EventKind>);
   };
 }
+
+/** MCP 端点的状态变了（宿主的事件，不经 core）；返回取消订阅的函数。 */
+export function onMcpState(handler: () => void): () => void {
+  if (!inTauri) return () => undefined;
+  const off = listen("mcp://state", handler);
+  return () => void off.then((f) => f());
+}

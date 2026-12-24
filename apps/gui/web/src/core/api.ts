@@ -35,6 +35,7 @@ import type {
   LibraryWorksPage,
   LibraryWorksQuery,
   LookupEntry,
+  McpStatus,
   MediaItemId,
   MediaInfoEntry,
   WorkSelection,
@@ -146,6 +147,16 @@ export const config = {
   proxyPasswordSaved: () => call<boolean>("proxy_password_saved"),
   /** 存进系统凭据库；null 表示清除 */
   setProxyPassword: (password: string | null) => call<void>("proxy_password_set", { password }),
+};
+
+/** AI 助手（MCP，ADR-010）；开关与端口用 `config.set`。令牌只由宿主写进剪贴板，这里拿不到 */
+export const mcp = {
+  status: () => call<McpStatus>("mcp_status"),
+  /** 端点上次没有打开成功时再试一次 */
+  retry: () => call<McpStatus>("mcp_retry"),
+  /** 换一个新的令牌，旧的立即失效 */
+  resetToken: () => call<void>("mcp_reset_token"),
+  copy: (what: "stdio" | "http" | "token") => call<void>("mcp_copy", { what }),
 };
 
 /** 命名规则（草案 02 §10）：校验、预览、转换都在 core */
