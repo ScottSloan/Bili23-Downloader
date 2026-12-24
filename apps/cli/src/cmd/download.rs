@@ -55,10 +55,8 @@ pub(crate) fn parse_quality(s: &str) -> Result<u32, CoreError> {
     if let Ok(n) = s.parse::<u32>() {
         return Ok(n);
     }
-    VideoQuality::ALL
-        .iter()
-        .find(|q| q.as_str().eq_ignore_ascii_case(s))
-        .map(|q| q.qn())
+    VideoQuality::from_code_ignore_case(s)
+        .map(VideoQuality::qn)
         .ok_or_else(|| bad("quality", s))
 }
 
@@ -67,10 +65,8 @@ pub(crate) fn parse_codec(s: &str) -> Result<u32, CoreError> {
     if let Ok(n) = s.parse::<u32>() {
         return Ok(n);
     }
-    VideoCodec::ALL
-        .iter()
-        .find(|c| c.as_str().eq_ignore_ascii_case(s))
-        .map(|c| c.codecid())
+    VideoCodec::from_code_ignore_case(s)
+        .map(VideoCodec::codecid)
         .ok_or_else(|| bad("codec", s))
 }
 
@@ -79,10 +75,8 @@ pub(crate) fn parse_audio(s: &str) -> Result<u32, CoreError> {
     if let Ok(n) = s.parse::<u32>() {
         return Ok(n);
     }
-    AudioQuality::ALL
-        .iter()
-        .find(|q| q.as_str().eq_ignore_ascii_case(s))
-        .map(|q| q.id())
+    AudioQuality::from_code_ignore_case(s)
+        .map(AudioQuality::id)
         .ok_or_else(|| bad("audio", s))
 }
 

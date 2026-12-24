@@ -49,7 +49,7 @@ impl App {
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .values()
-            .filter(|s| !s.dormant.load(Ordering::SeqCst) && !busy.contains(&s.id))
+            .filter(|s| !s.private && !s.dormant.load(Ordering::SeqCst) && !busy.contains(&s.id))
             .map(|s| (lock(&s.last_access).elapsed(), s.clone()))
             .filter(|(idle, _)| *idle < RECENT)
             .collect();

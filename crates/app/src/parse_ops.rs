@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use bili23_api::parse::{Outcome, ParseOptions};
 use bili23_domain::{
-    ContentKind, CoreError, ErrorCode, EventKind, ExpandPolicy, LinkTarget, NodeId, NodeView,
-    OperationId, Projection, Scope, SessionId, SessionSnapshot, SessionSummary, SourceId,
+    ContentKind, CoreError, ErrorCode, EventKind, ExpandPolicy, LinkKind, LinkTarget, NodeId,
+    NodeView, OperationId, Projection, Scope, SessionId, SessionSnapshot, SessionSummary, SourceId,
     SourceKey, SourceState, TargetState, VideoRef,
 };
 use serde_json::{Value, json};
@@ -47,6 +47,10 @@ pub struct Session {
     pub(crate) item_states: Mutex<HashMap<NodeId, crate::item_states::ItemStates>>,
     /// 后台展开失败过的条目，不再自动重试（[`crate::background`]）
     pub(crate) background_failed: Mutex<HashSet<NodeId>>,
+    /// 不属于界面标签页的会话（[`App::open_private_session`]）
+    pub(crate) private: bool,
+    /// 不允许读取的链接类型
+    pub(crate) denied: Vec<LinkKind>,
 }
 
 impl Session {
@@ -69,6 +73,16 @@ impl std::fmt::Debug for Session {
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// 会话不允许读取这种链接（[`App::open_private_session`]）。
+fn denied_link(kind: LinkKind) -> CoreError {
+    CoreError::new(
+        ErrorCode::ArgInvalid,
+        "this kind of link is not allowed here",
+    )
+    .with("reason", "link_kind_denied")
+    .with("link_kind", kind.as_str())
 }
 
 /// 正在进行的长操作。
@@ -138,9 +152,34 @@ impl App {
 
     /// 新建会话（`parse.open_session`）。
     pub async fn open_session(&self, title: Option<String>, policy: ExpandPolicy) -> SessionId {
+        let id = self.insert_session(title.unwrap_or_default(), policy, false, Vec::new());
+        lock(&self.inner.order).push(id);
+        id
+    }
+
+    /// 新建不属于界面标签页的会话（MCP 用，ADR-010）：不出现在 [`App::list_sessions`] 中，不写入恢复文件，
+    /// 不参与后台展开与休眠，由调用方负责关闭。
+    ///
+    /// `denied` 是不允许读取的链接类型（历史记录、稍后再看）：来源直接失败，不发请求；短链展开后才知道类型的，
+    /// 丢弃解析结果。
+    pub async fn open_private_session(
+        &self,
+        policy: ExpandPolicy,
+        denied: Vec<LinkKind>,
+    ) -> SessionId {
+        self.insert_session(String::new(), policy, true, denied)
+    }
+
+    fn insert_session(
+        &self,
+        title: String,
+        policy: ExpandPolicy,
+        private: bool,
+        denied: Vec<LinkKind>,
+    ) -> SessionId {
         let s = Arc::new(Session {
             id: ids::session(),
-            title: Mutex::new(title.unwrap_or_default()),
+            title: Mutex::new(title),
             policy,
             sources: Mutex::new(Vec::new()),
             cancel: self.inner.shutdown.child_token(),
@@ -149,6 +188,8 @@ impl App {
             streams: Mutex::default(),
             item_states: Mutex::default(),
             background_failed: Mutex::default(),
+            private,
+            denied,
         });
         let id = s.id;
         self.inner
@@ -156,7 +197,6 @@ impl App {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(id, s);
-        lock(&self.inner.order).push(id);
         id
     }
 
@@ -539,7 +579,9 @@ impl App {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .values()
             .filter(|s| {
-                !s.dormant.load(Ordering::SeqCst) && lock(&s.last_access).elapsed() >= limit
+                !s.private
+                    && !s.dormant.load(Ordering::SeqCst)
+                    && lock(&s.last_access).elapsed() >= limit
             })
             .map(|s| s.id)
             .collect();
@@ -577,6 +619,14 @@ impl App {
                     "automatic loading paused by risk control",
                 ));
             }
+            if let Some(kind) = e.link_kind.filter(|k| s.denied.contains(k)) {
+                let err = denied_link(kind);
+                e.state = SourceState::Failed;
+                e.error = Some(err.clone());
+                drop(sources);
+                self.emit_state(s, source, op);
+                return Err(err);
+            }
             e.state = SourceState::Loading;
             ParseOptions {
                 page,
@@ -593,6 +643,12 @@ impl App {
         let result = tokio::select! {
             () = cancel.cancelled() => Err(CoreError::new(ErrorCode::Internal, "cancelled").with("cancelled", true)),
             r = bili23_api::parse::parse(&self.inner.api, &input, &opts) => r,
+        };
+        let result = match result {
+            Ok(Outcome::Source(p)) if s.denied.contains(&p.link_kind) => {
+                Err(denied_link(p.link_kind))
+            }
+            r => r,
         };
         match &result {
             Ok(Outcome::Source(p)) => {

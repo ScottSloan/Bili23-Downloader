@@ -490,6 +490,22 @@ expression: config_schema()
       },
       "type": "object"
     },
+    "Mcp": {
+      "description": "AI 助手（MCP 服务器，ADR-010）。",
+      "properties": {
+        "allow_history": {
+          "default": false,
+          "description": "允许读取历史记录和稍后再看（默认关闭）",
+          "type": "boolean"
+        },
+        "read_only": {
+          "default": false,
+          "description": "只提供查看类工具，不能创建或改动下载任务（默认关闭）",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "Naming": {
       "description": "命名（草案 02；W3～W5）。",
       "properties": {
@@ -1019,6 +1035,14 @@ expression: config_schema()
         "watch": true
       },
       "description": "媒体库（P4：查重策略）"
+    },
+    "mcp": {
+      "$ref": "#/$defs/Mcp",
+      "default": {
+        "allow_history": false,
+        "read_only": false
+      },
+      "description": "AI 助手（MCP 服务器，ADR-010）"
     },
     "naming": {
       "$ref": "#/$defs/Naming",

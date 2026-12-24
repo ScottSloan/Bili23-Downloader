@@ -100,6 +100,7 @@ impl Transport for Fake {
             Ok(WireResponse::ok(Payload::Bytes(vec![0xFF, 0xD8, 1, 2])))
         } else {
             match (self.route)(req) {
+                Some(Value::String(to)) => Ok(WireResponse::ok(Payload::Redirect(to))),
                 Some(v) => Ok(WireResponse::ok(Payload::Json(v))),
                 None => Err(TransportError::new(
                     bili23_api::net::TransportErrorKind::Other,
@@ -600,6 +601,25 @@ async fn dormant_refresh_and_restore_sessions() {
         .await
         .unwrap();
     finish(&app, op).await;
+    // 不属于界面的会话（MCP）：不在标签列表里，重启后也不恢复
+    let private = app
+        .open_private_session(ExpandPolicy::Natural, Vec::new())
+        .await;
+    let (op, _) = app
+        .add_sources(
+            private,
+            vec!["https://www.bilibili.com/list/9?sid=7".into()],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let listed: Vec<_> = app
+        .list_sessions()
+        .await
+        .iter()
+        .map(|x| x.session_id)
+        .collect();
+    assert_eq!(listed, [s]);
     let op = app.load_more(s, srcs[0]).await.unwrap();
     finish(&app, op).await;
     let before = app
@@ -710,6 +730,107 @@ async fn resolve_unresolved_items_keeps_node_ids() {
     );
     assert_eq!(app.node_tags(s, part).await.unwrap(), ["标签甲", "标签乙"]);
     assert!(app.node_tags(s, first).await.unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// 点选的条目换成可以下载的条目：没有展开的列出来，展开后的多P换成各分P，重复的只留一个。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn expand_nodes_replaces_groups_with_their_items() {
+    let route = list_route(Arc::new(AtomicUsize::new(0)));
+    let t = Fake::new(move |req| {
+        if req.endpoint == "P01" {
+            let mut v = view(&bv("BVa"));
+            v["data"]["ugc_season"] = Value::Null;
+            v["data"]["bvid"] = json!(bv("BV0"));
+            return Some(v);
+        }
+        route(req)
+    });
+    let dir = temp_dir("expand");
+    let app = start(t.clone(), &dir, "", Arc::new(MemoryStore::default()));
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(s, vec!["https://www.bilibili.com/list/9?sid=7".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Items, None)
+        .await
+        .unwrap();
+    let first = snap.nodes[0].node_id;
+    let r = app.expand_nodes(s, &[first, first]).await.unwrap();
+    assert_eq!((r.node_ids, r.unresolved), (vec![], vec![first]));
+    assert_eq!(t.count("P01"), 0, "不发请求");
+    let op = app.resolve_nodes(s, vec![first]).await.unwrap();
+    finish(&app, op).await;
+    let r = app.expand_nodes(s, &[first]).await.unwrap();
+    assert_eq!((r.node_ids.len(), r.unresolved.len()), (2, 0));
+    let again = app.expand_nodes(s, &[r.node_ids[1], first]).await.unwrap();
+    assert_eq!(again.node_ids, [r.node_ids[1], r.node_ids[0]]);
+    let e = app
+        .expand_nodes(s, &[bili23_domain::NodeId::from_u128(1)])
+        .await
+        .unwrap_err();
+    assert_eq!(e.code, bili23_domain::ErrorCode::ArgInvalid);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// 不允许读取的链接类型（MCP 的历史记录开关）：直接的链接不发请求，短链展开后也不行。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn denied_link_kinds_are_not_read() {
+    use bili23_domain::LinkKind;
+    let lists = list_route(Arc::new(AtomicUsize::new(0)));
+    let t = Fake::new(move |req| match req.endpoint {
+        "P23" => Some(json!("https://www.bilibili.com/list/9?sid=7")),
+        _ => lists(req),
+    });
+    let dir = temp_dir("denied");
+    let app = start(t.clone(), &dir, "", Arc::new(MemoryStore::default()));
+    let s = app
+        .open_private_session(
+            ExpandPolicy::Natural,
+            vec![LinkKind::History, LinkKind::WatchLater],
+        )
+        .await;
+    let (op, _) = app
+        .add_sources(
+            s,
+            vec!["bili23://history".into(), "bili23://watch_later".into()],
+        )
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Items, None)
+        .await
+        .unwrap();
+    assert_eq!(snap.sources.len(), 2);
+    for x in &snap.sources {
+        assert_eq!(x.state, SourceState::Failed);
+        assert_eq!(
+            x.error.as_ref().unwrap().context["reason"],
+            "link_kind_denied"
+        );
+    }
+    assert!(t.seen.lock().unwrap().is_empty(), "不应发出请求");
+
+    // 短链要展开后才知道类型：解析结果丢弃
+    let s = app
+        .open_private_session(ExpandPolicy::Natural, vec![LinkKind::List])
+        .await;
+    let (op, _) = app
+        .add_sources(s, vec!["https://b23.tv/abc".into()])
+        .await
+        .unwrap();
+    finish(&app, op).await;
+    let snap = app
+        .session_snapshot(s, Projection::Items, None)
+        .await
+        .unwrap();
+    let e = snap.sources[0].error.as_ref().unwrap();
+    assert_eq!(e.context["reason"], "link_kind_denied", "{e:?}");
+    assert!(snap.nodes.is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }
 

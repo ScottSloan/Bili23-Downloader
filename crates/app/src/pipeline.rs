@@ -1734,7 +1734,8 @@ impl App {
     /// `duplicates` 中（W21-c）。新任务的顺序与去重后的节点顺序相同。
     ///
     /// 同一来源键已有没有结束的任务时：选项（输出目录、流偏好、流选择、附加内容、后处理、查重策略、命名规则）相同就复用它，
-    /// 列在 `reused`；不同就删除旧任务、按这次的选项新建，旧任务列在 `replaced`（ADR-006"CLI 易用性补丁第 2 轮"）。
+    /// 列在 `reused`；不同就删除旧任务、按这次的选项新建，旧任务列在 `replaced`（ADR-006"CLI 易用性补丁第 2 轮"）；
+    /// `keep_existing` 时不删除也不新建，旧任务列在 `kept`（ADR-010 §4）。
     ///
     /// # Errors
     ///
@@ -1782,6 +1783,7 @@ impl App {
         let store = self.task_store().await?;
         let mut order = Vec::with_capacity(node_ids.len());
         let mut reused = Vec::new();
+        let mut kept = Vec::new();
         // 选项不同、要替换的旧任务：(旧任务, 新任务)
         let mut replacing: Vec<(TaskId, TaskId)> = Vec::new();
         let now_ms = jiff::Timestamp::now().as_millisecond();
@@ -1861,6 +1863,10 @@ impl App {
                 if old.is_some_and(|o| same_intent(&o, &spec)) {
                     order.push(*id);
                     reused.push(*id);
+                    continue;
+                }
+                if opts.keep_existing {
+                    kept.push(*id);
                     continue;
                 }
                 replaces = Some(*id);
@@ -1946,6 +1952,7 @@ impl App {
             duplicates,
             reused,
             replaced,
+            kept,
         })
     }
 

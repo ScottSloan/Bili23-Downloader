@@ -229,6 +229,51 @@ impl App {
         Ok(r)
     }
 
+    /// 把点选的节点换成可以建任务的条目：已展开的条目原样保留；展开成多P的稿件（以及其他分组）换成其中的全部条目；
+    /// 还没有展开的列在 `unresolved` 中，由调用方先 [`App::resolve_nodes`] 再调用一次。不发请求，结果去重、保持顺序。
+    ///
+    /// # Errors
+    ///
+    /// 会话或节点不存在（`ARG_INVALID`）。
+    pub async fn expand_nodes(
+        &self,
+        session: SessionId,
+        node_ids: &[NodeId],
+    ) -> Result<SelectionResult, CoreError> {
+        let nodes = self
+            .session_snapshot(session, bili23_domain::Projection::Tree, None)
+            .await?
+            .nodes;
+        let index: HashMap<NodeId, usize> = nodes
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.node_id, i))
+            .collect();
+        let mut out = SelectionResult::default();
+        let mut seen = HashSet::new();
+        for id in node_ids {
+            let at = *index.get(id).ok_or_else(|| {
+                CoreError::new(ErrorCode::ArgInvalid, "node not found")
+                    .with("node_id", id.to_string())
+            })?;
+            // 快照按深度优先排列：分组之后、深度更大的一段就是它的全部后代
+            let depth = nodes[at].depth;
+            let below = nodes[at + 1..].iter().take_while(|n| n.depth > depth);
+            for n in std::iter::once(&nodes[at]).chain(below) {
+                let Some(it) = &n.item else { continue };
+                if !seen.insert(n.node_id) {
+                    continue;
+                }
+                if it.item.unresolved {
+                    out.unresolved.push(n.node_id);
+                } else {
+                    out.node_ids.push(n.node_id);
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// 把选择表达式展开为条目节点（`selection.resolve`）。
     ///
     /// # Errors

@@ -41,6 +41,8 @@ pub struct Config {
     pub library: Library,
     /// 界面（GUI 与 CLI 共用）
     pub ui: Ui,
+    /// AI 助手（MCP 服务器，ADR-010）
+    pub mcp: Mcp,
 }
 
 impl Default for Config {
@@ -57,8 +59,19 @@ impl Default for Config {
             update: Update::default(),
             library: Library::default(),
             ui: Ui::default(),
+            mcp: Mcp::default(),
         }
     }
+}
+
+/// AI 助手（MCP 服务器，ADR-010）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Mcp {
+    /// 只提供查看类工具，不能创建或改动下载任务（默认关闭）
+    pub read_only: bool,
+    /// 允许读取历史记录和稍后再看（默认关闭）
+    pub allow_history: bool,
 }
 
 /// 界面。

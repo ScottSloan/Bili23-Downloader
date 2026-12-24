@@ -1198,6 +1198,11 @@ dedup?: (DedupPolicy | null)
  */
 extras?: (ExtrasOverride | null)
 /**
+ * 同一来源键已有没有结束的任务、而这次的选项不同时：保留旧任务、不新建，列在结果的 `kept` 中
+ * （默认替换旧任务）。不是用户亲手操作的调用方（MCP）用它，避免丢掉已有进度
+ */
+keep_existing?: boolean
+/**
  * 是否合并音视频；不设置时用配置 `postprocess.merge`
  */
 merge?: (boolean | null)
@@ -1333,6 +1338,11 @@ export interface CreateReport {
  * 因为与同一批中前面的节点来源键相同而没有建任务的节点
  */
 duplicates: NodeId[]
+/**
+ * 原样保留的已有任务（`keep_existing`）：同一来源键已有没有结束的任务、但这次的选项不同，没有新建，
+ * 也不在 `tasks` 中
+ */
+kept?: TaskId[]
 /**
  * 被替换掉的已有任务：同一来源键已有没有结束的任务、但这次的选项不同，旧任务的记录与临时文件已删除，
  * 按这次的选项新建（新任务在 `tasks` 中）

@@ -31,6 +31,11 @@ macro_rules! code_enum {
             pub fn from_code(code: &str) -> Option<Self> {
                 match code { $( $code => Some(Self::$variant), )+ _ => None }
             }
+
+            /// 由调用方手写的代码解析，不区分大小写（CLI 参数、MCP 工具参数）。
+            pub fn from_code_ignore_case(code: &str) -> Option<Self> {
+                Self::ALL.iter().copied().find(|v| v.as_str().eq_ignore_ascii_case(code))
+            }
         }
 
         impl ::std::fmt::Display for $name {

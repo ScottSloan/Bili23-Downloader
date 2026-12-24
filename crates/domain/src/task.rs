@@ -242,6 +242,10 @@ pub struct CreateOptions {
     /// 是否合并音视频；不设置时用配置 `postprocess.merge`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub merge: Option<bool>,
+    /// 同一来源键已有没有结束的任务、而这次的选项不同时：保留旧任务、不新建，列在结果的 `kept` 中
+    /// （默认替换旧任务）。不是用户亲手操作的调用方（MCP）用它，避免丢掉已有进度
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_existing: bool,
 }
 
 /// `task.create` 对附加内容配置（`extras.*`）的覆盖：`None` 表示沿用配置。
@@ -292,6 +296,10 @@ pub struct CreateReport {
     /// 按这次的选项新建（新任务在 `tasks` 中）
     #[serde(default)]
     pub replaced: Vec<TaskId>,
+    /// 原样保留的已有任务（`keep_existing`）：同一来源键已有没有结束的任务、但这次的选项不同，没有新建，
+    /// 也不在 `tasks` 中
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<TaskId>,
 }
 
 #[cfg(test)]
