@@ -88,6 +88,7 @@ function RefreshResult({ r }: { r: RefreshReport }) {
       {r.cancelled && <Text>{tr`已取消，已经更新的保留。`}</Text>}
       <Counts rows={rows} />
       <Lines title={tr`没有更新的条目`} items={r.problems.map((p) => ({ key: p.item_id, text: p.title, why: describeError(p.error) }))} />
+      <Lines title={tr`没能写入的 NFO、JSON`} items={r.files_failed.map((e, i) => ({ key: String(i), text: describeError(e) }))} />
       <Lines title={tr`没有重写的 NFO、JSON（改过，或者不是本程序写的）`} items={r.files_skipped.map((p) => ({ key: p, text: p }))} />
     </>
   );

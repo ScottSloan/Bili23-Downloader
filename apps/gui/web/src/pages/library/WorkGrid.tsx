@@ -242,24 +242,29 @@ export function WorkGrid({ view, onOpen, focusTarget }: { view: "wall" | "list";
   const shown = v.getVirtualItems();
   const from = (shown[0]?.index ?? 0) * cols;
   const to = Math.min(works.length, ((shown.at(-1)?.index ?? -1) + 1) * cols) - 1;
+  // 换了条件、数据重读之后位置可能没有变，缺的页照样要取；已经在取的不会重复
   useEffect(() => {
     if (to >= from) useLibrary.getState().show(from, to);
-  }, [from, to]);
+  }, [from, to, works]);
 
-  // 停下来半秒后检查看得见的作品；core 会跳过刚检查过的文件
+  // 停下来半秒后检查看得见的作品；core 会跳过刚检查过的文件。
+  // 看的是有哪些作品而不是位置：换了条件、页刚取到、前面的移除后补上来的，都要检查
+  const seen = works
+    .slice(from, to + 1)
+    .flatMap((w) => (w ? [w.work_id] : []))
+    .join("\n");
   useEffect(() => {
-    if (to < from) return;
+    if (!seen) return;
     const id = setTimeout(() => {
-      const st = useLibrary.getState();
-      const ids = st.works.slice(from, to + 1).flatMap((w) => (w ? [w.work_id] : []));
-      if (!ids.length || st.op) return;
+      if (useLibrary.getState().op) return;
+      const ids = seen.split("\n");
       void libApi
         .select({ select: "works", work_ids: ids })
         .then((item_ids) => libApi.check({ scope: "items", item_ids }))
         .catch((e: unknown) => console.warn("检查看得见的条目失败", e));
     }, 500);
     return () => clearTimeout(id);
-  }, [from, to]);
+  }, [seen]);
 
   const selecting = selectedCount(selection, works.length) > 0;
   const Item = wall ? PosterCard : ListLine;

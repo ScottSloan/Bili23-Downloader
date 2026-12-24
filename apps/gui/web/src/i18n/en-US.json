@@ -1310,7 +1310,6 @@
  "媒体库文件夹…": "Library folders…",
  "没有找到匹配的作品": "No matching titles",
  "{0} 个条目没有移除": "{0} items weren't removed",
- "文件没能移入回收站，记录保留：{0}": "Files couldn't be moved to the Recycle Bin, so the records were kept: {0}",
  "已移除 {0} 个条目的记录": "Removed the records of {0} items",
  "{0} 个文件已移入回收站": "{0} files moved to the Recycle Bin",
  "从媒体库中移除": "Remove from library",
@@ -1369,5 +1368,14 @@
  "共用的文件": "Shared files",
  "数量": "Count",
  "在别处移动、改名、删除文件后，媒体库随即更新；只看本机固定磁盘上的文件夹": "The library updates right after files are moved, renamed, or deleted elsewhere. Only covers folders on this computer's fixed drives",
- "移动硬盘、网络位置上的文件不会自动更新状态，打开后会在程序运行时慢慢检查": "Files on portable drives and network locations don't update automatically. Turn this on to check them gradually while the app is running"
+ "移动硬盘、网络位置上的文件不会自动更新状态，打开后会在程序运行时慢慢检查": "Files on portable drives and network locations don't update automatically. Turn this on to check them gradually while the app is running",
+ "文件和登记时不一样了，没有删除。确认是同一个文件后，在作品详情里选择“接受改动”，再移除": "The file no longer matches its record and was not deleted. If it is the same file, choose “Accept changes” in the title's details, then remove it",
+ "媒体库中还有 {0} 个文件在这个文件夹里，不能移除": "The library still has {0} files in this folder, so it cannot be removed",
+ "另一项操作正在进行，请等它结束后再试": "Another operation is running. Try again when it finishes",
+ "共 {0} 个文件，其中 {1} 个完好": "{0} files, {1} of them intact",
+ "来自 {0} 部作品，共 {1} 个文件，其中 {2} 个完好": "From {0} titles: {1} files, {2} of them intact",
+ "没能统计文件：{0}": "Could not count the files: {0}",
+ "正在统计…": "Counting…",
+ "筛选的是作品，移除的是作品里的全部条目，包括文件完好的。只想移除“{0}”的条目时，先在排序菜单里改为“按单个条目”显示，再选择。": "The filter lists titles, but removing takes every item in them, including those with intact files. To remove only “{0}” items, first switch the sort menu to “By item”, then select.",
+ "没能写入的 NFO、JSON": "NFO and JSON files that could not be written"
 }

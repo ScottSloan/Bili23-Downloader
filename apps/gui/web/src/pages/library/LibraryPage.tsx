@@ -216,7 +216,7 @@ export function LibraryPage() {
         return;
       try {
         const r = await useLibrary.getState().refresh(scope);
-        if (r.failed || r.stopped || r.cancelled || r.files_skipped.length) setReport({ kind: "refresh", r });
+        if (r.failed || r.stopped || r.cancelled || r.files_skipped.length || r.files_failed.length) setReport({ kind: "refresh", r });
         else notify.info(tr`已更新 ${r.refreshed} 个条目的信息`, undefined, "success");
       } catch (e) {
         notify.error(e, tr`刷新信息失败`);
@@ -289,7 +289,7 @@ export function LibraryPage() {
               <ToolButton label={tr`全选`} icon={<SelectAllOn20Regular />} disabled={picked === total} onClick={selectAll} />
               <ToolButton label={tr`检查所选的文件`} icon={<ArrowSync20Regular />} disabled={op !== null} onClick={() => onSelected((ids) => check({ scope: "items", item_ids: ids }))} />
               <ToolButton label={tr`刷新所选的信息`} icon={<DocumentSync20Regular />} disabled={op !== null} onClick={() => onSelected((ids) => void refresh({ scope: "items", item_ids: ids }))} />
-              <ToolButton label={tr`移除所选…`} icon={<Delete20Regular />} onClick={() => onSelected((ids) => setRemoving({ ids }))} />
+              <ToolButton label={tr`移除所选…`} icon={<Delete20Regular />} onClick={() => onSelected((ids) => setRemoving({ ids, status: flat ? null : query.status }))} />
               <ToolButton label={tr`取消选择`} icon={<Dismiss20Regular />} onClick={clearSelection} />
             </div>
           ) : null}
@@ -476,7 +476,7 @@ export function LibraryPage() {
             icon={<Library24Regular />}
             text={tr`媒体库还是空的：下载完成的内容会登记在这里`}
             action={
-              <Button appearance="primary" icon={<Add20Regular />} onClick={() => void adopt()}>
+              <Button appearance="primary" icon={<Add20Regular />} disabledFocusable={op !== null} onClick={() => void adopt()}>
                 {tr`添加已有的下载`}
               </Button>
             }

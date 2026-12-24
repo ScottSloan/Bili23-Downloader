@@ -34,7 +34,7 @@ export type ErrorCategory = ("ARG" | "NET" | "AUTH" | "RISK" | "RES" | "PARSE" |
  * This interface was referenced by `CoreTypes`'s JSON-Schema
  * via the `definition` "ErrorCode".
  */
-export type ErrorCode = ("ARG_INVALID_URL" | "ARG_BAD_SELECTION" | "ARG_INVALID_NAMING_RULE" | "ARG_INVALID" | "NET_TIMEOUT" | "NET_CONNECT" | "NET_PROXY_TUNNEL" | "NET_TLS" | "NET_HTTP_STATUS" | "NET_PROXY_CONNECT" | "NET_PROXY_AUTH" | "NET_DNS" | "NET_REDIRECT_BLOCKED" | "NET_SIGNING_KEYS_UNAVAILABLE" | "NET_API_CODE" | "AUTH_REQUIRED" | "AUTH_EXPIRED" | "AUTH_PERMISSION" | "RISK_412" | "RISK_352" | "RISK_509" | "RISK_CAPTCHA_REQUIRED" | "RES_NOT_FOUND" | "RES_REGION_LOCKED" | "RES_PAID_ONLY" | "RES_VIP_ONLY" | "RES_DRM_PROTECTED" | "PARSE_UNSUPPORTED" | "PARSE_SCHEMA_CHANGED" | "PARSE_SHORT_LINK_INVALID" | "DL_ALL_CDN_FAILED" | "DL_INTEGRITY" | "DL_DISK_FULL" | "DL_PARTIAL_FAILURE" | "MEDIA_FFMPEG_MISSING" | "MEDIA_FFMPEG_FAILED" | "MEDIA_WATCHDOG" | "MEDIA_COMPONENT_MISSING" | "MEDIA_DANMAKU_DECODE" | "MEDIA_SUBTITLE_FORMAT" | "LIB_ROOT_UNREACHABLE" | "LIB_DUPLICATE" | "LIB_RELOCATE_MISMATCH" | "LIB_NOT_FOUND" | "CFG_INVALID" | "CFG_VERSION_TOO_NEW" | "CFG_MIGRATION_FAILED" | "IO_PERMISSION" | "IO_NOT_FOUND" | "IO_SECRET_UNAVAILABLE" | "IO_OTHER" | "IO_TRASH_UNSUPPORTED" | "IO_DATABASE" | "IO_DB_VERSION_TOO_NEW" | "IO_ENGINE_BUSY" | "POLICY_BLOCKED" | "INTERNAL")
+export type ErrorCode = ("ARG_INVALID_URL" | "ARG_BAD_SELECTION" | "ARG_INVALID_NAMING_RULE" | "ARG_INVALID" | "NET_TIMEOUT" | "NET_CONNECT" | "NET_PROXY_TUNNEL" | "NET_TLS" | "NET_HTTP_STATUS" | "NET_PROXY_CONNECT" | "NET_PROXY_AUTH" | "NET_DNS" | "NET_REDIRECT_BLOCKED" | "NET_SIGNING_KEYS_UNAVAILABLE" | "NET_API_CODE" | "AUTH_REQUIRED" | "AUTH_EXPIRED" | "AUTH_PERMISSION" | "RISK_412" | "RISK_352" | "RISK_509" | "RISK_CAPTCHA_REQUIRED" | "RES_NOT_FOUND" | "RES_REGION_LOCKED" | "RES_PAID_ONLY" | "RES_VIP_ONLY" | "RES_DRM_PROTECTED" | "PARSE_UNSUPPORTED" | "PARSE_SCHEMA_CHANGED" | "PARSE_SHORT_LINK_INVALID" | "DL_ALL_CDN_FAILED" | "DL_INTEGRITY" | "DL_DISK_FULL" | "DL_PARTIAL_FAILURE" | "MEDIA_FFMPEG_MISSING" | "MEDIA_FFMPEG_FAILED" | "MEDIA_WATCHDOG" | "MEDIA_COMPONENT_MISSING" | "MEDIA_DANMAKU_DECODE" | "MEDIA_SUBTITLE_FORMAT" | "LIB_ROOT_UNREACHABLE" | "LIB_DUPLICATE" | "LIB_RELOCATE_MISMATCH" | "LIB_NOT_FOUND" | "LIB_FILE_CHANGED" | "CFG_INVALID" | "CFG_VERSION_TOO_NEW" | "CFG_MIGRATION_FAILED" | "IO_PERMISSION" | "IO_NOT_FOUND" | "IO_SECRET_UNAVAILABLE" | "IO_OTHER" | "IO_TRASH_UNSUPPORTED" | "IO_DATABASE" | "IO_DB_VERSION_TOO_NEW" | "IO_ENGINE_BUSY" | "POLICY_BLOCKED" | "INTERNAL")
 /**
  * 带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）
  * 
@@ -907,6 +907,7 @@ QrStart?: QrStart
 RefreshReport?: RefreshReport
 RelocateReport?: RelocateReport
 RemoveFiles?: RemoveFiles
+RemovePreview?: RemovePreview
 RemoveReport?: RemoveReport
 RevealOutcome?: RevealOutcome
 RevealTarget?: RevealTarget
@@ -2989,6 +2990,10 @@ cancelled: boolean
  */
 failed: number
 /**
+ * 没能写入的 NFO 与 JSON（最多列出 200 个；`context.path` 是完整路径）
+ */
+files_failed: CoreError[]
+/**
  * 跳过的 NFO 与 JSON：被改过，或者不是本程序写的（完整路径，最多列出 200 个）
  */
 files_skipped: string[]
@@ -3005,7 +3010,7 @@ problems: RefreshProblem[]
  */
 refreshed: number
 /**
- * 提前停下的原因：触发风控、连不上网络。已经完成的保留
+ * 提前停下的原因：触发风控、连不上网络、磁盘已满。已经完成的保留
  */
 stopped?: (CoreError | null)
 /**
@@ -3066,6 +3071,30 @@ root_id: number
 sampled: number
 }
 /**
+ * 移除之前的统计（`library.remove_preview`）：让用户在确认之前看到会涉及多少内容。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "RemovePreview".
+ */
+export interface RemovePreview {
+/**
+ * 只属于这些条目的文件数（连同文件一起移除时会处理的）
+ */
+files: number
+/**
+ * 其中没有发现问题的文件数（按最近一次检查）
+ */
+files_intact: number
+/**
+ * 条目数
+ */
+items: number
+/**
+ * 涉及的作品数
+ */
+works: number
+}
+/**
  * `library.remove_records` 的结果。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -3077,7 +3106,8 @@ export interface RemoveReport {
  */
 deleted_files: string[]
 /**
- * 删除文件失败、因此保留了记录的条目与原因
+ * 没有移除的条目与原因：所在的文件夹没有接入、文件与登记时不一致、删除文件失败（记录都保留），
+ * 或者条目已经不在库中
  */
 failed: [MediaItemId, CoreError][]
 /**

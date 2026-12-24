@@ -96,11 +96,13 @@ export interface WorkActions {
 interface RowProps {
   it: LibraryListItem;
   open: boolean;
+  /** 有操作正在进行，不能再开始一项 */
+  busy: boolean;
   onToggle: (id: MediaItemId) => void;
   actions: WorkActions;
 }
 
-const ItemRow = memo(function ItemRow({ it, open, onToggle, actions }: RowProps) {
+const ItemRow = memo(function ItemRow({ it, open, busy, onToggle, actions }: RowProps) {
   const s = useStyles();
   const scope: CheckScope = { scope: "items", item_ids: [it.item_id] };
   return (
@@ -122,9 +124,9 @@ const ItemRow = memo(function ItemRow({ it, open, onToggle, actions }: RowProps)
           </MenuTrigger>
           <MenuPopover>
             <MenuList>
-              <MenuItem icon={<ArrowSync20Regular />} onClick={() => actions.check(scope)}>{tr`检查文件`}</MenuItem>
-              <MenuItem icon={<DocumentSync20Regular />} onClick={() => actions.refresh(scope)}>{tr`刷新信息`}</MenuItem>
-              {it.status === "missing" && <MenuItem icon={<Search20Regular />} onClick={() => actions.findMoved(scope)}>{tr`查找文件…`}</MenuItem>}
+              <MenuItem icon={<ArrowSync20Regular />} disabled={busy} onClick={() => actions.check(scope)}>{tr`检查文件`}</MenuItem>
+              <MenuItem icon={<DocumentSync20Regular />} disabled={busy} onClick={() => actions.refresh(scope)}>{tr`刷新信息`}</MenuItem>
+              {it.status === "missing" && <MenuItem icon={<Search20Regular />} disabled={busy} onClick={() => actions.findMoved(scope)}>{tr`查找文件…`}</MenuItem>}
               <MenuItem icon={<Delete20Regular />} onClick={() => actions.remove({ ids: [it.item_id], title: it.title })}>{tr`移除…`}</MenuItem>
             </MenuList>
           </MenuPopover>
@@ -237,7 +239,7 @@ export function WorkDrawer({ work: listed, workId, open, onClose, onUploader, ac
           </div>,
         );
       archive = title;
-      out.push(<ItemRow key={it.item_id} it={it} open={expanded.has(it.item_id)} onToggle={toggle} actions={actions} />);
+      out.push(<ItemRow key={it.item_id} it={it} open={expanded.has(it.item_id)} busy={busy} onToggle={toggle} actions={actions} />);
     }
     return out;
   };

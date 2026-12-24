@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use bili23_domain::{
     CheckScope, DedupCase, DedupChoice, ItemDetail, LibraryListQuery, LibraryPage,
     LibraryWorkDetail, LibraryWorksPage, LibraryWorksQuery, LookupEntry, MediaInfoEntry,
-    MediaItemId, OperationId, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome,
-    RevealTarget, RootView, WorkSelection,
+    MediaItemId, OperationId, RelocateReport, RemoveFiles, RemovePreview, RemoveReport,
+    RevealOutcome, RevealTarget, RootView, WorkSelection,
 };
 use tauri::State;
 
@@ -61,6 +61,16 @@ pub async fn library_select(
     selection: WorkSelection,
 ) -> CmdResult<Vec<MediaItemId>> {
     core.app()?.library_select(selection).await
+}
+
+/// 列表变化之后核对勾选：这些作品中哪些还符合条件。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn library_still_listed(
+    core: State<'_, Core>,
+    query: LibraryWorksQuery,
+    work_ids: Vec<String>,
+) -> CmdResult<Vec<String>> {
+    core.app()?.library_still_listed(query, work_ids).await
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -158,6 +168,14 @@ pub async fn library_find_moved(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn library_accept_changed(core: State<'_, Core>, file_ids: Vec<i64>) -> CmdResult<()> {
     core.app()?.library_accept_changed(file_ids).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn library_remove_preview(
+    core: State<'_, Core>,
+    item_ids: Vec<MediaItemId>,
+) -> CmdResult<RemovePreview> {
+    core.app()?.library_remove_preview(item_ids).await
 }
 
 #[tauri::command(rename_all = "snake_case")]

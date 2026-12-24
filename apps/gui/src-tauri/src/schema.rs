@@ -103,6 +103,7 @@ fn generate() -> Value {
         d::RelocateReport,
         d::FindMovedReport,
         d::RemoveFiles,
+        d::RemovePreview,
         d::RemoveReport,
         d::RevealTarget,
         d::RevealOutcome,

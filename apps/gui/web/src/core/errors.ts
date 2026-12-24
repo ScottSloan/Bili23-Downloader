@@ -51,6 +51,7 @@ const BASE: Record<ErrorCode, string> = {
   LIB_DUPLICATE: tr`库中已有，已跳过`,
   LIB_RELOCATE_MISMATCH: tr`新位置的抽样验证没有通过`,
   LIB_NOT_FOUND: tr`媒体库中没有这项记录`,
+  LIB_FILE_CHANGED: tr`文件和登记时不一样了，没有删除。确认是同一个文件后，在作品详情里选择“接受改动”，再移除`,
   CFG_INVALID: tr`配置无效`,
   CFG_VERSION_TOO_NEW: tr`配置文件来自更新的版本`,
   CFG_MIGRATION_FAILED: tr`配置迁移失败`,
@@ -82,6 +83,7 @@ function argInvalid(e: CoreError): string {
   if (str(e, "task_id") && str(e, "state")) return tr`任务当前的状态不允许此操作`;
   if (str(e, "task_id")) return reason === "not_found" ? tr`任务不存在` : tr`任务 ID 无效`;
   if (str(e, "field") === "output_dir") return tr`没有输出目录：请在下载选项或“设置 › 下载”中指定`;
+  if (reason === "root_not_empty") return tr`媒体库中还有 ${Number(e.context?.files ?? 0)} 个文件在这个文件夹里，不能移除`;
   const key = str(e, "key");
   if (key) return tr`未知配置项：${key}`;
   const field = str(e, "field");
@@ -159,6 +161,12 @@ export function describeError(e: CoreError): string {
       const m = str(e, "api_message");
       if (c != null) out += ` ${String(c)}`;
       if (m) out += tr`：${m}`;
+      break;
+    }
+    case "LIB_ROOT_UNREACHABLE":
+    case "LIB_FILE_CHANGED": {
+      const p = str(e, "path");
+      if (p) out += tr`：${p}`;
       break;
     }
     case "IO_PERMISSION":

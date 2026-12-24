@@ -19,6 +19,7 @@ import type {
   RootView,
   WorkCounts,
 } from "../core/types.gen";
+import { tr } from "../i18n";
 import { useUi } from "./ui";
 
 /** 每次向 core 取几部作品 */
@@ -60,6 +61,8 @@ interface LibraryState {
   roots: RootView[];
   loaded: boolean;
   loadError: unknown;
+  /** 刚换了条件、新结果还没有到：显示的仍是旧列表，这时不能勾选 */
+  switching: boolean;
   op: LibraryOp | null;
   selection: Selection;
   /** 每次重读后加一：打开着的作品详情跟着重读 */
@@ -94,6 +97,8 @@ let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 let generation = 0;
 /** 这一代里已经在取的页 */
 let loading = new Set<number>();
+/** 正在从头读取：这期间不单独取页，否则取回来的会被整个换掉，又以为已经取过 */
+let restarting = false;
 let visible: [number, number] = [0, PAGE - 1];
 
 export const useLibrary = create<LibraryState>((set, get) => {
@@ -126,33 +131,53 @@ export const useLibrary = create<LibraryState>((set, get) => {
   const restart = async (keep: boolean) => {
     const gen = ++generation;
     loading = new Set();
+    restarting = true;
     if (!keep) visible = [0, PAGE - 1];
+    const { query } = get();
     const pages = pagesOf(visible);
+    const roots = libApi.roots();
+    // 列表先失败时不再等它，它自己的错误不另外报告
+    roots.catch(() => undefined);
     try {
-      const first = await Promise.all([
-        ...pages.map((p) => {
-          loading.add(p);
-          return libApi.works({ ...get().query, offset: p * PAGE, limit: PAGE });
-        }),
-      ]);
-      const roots = await libApi.roots();
+      const first = await Promise.all(pages.map((p) => libApi.works({ ...query, offset: p * PAGE, limit: PAGE })));
+      // 勾选着的作品可能刚被移除，或者状态变了、不再符合筛选条件
+      const asked = get().switching ? [] : [...get().selection.ids];
+      const listed = new Set(asked.length ? await libApi.stillListed(query, asked) : []);
       if (gen !== generation) return;
+      const gone = new Set(asked.filter((id) => !listed.has(id)));
       const head = first[0];
       const works = Array.from<LibraryWork | undefined>({ length: head.total });
       first.forEach((r, i) => r.works.forEach((w, k) => (works[pages[i] * PAGE + k] = w)));
-      set((s) => ({ works, counts: head.counts, libraryItems: head.library_items, roots, loaded: true, loadError: null, revision: s.revision + 1 }));
+      restarting = false;
+      loading = new Set(pages);
+      set((s) => ({
+        works,
+        counts: head.counts,
+        libraryItems: head.library_items,
+        loaded: true,
+        loadError: null,
+        switching: false,
+        selection: gone.size ? { all: s.selection.all, ids: new Set([...s.selection.ids].filter((id) => !gone.has(id))) } : s.selection,
+        revision: s.revision + 1,
+      }));
       // 等结果的时候可能已经滚到别处
       get().show(...visible);
+      const r = await roots;
+      if (gen === generation) set({ roots: r });
     } catch (e) {
-      if (gen === generation) set({ loaded: true, loadError: e });
+      if (gen !== generation) return;
+      restarting = false;
+      set({ loaded: true, loadError: e });
     }
   };
 
-  const runOp = async <T>(kind: LibraryOpKind, start: Promise<string>): Promise<T> => {
+  /** 同一时间只有一项操作：入口在进行中时是禁用的；选文件夹、确认的时候别的操作开始了，就不再开始这一项 */
+  const runOp = async <T>(kind: LibraryOpKind, start: () => Promise<string>): Promise<T> => {
+    if (get().op) throw new Error(tr`另一项操作正在进行，请等它结束后再试`);
     const mine: LibraryOp = { kind, id: null, done: 0, total: 0, cancelling: false };
     set({ op: mine });
     try {
-      const id = await start;
+      const id = await start();
       set({ op: { ...mine, id } });
       return (await waitOperation(id)) as T;
     } finally {
@@ -169,6 +194,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
     roots: [],
     loaded: false,
     loadError: null,
+    switching: false,
     op: null,
     selection: NO_SELECTION,
     revision: 0,
@@ -196,11 +222,13 @@ export const useLibrary = create<LibraryState>((set, get) => {
       void get().reload();
     },
     setQuery: (patch) => {
-      set((s) => ({ query: { ...s.query, ...patch }, selection: NO_SELECTION }));
+      set((s) => ({ query: { ...s.query, ...patch }, selection: NO_SELECTION, switching: true }));
       void restart(false);
     },
     show: (from, to) => {
       visible = [from, to];
+      // 从头读取结束时会按这时看得到的位置再取一次
+      if (restarting) return;
       const { works } = get();
       if (!works.length) return;
       const gen = generation;
@@ -215,6 +243,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
     reload: () => restart(true),
     toggle: (ids, on) =>
       set((s) => {
+        if (s.switching) return s;
         const next = new Set(s.selection.ids);
         for (const id of ids) {
           if (on === s.selection.all) next.delete(id);
@@ -222,7 +251,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
         }
         return { selection: { all: s.selection.all, ids: next } };
       }),
-    selectAll: () => set({ selection: { all: true, ids: new Set() } }),
+    selectAll: () => set((s) => (s.switching ? s : { selection: { all: true, ids: new Set() } })),
     clearSelection: () => set({ selection: NO_SELECTION }),
     selectedItems: async () => {
       const { selection, query } = get();
@@ -231,10 +260,10 @@ export const useLibrary = create<LibraryState>((set, get) => {
       const drop = new Set(some);
       return (await libApi.select({ select: "query", query })).filter((id) => !drop.has(id));
     },
-    check: (scope) => runOp("check", libApi.check(scope, true)),
-    refresh: (scope) => runOp("refresh", libApi.refresh(scope)),
-    findMoved: (scope, dir) => runOp("find", libApi.findMoved(scope, dir)),
-    adopt: (dir) => runOp("adopt", libApi.adopt(dir)),
+    check: (scope) => runOp("check", () => libApi.check(scope, true)),
+    refresh: (scope) => runOp("refresh", () => libApi.refresh(scope)),
+    findMoved: (scope, dir) => runOp("find", () => libApi.findMoved(scope, dir)),
+    adopt: (dir) => runOp("adopt", () => libApi.adopt(dir)),
     cancelOp: async () => {
       const { op } = get();
       if (!op?.id) return;
