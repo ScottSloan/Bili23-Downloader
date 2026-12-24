@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-12-23（P6 开始，清单见 [P6-checklist](docs/phases/P6-checklist.md)；P5 功能迁移完成，本机 Windows 验证完成；PR 待你同意后创建。报告见 [P5-report](docs/phases/P5-report.md)，能力对齐清单见 [P5-parity](docs/phases/P5-parity.md)）
+> 最后更新：2026-12-23（P6 开始，清单见 [P6-checklist](docs/phases/P6-checklist.md)；P5 功能迁移完成，本机 Windows 验证完成；PR [#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589)、[#590](https://github.com/ScottSloan/Bili23-Downloader/pull/590) 已创建。报告见 [P5-report](docs/phases/P5-report.md)，能力对齐清单见 [P5-parity](docs/phases/P5-parity.md)）
 
 ---
 
@@ -107,15 +107,15 @@
 
 | # | 事项 | 说明 |
 |---|---|---|
-| 1 | 同意创建 `feat/p5-gui-2` 的 PR | 分支已推送；CI 只做静态检查，其中包含 macOS、Linux 的编译检查，本机没有试过 |
+| 1 | 合并 P5 的 PR [#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589) | 2026-12-24 创建；等 CI 通过。CI 只做静态检查，其中包含 macOS、Linux 的编译检查，本机没有试过。用合并提交，不要 squash：P6 的分支从它切出 |
 | 2 | 推一次测试 tag | 验证三平台产物与启动自检（P5-15、P5-33）；推之前再跑一次 `cargo xtask pre-release` |
 | 3 | U3 可用性验证 | 招募 5～8 名用户，新手与 2.x 老用户各半 |
 
-### 6.2 P6 收尾（等你决定）
+### 6.2 P6 收尾
 
 | # | 事项 | 说明 |
 |---|---|---|
-| 1 | 是否创建 `feat/p6-library-l2` 的 PR | 它从 `feat/p5-gui-2` 切出，P5 的 PR 要先合并或一起合并 |
+| 1 | 合并 P6 的 PR [#590](https://github.com/ScottSloan/Bili23-Downloader/pull/590) | 2026-12-24 创建；在 [#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589) 之后合并。CI 只在目标为 `next` 的 PR 上运行，所以目标直接设为 `next`，P5 合并前改动列表里会包含 P5 的提交 |
 
 
 ## 7. 阶段会话约定
@@ -211,3 +211,4 @@
 | 2026-12-24 | P6 | P5-38：你决定写明理由后忽略。`deny.toml` 只忽略 RUSTSEC-2026-0370～0372 三条，都是"停止维护"公告，不是漏洞，`cargo deny check` 恢复通过；上游换用 zbus 6 后删除。**更正**：此前写"只有界面框架用到"不全，Linux 上保存登录凭据的库也经 zbus 用到它们 |
 | 2026-12-24 | P6 | 收尾：最终代码 `1d0b95b6` 的 `cargo xtask pre-release` 全部通过（576 项通过，0 失败，7 项手动运行的跳过）。此前一次失败 1 项，是下载引擎"取消后立刻删除"用例的时序问题，已复现并修正测试。CI 的静态检查也都在本机通过，三平台编译与 musl 检查要到 PR 上才跑。等你决定是否建 PR |
 | 2026-12-24 | P6 | 审查后修复：代码审查提出 16 条问题，逐条核实都成立，你决定全部修复，已完成。最重要的几条：连同文件一起移除时先核对磁盘与文件（盘符被另一块盘占用、没有接入、文件不是登记的那一个时都不删，保留记录并写明原因）；多P稿件删分P后刷新不再覆盖成剩下那个分P的信息；刷新中途触发风控立即停下；"不合并，直接保留"不再被查重跳过；媒体库文件夹删掉重建后恢复监听。另外修正 P4 起就有的一处：重试失败的任务时命令可能没有下载完就退出。新增错误码 `LIB_FILE_CHANGED`。`cargo xtask pre-release` 全部通过（587 项通过，0 失败，7 项手动运行的跳过），界面改动用正式版在临时数据上走查过。明细见 [P6-report](docs/phases/P6-report.md) 第 8 节 |
+| 2026-12-24 | P5、P6 | 按你的要求创建 PR：P5 为 [#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589)，P6 为 [#590](https://github.com/ScottSloan/Bili23-Downloader/pull/590)，先合并前者。P5 分支补上了 `deny.toml` 的三条忽略（与 P6 分支相同），否则 CI 的依赖检查过不了。你决定接着做 MCP（P7 中的一项），在新会话里先出执行清单 |

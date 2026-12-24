@@ -6,7 +6,7 @@
 | 开始 | 2026-12-23 |
 | 执行清单 | [P6-checklist](P6-checklist.md)，Q1～Q10 全部按建议确认 |
 | 结论 | **功能全部实现，本机 Windows 验证通过，Jellyfin / Kodi 实测通过**；1600 任务长测（Q8）**未做**，维护者 2026-12-24 决定不跑 |
-| 分支 | `feat/p6-library-l2`（从 `feat/p5-gui-2` 切出），每完成一项就推送；没有建 PR |
+| 分支 | `feat/p6-library-l2`（从 `feat/p5-gui-2` 切出），每完成一项就推送；PR [#590](https://github.com/ScottSloan/Bili23-Downloader/pull/590)（2026-12-24 创建，要在 P5 的 [#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589) 之后合并） |
 
 ## 1. 完成了什么
 
