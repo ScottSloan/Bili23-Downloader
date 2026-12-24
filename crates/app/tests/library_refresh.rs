@@ -10,8 +10,8 @@ use bili23_api::net::{
 use bili23_api::replay::ReplayTransport;
 use bili23_app::{App, AppOptions, Filter, MemorySecrets};
 use bili23_domain::{
-    CheckScope, ErrorCode, EventKind, FileRole, ItemDetail, LessonIds, MediaMeta, OperationId,
-    RefreshReport, SourceKey, TaskId, VariantKind, VariantProfile,
+    CheckScope, ErrorCode, EventKind, ExpandPolicy, FileRole, ItemDetail, LessonIds, MediaMeta,
+    OperationId, RefreshReport, SourceKey, TaskId, VariantKind, VariantProfile,
 };
 use bili23_library::{GroupRef, RegFile, Registration};
 use serde_json::{Value, json};
@@ -351,12 +351,38 @@ async fn unavailable_items_keep_their_metadata() {
     // 番剧还在，但这一集已经没有了
     let season = Some("bili:pgc:season:28324");
     e.add("bili:pgc:ep:1", known.clone(), season, &[]).await;
-    // UP 主替换过视频，cid 变了：稿件只有一个分P，仍然对得上
+    // 单P稿件的 UP 主替换过视频，cid 变了：仍然对得上
     let replaced = "bili:ugc:80433022:1";
-    e.add(replaced, MediaMeta::default(), None, &[]).await;
+    let url = MediaMeta {
+        url: "https://www.bilibili.com/video/BV1GJ411x7h7".into(),
+        ..MediaMeta::default()
+    };
+    e.add(replaced, url.clone(), None, &[]).await;
+    // 多P稿件删得只剩一个分P：已经删掉的分P（6、7）不能套用剩下的那一个；不知道原来有几个分P的（8）也不动
+    let removed = MediaMeta {
+        sort_no: 3,
+        ..url.clone()
+    };
+    let archive = Some("bili:ugc:archive:80433022");
+    e.add(
+        "bili:ugc:80433022:2",
+        removed.clone(),
+        None,
+        &[FileRole::Nfo],
+    )
+    .await;
+    e.add("bili:ugc:80433022:3", url.clone(), archive, &[])
+        .await;
+    e.add("bili:ugc:80433022:4", MediaMeta::default(), None, &[])
+        .await;
     let r = e.refresh().await;
-    assert_eq!((r.refreshed, r.failed), (2, 3), "{r:?}");
+    assert_eq!((r.refreshed, r.failed), (2, 6), "{r:?}");
     assert_eq!(e.item(replaced).await.meta.uploader, "索尼音乐中国");
+    for (cid, n, meta) in [(2, 6, removed), (3, 7, url), (4, 8, MediaMeta::default())] {
+        let it = e.item(&format!("bili:ugc:80433022:{cid}")).await;
+        assert_eq!((it.title, it.meta), (format!("旧标题 {n}"), meta));
+    }
+    assert_eq!(e.read("6.nfo"), "old 6");
     let code = |n: &str| {
         let title = format!("旧标题 {n}");
         r.problems
@@ -439,4 +465,79 @@ async fn cancel_keeps_finished_items() {
     assert!(r.cancelled);
     assert_eq!((r.refreshed, r.failed), (1, 0));
     assert_eq!(e.requests("song/info"), 0);
+}
+
+/// 审查后修复：一份文件写不进去时记下它、继续写其余的，已经写好的份数与变化事件都不丢。
+#[tokio::test(flavor = "multi_thread")]
+async fn one_unwritable_document_does_not_stop_the_rest() {
+    bili23_testkit::require_fixtures!("api/anon");
+    let e = env(vec![tags()], 0);
+    let archive = "bili:ugc:117613199951630";
+    let docs = [FileRole::Nfo, FileRole::InfoJson];
+    for cid in [43_591_011_142_u64, 43_591_205_009] {
+        e.add(
+            &format!("{archive}:{cid}"),
+            MediaMeta::default(),
+            None,
+            &docs,
+        )
+        .await;
+    }
+    e.add("bili:audio:265804", MediaMeta::default(), None, &[])
+        .await;
+    // 先写到旁边的临时文件再替换：那个名字被文件夹占着，这一份就写不了
+    std::fs::create_dir(e.dl.join("1.info.json.bili23-tmp")).unwrap();
+    let r = e.refresh().await;
+    assert!(r.stopped.is_none(), "{r:?}");
+    assert_eq!((r.refreshed, r.failed, r.files_written), (3, 0, 3), "{r:?}");
+    assert_eq!(r.files_failed.len(), 1);
+    let path = r.files_failed[0].context["path"].as_str().unwrap();
+    assert!(path.ends_with("1.info.json"), "{path}");
+    assert_eq!(e.read("1.info.json"), "old 1");
+    assert_ne!(e.read("2.info.json"), "old 2");
+}
+
+/// 审查后修复：只有刷新的第一个请求算用户的手动操作。中途别的请求触发了风控，后面的不再发出，也不解除暂停。
+#[tokio::test(flavor = "multi_thread")]
+async fn risk_from_elsewhere_stops_the_refresh() {
+    bili23_testkit::require_fixtures!("api/anon");
+    let blocked = Some(json!({"code": -412, "message": "请求被拦截"}));
+    let e = env(vec![("/pgc/view/web/season", blocked)], 1500);
+    let block = async || {
+        let s = e.app.open_session(None, ExpandPolicy::Natural).await;
+        let url = "https://www.bilibili.com/bangumi/play/ep289986";
+        let (op, _) = e.app.add_sources(s, vec![url.into()]).await.unwrap();
+        e.app.wait_operation(op).await;
+        assert!(e.app.risk_paused());
+    };
+    e.add(SINGLE, MediaMeta::default(), None, &[]).await;
+    e.add("bili:audio:265804", MediaMeta::default(), None, &[])
+        .await;
+    // 刷新之前就已经暂停：第一个请求照常发出，成功后解除
+    block().await;
+    let mut sub = e.app.subscribe(
+        Filter {
+            session_id: None,
+            kinds: vec![EventKind::OperationProgress, EventKind::OperationFinished],
+            include_global: true,
+        },
+        None,
+    );
+    let op = e.app.library_refresh(CheckScope::All).await.unwrap();
+    loop {
+        let ev = tokio::time::timeout(Duration::from_secs(10), sub.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if ev.payload["done"] == 1 {
+            break;
+        }
+    }
+    assert!(!e.app.risk_paused());
+    block().await;
+    let r = e.result(&mut sub, op).await;
+    assert_eq!((r.refreshed, r.failed), (1, 0), "{r:?}");
+    assert_eq!(r.stopped.unwrap().code, ErrorCode::Risk412);
+    assert_eq!(e.requests("song/info"), 0);
+    assert!(e.app.risk_paused());
 }

@@ -8,7 +8,9 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
-use bili23_domain::{CheckScope, CoreError, FileRole, MediaItemId, MediaMeta, SourceKey};
+use bili23_domain::{
+    CheckScope, CoreError, ErrorCode, FileRole, MediaItemId, MediaMeta, SourceKey,
+};
 use bili23_store::sqlite::rusqlite::{self, params, params_from_iter};
 
 use crate::{
@@ -92,12 +94,16 @@ pub trait Answer: Send + Sync {
 }
 
 /// 重写的结果。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Rewritten {
     /// 已重写的份数
     pub written: u32,
     /// 跳过的
     pub skipped: Vec<PathBuf>,
+    /// 没能写入的
+    pub failed: Vec<CoreError>,
+    /// 磁盘已满，后面的没有再试
+    pub stopped: Option<CoreError>,
 }
 
 /// 是否是由元数据生成的文件。
@@ -222,16 +228,17 @@ impl Library {
     }
 
     /// 用新内容重写磁盘上的 NFO 与 JSON。只重写本程序写出、之后没有改过的；改过的、收编进来的跳过；
-    /// 已经不在的不会重新生成。
+    /// 已经不在的不会重新生成。某一份写不进去（没有权限、被占用）时记在 [`Rewritten::failed`]，继续写其余的；
+    /// 磁盘已满时停下（[`Rewritten::stopped`]）。
     ///
     /// # Errors
     ///
-    /// 写文件失败（磁盘满、没有权限）、写库失败。
+    /// 写库失败。
     pub async fn rewrite_documents(
         &self,
         jobs: Vec<(Document, String)>,
     ) -> Result<(Rewritten, Changes), CoreError> {
-        let (result, stats, failed) = tokio::task::spawn_blocking(move || {
+        let (result, stats) = tokio::task::spawn_blocking(move || {
             let mut out = Rewritten::default();
             let mut stats = Vec::new();
             for (doc, text) in jobs {
@@ -249,10 +256,17 @@ impl Library {
                         stats.push((doc.file_id, st));
                     }
                     Ok(None) => {}
-                    Err(e) => return (out, stats, Some(io_err(&e, &doc.path))),
+                    Err(e) => {
+                        let e = io_err(&e, &doc.path);
+                        out.failed.push(e.clone());
+                        if e.code == ErrorCode::DlDiskFull {
+                            out.stopped = Some(e);
+                            break;
+                        }
+                    }
                 }
             }
-            (out, stats, None)
+            (out, stats)
         })
         .await
         .map_err(|e| join_err(&e))?;
@@ -280,10 +294,6 @@ impl Library {
                 })
                 .await?;
         }
-        match failed {
-            // 已经重写的先记进库里，再报告失败
-            Some(e) => Err(e),
-            None => Ok((result, changes)),
-        }
+        Ok((result, changes))
     }
 }

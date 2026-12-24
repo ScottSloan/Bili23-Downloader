@@ -330,6 +330,22 @@ async fn works_group_filter_sort_and_page() {
         .await
         .unwrap();
     assert_eq!(ids, [items[1].0, items[0].0, items[6].0]);
+    // 已经不在的作品跳过，不影响其余的；作品 ID 无效仍然报错
+    let gone = "i:med_0190f5a0000070008000000000000001";
+    let ids = lib
+        .items_of_works(vec!["g:999".into(), gone.into(), season.work_id.clone()])
+        .await
+        .unwrap();
+    assert_eq!(ids, [items[1].0, items[0].0]);
+    assert!(lib.items_of_works(vec!["x".into()]).await.is_err());
+    // 列表变化后核对勾选：不在库中的、不再符合条件的都不算
+    let pgc = LibraryWorksQuery {
+        content_kind: Some(ContentKind::Pgc),
+        ..q()
+    };
+    let picked = vec![coll.work_id.clone(), season.work_id.clone(), "g:999".into()];
+    let left = lib.still_listed(pgc, picked).await.unwrap();
+    assert_eq!(left, [season.work_id.as_str()]);
     // 按条件选取：不受查询中的页大小限制
     let q = LibraryWorksQuery {
         limit: 1,

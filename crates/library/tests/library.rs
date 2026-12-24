@@ -513,6 +513,16 @@ async fn shared_group_files_and_safe_removal() {
     let item = e.lib.item(&ids[0].to_string()).await.unwrap();
     assert_eq!(item.group_files.len(), 2);
 
+    // 移除之前的统计：共用的文件只有全部条目都移除时才算进去
+    std::fs::remove_file(root.join("E101.mp4")).unwrap();
+    check_all(&e.lib).await;
+    for (picked, files, files_intact) in [(&ids[..2], 2, 1), (&ids[..], 5, 4)] {
+        let p = e.lib.remove_preview(picked.to_vec()).await.unwrap();
+        assert_eq!((p.works, p.items as usize), (1, picked.len()));
+        assert_eq!((p.files, p.files_intact), (files, files_intact));
+    }
+    write(&root.join("E101.mp4"), b"ep101");
+
     // 只删记录：文件都还在
     let (rep, ch) = e
         .lib
@@ -561,12 +571,12 @@ async fn shared_group_files_and_safe_removal() {
         e.lib.lookup(vec!["bili:pgc:ep:103".into()]).await.unwrap()[0].item_id,
         None
     );
-    assert!(
-        e.lib
-            .remove_records(vec![ids[2]], RemoveFiles::None)
-            .await
-            .is_err()
-    );
+    let (rep, _) = e
+        .lib
+        .remove_records(vec![ids[2]], RemoveFiles::None)
+        .await
+        .unwrap();
+    assert_eq!(rep.failed[0].1.code, ErrorCode::LibNotFound);
 
     // 条目都移除后，文件夹没有记录了，可以移除；磁盘上的文件夹不动
     let roots = e.lib.roots().await.unwrap();
@@ -1339,6 +1349,137 @@ async fn retire_variants_trash_then_drop_records() {
     );
     // 空列表什么也不做
     assert!(e.lib.retire_variants(vec![]).await.unwrap().0.is_empty());
+}
+
+/// 审查后修复：连同文件一起移除之前先核对。原来的盘没有接入、位置被另一块盘占用、文件被改过时都不删，记录保留；
+/// 只移除记录不受影响。覆盖旧版本（退役）同样先看盘。
+#[tokio::test(flavor = "multi_thread")]
+async fn removal_verifies_the_disk_and_the_file() {
+    let e = env();
+    let (d, parked) = (e.base.join("D"), e.base.join("parked"));
+    let root = d.join("lib");
+    e.volumes.add(&d, "disk-1");
+    let file = |n: u32| root.join(format!("{n}.mp4"));
+    let mut ids = Vec::new();
+    for n in 1..=4 {
+        write(&file(n), format!("movie {n}").as_bytes());
+        let r = reg(
+            60 + u128::from(n),
+            &format!("bili:ugc:6{n}:1"),
+            &root,
+            vec![(file(n), FileRole::Main)],
+            profile("1080p"),
+        );
+        ids.push(e.lib.register(r).await.unwrap().0.item_id);
+    }
+    let kept = async |id: bili23_domain::MediaItemId| e.lib.item(&id.to_string()).await.is_ok();
+    let variant = e.lib.item(&ids[0].to_string()).await.unwrap().variants[0].variant_id;
+
+    // 盘拔掉了，位置被另一块盘占用，上面有同名的别的文件。没有先检查过，库里还记着"存在"
+    std::fs::rename(&d, &parked).unwrap();
+    e.volumes.remove("disk-1");
+    e.volumes.add(&d, "disk-2");
+    write(&file(1), b"somebody else's file");
+    for how in [RemoveFiles::Trash, RemoveFiles::Permanent] {
+        let (rep, _) = e.lib.remove_records(vec![ids[0]], how).await.unwrap();
+        assert!(
+            rep.removed.is_empty() && rep.deleted_files.is_empty(),
+            "{rep:?}"
+        );
+        assert_eq!(rep.failed[0].1.code, ErrorCode::LibRootUnreachable);
+        assert!(file(1).exists() && kept(ids[0]).await);
+    }
+    let err = e.lib.retire_variants(vec![variant]).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::LibRootUnreachable);
+    assert!(file(1).exists() && e.trash.trashed.lock().unwrap().is_empty());
+
+    // 没有接入：不能当成"文件已经不在了"
+    std::fs::remove_dir_all(&d).unwrap();
+    e.volumes.set_online("disk-2", false);
+    let (rep, _) = e
+        .lib
+        .remove_records(vec![ids[0], ids[1]], RemoveFiles::Trash)
+        .await
+        .unwrap();
+    assert_eq!((rep.removed.len(), rep.failed.len()), (0, 2), "{rep:?}");
+    assert_eq!(rep.failed[0].1.code, ErrorCode::LibRootUnreachable);
+    assert!(kept(ids[0]).await && kept(ids[1]).await);
+    assert!(e.lib.retire_variants(vec![variant]).await.is_err());
+    // 只移除记录仍然可以
+    let (rep, _) = e
+        .lib
+        .remove_records(vec![ids[1]], RemoveFiles::None)
+        .await
+        .unwrap();
+    assert_eq!(rep.removed, [ids[1]]);
+
+    // 接回来：在的移入回收站；被改过的连同记录保留，标为"已变更"，确认之后才能删；真的不在了的只删记录
+    e.volumes.remove("disk-2");
+    e.volumes.add(&d, "disk-1");
+    std::fs::rename(&parked, &d).unwrap();
+    std::fs::write(file(3), b"edited by the user").unwrap();
+    std::fs::remove_file(file(4)).unwrap();
+    let (rep, ch) = e
+        .lib
+        .remove_records(vec![ids[0], ids[2], ids[3], ids[1]], RemoveFiles::Trash)
+        .await
+        .unwrap();
+    assert_eq!(rep.removed, [ids[0], ids[3]], "{rep:?}");
+    assert_eq!(*e.trash.trashed.lock().unwrap(), [file(1)]);
+    assert_eq!(rep.failed.len(), 2);
+    let of = |id| &rep.failed.iter().find(|f| f.0 == id).unwrap().1;
+    assert_eq!(of(ids[2]).code.as_str(), "LIB_FILE_CHANGED");
+    assert_eq!(
+        of(ids[2]).context["path"],
+        file(3).to_string_lossy().as_ref()
+    );
+    // 已经不在库中的条目不影响其余的
+    assert_eq!(of(ids[1]).code, ErrorCode::LibNotFound);
+    assert!(file(3).exists());
+    let f = e.lib.item(&ids[2].to_string()).await.unwrap().variants[0].files[0].clone();
+    assert_eq!(f.state, FileState::Changed);
+    assert!(ch.files.contains(&(f.file_id, FileState::Changed)));
+    e.lib.accept_changed(vec![f.file_id]).await.unwrap();
+    let (rep, _) = e
+        .lib
+        .remove_records(vec![ids[2]], RemoveFiles::Trash)
+        .await
+        .unwrap();
+    assert_eq!(rep.removed, [ids[2]]);
+    assert!(!file(3).exists());
+}
+
+/// 审查后修复：按条目检查时，条目再多也不超过一条语句的参数上限。
+#[tokio::test(flavor = "multi_thread")]
+async fn check_accepts_many_items() {
+    let e = env();
+    let root = e.base.join("dl");
+    let f = root.join("a.mp4");
+    write(&f, b"x");
+    let r = reg(
+        70,
+        "bili:ugc:70:1",
+        &root,
+        vec![(f.clone(), FileRole::Main)],
+        profile("1080p"),
+    );
+    let id = e.lib.register(r).await.unwrap().0.item_id;
+    std::fs::remove_file(&f).unwrap();
+    let mut item_ids: Vec<_> = (0..20_000)
+        .map(bili23_domain::MediaItemId::from_u128)
+        .collect();
+    item_ids.push(id);
+    let ch = e
+        .lib
+        .check(
+            CheckScope::Items { item_ids },
+            true,
+            &CancellationToken::new(),
+            &noop,
+        )
+        .await
+        .unwrap();
+    assert_eq!(ch.files.len(), 1);
 }
 
 /// 假的 ffprobe：`tagged` 开头的文件带来源键，内容为 `cut` 的算损坏；记下读过几次。

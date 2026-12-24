@@ -179,20 +179,32 @@ impl Parsed {
         }
     }
 
-    fn find(&self, key: &SourceKey) -> Option<&Entry> {
+    fn find(&self, item: &RefreshItem) -> Option<&Entry> {
+        let key = item.key.as_ref()?;
         if let Some((_, e)) = self.entries.iter().find(|(k, _)| k == key) {
             return Some(e);
         }
-        // UP 主替换过视频：稿件还在，cid 变了。只有一个分P时仍然对得上
+        // 单P稿件的 UP 主替换过视频：稿件还在，cid 变了，仍然对得上。
+        // 多P稿件删得只剩一个分P时不能这样对应：剩下的是另一个分P
         let SourceKey::UgcPart { aid, .. } = key else {
             return None;
         };
+        if !was_single(item, *aid) {
+            return None;
+        }
         let mut same = self.entries.iter().filter(|(_, e)| e.item.aid == *aid);
         match (same.next(), same.next()) {
             (Some((_, e)), None) => Some(e),
             _ => None,
         }
     }
+}
+
+/// 登记时确实是单P稿件的条目：没有分P号，也不属于多P稿件的组。早期登记、收编进来的没有页面地址，
+/// 不知道原来有几个分P，不算。
+fn was_single(item: &RefreshItem, aid: u64) -> bool {
+    let archive = format!("bili:ugc:archive:{aid}");
+    !item.meta.url.is_empty() && item.meta.sort_no == 0 && !item.groups.contains(&archive)
 }
 
 /// 只确定到稿件的条目：用稿件本身的标题，不归到某一个分P。
@@ -230,7 +242,7 @@ impl Answer for Parsed {
                 groups: groups_of(kind, src),
             });
         }
-        let e = self.find(key)?;
+        let e = self.find(item)?;
         let mut groups = groups_of(kind, e.source());
         for g in &mut groups {
             // 稿件的组：这里解析的就是这个稿件，简介可以采用
@@ -254,7 +266,7 @@ impl Answer for Parsed {
         Box::pin(async move {
             let mut out = Rendered::new();
             // 只确定到稿件的是收编进来的，它的 NFO 与 JSON 不是本程序写的
-            let Some((key, e)) = item.key.as_ref().and_then(|k| Some((k, self.find(k)?))) else {
+            let Some((key, e)) = item.key.as_ref().and_then(|k| Some((k, self.find(item)?))) else {
                 return Ok(out);
             };
             let tags = if key.content_kind() == ContentKind::Ugc && !e.item.bvid.is_empty() {

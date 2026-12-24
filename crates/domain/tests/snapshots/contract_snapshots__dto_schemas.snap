@@ -628,6 +628,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "type": "string"
           },
           {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
+            "type": "string"
+          },
+          {
             "const": "CFG_INVALID",
             "description": "配置无效",
             "type": "string"
@@ -1703,6 +1708,11 @@ expression: "sorted(serde_json::Value::Object(all))"
           {
             "const": "LIB_NOT_FOUND",
             "description": "媒体库中没有这个条目、文件或根目录。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
             "type": "string"
           },
           {
@@ -3502,6 +3512,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "type": "string"
           },
           {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
+            "type": "string"
+          },
+          {
             "const": "CFG_INVALID",
             "description": "配置无效",
             "type": "string"
@@ -4162,6 +4177,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "type": "string"
           },
           {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
+            "type": "string"
+          },
+          {
             "const": "CFG_INVALID",
             "description": "配置无效",
             "type": "string"
@@ -4245,7 +4265,7 @@ expression: "sorted(serde_json::Value::Object(all))"
         "type": "array"
       },
       "failed": {
-        "description": "删除文件失败、因此保留了记录的条目与原因",
+        "description": "没有移除的条目与原因：所在的文件夹没有接入、文件与登记时不一致、删除文件失败（记录都保留），\n或者条目已经不在库中",
         "items": {
           "maxItems": 2,
           "minItems": 2,
@@ -5059,6 +5079,11 @@ expression: "sorted(serde_json::Value::Object(all))"
           {
             "const": "LIB_NOT_FOUND",
             "description": "媒体库中没有这个条目、文件或根目录。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
             "type": "string"
           },
           {
@@ -6816,6 +6841,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "type": "string"
           },
           {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
+            "type": "string"
+          },
+          {
             "const": "CFG_INVALID",
             "description": "配置无效",
             "type": "string"
@@ -8159,6 +8189,11 @@ expression: "sorted(serde_json::Value::Object(all))"
           {
             "const": "LIB_NOT_FOUND",
             "description": "媒体库中没有这个条目、文件或根目录。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
             "type": "string"
           },
           {

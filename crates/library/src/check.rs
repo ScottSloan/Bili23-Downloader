@@ -42,23 +42,17 @@ fn scope_sql(scope: &CheckScope) -> (String, Vec<String>) {
     match scope {
         CheckScope::All => (String::new(), Vec::new()),
         CheckScope::Root { root_id } => ("WHERE f.root_id = ?".into(), vec![root_id.to_string()]),
-        CheckScope::Items { item_ids } => {
-            let ids: Vec<String> = item_ids.iter().map(ToString::to_string).collect();
-            let marks = vec!["?"; ids.len().max(1)].join(",");
-            let mut args = ids.clone();
-            args.extend(ids);
-            (
-                format!(
-                    "WHERE f.file_id IN (
-                        SELECT l.file_id FROM file_links l JOIN variants v ON v.variant_id = l.variant_id
-                        WHERE v.item_id IN ({marks})
-                        UNION
-                        SELECT l.file_id FROM file_links l JOIN item_groups ig ON ig.group_id = l.group_id
-                        WHERE ig.item_id IN ({marks}))"
-                ),
-                if args.is_empty() { vec![String::new(), String::new()] } else { args },
-            )
-        }
+        // 用 JSON 传：条目可以有上万个，超过一条语句的参数上限
+        CheckScope::Items { item_ids } => (
+            "WHERE f.file_id IN (
+                SELECT l.file_id FROM file_links l JOIN variants v ON v.variant_id = l.variant_id
+                WHERE v.item_id IN (SELECT value FROM json_each(?1))
+                UNION
+                SELECT l.file_id FROM file_links l JOIN item_groups ig ON ig.group_id = l.group_id
+                WHERE ig.item_id IN (SELECT value FROM json_each(?1)))"
+                .into(),
+            vec![serde_json::to_string(item_ids).unwrap_or_default()],
+        ),
     }
 }
 
@@ -75,7 +69,7 @@ pub(crate) fn load_files(
 }
 
 /// `tail` 是接在 `FROM files f` 后面的条件与排序。
-fn load_files_where(
+pub(crate) fn load_files_where(
     conn: &rusqlite::Connection,
     tail: &str,
     args: impl rusqlite::Params,

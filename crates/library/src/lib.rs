@@ -194,6 +194,9 @@ pub(crate) fn io_err(e: &std::io::Error, path: &Path) -> CoreError {
     let code = match e.kind() {
         std::io::ErrorKind::PermissionDenied => ErrorCode::IoPermission,
         std::io::ErrorKind::NotFound => ErrorCode::IoNotFound,
+        std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded => {
+            ErrorCode::DlDiskFull
+        }
         _ => ErrorCode::IoOther,
     };
     CoreError::new(code, e.to_string()).with("path", path.to_string_lossy().into_owned())

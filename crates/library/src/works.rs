@@ -407,6 +407,15 @@ pub(crate) fn list_items(
     Ok(ids.iter().filter_map(|id| found.remove(id)).collect())
 }
 
+pub(crate) fn item_exists(conn: &rusqlite::Connection, id: &str) -> Result<bool, CoreError> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM items WHERE item_id = ?1)",
+        [id],
+        |r| r.get(0),
+    )
+    .map_err(|e| err(&e))
+}
+
 /// 作品 ID 的两种形式。
 enum WorkRef<'a> {
     Group(i64),
@@ -445,6 +454,28 @@ fn work_items(conn: &rusqlite::Connection, group_id: i64) -> Result<Vec<String>,
     ))
     .and_then(|mut st| st.query_map([group_id], |r| r.get(0))?.collect())
     .map_err(|e| err(&e))
+}
+
+/// 符合条件的全部作品 ID，按查询的次序（忽略 `offset` 与 `limit`）。
+fn query_ids(
+    conn: &rusqlite::Connection,
+    query: LibraryWorksQuery,
+) -> Result<Vec<String>, CoreError> {
+    let mut out = Vec::new();
+    let mut q = LibraryWorksQuery {
+        offset: 0,
+        limit: 1000,
+        ..query
+    };
+    loop {
+        let page = works_blocking(conn, &q)?;
+        let n = u32::try_from(page.works.len()).unwrap_or(u32::MAX);
+        out.extend(page.works.into_iter().map(|w| w.work_id));
+        if n < q.limit {
+            return Ok(out);
+        }
+        q.offset += n;
+    }
 }
 
 fn group_files(conn: &rusqlite::Connection, group_id: i64) -> Result<Vec<FileView>, CoreError> {
@@ -590,10 +621,11 @@ impl Library {
     }
 
     /// 若干作品中的全部条目 ID（批量检查、刷新、移除用），去重，保持顺序。
+    /// 已经不在库中的作品跳过：勾选之后它可能刚被移除，不能因此让其余的都做不了。
     ///
     /// # Errors
     ///
-    /// 没有某部作品、作品 ID 无效、读库失败。
+    /// 作品 ID 无效、读库失败。
     pub async fn items_of_works(
         &self,
         work_ids: Vec<String>,
@@ -604,8 +636,12 @@ impl Library {
                 let mut seen = std::collections::HashSet::new();
                 for w in &work_ids {
                     let ids = match work_ref(w)? {
-                        WorkRef::Group(id) => work_items(c, id)?,
-                        WorkRef::Item(id) => vec![id.to_owned()],
+                        WorkRef::Group(id) => match work_items(c, id) {
+                            Err(e) if e.code == ErrorCode::LibNotFound => continue,
+                            r => r?,
+                        },
+                        WorkRef::Item(id) if item_exists(c, id)? => vec![id.to_owned()],
+                        WorkRef::Item(_) => continue,
                     };
                     for id in ids {
                         let id: MediaItemId = id.parse().map_err(|_| not_found("work", w))?;
@@ -619,35 +655,40 @@ impl Library {
             .await
     }
 
-    /// 选中的作品中的全部条目（`library.select`），去重，保持顺序。
+    /// `work_ids` 中仍然符合条件的作品（`library.still_listed`）：列表变化之后用来核对勾选。
     ///
     /// # Errors
     ///
-    /// 没有某部作品、参数无效、读写库失败。
+    /// 参数无效、读写库失败。
+    pub async fn still_listed(
+        &self,
+        query: LibraryWorksQuery,
+        work_ids: Vec<String>,
+    ) -> Result<Vec<String>, CoreError> {
+        self.fresh_statuses().await?;
+        let listed: std::collections::HashSet<String> = self
+            .db
+            .read(move |c| query_ids(c, query))
+            .await?
+            .into_iter()
+            .collect();
+        Ok(work_ids
+            .into_iter()
+            .filter(|w| listed.contains(w))
+            .collect())
+    }
+
+    /// 选中的作品中的全部条目（`library.select`），去重，保持顺序；已经不在库中的作品跳过。
+    ///
+    /// # Errors
+    ///
+    /// 参数无效、读写库失败。
     pub async fn select(&self, selection: WorkSelection) -> Result<Vec<MediaItemId>, CoreError> {
         let work_ids = match selection {
             WorkSelection::Works { work_ids } => work_ids,
             WorkSelection::Query { query } => {
                 self.fresh_statuses().await?;
-                self.db
-                    .read(move |c| {
-                        let mut out = Vec::new();
-                        let mut q = LibraryWorksQuery {
-                            offset: 0,
-                            limit: 1000,
-                            ..query
-                        };
-                        loop {
-                            let page = works_blocking(c, &q)?;
-                            let n = u32::try_from(page.works.len()).unwrap_or(u32::MAX);
-                            out.extend(page.works.into_iter().map(|w| w.work_id));
-                            if n < q.limit {
-                                return Ok(out);
-                            }
-                            q.offset += n;
-                        }
-                    })
-                    .await?
+                self.db.read(move |c| query_ids(c, query)).await?
             }
         };
         self.items_of_works(work_ids).await
@@ -693,14 +734,7 @@ impl Library {
                 let mut items = Vec::new();
                 for p in patches {
                     let id = p.item_id.to_string();
-                    let known: bool = tx
-                        .query_row(
-                            "SELECT EXISTS (SELECT 1 FROM items WHERE item_id = ?1)",
-                            [&id],
-                            |r| r.get(0),
-                        )
-                        .map_err(|e| err(&e))?;
-                    if !known {
+                    if !item_exists(tx, &id)? {
                         continue;
                     }
                     if let Some(t) = p.title.filter(|t| !t.is_empty()) {

@@ -397,7 +397,9 @@ pub struct RefreshReport {
     pub files_written: u32,
     /// 跳过的 NFO 与 JSON：被改过，或者不是本程序写的（完整路径，最多列出 200 个）
     pub files_skipped: Vec<String>,
-    /// 提前停下的原因：触发风控、连不上网络。已经完成的保留
+    /// 没能写入的 NFO 与 JSON（最多列出 200 个；`context.path` 是完整路径）
+    pub files_failed: Vec<CoreError>,
+    /// 提前停下的原因：触发风控、连不上网络、磁盘已满。已经完成的保留
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stopped: Option<CoreError>,
     /// 用户取消。已经完成的保留
@@ -1031,8 +1033,24 @@ pub struct RemoveReport {
     pub deleted_files: Vec<String>,
     /// 因为还被其他条目或组使用而保留的共享文件
     pub kept_shared: Vec<String>,
-    /// 删除文件失败、因此保留了记录的条目与原因
+    /// 没有移除的条目与原因：所在的文件夹没有接入、文件与登记时不一致、删除文件失败（记录都保留），
+    /// 或者条目已经不在库中
     pub failed: Vec<(MediaItemId, CoreError)>,
+}
+
+/// 移除之前的统计（`library.remove_preview`）：让用户在确认之前看到会涉及多少内容。
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+pub struct RemovePreview {
+    /// 涉及的作品数
+    pub works: u32,
+    /// 条目数
+    pub items: u32,
+    /// 只属于这些条目的文件数（连同文件一起移除时会处理的）
+    pub files: u32,
+    /// 其中没有发现问题的文件数（按最近一次检查）
+    pub files_intact: u32,
 }
 
 /// 打开文件位置的对象（`library.reveal` 的参数）。

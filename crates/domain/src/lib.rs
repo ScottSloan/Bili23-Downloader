@@ -70,9 +70,9 @@ pub use library::{
     DynamicRange, FileRole, FileState, FileView, FindMovedReport, ItemDetail, ItemStatus,
     LibraryListItem, LibraryListQuery, LibraryPage, LibraryWork, LibraryWorkDetail,
     LibraryWorksPage, LibraryWorksQuery, LookupEntry, MediaInfo, MediaInfoEntry, MediaMeta,
-    RefreshProblem, RefreshReport, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome,
-    RevealTarget, RootView, SubtitleTrackInfo, VariantKind, VariantProfile, VariantSummary,
-    VariantView, VideoTrack, WorkCounts, WorkKind, WorkSelection, WorkSort,
+    RefreshProblem, RefreshReport, RelocateReport, RemoveFiles, RemovePreview, RemoveReport,
+    RevealOutcome, RevealTarget, RootView, SubtitleTrackInfo, VariantKind, VariantProfile,
+    VariantSummary, VariantView, VideoTrack, WorkCounts, WorkKind, WorkSelection, WorkSort,
 };
 pub use link::{
     AudioRef, BangumiRef, CheeseRef, LinkKind, LinkTarget, ListRef, RecognizedLink, VideoRef,

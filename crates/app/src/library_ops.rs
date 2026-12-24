@@ -15,8 +15,8 @@ use std::sync::Arc;
 use bili23_domain::{
     CheckScope, CoreError, EventKind, ItemDetail, LibraryListQuery, LibraryPage, LibraryWorkDetail,
     LibraryWorksPage, LibraryWorksQuery, LookupEntry, MediaInfoEntry, MediaItemId, OperationId,
-    RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView, Scope,
-    WorkSelection,
+    RelocateReport, RemoveFiles, RemovePreview, RemoveReport, RevealOutcome, RevealTarget,
+    RootView, Scope, WorkSelection,
 };
 use bili23_library::ports::{MediaProbe, Probing};
 use bili23_library::{Changes, Library, Ports, VolumeId};
@@ -453,10 +453,11 @@ impl App {
     }
 
     /// 删除条目记录（`library.remove_records`）。默认只删记录；删文件默认进回收站，失败不降级。
+    /// 删文件之前核对磁盘与文件，见 `Library::remove_records`。
     ///
     /// # Errors
     ///
-    /// 没有这个条目、读写库失败。
+    /// 读写库失败；单个条目没有移除的原因在结果的 `failed` 中。
     pub async fn library_remove_records(
         &self,
         item_ids: Vec<bili23_domain::MediaItemId>,
@@ -477,11 +478,37 @@ impl App {
         self.inner.library.reveal(target).await
     }
 
-    /// 选中的作品中的全部条目（`library.select`）：批量检查、刷新、移除之前先用它换成条目。
+    /// `work_ids` 中仍然符合条件的作品（`library.still_listed`）：列表变化之后核对勾选。
     ///
     /// # Errors
     ///
-    /// 没有某部作品（`LIB_NOT_FOUND`）、参数无效（`ARG_INVALID`）、读写库失败。
+    /// 参数无效（`ARG_INVALID`）、读写库失败。
+    pub async fn library_still_listed(
+        &self,
+        query: LibraryWorksQuery,
+        work_ids: Vec<String>,
+    ) -> Result<Vec<String>, CoreError> {
+        self.inner.library.still_listed(query, work_ids).await
+    }
+
+    /// 移除之前的统计（`library.remove_preview`）：作品数、条目数，以及有多少文件是完好的。
+    ///
+    /// # Errors
+    ///
+    /// 读库失败。
+    pub async fn library_remove_preview(
+        &self,
+        item_ids: Vec<MediaItemId>,
+    ) -> Result<RemovePreview, CoreError> {
+        self.inner.library.remove_preview(item_ids).await
+    }
+
+    /// 选中的作品中的全部条目（`library.select`）：批量检查、刷新、移除之前先用它换成条目。
+    /// 已经不在库中的作品跳过。
+    ///
+    /// # Errors
+    ///
+    /// 参数无效（`ARG_INVALID`）、读写库失败。
     pub async fn library_select(
         &self,
         selection: WorkSelection,

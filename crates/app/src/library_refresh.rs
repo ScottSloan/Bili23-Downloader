@@ -3,6 +3,9 @@
 //! - 同一稿件、同一季只请求一次；一次请求带回的其他条目（同一季的各集）一并更新；
 //! - 请求之间按 `parse.batch_interval_ms` 间隔，与批量解析相同；
 //! - 触发风控立即停下；连续几次连不上网络也停下。每完成一次请求就写回，停下、取消时已经完成的保留；
+//! - 只有第一个请求算用户的手动操作（ADR-006"风控的作用范围"）：暂停期间照常发出，成功后解除暂停。
+//!   之后的都是自动请求，别处触发了风控时不再发出，也不解除暂停；
+//! - 某个 NFO、JSON 写不进去时记进报告，继续其余的；磁盘已满时停下；
 //! - 稿件失效等取不到的，保留原有信息；
 //! - 磁盘上只重写本程序写出、之后没有改过的 NFO 与 JSON。
 
@@ -38,6 +41,11 @@ const fn is_network(code: ErrorCode) -> bool {
             | ErrorCode::NetProxyAuth
             | ErrorCode::NetProxyTunnel
     )
+}
+
+/// 别处触发了风控，自动请求暂停中。
+fn paused() -> CoreError {
+    CoreError::new(ErrorCode::Risk412, "refresh paused by risk control")
 }
 
 /// 一次刷新的过程。
@@ -103,6 +111,11 @@ impl Refresh {
             if docs.is_empty() || unavailable.is_some() {
                 continue;
             }
+            // 取标签也是一次请求
+            if self.app.risk_paused() {
+                unavailable = Some(paused());
+                continue;
+            }
             let rendered = match answer.render(item).await {
                 Ok(r) => r,
                 // 取不到标签时不动磁盘上的文件：写进去会丢掉原有的标签
@@ -130,7 +143,14 @@ impl Refresh {
                         .push(p.to_string_lossy().into_owned());
                 }
             }
+            let room = LIST_MAX.saturating_sub(self.report.files_failed.len());
+            self.report
+                .files_failed
+                .extend(done.failed.into_iter().take(room));
             self.app.publish_library_changes(Some(op), &changes);
+            if let Some(e) = done.stopped {
+                return Err(e);
+            }
         }
         match unavailable {
             Some(e) if is_risk(e.code) => Err(e),
@@ -190,7 +210,11 @@ impl Refresh {
             if cancel.is_cancelled() {
                 break;
             }
-            first = false;
+            let manual = std::mem::replace(&mut first, false);
+            if !manual && self.app.risk_paused() {
+                self.report.stopped = Some(paused());
+                break;
+            }
             let fetched = tokio::select! {
                 () = cancel.cancelled() => break,
                 r = self.provider.fetch(list[0].clone()) => r,
@@ -198,7 +222,7 @@ impl Refresh {
             match fetched {
                 Ok(answer) => {
                     offline = 0;
-                    if self.app.risk_paused() {
+                    if manual && self.app.risk_paused() {
                         self.app.clear_risk();
                         self.app.apply_hold();
                     }
