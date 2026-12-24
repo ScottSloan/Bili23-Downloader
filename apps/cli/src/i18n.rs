@@ -1,6 +1,6 @@
 //! 界面语言与译文：简体中文是源语言，以中文原文为键查 `i18n/<语言>.json`，缺译文时显示中文原文。
 //!
-//! - 占位符写成 `{0}`、`{1}`；文案一律经过 [`t!`]，`tests/i18n.rs` 核对源码中的键与译文文件一一对应；
+//! - 占位符写成 `{0}`、`{1}`；文案一律经过 [`t!`](crate::t)，`tests/i18n.rs` 核对源码中的键与译文文件一一对应；
 //! - 语言在进程启动时由 [`detect`] 定下，随 [`crate::Env`] 传给各命令，不用全局变量：测试在同一进程中并行跑多个 `Env`。
 
 use std::collections::HashMap;
@@ -37,7 +37,7 @@ pub fn lookup(l: Lang, key: &str) -> Option<&'static str> {
     table(l)?.get(key).map(String::as_str)
 }
 
-/// 译文，缺译文时为中文原文。一般经 [`t!`] 调用。
+/// 译文，缺译文时为中文原文。一般经 [`t!`](crate::t) 调用。
 pub fn tr(l: Lang, key: &'static str) -> &'static str {
     lookup(l, key).unwrap_or(key)
 }
@@ -65,7 +65,7 @@ pub fn fill(text: &str, args: &[&dyn Display]) -> String {
     out
 }
 
-/// 原文要几个参数（最大的占位符编号加一；编号只有一位）。[`t!`] 在编译期用它核对参数个数。
+/// 原文要几个参数（最大的占位符编号加一；编号只有一位）。[`t!`](crate::t) 在编译期用它核对参数个数。
 pub const fn arity(key: &str) -> usize {
     let b = key.as_bytes();
     let (mut i, mut n) = (0, 0);
