@@ -114,7 +114,7 @@ export const CONTEXTS: [NamingContext, string][] = [
 export const contextLabel = (c: NamingContext) => CONTEXTS.find(([v]) => v === c)?.[1] ?? c;
 
 export const SINGLE_VIDEO_RULE = "builtin.single_video";
-const MEDIA_SERVER_RULE = "builtin.media_server";
+export const MEDIA_SERVER_RULE = "builtin.media_server";
 /** 不属于某个内容类型、要用户自己选用的内置规则 */
 export const OPTIONAL_RULES = [MEDIA_SERVER_RULE, SINGLE_VIDEO_RULE];
 
