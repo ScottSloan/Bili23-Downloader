@@ -116,6 +116,12 @@ fn refreshed(c: &Ctx, r: &RefreshReport) {
             t!(c.lang, "{0}：{1}", p.title, msg::message(c.lang, &p.error))
         ));
     }
+    if !r.files_failed.is_empty() {
+        c.note(t!(c.lang, "以下文件没能写入："));
+        for e in &r.files_failed {
+            c.note(&format!("  {}", msg::message(c.lang, e)));
+        }
+    }
     if !r.files_skipped.is_empty() {
         c.note(t!(c.lang, "以下文件被改过或不是本程序写的，没有改动："));
         for p in &r.files_skipped {
@@ -132,6 +138,16 @@ fn refreshed(c: &Ctx, r: &RefreshReport) {
     if r.cancelled {
         c.note(t!(c.lang, "已取消，其余的没有处理"));
     }
+}
+
+/// 路径写成命令行参数：加引号，但不能以反斜杠结尾——`"F:\"` 中的 `\"` 会被当成引号字符。
+/// 盘符根目录去掉反斜杠就变成"这个盘的当前目录"了，所以不加引号。
+fn path_arg(p: &str) -> String {
+    let b = p.as_bytes();
+    if b.len() == 3 && b[1] == b':' && b[2] == b'\\' {
+        return p.to_owned();
+    }
+    format!("\"{}\"", p.trim_end_matches('\\'))
 }
 
 fn media_info(c: &Ctx, i: &MediaInfo) {
@@ -288,6 +304,10 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
             let sc = if work.is_empty() {
                 scope(&s)?
             } else {
+                // 批量选择会跳过不存在的作品；这里是用户写出来的 ID，写错了要告诉用户
+                for w in &work {
+                    app.library_work(w).await?;
+                }
                 CheckScope::Items {
                     item_ids: app
                         .library_select(WorkSelection::Works { work_ids: work })
@@ -297,7 +317,7 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
             let v = wait_op(ctx, &app, || app.library_refresh(sc)).await?;
             let r: RefreshReport = serde_json::from_value(v.clone()).unwrap_or_default();
             ctx.result(&v, |c| refreshed(c, &r));
-            if r.stopped.is_some() {
+            if r.stopped.is_some() || !r.files_failed.is_empty() {
                 return Ok(exit::ERROR);
             }
         }
@@ -322,8 +342,9 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                     }
                 }
             });
-            if r.iter().any(|e| e.error.is_some()) {
-                return Ok(exit::ERROR);
+            let errors: Vec<&CoreError> = r.iter().filter_map(|e| e.error.as_ref()).collect();
+            if !errors.is_empty() {
+                return Ok(exit::for_errors(&errors));
             }
         }
         LibraryCmd::Roots => {
@@ -342,9 +363,10 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                     if let Some(to) = &x.moved_to {
                         c.note(&t!(
                             c.lang,
-                            "这个文件夹所在的磁盘现在的位置是 {0}，更新位置：bili23 library relocate {1} \"{0}\"",
+                            "这个文件夹所在的磁盘现在的位置是 {0}，更新位置：bili23 library relocate {1} {2}",
                             to,
-                            x.root_id
+                            x.root_id,
+                            path_arg(to)
                         ));
                     }
                 }
@@ -513,4 +535,21 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
         }
     }
     Ok(exit::OK)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::path_arg;
+
+    #[test]
+    fn path_as_an_argument() {
+        for (p, want) in [
+            ("F:\\", "F:\\"),
+            ("F:\\我的 视频", "\"F:\\我的 视频\""),
+            ("C:\\mnt\\my disk\\", "\"C:\\mnt\\my disk\""),
+            ("/Volumes/My Disk", "\"/Volumes/My Disk\""),
+        ] {
+            assert_eq!(path_arg(p), want);
+        }
+    }
 }

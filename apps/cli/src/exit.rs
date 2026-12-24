@@ -27,6 +27,15 @@ pub fn for_error(e: &bili23_domain::CoreError) -> u8 {
     e.code.exit_code()
 }
 
+/// 一条命令中几个对象各自出错时的退出码：都相同时用它，否则为 1。
+pub fn for_errors(errors: &[&bili23_domain::CoreError]) -> u8 {
+    let mut codes = errors.iter().map(|e| for_error(e));
+    match codes.next() {
+        Some(first) if codes.all(|c| c == first) => first,
+        _ => ERROR,
+    }
+}
+
 /// 一批任务的汇总（本次命令涉及的任务）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BatchOutcome {
@@ -63,6 +72,15 @@ pub fn for_batch(o: BatchOutcome, on_exists_given: bool) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn several_errors() {
+        use bili23_domain::{CoreError, ErrorCode};
+        let probe = CoreError::new(ErrorCode::MediaFfmpegMissing, "");
+        let gone = CoreError::new(ErrorCode::IoNotFound, "");
+        assert_eq!(for_errors(&[&probe, &probe]), 7);
+        assert_eq!(for_errors(&[&probe, &gone]), ERROR);
+    }
 
     #[test]
     fn batch_codes() {

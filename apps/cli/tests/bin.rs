@@ -117,6 +117,15 @@ fn json_documents_and_config() {
         (o.code, o.error().code),
         (1, bili23_domain::ErrorCode::LibNotFound)
     );
+    // 明确写出来的作品 ID 不存在时要报错，不能当成没有东西可刷新
+    let o = bin(
+        &["--json", "library", "refresh", "--work", "g:1"],
+        tmp.path(),
+    );
+    assert_eq!(
+        (o.code, o.error().code),
+        (1, bili23_domain::ErrorCode::LibNotFound)
+    );
 }
 
 #[test]

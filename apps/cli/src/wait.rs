@@ -11,7 +11,7 @@ use std::time::Duration;
 use bili23_app::{App, Subscription};
 use bili23_domain::{
     ConflictDecision, CoreError, DedupAction, DedupCase, EventKind, Lang, TaskId, TaskListQuery,
-    TaskState, TaskTransition,
+    TaskRejection, TaskState, TaskTransition,
 };
 use indicatif::{ProgressBar, ProgressStyle};
 use serde::Serialize;
@@ -44,7 +44,7 @@ pub struct TaskOutcome {
 }
 
 /// 一批任务的结果（CLI 契约）。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct BatchReport {
     /// 各任务
     pub tasks: Vec<TaskOutcome>,
@@ -52,6 +52,9 @@ pub struct BatchReport {
     pub counts: BTreeMap<TaskState, usize>,
     /// 因风控暂停而停止（剩下的任务保持排队，之后用 `bili23 task run` 继续）
     pub risk_paused: bool,
+    /// 没有接受的任务与原因（`task resume / retry / keep-streams`），不在 `tasks` 中
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rejected: Vec<TaskRejection>,
     /// 过程中已经逐条提示过的任务（汇总时不再重复）
     #[serde(skip)]
     pub shown: HashSet<TaskId>,
@@ -61,10 +64,12 @@ impl BatchReport {
     /// 汇总，用来算退出码。
     pub fn outcome(&self) -> BatchOutcome {
         let mut o = BatchOutcome {
-            total: self.tasks.len(),
+            total: self.tasks.len() + self.rejected.len(),
+            failed: self.rejected.len(),
             ..BatchOutcome::default()
         };
-        let mut codes = std::collections::BTreeSet::new();
+        let mut codes: std::collections::BTreeSet<u8> =
+            self.rejected.iter().map(|_| crate::exit::ERROR).collect();
         for t in &self.tasks {
             match t.state {
                 TaskState::Failed => {
@@ -506,6 +511,8 @@ pub(crate) async fn follow(
     sub: &mut Subscription,
     ids: Option<Vec<TaskId>>,
 ) -> Result<BatchReport, CoreError> {
+    // 刚才的重试、继续可能还没有写进任务库：不等它写完，读到的还是"失败"，会以为已经结束
+    app.task_sync().await?;
     let ids = if let Some(ids) = ids {
         ids
     } else {
@@ -630,8 +637,14 @@ pub(crate) async fn follow(
         tasks,
         counts,
         risk_paused,
+        rejected: Vec::new(),
         shown: tracker.shown,
     })
+}
+
+/// 失败的任务是否因为合并失败、可以不合并直接保留文件（`outcome` 中的错误）。
+pub(crate) fn can_keep_streams(outcome: Option<&Value>) -> bool {
+    outcome.and_then(|d| d.pointer("/error/context/can_keep_streams")) == Some(&Value::Bool(true))
 }
 
 /// 因库中已有而跳过时，库中已有的主文件：跳过原因中实际变体的那一个，找不到时取第一个主文件。
@@ -701,12 +714,7 @@ pub(crate) fn print_report(ctx: &Ctx, r: &BatchReport) {
         ));
         let keep: Vec<String> = failed
             .iter()
-            .filter(|t| {
-                t.detail
-                    .as_ref()
-                    .and_then(|d| d.pointer("/error/context/can_keep_streams"))
-                    == Some(&Value::Bool(true))
-            })
+            .filter(|t| can_keep_streams(t.detail.as_ref()))
             .map(|t| t.id.to_string())
             .collect();
         if !keep.is_empty() {

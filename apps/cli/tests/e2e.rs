@@ -458,6 +458,34 @@ async fn partial_and_total_failures() {
     st.sort();
     assert_eq!(st, ["completed", "failed"]);
 
+    // 有任务被拒绝时也只输出一个 JSON 文档，被拒绝的算失败
+    let tasks = o.result()["tasks"].clone();
+    let id_of = |tasks: &Value, state: &str| -> String {
+        let t = tasks.as_array().unwrap().iter();
+        let t = t.clone().find(|t| t["state"] == state).unwrap();
+        t["id"].as_str().unwrap().to_owned()
+    };
+    let (done, failed) = (id_of(&tasks, "completed"), id_of(&tasks, "failed"));
+    for cmd in ["retry", "resume", "keep-streams"] {
+        let o = h.run(&["--json", "task", cmd, &done]).await;
+        assert_eq!((o.code, o.stdout.lines().count()), (1, 1), "{}", o.stdout);
+        let r = o.result();
+        assert_eq!(
+            (&r["tasks"], &r["rejected"][0]["id"]),
+            (&json!([]), &json!(done))
+        );
+    }
+    // 两个都没有成功，退出码又相同（被拒绝、CDN 全部失败都是 1）：用那个退出码
+    let o = h.run(&["--json", "task", "retry", &done, &failed]).await;
+    assert_eq!((o.code, o.stdout.lines().count()), (1, 1), "{}", o.stdout);
+    let r = o.result();
+    assert_eq!(states(&r), ["failed"], "{r}");
+    assert_eq!(r["rejected"].as_array().map(Vec::len), Some(1));
+    // 不是合并失败的，`keep-streams --all` 不选
+    let o = h.run(&["--json", "task", "keep-streams", "--all"]).await;
+    assert_eq!(o.code, 0, "{}", o.stdout);
+    assert_eq!(o.result()["tasks"], json!([]));
+
     // 唯一的任务合并失败（下载到的不是媒体文件，FFmpeg 报错）：用 MEDIA 的退出码 7
     let junk = FakeCdn::start(&["a", "b"]).await;
     junk.put("v.m4s", vec![7u8; 40_000], None);
@@ -492,8 +520,9 @@ async fn partial_and_total_failures() {
     assert!(o.stderr.contains("接着运行 1 个"), "{}", o.stderr);
     // 2.x #544：未登录时提示画质受限（只在人类可读模式下）
     assert!(o.stderr.contains("未登录（或登录已失效）"), "{}", o.stderr);
-    // 失败的原因在汇总（标准输出）中，出路在标准错误
-    assert!(o.stdout.contains("FFmpeg 执行失败"), "{}", o.stdout);
+    // 真的重新运行了一次。失败的原因在过程中提示（标准错误），开始跟踪之前就失败的在汇总（标准输出）中；出路在标准错误
+    let all = format!("{}{}", o.stdout, o.stderr);
+    assert!(all.contains("FFmpeg 执行失败"), "{all}");
     assert!(o.stderr.contains("bili23 task remove tsk_"), "{}", o.stderr);
     assert!(!o.stderr.contains("新建"), "{}", o.stderr);
 
@@ -549,6 +578,26 @@ async fn partial_and_total_failures() {
         .collect();
     assert_eq!(xml.len(), 1, "{xml:?}");
     assert!(mp4s(&attach).is_empty());
+
+    // 合并失败的保留原始文件，另一个被拒绝：部分失败，仍然只有一个文档
+    let tmp3 = tempfile::tempdir().unwrap();
+    let h = Harness::new(
+        &tmp3.path().join("data"),
+        CONFIG,
+        Some(transport(&junk, HashSet::new(), None)),
+    );
+    let out = tmp3.path().join("out").to_string_lossy().into_owned();
+    let o = h.run(&["--json", "download", URL, "-o", &out]).await;
+    assert_eq!(o.code, 7, "{}", o.stdout);
+    let failed = id_of(&o.result()["tasks"], "failed");
+    let unknown = "tsk_0190f5a0000070008000000000000001";
+    let o = h
+        .run(&["--json", "task", "keep-streams", &failed, unknown])
+        .await;
+    assert_eq!((o.code, o.stdout.lines().count()), (6, 1), "{}", o.stdout);
+    let r = o.result();
+    assert_eq!(states(&r), ["completed"]);
+    assert_eq!(r["rejected"][0]["id"], json!(unknown));
 }
 
 /// 单个错误的退出码：风控 5、资源 8、网络 3、选择表达式 2、需要登录 4、数据目录被占用 1、中断 130。
