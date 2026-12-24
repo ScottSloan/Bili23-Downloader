@@ -3,7 +3,7 @@
 > 这份看板是整个重构工程的**唯一进度入口**：当前在哪个阶段、哪些事项等你决定、哪些事项已推迟、下一步做什么，都以这里为准。
 > 每个阶段会话**开始时先读**这份文件，**结束时必须更新**这份文件（见第 7 节的约定）。
 >
-> 最后更新：2026-12-23（P6 开始，清单见 [P6-checklist](docs/phases/P6-checklist.md)；P5 功能迁移完成，本机 Windows 验证完成；PR [#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589)、[#590](https://github.com/ScottSloan/Bili23-Downloader/pull/590) 已创建。报告见 [P5-report](docs/phases/P5-report.md)，能力对齐清单见 [P5-parity](docs/phases/P5-parity.md)）
+> 最后更新：2026-12-24（P7 的 MCP 部分写好执行清单，等你确认，见 [P7-mcp-checklist](docs/phases/P7-mcp-checklist.md)；P6 清单见 [P6-checklist](docs/phases/P6-checklist.md)；P5 功能迁移完成，本机 Windows 验证完成；PR [#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589)、[#590](https://github.com/ScottSloan/Bili23-Downloader/pull/590) 已合并进 `next`。报告见 [P5-report](docs/phases/P5-report.md)，能力对齐清单见 [P5-parity](docs/phases/P5-parity.md)）
 
 ---
 
@@ -11,9 +11,9 @@
 
 | 项 | 内容 |
 |---|---|
-| 当前阶段 | **P6 媒体库 L2**：🔄 进行中（分支 `feat/p6-library-l2`，从 `feat/p5-gui-2` 切出）；**P5 Tauri GUI**：🚧 功能迁移与本机 Windows 验证完成，等你处理第 6.1 节的几件事后结束（报告见 [P5-report](docs/phases/P5-report.md)）；**P4 CLI alpha**：✅ 已完成（[P4-report](docs/phases/P4-report.md)）；**UX 轨道**：UI demo 已定稿并迁为正式前端，U2 按你的决定跳过 |
-| 最近一个阶段的会话 | [P6：媒体库 L2](claude://claude.ai/epitaxy/local_9f356580-4cf5-4424-ad96-1f56945e0f67)（2026-12-23 起） |
-| 下一步 | 按 [P6-checklist](docs/phases/P6-checklist.md) 第 3 节分五轮推进；第 1 轮（分组、元数据快照、按作品查询）、第 2 轮（监听、后台检查、盘符变化、保留原始文件）、第 3 轮（刷新元数据、媒体信息、收编）、第 4 轮（界面）已完成；第 5 轮已完成，Jellyfin / Kodi 实测通过，1600 任务长测按你的决定不跑；代码审查的 16 条问题已全部修复（见 [P6-report](docs/phases/P6-report.md) 第 8 节）；等你处理第 6.2 节；P5 剩下的事见第 6.1 节 |
+| 当前阶段 | **P7 MCP 服务器**：📝 执行清单等你确认，还没有写功能代码（分支 `feat/p7-mcp`）；**P6 媒体库 L2**：功能已完成，PR 已合并，等你处理第 6.2 节；**P5 Tauri GUI**：🚧 功能迁移与本机 Windows 验证完成，等你处理第 6.1 节的几件事后结束（报告见 [P5-report](docs/phases/P5-report.md)）；**P4 CLI alpha**：✅ 已完成（[P4-report](docs/phases/P4-report.md)）；**UX 轨道**：UI demo 已定稿并迁为正式前端，U2 按你的决定跳过 |
+| 最近一个阶段的会话 | [P7：MCP 服务器（Bili23 3.x）](claude://claude.ai/epitaxy/local_d1bad39a-8632-490b-9e44-71a4ac7396fd)（2026-12-24 起） |
+| 下一步 | **MCP**：你确认 [P7-mcp-checklist](docs/phases/P7-mcp-checklist.md) 第 1 节的 8 个问题后，按第 5 节分五轮推进。**P6**：按 [P6-checklist](docs/phases/P6-checklist.md) 第 3 节分五轮推进；第 1 轮（分组、元数据快照、按作品查询）、第 2 轮（监听、后台检查、盘符变化、保留原始文件）、第 3 轮（刷新元数据、媒体信息、收编）、第 4 轮（界面）已完成；第 5 轮已完成，Jellyfin / Kodi 实测通过，1600 任务长测按你的决定不跑；代码审查的 16 条问题已全部修复（见 [P6-report](docs/phases/P6-report.md) 第 8 节）；等你处理第 6.2 节；P5 剩下的事见第 6.1 节 |
 | 是否有阻塞 | 无。`cargo xtask pre-release` 已在本机（Windows）全部通过（2026-12-24）。发布 3.0 beta 之前还要有：一次测试 tag（验证三平台产物与自检）。1600+ 任务长测未做（P6 时你决定不跑），原定 3.0 正式版前跑一次（第 4 节） |
 | 代码状态 | `next` 受保护（必须 PR，lint 与三平台 test 四项检查通过才能合并；2026-11-30 起这四项都是静态检查，CI 与发布流程都不运行测试，测试在本机运行，发布前跑 `cargo xtask pre-release`，见 ADR-009）。P1 完成了 core 的纯逻辑与基础设施，P2 完成了网络层与多会话解析。P3 加入了：`bili23-store::sqlite`（单写者、迁移、备份）；新 crate `bili23-download`（任务库、下载引擎：分片 / 续传 / 完整性校验 / CDN 回退 / 节点健康度，调度器：名额 / 自动重试 / 启动恢复 / 退出协议）与 `bili23-library`（媒体库 L1：文件状态、查重、产物组预留、幂等登记、重定位、接管已有文件）；media 的 FFmpeg 运行、ffprobe、SourceKey 标签、弹幕 ASS、NFO 与 JSON 元数据；api 的下载地址、CDN 表、附加内容获取；app 的 `task.*`、`library.*`、`media.stream_options`、正式的任务流水线；`bili23 dev download / tasks`；随包 FFmpeg 进发布流程。P4 加入了：正式的 CLI（`login / parse / download / task / config / library / doctor / version / completions`，`--json` / `--jsonl` 契约，退出码）；契约 DTO 的 JSON Schema 快照；`config.*`、`system.*`、`selection.prepare`、`task.run` 用例；数据目录的引擎持有者锁；风控作用于下载队列；查重策略的配置键与覆盖 / 替换；`tracing` 日志、脱敏与崩溃报告。P4 合并后的易用性补丁（#564）加入了：`download` 的附加内容参数（`--danmaku / --subtitles / --cover [格式]` 等）与配置键 `extras.cover_format`；开始时显示实际选中的流（`outcome.selected`）；续传复用没有结束的任务（`CreateReport.reused`）；默认输出目录退回系统"下载"目录。还没有界面：`apps/gui` 只有发布用的 Tauri 骨架与静态占位页（P5）；`prototypes/ui-demo` 是纯前端的 UI demo（模拟数据，不接 Tauri，不进 Cargo workspace，见 [docs/ux](docs/ux/README.md)） |
 
@@ -36,7 +36,8 @@
 | P5 | Tauri GUI，产出 3.0 beta | 🚧 功能迁移与本机 Windows 验证完成（2.22 的能力除 MCP 外都已实现、替换或登记为有意差异）；真实账号、U3、macOS / Linux 没有验证 | P5：GUI 接入与迁移 | 2026-12-15 | — | [P5-report](docs/phases/P5-report.md)（[能力对齐清单](docs/phases/P5-parity.md)、[后端缺口](docs/phases/P5-backend-gaps.md)） |
 | P6 | 媒体库 L2（2026-12-23 你确认：P6 做到媒体库 L2 完成、Windows 验证通过为止，不发布 3.0） | 🔄 进行中 | [P6：媒体库 L2（Bili23 3.x）](claude://claude.ai/epitaxy/local_9f356580-4cf5-4424-ad96-1f56945e0f67) | 2026-12-23 | — | [P6-report](docs/phases/P6-report.md)（清单：[P6-checklist](docs/phases/P6-checklist.md)） |
 | 3.1 | TMDB 刮削（L3）和第一批 backlog | 3.0 之后 | — | — | — | — |
-| P7 | daemon、Docker、MCP、订阅 | 3.0 之后 | — | — | — | — |
+| P7（MCP） | MCP 服务器，从 P7 中单独提前（2026-12-24 你决定） | 📝 清单待确认；随哪个版本发布待定 | [P7：MCP 服务器（Bili23 3.x）](claude://claude.ai/epitaxy/local_d1bad39a-8632-490b-9e44-71a4ac7396fd) | 2026-12-24 | — | 清单：[P7-mcp-checklist](docs/phases/P7-mcp-checklist.md) |
+| P7（其余） | daemon、Docker、订阅 | 3.0 之后 | — | — | — | — |
 | 后续 | 直播录制及其余 backlog | 3.0 之后 | — | — | — | — |
 
 ### 2.2 UX 轨道（先于 P5 进行）
@@ -61,6 +62,7 @@
 
 | # | 事项 | 出处 | 建议 | 截止 |
 |---|---|---|---|---|
+| W26 | MCP 的 8 个问题：随哪个版本发布、范围、由谁运行、是否开放 HTTP、AI 能改动什么、历史记录是否可读、新依赖、用哪些客户端验证 | [P7-mcp-checklist](docs/phases/P7-mcp-checklist.md) 第 1 节 | 见清单，每个都附了建议 | MCP 动手写代码之前 |
 | W10 | 进度事件的默认推送频率（现为每个任务 4 Hz）。设置页没有由 `config.schema` 生成，是手写的 | ADR-006 | 保持 4 Hz：P5 实测界面没有卡顿 | 由你确认 |
 | W12 | 对社区的回复：#462 以合规理由关闭；#471 在 2.x 中不合并；PR #492 关闭，需求转入 3.x 媒体库；#266 的承诺已逾期，需要重新说明 | Plan P2-14、6.2 | 按建议处理 | 由你安排 |
 | W14 | TMDB 的接入方式（内置 API Key 还是由用户填写）与署名要求 | Plan P1-10 | 由用户自行填写 | 3.1 前 |
@@ -107,7 +109,7 @@
 
 | # | 事项 | 说明 |
 |---|---|---|
-| 1 | 合并 P5 的 PR [#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589) | 2026-12-24 创建；等 CI 通过。CI 只做静态检查，其中包含 macOS、Linux 的编译检查，本机没有试过。用合并提交，不要 squash：P6 的分支从它切出 |
+| 1 | ~~合并 P5 的 PR [#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589)~~ | ✅ 2026-12-24 已合并进 `next` |
 | 2 | 推一次测试 tag | 验证三平台产物与启动自检（P5-15、P5-33）；推之前再跑一次 `cargo xtask pre-release` |
 | 3 | U3 可用性验证 | 招募 5～8 名用户，新手与 2.x 老用户各半 |
 
@@ -115,7 +117,7 @@
 
 | # | 事项 | 说明 |
 |---|---|---|
-| 1 | 合并 P6 的 PR [#590](https://github.com/ScottSloan/Bili23-Downloader/pull/590) | 2026-12-24 创建；在 [#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589) 之后合并。CI 只在目标为 `next` 的 PR 上运行，所以目标直接设为 `next`，P5 合并前改动列表里会包含 P5 的提交 |
+| 1 | ~~合并 P6 的 PR [#590](https://github.com/ScottSloan/Bili23-Downloader/pull/590)~~ | ✅ 2026-12-24 已合并进 `next` |
 
 
 ## 7. 阶段会话约定
@@ -212,3 +214,4 @@
 | 2026-12-24 | P6 | 收尾：最终代码 `1d0b95b6` 的 `cargo xtask pre-release` 全部通过（576 项通过，0 失败，7 项手动运行的跳过）。此前一次失败 1 项，是下载引擎"取消后立刻删除"用例的时序问题，已复现并修正测试。CI 的静态检查也都在本机通过，三平台编译与 musl 检查要到 PR 上才跑。等你决定是否建 PR |
 | 2026-12-24 | P6 | 审查后修复：代码审查提出 16 条问题，逐条核实都成立，你决定全部修复，已完成。最重要的几条：连同文件一起移除时先核对磁盘与文件（盘符被另一块盘占用、没有接入、文件不是登记的那一个时都不删，保留记录并写明原因）；多P稿件删分P后刷新不再覆盖成剩下那个分P的信息；刷新中途触发风控立即停下；"不合并，直接保留"不再被查重跳过；媒体库文件夹删掉重建后恢复监听。另外修正 P4 起就有的一处：重试失败的任务时命令可能没有下载完就退出。新增错误码 `LIB_FILE_CHANGED`。`cargo xtask pre-release` 全部通过（587 项通过，0 失败，7 项手动运行的跳过），界面改动用正式版在临时数据上走查过。明细见 [P6-report](docs/phases/P6-report.md) 第 8 节 |
 | 2026-12-24 | P5、P6 | 按你的要求创建 PR：P5 为 [#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589)，P6 为 [#590](https://github.com/ScottSloan/Bili23-Downloader/pull/590)，先合并前者。P5 分支补上了 `deny.toml` 的三条忽略（与 P6 分支相同），否则 CI 的依赖检查过不了。你决定接着做 MCP（P7 中的一项），在新会话里先出执行清单 |
+| 2026-12-24 | P7 | MCP 服务器开始：核对了 MCP 规范（当前为 2026-07-28 版）、Rust SDK、2.x 的 9 个工具和 3.x 的引擎锁，写好 [执行清单](docs/phases/P7-mcp-checklist.md)，等你确认后才写功能代码。调研时读代码发现 4 个已有问题（清单第 0.4 节），其中一个是命令行退出时会覆盖界面里新登录的账号，尚未复现，也没有改。P5、P6 的 PR 已合并 |
