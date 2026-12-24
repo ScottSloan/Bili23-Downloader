@@ -11,11 +11,15 @@ publish.workspace = true
 [dependencies]
 bili23-app.workspace = true
 bili23-domain.workspace = true
+bytes.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util = { workspace = true, features = ["tokio"] }
 rmcp.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "net"] }
 tokio-util.workspace = true
 tracing.workspace = true
 
@@ -24,9 +28,11 @@ tracing.workspace = true
 bili23-api.workspace = true
 bili23-app = { workspace = true, features = ["dev"] }
 bili23-library.workspace = true
+bili23-platform.workspace = true
 insta.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "io-util"] }
+zip.workspace = true
 
 [lints]
 workspace = true

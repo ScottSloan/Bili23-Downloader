@@ -217,8 +217,13 @@ impl Tools {
         }
     }
 
-    fn app(&self) -> &App {
+    pub(crate) fn app(&self) -> &App {
         &self.inner.app
+    }
+
+    /// 不管配置如何，本进程自己就要拒绝的工具：没有这个工具，或者带了 `--read-only`。
+    pub(crate) fn refuses(&self, name: &str) -> bool {
+        crate::catalog::find(name).is_none_or(|d| !d.read_only && self.inner.read_only)
     }
 
     async fn settings(&self) -> Result<Settings, CoreError> {
@@ -345,7 +350,7 @@ impl Tools {
             return Err(CoreError::new(
                 ErrorCode::ArgInvalid,
                 format!(
-                    "session not found: it was closed (only the {MAX_SESSIONS} most recently used are kept) or belongs to an earlier run; call parse_url again"
+                    "session not found: it was closed (only the {MAX_SESSIONS} most recently used are kept), or the application was opened or closed since; call parse_url again"
                 ),
             )
             .with("field", "session_id")

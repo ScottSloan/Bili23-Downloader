@@ -32,6 +32,7 @@ pub mod library_refresh;
 pub mod library_watch;
 pub mod logging;
 pub mod login;
+pub mod mcp;
 pub mod media_ops;
 pub mod naming_ops;
 pub mod naming_rules;
@@ -172,6 +173,8 @@ pub(crate) struct Inner {
     pub library: bili23_library::Library,
     /// 媒体库或配置有变化：监听要重新核对文件夹（[`library_watch`]）
     pub library_wake: tokio::sync::Notify,
+    /// 配置每变化一次加一（[`App::config_changes`]）
+    pub config_rev: tokio::sync::watch::Sender<u64>,
     /// 修改命名规则文件时持有（读、改、写是一个整体）
     pub naming_rules: Mutex<()>,
     /// 读写配置文件并替换内存中的配置时持有
@@ -338,6 +341,7 @@ impl App {
             update_transport: opts.update_transport,
             library,
             library_wake: tokio::sync::Notify::new(),
+            config_rev: tokio::sync::watch::Sender::new(0),
             naming_rules: Mutex::new(()),
             config_io: Mutex::new(()),
             device_seen: Mutex::default(),

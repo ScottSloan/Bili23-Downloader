@@ -51,7 +51,7 @@ pub async fn run(ctx: &mut Ctx, read_only: bool) -> Result<u8, CoreError> {
             "这条命令由 AI 客户端启动，不用手动运行；按 Ctrl+C 退出"
         ));
     }
-    let server = McpServer::new(Tools::new(app, read_only));
+    let server = McpServer::new(Tools::new(app, read_only)).forwarding();
     bili23_rpc::stdio::serve(
         server,
         BufReader::new(Input(ctx.env.stdin.clone())),

@@ -3,14 +3,15 @@
 use bili23_domain::{CoreError, ErrorCode};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-    ListToolsResult, PaginatedRequestParams, ProgressNotificationParam, ServerCapabilities,
-    ServerConfig, Tool, ToolAnnotations,
+    ListToolsResult, PaginatedRequestParams, ProgressNotificationParam, ResultType,
+    ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
 use tokio::sync::mpsc;
 
 use crate::catalog::{self, INSTRUCTIONS, ToolDef};
+use crate::forward::Forwarded;
 use crate::tools::{Call, Progress, ToolError, Tools};
 use crate::view::ErrorView;
 
@@ -18,12 +19,47 @@ use crate::view::ErrorView;
 #[derive(Debug, Clone)]
 pub struct McpServer {
     tools: Tools,
+    /// 界面开着时把调用转给它（`bili23 mcp`）
+    forwards: bool,
 }
 
 impl McpServer {
     /// 新建。
     pub fn new(tools: Tools) -> Self {
-        Self { tools }
+        Self {
+            tools,
+            forwards: false,
+        }
+    }
+
+    /// 界面开着、MCP 开关也打开时，把工具调用转给界面；其余时候自己执行。
+    #[must_use]
+    pub fn forwarding(mut self) -> Self {
+        self.forwards = true;
+        self
+    }
+
+    /// 转给界面执行。`None` 表示要自己执行。
+    async fn forward(
+        &self,
+        request: &CallToolRequestParams,
+        ctx: &RequestContext<RoleServer>,
+    ) -> Option<Result<CallToolResponse, ErrorData>> {
+        if !self.forwards || self.tools.refuses(&request.name) {
+            return None;
+        }
+        let link = crate::forward::connect(self.tools.app()).await?;
+        tracing::info!(tool = %request.name, "forwarded to the application");
+        Some(match link.call(request, progress(ctx), &ctx.ct).await {
+            Forwarded::Done(mut r) => {
+                // 转发用的是旧协议，结果里没有这个字段；新协议的客户端要求有，对旧协议的客户端 SDK 会再去掉
+                r.result_type = Some(ResultType::COMPLETE);
+                Ok((*r).into())
+            }
+            Forwarded::Refused(e) => Err(e),
+            Forwarded::Failed(e) => Ok(failed(&e).into()),
+            Forwarded::Cancelled => Ok(cancelled().into()),
+        })
     }
 }
 
@@ -45,6 +81,13 @@ fn failed(e: &CoreError) -> CallToolResult {
     let text = serde_json::to_string(&serde_json::json!({ "error": ErrorView::from(e) }))
         .unwrap_or_else(|_| e.code.to_string());
     CallToolResult::error(vec![ContentBlock::text(text)])
+}
+
+fn cancelled() -> CallToolResult {
+    failed(&CoreError::new(
+        ErrorCode::Internal,
+        "the request was cancelled",
+    ))
 }
 
 /// 客户端要求进度时，把进度按顺序转成通知。
@@ -94,6 +137,9 @@ impl ServerHandler for McpServer {
         request: CallToolRequestParams,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
+        if let Some(r) = self.forward(&request, &ctx).await {
+            return r;
+        }
         let started = std::time::Instant::now();
         let call = Call::new(ctx.ct.clone(), progress(&ctx));
         let args = request.arguments.unwrap_or_default();
@@ -111,11 +157,7 @@ impl ServerHandler for McpServer {
             }
             Err(ToolError::Cancelled) => {
                 tracing::info!(tool = %request.name, ms, "tool cancelled");
-                Ok(failed(&CoreError::new(
-                    ErrorCode::Internal,
-                    "the request was cancelled",
-                ))
-                .into())
+                Ok(cancelled().into())
             }
             Err(ToolError::UnknownTool) => Err(ErrorData::invalid_params(
                 format!("unknown tool: {}", request.name),

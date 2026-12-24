@@ -21,7 +21,9 @@ bili23-media.workspace = true
 bili23-naming.workspace = true
 bili23-platform.workspace = true
 bili23-store.workspace = true
+hmac.workspace = true
 jiff = { workspace = true, features = ["std"] }
+rand.workspace = true
 regex.workspace = true
 schemars.workspace = true
 serde.workspace = true

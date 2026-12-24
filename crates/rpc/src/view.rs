@@ -3,6 +3,7 @@
 //! 不返回：登录账号的 UID 与头像、播放地址、内部的错误参数以外的诊断信息（ADR-010 §4）。
 
 use bili23_app::App;
+use bili23_app::handoff::GUI_PROGRAM;
 use bili23_domain::{
     CoreError, FileView, LibraryListItem, LibraryWork, NodeKind, NodeView, SourceState,
     SourceSummary, StreamOptions, SubtitleOption, TaskState, TaskSummary, VariantView,
@@ -57,6 +58,13 @@ fn hint(e: &CoreError) -> Option<&'static str> {
     if e.context.get("reason").and_then(Value::as_str) == Some("link_kind_denied") {
         return Some(
             "Reading watch history and watch later is turned off. Only the user can allow it, in the settings of Bili23 Downloader (mcp.allow_history).",
+        );
+    }
+    if e.code == C::IoEngineBusy
+        && e.context.get("program").and_then(Value::as_str) == Some(GUI_PROGRAM)
+    {
+        return Some(
+            "The Bili23 Downloader window is open and manages the downloads, but it does not accept requests from AI clients. Ask the user to turn on the AI assistant (MCP) switch in its settings and check the status shown there, or to close the window. Parsing and queries still work.",
         );
     }
     Some(match e.code {

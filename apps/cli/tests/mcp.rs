@@ -275,7 +275,7 @@ fn malformed_requests_keep_the_connection() {
         );
     }
     // 过长的一行丢掉
-    s.send_raw(&vec![b'x'; bili23_rpc::stdio::MAX_MESSAGE + 10]);
+    s.send_raw(&vec![b'x'; bili23_rpc::message::MAX_MESSAGE + 10]);
     assert_eq!(s.recv()["error"]["code"], -32600);
     // 空行、不认识的通知、形状不对的通知都没有回复
     s.send_raw(b"");

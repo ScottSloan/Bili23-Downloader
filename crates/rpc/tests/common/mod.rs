@@ -1,6 +1,7 @@
 //! 测试的公共部分：按端点作答的模拟传输层，临时数据目录上的 App。不访问外网，不碰用户的数据。
 #![allow(dead_code)]
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -9,6 +10,7 @@ use bili23_api::net::{
 };
 use bili23_app::{App, AppOptions, MemorySecrets};
 use bili23_domain::CoreError;
+use bili23_platform::secret::{SecretError, SecretStore};
 use bili23_rpc::Tools;
 use bili23_rpc::tools::{Call, ToolError};
 use serde_json::{Value, json};
@@ -25,6 +27,7 @@ pub fn bv(aid: u64) -> String {
     bili23_api::bvid::aid_to_bvid(aid).unwrap()
 }
 
+#[derive(Default)]
 pub struct Fake {
     pub seen: Mutex<Vec<String>>,
     never: AtomicBool,
@@ -158,6 +161,34 @@ pub struct World {
     pub tools: Tools,
 }
 
+/// 不可用的凭据库。
+pub struct BrokenSecrets;
+
+impl SecretStore for BrokenSecrets {
+    fn get(&self, _: &str) -> Result<Option<String>, SecretError> {
+        Err(SecretError::Unavailable("test".into()))
+    }
+    fn set(&self, _: &str, _: &str) -> Result<(), SecretError> {
+        Err(SecretError::Unavailable("test".into()))
+    }
+    fn delete(&self, _: &str) -> Result<(), SecretError> {
+        Err(SecretError::Unavailable("test".into()))
+    }
+}
+
+/// 数据目录 `dir` 上的一个 App。
+pub fn app_at(dir: &Path, program: &str, secrets: Arc<dyn SecretStore>, net: Arc<Fake>) -> App {
+    App::start(AppOptions {
+        program: program.into(),
+        data_dir: Some(dir.to_path_buf()),
+        locale: "zh-CN".into(),
+        secrets: Some(secrets),
+        transport: Some(net),
+        ..AppOptions::default()
+    })
+    .unwrap()
+}
+
 impl World {
     /// `config` 追加在配置文件末尾。
     pub fn new(config: &str) -> Self {
@@ -165,6 +196,24 @@ impl World {
     }
 
     pub fn with(config: &str, read_only: bool) -> Self {
+        Self::build(config, read_only, "test", None)
+    }
+
+    /// 用给定的程序名（写进引擎持有者锁）。
+    pub fn program(config: &str, program: &str) -> Self {
+        Self::build(config, false, program, None)
+    }
+
+    pub fn with_secrets(config: &str, secrets: Arc<dyn SecretStore>) -> Self {
+        Self::build(config, false, "test", Some(secrets))
+    }
+
+    fn build(
+        config: &str,
+        read_only: bool,
+        program: &str,
+        store: Option<Arc<dyn SecretStore>>,
+    ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let conf = dir.path().join("config");
         std::fs::create_dir_all(&conf).unwrap();
@@ -176,23 +225,10 @@ impl World {
             ),
         )
         .unwrap();
-        let net = Arc::new(Fake {
-            seen: Mutex::default(),
-            never: AtomicBool::new(false),
-            hang_streams: AtomicBool::new(false),
-            hang_lists: AtomicBool::new(false),
-            risk: AtomicBool::new(false),
-            logged_in: AtomicBool::new(false),
-        });
+        let net = Arc::new(Fake::default());
         let secrets = Arc::new(MemorySecrets::default());
-        let app = App::start(AppOptions {
-            data_dir: Some(dir.path().to_path_buf()),
-            locale: "zh-CN".into(),
-            secrets: Some(secrets.clone()),
-            transport: Some(net.clone()),
-            ..AppOptions::default()
-        })
-        .unwrap();
+        let store = store.unwrap_or_else(|| secrets.clone());
+        let app = app_at(dir.path(), program, store, net.clone());
         let tools = Tools::new(app.clone(), read_only);
         Self {
             dir,

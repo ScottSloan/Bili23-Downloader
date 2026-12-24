@@ -65,13 +65,28 @@ impl Default for Config {
 }
 
 /// AI 助手（MCP 服务器，ADR-010）。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Mcp {
+    /// 界面打开时在本机开放 MCP 的 HTTP 端点（默认关闭）
+    pub enabled: bool,
+    /// HTTP 端点的端口，1024～65535（默认 23360）。被占用时报错，不自动换
+    pub port: u16,
     /// 只提供查看类工具，不能创建或改动下载任务（默认关闭）
     pub read_only: bool,
     /// 允许读取历史记录和稍后再看（默认关闭）
     pub allow_history: bool,
+}
+
+impl Default for Mcp {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: 23360,
+            read_only: false,
+            allow_history: false,
+        }
+    }
 }
 
 /// 界面。
@@ -876,6 +891,12 @@ impl Config {
             1,
             16,
         )?;
+        if self.mcp.port < 1024 {
+            return Err(Invalid {
+                key: "mcp.port",
+                reason: "out of range",
+            });
+        }
         if self.network.user_agent.trim().is_empty() || !self.network.user_agent.is_ascii() {
             // buvid_fp 只能由 ASCII 的 UA 计算（2.x 同样限制）
             return Err(Invalid {

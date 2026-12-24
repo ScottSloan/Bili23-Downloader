@@ -19,7 +19,7 @@ fn needs_restart(old: &Config, new: &Config) -> bool {
 }
 
 /// 凭据库的操作可能阻塞（系统弹窗、D-Bus），放到阻塞线程上。
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, CoreError> + Send + 'static,
 ) -> Result<T, CoreError> {
     tokio::task::spawn_blocking(f)
@@ -183,6 +183,12 @@ impl App {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = effective;
         self.task_apply_limits();
         self.inner.library_wake.notify_one();
+        self.inner.config_rev.send_modify(|n| *n += 1);
+    }
+
+    /// 配置变化的通知：每次写回或重新读取到新内容后更新。
+    pub fn config_changes(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.inner.config_rev.subscribe()
     }
 
     /// 重新读取别的进程（界面、命令行）改过的配置与登录状态。长时间运行的宿主（MCP）在每次使用之前调用；

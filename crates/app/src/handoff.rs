@@ -23,6 +23,9 @@ use crate::tasks::TaskMode;
 /// `bili23 mcp` 写进引擎持有者锁的程序名。界面据此判断能不能请求交接。
 pub const MCP_PROGRAM: &str = "bili23-mcp";
 
+/// 界面写进引擎持有者锁的程序名。`bili23 mcp` 据此判断能不能把调用转给它。
+pub const GUI_PROGRAM: &str = "bili23-gui";
+
 /// 全部任务结束后过多久释放引擎。
 pub const IDLE_RELEASE: Duration = Duration::from_secs(60);
 

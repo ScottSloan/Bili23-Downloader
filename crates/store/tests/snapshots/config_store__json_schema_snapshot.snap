@@ -498,6 +498,19 @@ expression: config_schema()
           "description": "允许读取历史记录和稍后再看（默认关闭）",
           "type": "boolean"
         },
+        "enabled": {
+          "default": false,
+          "description": "界面打开时在本机开放 MCP 的 HTTP 端点（默认关闭）",
+          "type": "boolean"
+        },
+        "port": {
+          "default": 23360,
+          "description": "HTTP 端点的端口，1024～65535（默认 23360）。被占用时报错，不自动换",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
         "read_only": {
           "default": false,
           "description": "只提供查看类工具，不能创建或改动下载任务（默认关闭）",
@@ -1040,6 +1053,8 @@ expression: config_schema()
       "$ref": "#/$defs/Mcp",
       "default": {
         "allow_history": false,
+        "enabled": false,
+        "port": 23360,
         "read_only": false
       },
       "description": "AI 助手（MCP 服务器，ADR-010）"

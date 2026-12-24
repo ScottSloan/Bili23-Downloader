@@ -104,7 +104,10 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 
 # bili23-rpc（ADR-010）：官方 MCP SDK，只在 bili23-rpc 中使用。发布频繁，由 Cargo.lock 锁定；
 # 不得低于 3.9（GHSA-c9f9-cp8h-jcj5 的修复版本）
-rmcp = { version = "3.17", default-features = false, features = ["server"] }
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server"] }
+# 界面内的 HTTP 端点与 `bili23 mcp` 的转发；都已在依赖树中（reqwest、rmcp）
+hyper = { version = "1", default-features = false, features = ["client", "http1", "server"] }
+http-body-util = "0.1"
 
 # bili23-cli
 clap = { version = "4", features = ["derive"] }

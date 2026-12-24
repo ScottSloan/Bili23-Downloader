@@ -25,13 +25,14 @@ use std::time::Duration;
 use bili23_app::handoff::TAKE_OVER_WAIT;
 use bili23_app::logging::{LogOptions, write_crash_report};
 use bili23_app::{App, AppOptions};
+use bili23_rpc::Endpoint;
 use tauri::{Manager, RunEvent};
 
 use crate::self_check::SelfCheck;
 use crate::state::{Core, EngineState};
 
 /// 程序名：日志文件前缀、引擎持有者锁的诊断信息。
-const PROGRAM: &str = "bili23-gui";
+const PROGRAM: &str = bili23_app::handoff::GUI_PROGRAM;
 /// 退出时等待任务与会话收尾的时间（ADR-003 §1 退出协议）。
 const SHUTDOWN_BUDGET: Duration = Duration::from_secs(10);
 /// 后台展开条目（`parse.background_resolve`）的间隔，也就是它的速率上限：每次最多展开一个。
@@ -101,6 +102,10 @@ fn main() {
             if let Some(core_app) = core_app {
                 events::forward(&core_app, handle.clone());
                 desktop::notify::watch(&core_app, handle.clone());
+                // MCP 端点按设置打开（ADR-010）。先于任务服务启动，`bili23 mcp` 看到界面接管下载时就能转发过来
+                let endpoint = Endpoint::new(core_app.clone());
+                handle.manage(endpoint.clone());
+                tauri::async_runtime::spawn(async move { endpoint.run().await });
                 spawn_startup(core_app, handle);
             }
             Ok(())
@@ -119,6 +124,9 @@ fn main() {
     app.run(move |handle, event| match event {
         RunEvent::Exit => {
             desktop::save_window(handle);
+            if let Some(endpoint) = handle.try_state::<Endpoint>() {
+                tauri::async_runtime::block_on(endpoint.close());
+            }
             if let Ok(core_app) = handle.state::<Core>().app() {
                 tauri::async_runtime::block_on(core_app.shutdown(SHUTDOWN_BUDGET));
             }
