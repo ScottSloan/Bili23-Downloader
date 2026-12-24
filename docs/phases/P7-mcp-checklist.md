@@ -1,6 +1,6 @@
 # P7 执行清单（MCP 服务器）
 
-> 状态：**等你确认**。2026-12-24 起草，只做了调研，没有写功能代码。
+> 状态：**已确认，进行中**。2026-12-24 起草，同日你确认第 1 节的 8 条全部按建议；决定记在 [ADR-010](../adr/ADR-010-mcp-server.md)。进度见 [STATUS](../../STATUS.md)。
 > 依据：Plan P0-4、8.1 的 P7 行、9.2；ADR-000、002、004、006；R1 第 3.7 节；R2 第 1.8 节与发现 9；2.x 的 `src/util/mcp/`（tag `v2.22.0`）；2.x issue [#583](https://github.com/ScottSloan/Bili23-Downloader/issues/583)；MCP 规范与 Rust SDK 的官方资料（第 7 节）。
 > 分支：`feat/p7-mcp`，从 `feat/p6-library-l2` 切出；P5、P6 的 PR（[#589](https://github.com/ScottSloan/Bili23-Downloader/pull/589)、[#590](https://github.com/ScottSloan/Bili23-Downloader/pull/590)）于 2026-12-24 合并进 `next` 后，已跟上 `next` 的 `7f45ea8a`。
 
@@ -177,7 +177,7 @@ stdio 不受界面里的 MCP 开关限制，因为它由用户自己在客户端
 
 | 轮 | 内容 | 做完能用到什么 |
 |---|---|---|
-| 1 | 第 1、2 项 | 界面没开时，AI 客户端可以解析和下载 |
+| 1（✅ 2026-12-24） | 第 1、2 项 | 界面没开时，AI 客户端可以解析和下载 |
 | 2 | 第 3 项 | 界面和 MCP 不再互相挡住 |
 | 3 | 第 4 项 | 界面开着时也能下载 |
 | 4 | 第 5 项 | 设置页与三种语言 |

@@ -26,6 +26,7 @@
 | [ADR-007](ADR-007-repository-and-branching.md) | 仓库与分支策略 | 已接受 | P0-2 |
 | [ADR-008](ADR-008-frontend-stack.md) | 前端技术栈 | 部分接受（React 与 Fluent UI 已定，其余库为提议） | P1-8 |
 | [ADR-009](ADR-009-local-tests-and-fixtures.md) | 测试数据只留在本地，CI 只做静态检查 | 已接受（2026-11-30；取代 ADR-005 §3 第 5 条） | 半期审计 |
+| [ADR-010](ADR-010-mcp-server.md) | MCP 服务器：运行方式、传输与安全边界 | 已接受（2026-12-24；修订 Plan P0-4） | Plan P0-4、P7-mcp 清单 |
 
 ## 模板
 
