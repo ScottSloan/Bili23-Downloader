@@ -408,6 +408,10 @@ pub fn to_nfo(input: &MetadataInput<'_>) -> Vec<NfoFile> {
             e.el("plot", &it.episode_plot);
             e.el_opt("runtime", &runtime_minutes(it.duration));
             dates(&mut e, input, it.pubtime);
+            // Kodi 的单集只认 `<aired>`，不认 `<premiered>`
+            if let Some((date, _)) = input.date(it.pubtime) {
+                e.el("aired", &date);
+            }
             e.el("studio", "Bilibili");
             if it.episode_number != 0 {
                 // 每一季（每门课程）各有一份 `tvshow.nfo`，在媒体服务器里各是一部剧，所以总是第 1 季；
@@ -642,6 +646,8 @@ mod tests {
         assert_eq!(texts(show, "uniqueid"), ["33415"]);
         let ep = &files[1].contents;
         assert_eq!(texts(ep, "plot"), ["云霄飞车 <杀人事件>"]);
+        assert_eq!(texts(ep, "premiered"), ["2017-07-14"]);
+        assert_eq!(texts(ep, "aired"), ["2017-07-14"]);
         assert_eq!(texts(ep, "season"), ["1"]);
         assert_eq!(texts(ep, "episode"), ["1"]);
         assert_eq!(texts(ep, "runtime"), ["24"]);
