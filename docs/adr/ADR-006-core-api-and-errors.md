@@ -409,3 +409,11 @@ CoreError {
 6. **任务**：`task.keep_streams`，合并失败的任务直接保留已下载的视频和音频。
 7. **配置**：`library.watch`（默认 `true`）、`library.background_check`（默认 `false`），只由长期运行的宿主（GUI）执行，CLI 不启用。
 8. **事件**：没有新增种类。监听与后台检查的结果照常以 `library.item_changed`、`library.file_state_changed`、`library.root_reachability_changed` 发出，`operation_id` 为空。
+
+### P6 审查后修复（2026-12-24）
+
+1. **移除时核对文件**：`library.remove_records` 带文件一起移除时，先检查文件夹是否接入、文件是否还是登记的那一个。不能删的条目连同记录一起保留，记在 `RemoveReport.failed`：没有接入，或者那个位置现在是另一块盘，为 `LIB_ROOT_UNREACHABLE`；内容不一致为新增的 `LIB_FILE_CHANGED`（`context.path`，退出码 1）。已经不在库中的条目也记在 `failed`（`LIB_NOT_FOUND`），不再让整个调用失败。
+2. **新增用例**：`library.remove_preview`（作品数、条目数、文件数、其中完好的文件数，不碰磁盘）、`library.still_listed`（一组作品中哪些还符合查询条件，用来核对勾选）。`library.select` 跳过已经不在库中的作品。
+3. **刷新元数据**：`RefreshReport` 增加 `files_failed`（没能写入的 NFO、JSON）；单个文件写不进去时继续，磁盘已满时停下，`stopped` 为 `DL_DISK_FULL`。风控暂停期间只有刷新的第一个请求照常发出、成功后解除暂停；之后每次请求前都检查，已暂停就停下，`stopped` 为 `RISK_412`。
+4. **`task.keep_streams` 不查重**：不会跳过、询问，也不覆盖已有的版本。
+5. **CLI**：`task resume / retry / keep-streams` 只输出一个 JSON 文档，被拒绝的任务在 `rejected` 中。
