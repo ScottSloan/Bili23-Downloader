@@ -10,6 +10,8 @@ import { inTauri } from "../core/invoke";
 
 let cache: Record<string, unknown> | null = null;
 let loading: Promise<Record<string, unknown>> | null = null;
+/** 已经读出来、交给 store 的键。读完之前 store 里是默认值，这时写回去会盖掉用户的偏好 */
+const loaded = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 async function all(): Promise<Record<string, unknown>> {
@@ -42,9 +44,11 @@ export async function flushUiPrefs(): Promise<void> {
 const tauriStorage: StateStorage = {
   getItem: async (name) => {
     const v = (await all())[name];
+    loaded.add(name);
     return v === undefined ? null : JSON.stringify(v);
   },
   setItem: async (name, value) => {
+    if (!loaded.has(name)) return;
     const data = await all();
     data[name] = JSON.parse(value) as unknown;
     scheduleWrite();

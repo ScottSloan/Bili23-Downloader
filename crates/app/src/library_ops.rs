@@ -13,10 +13,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bili23_domain::{
-    CheckScope, CoreError, EventKind, ItemDetail, LibraryListQuery, LibraryPage, LookupEntry,
-    OperationId, RelocateReport, RemoveFiles, RemoveReport, RevealOutcome, RevealTarget, RootView,
-    Scope,
+    CheckScope, CoreError, EventKind, ItemDetail, LibraryListQuery, LibraryPage, LibraryWorkDetail,
+    LibraryWorksPage, LibraryWorksQuery, LookupEntry, MediaInfoEntry, MediaItemId, OperationId,
+    RelocateReport, RemoveFiles, RemovePreview, RemoveReport, RevealOutcome, RevealTarget,
+    RootView, Scope, WorkSelection,
 };
+use bili23_library::ports::{MediaProbe, Probing};
 use bili23_library::{Changes, Library, Ports, VolumeId};
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -33,6 +35,16 @@ impl bili23_library::VolumeProbe for PlatformVolumes {
             id: v.id,
             mount: v.mount,
         })
+    }
+
+    fn mounted(&self) -> Vec<VolumeId> {
+        bili23_platform::volume::mounted()
+            .into_iter()
+            .map(|v| VolumeId {
+                id: v.id,
+                mount: v.mount,
+            })
+            .collect()
     }
 }
 
@@ -69,6 +81,16 @@ fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// 用 ffprobe 读媒体信息。
+struct Ffprobe(PathBuf);
+
+impl MediaProbe for Ffprobe {
+    fn inspect(&self, path: PathBuf) -> Probing {
+        let ffprobe = self.0.clone();
+        Box::pin(async move { bili23_media::media_info::inspect(&ffprobe, &path).await })
+    }
+}
+
 /// BV → av 换算（接管已有文件时用；算法在 `bili23-api`）。
 fn bvid_to_aid(s: &str) -> Option<u64> {
     bili23_api::bvid::bvid_to_aid(s)
@@ -82,6 +104,7 @@ impl App {
     }
 
     pub(crate) fn publish_library_changes(&self, op: Option<OperationId>, ch: &Changes) {
+        self.inner.library_wake.notify_one();
         let scope = Scope {
             operation_id: op,
             ..Scope::default()
@@ -121,6 +144,22 @@ impl App {
             + 'static,
         Fut: std::future::Future<Output = Result<(Value, Changes), CoreError>> + Send + 'static,
     {
+        self.library_op_with_id(|_, lib, cancel, progress| run(lib, cancel, progress))
+    }
+
+    /// 同 [`Self::library_op`]，`run` 还得到操作的 ID（中途就要发布变化的操作用）。
+    pub(crate) fn library_op_with_id<F, Fut>(&self, run: F) -> OperationId
+    where
+        F: FnOnce(
+                OperationId,
+                Library,
+                CancellationToken,
+                Arc<dyn Fn(u64, u64) + Send + Sync>,
+            ) -> Fut
+            + Send
+            + 'static,
+        Fut: std::future::Future<Output = Result<(Value, Changes), CoreError>> + Send + 'static,
+    {
         let op = crate::ids::operation();
         let cancel = self.inner.shutdown.child_token();
         let (tx, rx) = watch::channel(false);
@@ -146,7 +185,7 @@ impl App {
             );
         });
         self.spawn(async move {
-            let result = run(lib, cancel, progress).await;
+            let result = run(op, lib, cancel, progress).await;
             let payload = match &result {
                 Ok((value, ch)) => {
                     app.publish_library_changes(Some(op), ch);
@@ -198,6 +237,27 @@ impl App {
         self.inner.library.list(query).await
     }
 
+    /// 按作品查询（`library.works`）：归并、搜索、筛选、排序与分页都在这里完成。
+    ///
+    /// # Errors
+    ///
+    /// 参数无效、读写库失败。
+    pub async fn library_works(
+        &self,
+        query: LibraryWorksQuery,
+    ) -> Result<LibraryWorksPage, CoreError> {
+        self.inner.library.works(query).await
+    }
+
+    /// 作品详情（`library.work`）。
+    ///
+    /// # Errors
+    ///
+    /// 没有这部作品（`LIB_NOT_FOUND`）、作品 ID 无效、读写库失败。
+    pub async fn library_work(&self, work_id: &str) -> Result<LibraryWorkDetail, CoreError> {
+        self.inner.library.work(work_id).await
+    }
+
     /// 检查文件状态（`library.check`，长操作）。`force` 时忽略按需检查的有效期。
     ///
     /// # Errors
@@ -213,6 +273,21 @@ impl App {
             let ch = lib.check(scope, force, &cancel, &*progress).await?;
             Ok((json!({"changed_files": ch.files.len()}), ch))
         }))
+    }
+
+    /// 看各文件夹是否接入（`library.check_roots`）：程序启动后、打开媒体库时用，变化由事件发出。
+    ///
+    /// # Errors
+    ///
+    /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）、读写库失败。
+    pub async fn library_check_roots(&self) -> Result<(), CoreError> {
+        self.acquire_engine()?;
+        let cancel = self.inner.shutdown.child_token();
+        let ch = self.inner.library.check_roots(&cancel).await?;
+        if ch != bili23_library::Changes::default() {
+            self.publish_library_changes(None, &ch);
+        }
+        Ok(())
     }
 
     /// 完整校验（`library.verify_full`，长操作，BLAKE3）。
@@ -249,6 +324,19 @@ impl App {
     ) -> Result<(), CoreError> {
         self.acquire_engine()?;
         self.inner.library.rename_root(root_id, label).await
+    }
+
+    /// 移除没有文件记录的根目录（`library.roots.remove`）。不碰磁盘上的文件夹。
+    ///
+    /// # Errors
+    ///
+    /// 见 `Library::remove_root`。
+    pub async fn library_remove_root(&self, root_id: i64) -> Result<(), CoreError> {
+        self.acquire_engine()?;
+        self.inner.library.remove_root(root_id).await?;
+        // 不再监听它
+        self.inner.library_wake.notify_one();
+        Ok(())
     }
 
     /// 重定位第一阶段（`library.relocate_root`）：抽样验证报告，不修改记录。
@@ -365,10 +453,11 @@ impl App {
     }
 
     /// 删除条目记录（`library.remove_records`）。默认只删记录；删文件默认进回收站，失败不降级。
+    /// 删文件之前核对磁盘与文件，见 `Library::remove_records`。
     ///
     /// # Errors
     ///
-    /// 没有这个条目、读写库失败。
+    /// 读写库失败；单个条目没有移除的原因在结果的 `failed` 中。
     pub async fn library_remove_records(
         &self,
         item_ids: Vec<bili23_domain::MediaItemId>,
@@ -389,6 +478,65 @@ impl App {
         self.inner.library.reveal(target).await
     }
 
+    /// `work_ids` 中仍然符合条件的作品（`library.still_listed`）：列表变化之后核对勾选。
+    ///
+    /// # Errors
+    ///
+    /// 参数无效（`ARG_INVALID`）、读写库失败。
+    pub async fn library_still_listed(
+        &self,
+        query: LibraryWorksQuery,
+        work_ids: Vec<String>,
+    ) -> Result<Vec<String>, CoreError> {
+        self.inner.library.still_listed(query, work_ids).await
+    }
+
+    /// 移除之前的统计（`library.remove_preview`）：作品数、条目数，以及有多少文件是完好的。
+    ///
+    /// # Errors
+    ///
+    /// 读库失败。
+    pub async fn library_remove_preview(
+        &self,
+        item_ids: Vec<MediaItemId>,
+    ) -> Result<RemovePreview, CoreError> {
+        self.inner.library.remove_preview(item_ids).await
+    }
+
+    /// 选中的作品中的全部条目（`library.select`）：批量检查、刷新、移除之前先用它换成条目。
+    /// 已经不在库中的作品跳过。
+    ///
+    /// # Errors
+    ///
+    /// 参数无效（`ARG_INVALID`）、读写库失败。
+    pub async fn library_select(
+        &self,
+        selection: WorkSelection,
+    ) -> Result<Vec<MediaItemId>, CoreError> {
+        self.inner.library.select(selection).await
+    }
+
+    /// 读媒体信息用的 ffprobe；没有时返回 `None`，相关的功能降级。
+    fn media_probe(&self) -> Option<Arc<dyn MediaProbe>> {
+        let ffprobe = self.locate_ffmpeg().ok()?.ffprobe?;
+        Some(Arc::new(Ffprobe(ffprobe)))
+    }
+
+    /// 若干主文件的媒体信息（`library.media_info`）：分辨率、编码、动态范围、音轨等，有缓存时不重新读取。
+    ///
+    /// # Errors
+    ///
+    /// 读写库失败。单个文件读不到时记在它自己的 `error` 里（没有 ffprobe 时为 `MEDIA_FFMPEG_MISSING`）。
+    pub async fn library_media_info(
+        &self,
+        file_ids: Vec<i64>,
+    ) -> Result<Vec<MediaInfoEntry>, CoreError> {
+        self.inner
+            .library
+            .media_info(file_ids, self.media_probe())
+            .await
+    }
+
     /// 接管已有文件（`library.adopt`，长操作；只读扫描）。
     ///
     /// # Errors
@@ -396,8 +544,11 @@ impl App {
     /// 数据目录被另一个进程占用（`IO_ENGINE_BUSY`）。
     pub async fn library_adopt(&self, dir: PathBuf) -> Result<OperationId, CoreError> {
         self.acquire_engine()?;
+        let probe = self.media_probe();
         Ok(self.library_op(move |lib, cancel, progress| async move {
-            let (report, ch) = lib.adopt(&dir, bvid_to_aid, &cancel, &*progress).await?;
+            let (report, ch) = lib
+                .adopt(&dir, bvid_to_aid, probe, &cancel, &*progress)
+                .await?;
             Ok((serde_json::to_value(report).unwrap_or_default(), ch))
         }))
     }

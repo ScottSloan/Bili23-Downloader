@@ -553,9 +553,16 @@ async fn ask_decide_skip_pause_resume_cancel_remove() {
     assert_eq!(engine.pause(vec![id(0)]).await.unwrap().len(), 1);
     assert_eq!(engine.cancel(vec![id(1)]).await.unwrap().len(), 1);
     assert_eq!(engine.resume(vec![id(0)]).await.unwrap().len(), 1);
-    // 删除：只删记录
+    // 删除：只删记录。刚取消的任务要等工作者退出才能删，"已清理"时它可能还没退出，被拒绝就再试
     let rejected = engine.remove(vec![id(0), id(3)]).await.unwrap();
-    assert!(rejected.is_empty());
+    assert!(rejected.iter().all(|r| r.0 == id(3)), "{rejected:?}");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let mut left = !rejected.is_empty();
+    while left {
+        assert!(tokio::time::Instant::now() < deadline, "取消后一直不能删除");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        left = !engine.remove(vec![id(3)]).await.unwrap().is_empty();
+    }
     assert!(e.store.record(id(0)).await.unwrap().is_none());
     assert!(e.dir.join("parts").join(format!("{}.part", id(0))).exists());
     assert_eq!(*obs.removed.lock().unwrap(), vec![id(0), id(3)]);

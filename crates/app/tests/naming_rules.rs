@@ -30,7 +30,11 @@ async fn save_bind_delete() {
     let tmp = tempfile::tempdir().unwrap();
     let a = app(tmp.path());
     let book = a.naming_rules().await.unwrap();
-    assert_eq!(book.rules.len(), 13, "12 个上下文加“以单视频下载”");
+    assert_eq!(
+        book.rules.len(),
+        14,
+        "12 个上下文加“媒体服务器”“以单视频下载”"
+    );
     assert!(book.rules.iter().all(|r| r.builtin));
     assert_eq!(book.bindings[&NamingContext::Bangumi], "builtin.bangumi");
 
@@ -51,13 +55,13 @@ async fn save_bind_delete() {
     drop(a);
     let a = app(tmp.path());
     let book = a.naming_rules().await.unwrap();
-    assert_eq!(book.rules.len(), 14);
+    assert_eq!(book.rules.len(), 15);
     assert_eq!(book.rules[0].text, "{episode_title}");
     assert_eq!(book.bindings[&NamingContext::Bangumi], id);
 
     // 删除时一并解除绑定
     let book = a.naming_rule_delete(&id).await.unwrap();
-    assert_eq!(book.rules.len(), 13);
+    assert_eq!(book.rules.len(), 14);
     assert_eq!(book.bindings[&NamingContext::Bangumi], "builtin.bangumi");
 }
 

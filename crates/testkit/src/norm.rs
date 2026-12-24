@@ -430,7 +430,13 @@ pub fn from_v3(src: &bili23_domain::ParsedSource) -> NormTree {
                 .uploader
                 .as_ref()
                 .map(|u| serde_json::json!({"uploader": u.name, "uploader_uid": u.uid})),
-            meta: it.meta.and_then(|i| metas.get(i).cloned()),
+            // `collection` 是 3.x 为媒体库新增的键，2.x 没有
+            meta: it.meta.and_then(|i| metas.get(i).cloned()).map(|mut m| {
+                if let Some(o) = m.as_object_mut() {
+                    o.remove("collection");
+                }
+                m
+            }),
         }
     }
     NormTree {

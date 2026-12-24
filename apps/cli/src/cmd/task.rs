@@ -3,12 +3,13 @@
 use bili23_app::{App, Filter};
 use bili23_domain::{
     ConflictDecision, CoreError, DedupAction, DedupCase, DedupPolicy, ErrorCode, Lang, TaskId,
-    TaskListQuery, TaskRejection, TaskState,
+    TaskListQuery, TaskRejection, TaskState, TaskSummary,
 };
 use serde_json::json;
 
 use crate::cli::{TaskCmd, TaskIds};
 use crate::ctx::Ctx;
+use crate::wait::BatchReport;
 use crate::{exit, msg, show, t, wait};
 
 fn parse_id(s: &str) -> Result<TaskId, CoreError> {
@@ -25,6 +26,16 @@ fn parse_state(s: &str) -> Result<TaskState, CoreError> {
 
 /// 任务 ID；`--all` 时为处于 `states` 中的全部任务。
 async fn ids_of(app: &App, a: &TaskIds, states: &[TaskState]) -> Result<Vec<TaskId>, CoreError> {
+    ids_where(app, a, states, |_| true).await
+}
+
+/// 同 [`ids_of`]，`--all` 时只取符合 `pick` 的。
+async fn ids_where(
+    app: &App,
+    a: &TaskIds,
+    states: &[TaskState],
+    pick: impl Fn(&TaskSummary) -> bool,
+) -> Result<Vec<TaskId>, CoreError> {
     if !a.all {
         return a.ids.iter().map(|s| parse_id(s)).collect();
     }
@@ -36,7 +47,7 @@ async fn ids_of(app: &App, a: &TaskIds, states: &[TaskState]) -> Result<Vec<Task
     };
     loop {
         let page = app.task_list(q.clone()).await?;
-        out.extend(page.items.iter().map(|t| t.id));
+        out.extend(page.items.iter().filter(|t| pick(t)).map(|t| t.id));
         match page.next {
             Some(n) => q.after = Some(n),
             None => break,
@@ -59,25 +70,30 @@ fn report_rejections(ctx: &Ctx, op: &str, ids: usize, r: &[TaskRejection]) -> u8
                 r.len()
             ));
         }
-        for x in r {
-            let state = x
-                .error
-                .context
-                .get("state")
-                .and_then(|s| s.as_str())
-                .unwrap_or("");
-            let mut why = msg::message(c.lang, &x.error);
-            if !state.is_empty() {
-                why = t!(c.lang, "{0}（{1}）", why, state);
-            }
-            c.note(&format!("  {}  {why}", x.id));
-        }
+        list_rejections(c, r);
     });
     if r.is_empty() { exit::OK } else { exit::ERROR }
 }
 
+/// 逐个写出被拒绝的任务与原因（标准错误）。
+fn list_rejections(c: &Ctx, r: &[TaskRejection]) {
+    for x in r {
+        let state = x
+            .error
+            .context
+            .get("state")
+            .and_then(|s| s.as_str())
+            .unwrap_or("");
+        let mut why = msg::message(c.lang, &x.error);
+        if !state.is_empty() {
+            why = t!(c.lang, "{0}（{1}）", why, state);
+        }
+        c.note(&format!("  {}  {why}", x.id));
+    }
+}
+
 /// `task list` 的一行：ID、状态、创建日期、进度或大小、标题。
-fn list_line(l: Lang, app: &App, t: &bili23_domain::TaskSummary) -> String {
+fn list_line(l: Lang, app: &App, t: &TaskSummary) -> String {
     let date = app.display_date(t.created_at_ms / 1000).unwrap_or_default();
     let size = match (t.state, t.total_bytes) {
         (TaskState::Completed | TaskState::CompletedWithWarnings, Some(n)) => show::bytes(n),
@@ -114,13 +130,54 @@ fn intent_action(intent: DedupAction, case: Option<DedupCase>) -> DedupAction {
 }
 
 /// 在前台运行：放开派发，跟踪 `ids`（`None` 为全部未结束的任务）到结束。
-async fn run_foreground(ctx: &Ctx, app: &App, ids: Option<Vec<TaskId>>) -> Result<u8, CoreError> {
+async fn run_foreground(
+    ctx: &Ctx,
+    app: &App,
+    ids: Option<Vec<TaskId>>,
+) -> Result<BatchReport, CoreError> {
     let mut sub = app.subscribe(Filter::default(), None);
     app.task_run().await?;
-    let batch = wait::follow(ctx, app, &mut sub, ids).await?;
-    let code = exit::for_batch(batch.outcome(), false);
-    ctx.result(&batch, |c| wait::print_report(c, &batch));
-    Ok(code)
+    wait::follow(ctx, app, &mut sub, ids).await
+}
+
+/// 输出一批任务的结果，返回退出码。
+fn finish(ctx: &Ctx, batch: &BatchReport) -> u8 {
+    ctx.result(batch, |c| {
+        // 全部被拒绝时已经逐个写出原因，没有别的可汇总
+        if batch.rejected.is_empty() || !batch.tasks.is_empty() {
+            wait::print_report(c, batch);
+        }
+    });
+    exit::for_batch(batch.outcome(), false)
+}
+
+/// `resume` / `retry` / `keep-streams`：在前台运行没有被拒绝的任务。被拒绝的写进同一份结果里
+/// （`--json` 只输出一个文档），退出码按失败算；全部被拒绝时没有要运行的，不放开派发。
+async fn run_accepted(
+    ctx: &Ctx,
+    app: &App,
+    op: &str,
+    mut ids: Vec<TaskId>,
+    rejected: Vec<TaskRejection>,
+) -> Result<u8, CoreError> {
+    if !rejected.is_empty() && !ctx.g.machine() {
+        ctx.note(&t!(
+            ctx.lang,
+            "{0}：{1} 个任务，拒绝 {2} 个",
+            op,
+            ids.len(),
+            rejected.len()
+        ));
+        list_rejections(ctx, &rejected);
+    }
+    ids.retain(|id| rejected.iter().all(|x| x.id != *id));
+    let mut batch = if ids.is_empty() && !rejected.is_empty() {
+        BatchReport::default()
+    } else {
+        run_foreground(ctx, app, Some(ids)).await?
+    };
+    batch.rejected = rejected;
+    Ok(finish(ctx, &batch))
 }
 
 #[allow(clippy::too_many_lines)] // 每个子命令一段
@@ -167,7 +224,7 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
             });
             Ok(exit::OK)
         }
-        TaskCmd::Run { .. } => run_foreground(ctx, &app, None).await,
+        TaskCmd::Run { .. } => Ok(finish(ctx, &run_foreground(ctx, &app, None).await?)),
         TaskCmd::Pause(a) => {
             let ids = ids_of(
                 &app,
@@ -221,18 +278,21 @@ pub async fn run(ctx: &mut Ctx, c: TaskCmd) -> Result<u8, CoreError> {
         TaskCmd::Resume(a) => {
             let ids = ids_of(&app, &a, &[TaskState::Paused]).await?;
             let r = app.task_resume(ids.clone()).await?;
-            if !r.is_empty() {
-                report_rejections(ctx, t!(ctx.lang, "继续"), ids.len(), &r);
-            }
-            run_foreground(ctx, &app, Some(ids)).await
+            run_accepted(ctx, &app, t!(ctx.lang, "继续"), ids, r).await
         }
         TaskCmd::Retry(a) => {
             let ids = ids_of(&app, &a, &[TaskState::Failed]).await?;
             let r = app.task_retry(ids.clone()).await?;
-            if !r.is_empty() {
-                report_rejections(ctx, t!(ctx.lang, "重试"), ids.len(), &r);
-            }
-            run_foreground(ctx, &app, Some(ids)).await
+            run_accepted(ctx, &app, t!(ctx.lang, "重试"), ids, r).await
+        }
+        TaskCmd::KeepStreams(a) => {
+            // `--all` 只选合并失败的：别的原因失败的没有可以保留的文件
+            let ids = ids_where(&app, &a, &[TaskState::Failed], |t| {
+                wait::can_keep_streams(t.outcome.as_ref())
+            })
+            .await?;
+            let r = app.task_keep_streams(ids.clone()).await?;
+            run_accepted(ctx, &app, t!(ctx.lang, "保留原始文件"), ids, r).await
         }
         TaskCmd::Resolve { ids, choice } => {
             let unknown = || {

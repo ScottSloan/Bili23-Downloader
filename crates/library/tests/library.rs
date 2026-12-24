@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bili23_domain::{
-    CheckScope, ContentKind, CoreError, DedupAction, DedupCase, DedupPolicy, ErrorCode, FileRole,
-    FileState, ItemStatus, LibraryListQuery, RemoveFiles, TaskId, VariantKind, VariantProfile,
+    CheckScope, ContentKind, CoreError, DedupAction, DedupCase, DedupPolicy, DynamicRange,
+    ErrorCode, FileRole, FileState, ItemStatus, LibraryListQuery, MediaInfo, RemoveFiles, TaskId,
+    VariantKind, VariantProfile, VideoTrack,
 };
 use bili23_library::dedup::{assess, decide};
 use bili23_library::ops::{RevealOutcome, RevealTarget};
@@ -36,6 +37,9 @@ impl FakeVolumes {
             .lock()
             .unwrap()
             .push((mount.to_path_buf(), id.to_owned(), true));
+    }
+    fn remove(&self, id: &str) {
+        self.disks.lock().unwrap().retain(|d| d.1 != id);
     }
     fn set_online(&self, id: &str, online: bool) {
         for d in self.disks.lock().unwrap().iter_mut() {
@@ -63,6 +67,19 @@ impl VolumeProbe for FakeVolumes {
             id: "local".into(),
             mount: "/".into(),
         })
+    }
+
+    fn mounted(&self) -> Vec<VolumeId> {
+        self.disks
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|d| d.2)
+            .map(|(mount, id, _)| VolumeId {
+                id: id.clone(),
+                mount: mount.to_string_lossy().into_owned(),
+            })
+            .collect()
     }
 }
 
@@ -183,6 +200,7 @@ fn reg(
         content_kind: ContentKind::Ugc,
         title: format!("title {key}"),
         groups: vec![],
+        meta: bili23_domain::MediaMeta::default(),
         profile: p,
         embedded: vec![],
         completed_at_ms: i64::try_from(task).unwrap(),
@@ -465,6 +483,7 @@ async fn shared_group_files_and_safe_removal() {
     let group = GroupRef {
         group_key: "bili:pgc:season:1".into(),
         title: "S".into(),
+        ..GroupRef::default()
     };
     let mut ids = Vec::new();
     for (n, ep) in [(10u128, 101u64), (11, 102), (12, 103)] {
@@ -493,6 +512,16 @@ async fn shared_group_files_and_safe_removal() {
     }
     let item = e.lib.item(&ids[0].to_string()).await.unwrap();
     assert_eq!(item.group_files.len(), 2);
+
+    // 移除之前的统计：共用的文件只有全部条目都移除时才算进去
+    std::fs::remove_file(root.join("E101.mp4")).unwrap();
+    check_all(&e.lib).await;
+    for (picked, files, files_intact) in [(&ids[..2], 2, 1), (&ids[..], 5, 4)] {
+        let p = e.lib.remove_preview(picked.to_vec()).await.unwrap();
+        assert_eq!((p.works, p.items as usize), (1, picked.len()));
+        assert_eq!((p.files, p.files_intact), (files, files_intact));
+    }
+    write(&root.join("E101.mp4"), b"ep101");
 
     // 只删记录：文件都还在
     let (rep, ch) = e
@@ -542,12 +571,19 @@ async fn shared_group_files_and_safe_removal() {
         e.lib.lookup(vec!["bili:pgc:ep:103".into()]).await.unwrap()[0].item_id,
         None
     );
-    assert!(
-        e.lib
-            .remove_records(vec![ids[2]], RemoveFiles::None)
-            .await
-            .is_err()
-    );
+    let (rep, _) = e
+        .lib
+        .remove_records(vec![ids[2]], RemoveFiles::None)
+        .await
+        .unwrap();
+    assert_eq!(rep.failed[0].1.code, ErrorCode::LibNotFound);
+
+    // 条目都移除后，文件夹没有记录了，可以移除；磁盘上的文件夹不动
+    let roots = e.lib.roots().await.unwrap();
+    assert_eq!((roots.len(), roots[0].file_count), (1, 0));
+    e.lib.remove_root(roots[0].root_id).await.unwrap();
+    assert!(e.lib.roots().await.unwrap().is_empty());
+    assert!(std::path::Path::new(&roots[0].path).is_dir());
 }
 
 /// §12-6：改名或移动后 `find_moved` 按"大小 + 快速哈希"找回；替换内容 → Changed，接受后 → Present。
@@ -732,6 +768,10 @@ async fn relocate_root_and_undo() {
         Some("NAS")
     );
     assert!(e.lib.rename_root(999, None).await.is_err());
+    // 还有文件记录的文件夹不能移除
+    let refused = e.lib.remove_root(root_id).await.unwrap_err();
+    assert_eq!(refused.context["reason"], "root_not_empty");
+    assert!(e.lib.remove_root(999).await.is_err());
 
     // 撤销
     e.lib.undo_relocate(root_id).await.unwrap();
@@ -770,6 +810,9 @@ async fn unplugged_disk_is_unreachable_with_timeout() {
         .await
         .unwrap();
     let root_id = e.lib.roots().await.unwrap()[0].root_id;
+    // 刚登记、还没有看过：记下接入，不重查文件
+    let ch = e.lib.check_roots(&CancellationToken::new()).await.unwrap();
+    assert_eq!((ch.roots, ch.files.len()), (vec![(root_id, true)], 0));
     assert!(check_all(&e.lib).await.roots.iter().all(|(_, r)| *r));
 
     // 拔出：目录不见了，卷也不在
@@ -809,13 +852,182 @@ async fn unplugged_disk_is_unreachable_with_timeout() {
     // 接回
     std::fs::rename(&parked, &disk).unwrap();
     e.volumes.set_online("usb-1", true);
-    let ch = check_all(&e.lib).await;
+    let ch = e.lib.check_roots(&CancellationToken::new()).await.unwrap();
     assert_eq!(ch.roots, vec![(root_id, true)]);
     assert_eq!(ch.files.len(), 1);
     assert_eq!(
         e.lib.item(&o.item_id.to_string()).await.unwrap().status,
         ItemStatus::Complete
     );
+}
+
+/// P6 第 4 项：换了盘符、原来的位置被别的盘占用、没有接入、卷标识变了。用文件夹代表盘。
+#[tokio::test(flavor = "multi_thread")]
+async fn drive_letter_changes() {
+    let e = env();
+    let (d, f) = (e.base.join("D"), e.base.join("F"));
+    let root = d.join("lib");
+    e.volumes.add(&d, "disk-1");
+    let file = root.join("a.mp4");
+    write(&file, b"movie");
+    let (o, _) = e
+        .lib
+        .register(reg(
+            40,
+            "bili:ugc:20:1",
+            &root,
+            vec![(file.clone(), FileRole::Main)],
+            profile("1080p"),
+        ))
+        .await
+        .unwrap();
+    let id = o.item_id.to_string();
+    let status = || async { e.lib.item(&id).await.unwrap().status };
+    let root_of = || async { e.lib.roots().await.unwrap().remove(0) };
+    check_all(&e.lib).await;
+    assert_eq!(root_of().await.moved_to, None);
+
+    // 没有接入：没有可以提示的位置。文件刚检查过、还在有效期内，按需检查跳过，只看文件夹也要能发现
+    std::fs::rename(&d, &f).unwrap();
+    e.volumes.remove("disk-1");
+    let tok = CancellationToken::new();
+    let items = CheckScope::Items {
+        item_ids: vec![o.item_id],
+    };
+    let ch = e.lib.check(items, false, &tok, &noop).await.unwrap();
+    assert!(ch.files.is_empty() && ch.roots.is_empty(), "{ch:?}");
+    let ch = e.lib.check_roots(&tok).await.unwrap();
+    assert_eq!(
+        (ch.roots.len(), ch.files.len(), ch.items.len()),
+        (1, 1, 1),
+        "{ch:?}"
+    );
+    // 没有变化时什么都不做
+    let ch = e.lib.check_roots(&tok).await.unwrap();
+    assert!(ch.files.is_empty() && ch.roots.is_empty(), "{ch:?}");
+    let r = root_of().await;
+    assert_eq!((r.reachable, r.moved_to), (Some(false), None));
+    assert_eq!(status().await, ItemStatus::Unreachable);
+
+    // 接在 F：只提示，不自动改
+    e.volumes.add(&f, "disk-1");
+    check_all(&e.lib).await;
+    let r = root_of().await;
+    assert_eq!(r.path, root.to_string_lossy());
+    let moved = PathBuf::from(r.moved_to.expect("应提示新位置"));
+    assert_eq!(moved, f.join("lib"));
+
+    // 原来的位置被另一块盘占用，连同名文件夹都有：不能判成文件丢失，仍提示新位置
+    e.volumes.add(&d, "disk-2");
+    write(&root.join("other.mp4"), b"another disk");
+    check_all(&e.lib).await;
+    assert_eq!(status().await, ItemStatus::Unreachable);
+    assert_eq!(
+        root_of().await.moved_to,
+        Some(moved.to_string_lossy().into())
+    );
+
+    // 确认：先抽样核对，再更新；能撤销，也能再改回来
+    let report = e.lib.relocate_preview(r.root_id, &moved).await.unwrap();
+    assert!(report.passed && report.matched == 1, "{report:?}");
+    for undo in [true, false] {
+        e.lib
+            .relocate_commit(r.root_id, &moved, false)
+            .await
+            .unwrap();
+        check_all(&e.lib).await;
+        let now = root_of().await;
+        assert_eq!((now.reachable, now.moved_to), (Some(true), None));
+        assert_eq!(status().await, ItemStatus::Complete);
+        if undo {
+            e.lib.undo_relocate(r.root_id).await.unwrap();
+            check_all(&e.lib).await;
+            assert_eq!(status().await, ItemStatus::Unreachable);
+        }
+    }
+
+    // 只是标识变了，内容对得上：照常可用，并记下新标识（之后目录被删时能判成丢失）
+    e.volumes.remove("disk-1");
+    e.volumes.add(&f, "disk-1b");
+    check_all(&e.lib).await;
+    assert_eq!(status().await, ItemStatus::Complete);
+    std::fs::remove_dir_all(f.join("lib")).unwrap();
+    check_all(&e.lib).await;
+    assert_eq!(status().await, ItemStatus::Missing);
+}
+
+/// P6 第 3 项：按路径检查只碰到相关的文件；后台检查按根目录分批，检查过的不重复。
+#[tokio::test(flavor = "multi_thread")]
+async fn check_by_path_and_stale_batches() {
+    let e = env();
+    let mut files = Vec::new();
+    for (i, rel) in ["one/s/a.mp4", "one/s/b.mp4", "one/s2/c.mp4", "two/d.mp4"]
+        .iter()
+        .enumerate()
+    {
+        let f = e.base.join(rel);
+        write(&f, rel.as_bytes());
+        let root = e.base.join(rel.split('/').next().unwrap());
+        let n = 50 + i as u128;
+        e.lib
+            .register(reg(
+                n,
+                &format!("bili:ugc:{n}:1"),
+                &root,
+                vec![(f.clone(), FileRole::Main)],
+                profile("1080p"),
+            ))
+            .await
+            .unwrap();
+        files.push(f);
+    }
+    let cancel = CancellationToken::new();
+    let by_path = |p: PathBuf, tree: bool| {
+        let (lib, cancel) = (e.lib.clone(), cancel.clone());
+        async move {
+            lib.check_paths(vec![(p, tree)], &cancel)
+                .await
+                .unwrap()
+                .files
+                .len()
+        }
+    };
+    for f in &files {
+        std::fs::remove_file(f).unwrap();
+    }
+    let s = e.base.join("one").join("s");
+    assert_eq!(by_path(e.base.join("elsewhere.mp4"), true).await, 0);
+    assert_eq!(
+        by_path(s.clone(), false).await,
+        0,
+        "文件夹自己的变化不检查里面的文件"
+    );
+    assert_eq!(by_path(files[0].clone(), false).await, 1);
+    assert_eq!(by_path(s, true).await, 1, "只剩 b；名字相近的 s2 不算");
+    assert_eq!(
+        by_path(e.base.clone(), true).await,
+        2,
+        "上级变化时检查整个根目录"
+    );
+
+    // 时钟是真实时间：有效期取 0 时刚检查过的也算过期，这里只看分批与"没有需要检查的"
+    let day = Duration::from_hours(24);
+    assert!(e.lib.check_stale(day, 10, &cancel).await.unwrap().is_none());
+    for f in &files {
+        write(f, b"new content");
+    }
+    std::thread::sleep(Duration::from_millis(20));
+    let mut batches = Vec::new();
+    for _ in 0..3 {
+        let ch = e
+            .lib
+            .check_stale(Duration::from_millis(10), 2, &cancel)
+            .await
+            .unwrap();
+        batches.push(ch.map_or(0, |c| c.files.len()));
+    }
+    assert_eq!(batches[0], 2, "{batches:?}");
+    assert_eq!(batches.iter().sum::<usize>(), 4, "{batches:?}");
 }
 
 /// §12-10：产物组冲突：两个不同条目渲染出同一个基名时，整组改名为 `(1)`；磁盘上已有同名附加文件也算冲突。
@@ -924,7 +1136,7 @@ async fn adopt_existing_files() {
     }
     let (rep, ch) = e
         .lib
-        .adopt(&dir, bv, &CancellationToken::new(), &noop)
+        .adopt(&dir, bv, None, &CancellationToken::new(), &noop)
         .await
         .unwrap();
     assert_eq!(rep.registered, 4);
@@ -959,7 +1171,7 @@ async fn adopt_existing_files() {
     // 再执行一次：全部已知
     let (rep, ch) = e
         .lib
-        .adopt(&dir, bv, &CancellationToken::new(), &noop)
+        .adopt(&dir, bv, None, &CancellationToken::new(), &noop)
         .await
         .unwrap();
     assert_eq!(rep.registered, 0);
@@ -1137,4 +1349,266 @@ async fn retire_variants_trash_then_drop_records() {
     );
     // 空列表什么也不做
     assert!(e.lib.retire_variants(vec![]).await.unwrap().0.is_empty());
+}
+
+/// 审查后修复：连同文件一起移除之前先核对。原来的盘没有接入、位置被另一块盘占用、文件被改过时都不删，记录保留；
+/// 只移除记录不受影响。覆盖旧版本（退役）同样先看盘。
+#[tokio::test(flavor = "multi_thread")]
+async fn removal_verifies_the_disk_and_the_file() {
+    let e = env();
+    let (d, parked) = (e.base.join("D"), e.base.join("parked"));
+    let root = d.join("lib");
+    e.volumes.add(&d, "disk-1");
+    let file = |n: u32| root.join(format!("{n}.mp4"));
+    let mut ids = Vec::new();
+    for n in 1..=4 {
+        write(&file(n), format!("movie {n}").as_bytes());
+        let r = reg(
+            60 + u128::from(n),
+            &format!("bili:ugc:6{n}:1"),
+            &root,
+            vec![(file(n), FileRole::Main)],
+            profile("1080p"),
+        );
+        ids.push(e.lib.register(r).await.unwrap().0.item_id);
+    }
+    let kept = async |id: bili23_domain::MediaItemId| e.lib.item(&id.to_string()).await.is_ok();
+    let variant = e.lib.item(&ids[0].to_string()).await.unwrap().variants[0].variant_id;
+
+    // 盘拔掉了，位置被另一块盘占用，上面有同名的别的文件。没有先检查过，库里还记着"存在"
+    std::fs::rename(&d, &parked).unwrap();
+    e.volumes.remove("disk-1");
+    e.volumes.add(&d, "disk-2");
+    write(&file(1), b"somebody else's file");
+    for how in [RemoveFiles::Trash, RemoveFiles::Permanent] {
+        let (rep, _) = e.lib.remove_records(vec![ids[0]], how).await.unwrap();
+        assert!(
+            rep.removed.is_empty() && rep.deleted_files.is_empty(),
+            "{rep:?}"
+        );
+        assert_eq!(rep.failed[0].1.code, ErrorCode::LibRootUnreachable);
+        assert!(file(1).exists() && kept(ids[0]).await);
+    }
+    let err = e.lib.retire_variants(vec![variant]).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::LibRootUnreachable);
+    assert!(file(1).exists() && e.trash.trashed.lock().unwrap().is_empty());
+
+    // 没有接入：不能当成"文件已经不在了"
+    std::fs::remove_dir_all(&d).unwrap();
+    e.volumes.set_online("disk-2", false);
+    let (rep, _) = e
+        .lib
+        .remove_records(vec![ids[0], ids[1]], RemoveFiles::Trash)
+        .await
+        .unwrap();
+    assert_eq!((rep.removed.len(), rep.failed.len()), (0, 2), "{rep:?}");
+    assert_eq!(rep.failed[0].1.code, ErrorCode::LibRootUnreachable);
+    assert!(kept(ids[0]).await && kept(ids[1]).await);
+    assert!(e.lib.retire_variants(vec![variant]).await.is_err());
+    // 只移除记录仍然可以
+    let (rep, _) = e
+        .lib
+        .remove_records(vec![ids[1]], RemoveFiles::None)
+        .await
+        .unwrap();
+    assert_eq!(rep.removed, [ids[1]]);
+
+    // 接回来：在的移入回收站；被改过的连同记录保留，标为"已变更"，确认之后才能删；真的不在了的只删记录
+    e.volumes.remove("disk-2");
+    e.volumes.add(&d, "disk-1");
+    std::fs::rename(&parked, &d).unwrap();
+    std::fs::write(file(3), b"edited by the user").unwrap();
+    std::fs::remove_file(file(4)).unwrap();
+    let (rep, ch) = e
+        .lib
+        .remove_records(vec![ids[0], ids[2], ids[3], ids[1]], RemoveFiles::Trash)
+        .await
+        .unwrap();
+    assert_eq!(rep.removed, [ids[0], ids[3]], "{rep:?}");
+    assert_eq!(*e.trash.trashed.lock().unwrap(), [file(1)]);
+    assert_eq!(rep.failed.len(), 2);
+    let of = |id| &rep.failed.iter().find(|f| f.0 == id).unwrap().1;
+    assert_eq!(of(ids[2]).code.as_str(), "LIB_FILE_CHANGED");
+    assert_eq!(
+        of(ids[2]).context["path"],
+        file(3).to_string_lossy().as_ref()
+    );
+    // 已经不在库中的条目不影响其余的
+    assert_eq!(of(ids[1]).code, ErrorCode::LibNotFound);
+    assert!(file(3).exists());
+    let f = e.lib.item(&ids[2].to_string()).await.unwrap().variants[0].files[0].clone();
+    assert_eq!(f.state, FileState::Changed);
+    assert!(ch.files.contains(&(f.file_id, FileState::Changed)));
+    e.lib.accept_changed(vec![f.file_id]).await.unwrap();
+    let (rep, _) = e
+        .lib
+        .remove_records(vec![ids[2]], RemoveFiles::Trash)
+        .await
+        .unwrap();
+    assert_eq!(rep.removed, [ids[2]]);
+    assert!(!file(3).exists());
+}
+
+/// 审查后修复：按条目检查时，条目再多也不超过一条语句的参数上限。
+#[tokio::test(flavor = "multi_thread")]
+async fn check_accepts_many_items() {
+    let e = env();
+    let root = e.base.join("dl");
+    let f = root.join("a.mp4");
+    write(&f, b"x");
+    let r = reg(
+        70,
+        "bili:ugc:70:1",
+        &root,
+        vec![(f.clone(), FileRole::Main)],
+        profile("1080p"),
+    );
+    let id = e.lib.register(r).await.unwrap().0.item_id;
+    std::fs::remove_file(&f).unwrap();
+    let mut item_ids: Vec<_> = (0..20_000)
+        .map(bili23_domain::MediaItemId::from_u128)
+        .collect();
+    item_ids.push(id);
+    let ch = e
+        .lib
+        .check(
+            CheckScope::Items { item_ids },
+            true,
+            &CancellationToken::new(),
+            &noop,
+        )
+        .await
+        .unwrap();
+    assert_eq!(ch.files.len(), 1);
+}
+
+/// 假的 ffprobe：`tagged` 开头的文件带来源键，内容为 `cut` 的算损坏；记下读过几次。
+#[derive(Default)]
+struct FakeProbe(std::sync::atomic::AtomicU32);
+
+impl bili23_library::ports::MediaProbe for FakeProbe {
+    fn inspect(&self, path: PathBuf) -> bili23_library::ports::Probing {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async move {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            Ok(MediaInfo {
+                damaged: std::fs::read(&path).unwrap() == b"cut",
+                video: vec![VideoTrack {
+                    codec: "hevc".into(),
+                    profile: "Main".into(),
+                    width: 1920,
+                    height: 1080,
+                    frame_rate: 30.0,
+                    bit_depth: 8,
+                    dynamic_range: DynamicRange::Sdr,
+                    bit_rate: 1,
+                }],
+                source_key: name.starts_with("tagged").then(|| "bili:ugc:7:70".into()),
+                ..MediaInfo::default()
+            })
+        })
+    }
+}
+
+/// 收编时读文件内容：没有附加文件的按文件里记的来源键识别，补上画质，标出损坏的；取消后不再处理其余的。
+#[tokio::test(flavor = "multi_thread")]
+async fn adopt_with_media_info() {
+    fn bv(_: &str) -> Option<u64> {
+        None
+    }
+    let e = env();
+    let dir = e.base.join("adopt3x");
+    write(&dir.join("tagged.mp4"), b"cut");
+    write(&dir.join("plain.mp4"), b"p");
+    write(&dir.join("j.mp4"), b"j");
+    write(
+        &dir.join("j.info.json"),
+        br#"{"source_key":"bili:ugc:8:80"}"#,
+    );
+    let probe = Arc::new(FakeProbe::default());
+
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    let (rep, _) = e
+        .lib
+        .adopt(&dir, bv, Some(probe.clone()), &cancelled, &noop)
+        .await
+        .unwrap();
+    assert!(rep.cancelled && rep.registered == 0);
+
+    let (rep, _) = e
+        .lib
+        .adopt(
+            &dir,
+            bv,
+            Some(probe.clone()),
+            &CancellationToken::new(),
+            &noop,
+        )
+        .await
+        .unwrap();
+    assert_eq!((rep.registered, rep.unrecognized), (2, 1), "{rep:?}");
+    assert_eq!(rep.damaged.len(), 1);
+    assert!(rep.damaged[0].ends_with("tagged.mp4") && !rep.cancelled);
+    let item = e.lib.item("bili:ugc:7:70").await.unwrap();
+    let p = &item.variants[0].profile;
+    assert_eq!(p.video_quality.as_deref(), Some("1080P"));
+    assert_eq!(p.video_codec.as_deref(), Some("HEVC"));
+    assert!(p.inferred);
+
+    // 收编时读到的已经缓存；文件变了才重新读
+    let reads = || probe.0.load(std::sync::atomic::Ordering::SeqCst);
+    let before = reads();
+    let item = e.lib.item("bili:ugc:8:80").await.unwrap();
+    let main = item.variants[0]
+        .files
+        .iter()
+        .find(|f| f.role == FileRole::Main)
+        .unwrap()
+        .clone();
+    let read = |id| e.lib.media_info(vec![id], Some(probe.clone()));
+    assert!(read(main.file_id).await.unwrap()[0].info.is_some());
+    assert_eq!(reads(), before);
+    write(&dir.join("j.mp4"), b"longer");
+    assert!(read(main.file_id).await.unwrap()[0].info.is_some());
+    assert_eq!(reads(), before + 1);
+    // 没有 ffprobe、文件不在：各自说明原因
+    let r = e
+        .lib
+        .media_info(vec![main.file_id, 9999], None)
+        .await
+        .unwrap();
+    assert!(r[0].info.is_some());
+    assert_eq!(r[1].error.as_ref().unwrap().code, ErrorCode::LibNotFound);
+    std::fs::remove_file(dir.join("j.mp4")).unwrap();
+    let r = read(main.file_id).await.unwrap();
+    assert_eq!(r[0].error.as_ref().unwrap().code, ErrorCode::IoNotFound);
+}
+
+/// 没有 ffprobe 时收编的，以后查看媒体信息时补上画质。
+#[tokio::test(flavor = "multi_thread")]
+async fn media_info_completes_adopted_profile() {
+    let e = env();
+    let dir = e.base.join("later");
+    write(&dir.join("j.mp4"), b"j");
+    write(
+        &dir.join("j.info.json"),
+        br#"{"source_key":"bili:ugc:8:80"}"#,
+    );
+    e.lib
+        .adopt(&dir, |_| None, None, &CancellationToken::new(), &noop)
+        .await
+        .unwrap();
+    let item = e.lib.item("bili:ugc:8:80").await.unwrap();
+    assert_eq!(item.variants[0].profile.video_quality, None);
+    let ids = item.variants[0].files.iter().map(|f| f.file_id).collect();
+    e.lib
+        .media_info(ids, Some(Arc::new(FakeProbe::default())))
+        .await
+        .unwrap();
+    let item = e.lib.item("bili:ugc:8:80").await.unwrap();
+    assert_eq!(
+        item.variants[0].profile.video_quality.as_deref(),
+        Some("1080P")
+    );
 }

@@ -74,6 +74,9 @@ pub fn message(l: Lang, e: &CoreError) -> String {
         C::LibDuplicate => "库中已有，已跳过",
         C::LibRelocateMismatch => "新位置的抽样验证没有通过",
         C::LibNotFound => "媒体库中没有这项记录",
+        C::LibFileChanged => {
+            "文件与登记时不一致，没有删除（确认是同一个文件后，先 bili23 library accept-changed）"
+        }
         C::CfgInvalid if e.context.contains_key("key") => "配置值无效",
         C::CfgInvalid if e.context.contains_key("path") => "配置文件无效",
         C::CfgInvalid => "配置无效",
@@ -128,6 +131,11 @@ pub fn message(l: Lang, e: &CoreError) -> String {
                 out = t!(l, "{0}：{1}", out, m);
             }
         }
+        C::LibRootUnreachable | C::LibFileChanged => {
+            if let Some(p) = ctx_str(e, "path") {
+                out = t!(l, "{0}：{1}", out, p);
+            }
+        }
         C::IoPermission | C::IoNotFound | C::IoOther | C::DlDiskFull => {
             if ctx_str(e, "field") == Some("output_dir") {
                 out = t!(l, "输出目录不可用（{0}）", out);
@@ -173,6 +181,9 @@ fn display_path(p: &str) -> &str {
 /// `ARG_INVALID`：按结构化参数说明是哪个参数、什么值。
 fn arg_invalid(l: Lang, e: &CoreError) -> String {
     let reason = ctx_str(e, "reason");
+    if reason == Some("not_merge_failure") {
+        return t!(l, "不是合并失败的任务").to_owned();
+    }
     // 引擎拒绝操作（任务当前状态不允许）；调用方在后面补上状态
     if ctx_str(e, "task_id").is_some() && ctx_str(e, "state").is_some() {
         return t!(l, "当前状态不允许此操作").to_owned();
@@ -203,6 +214,17 @@ fn arg_invalid(l: Lang, e: &CoreError) -> String {
         Some("permanent_delete") => return t!(l, "永久删除需要 --yes").to_owned(),
         Some("relocate") => return t!(l, "非交互时重新指定位置需要 --yes").to_owned(),
         _ => {}
+    }
+    if reason == Some("root_not_empty") {
+        let files = e
+            .context
+            .get("files")
+            .map_or(0, |v| v.as_u64().unwrap_or(0));
+        return t!(
+            l,
+            "媒体库中还有 {0} 个文件在这个文件夹里，不能移除。先移除这些条目的记录（bili23 library remove）",
+            files
+        );
     }
     if let Some(k) = ctx_str(e, "key") {
         return t!(l, "未知配置键：{0}", k);
@@ -245,4 +267,21 @@ pub fn detail(e: &CoreError) -> String {
         format!(" {}", Value::Object(e.context.clone()))
     };
     format!("[{}] {}{ctx}", e.code, e.dev_message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_with_files_cannot_be_removed() {
+        let e = CoreError::new(ErrorCode::ArgInvalid, "")
+            .with("field", "root_id")
+            .with("reason", "root_not_empty")
+            .with("files", 3);
+        for l in [Lang::ZhCn, Lang::ZhTw, Lang::EnUs] {
+            let s = message(l, &e);
+            assert!(s.contains('3') && !s.contains("root_id"), "{s}");
+        }
+    }
 }

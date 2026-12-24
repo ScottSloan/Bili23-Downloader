@@ -142,6 +142,8 @@ code_enum! {
         LibRelocateMismatch => "LIB_RELOCATE_MISMATCH",
         /// 媒体库中没有这个条目、文件或根目录。P3 新增
         LibNotFound => "LIB_NOT_FOUND",
+        /// 文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增
+        LibFileChanged => "LIB_FILE_CHANGED",
 
         /// 配置无效
         CfgInvalid => "CFG_INVALID",

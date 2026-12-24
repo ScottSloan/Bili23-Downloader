@@ -33,7 +33,7 @@ use bili23_download::fallback::{FallbackOutcome, ResolveStep, StreamResolver};
 use bili23_download::{
     Candidate, FileSpec, NewTask, ResolveOutcome, TaskContext, TaskPipeline, TaskRecord, Tier,
 };
-use bili23_library::{GroupRef, RegFile, Registration};
+use bili23_library::{RegFile, Registration};
 use bili23_naming::{
     Catalog, DispatchReason, LimitOptions, NamingRule, RenderContext, Value as NValue,
 };
@@ -43,6 +43,7 @@ use serde_json::{Value as Json, json};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
+use crate::library_meta::{Source, groups_of, item_meta};
 use crate::{App, Inner};
 
 /// 任务参数的格式版本（固化在 `tasks.db` 的 `spec` 中；只增不改，ADR-002 §5）。
@@ -104,6 +105,48 @@ pub struct TaskSpec {
     /// 非交互：查重的"询问"按跳过处理（草案 03 §6.1）
     #[serde(default)]
     pub non_interactive: bool,
+    /// 合并失败后选择了"不合并，直接保留"：下载的流原样移到保存位置，不运行 FFmpeg
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_streams: bool,
+}
+
+/// 合并失败时错误的 context 中的标记：可以改为"不合并，直接保留"。
+const CAN_KEEP_STREAMS: &str = "can_keep_streams";
+
+/// 合并失败的任务改为"不合并，直接保留"之后的参数。
+///
+/// # Errors
+///
+/// 任务不是因为合并失败而结束的（`ARG_INVALID`，`context.state` 为当前状态）。
+pub(crate) fn keep_streams_spec(record: &TaskRecord) -> Result<Json, CoreError> {
+    let allowed = record.state == TaskState::Failed
+        && record
+            .outcome
+            .as_ref()
+            .and_then(|o| o.pointer(&format!("/error/context/{CAN_KEEP_STREAMS}")))
+            == Some(&Json::Bool(true));
+    if !allowed {
+        return Err(
+            CoreError::new(ErrorCode::ArgInvalid, "merge did not fail for this task")
+                .with("state", record.state.as_str())
+                .with("reason", "not_merge_failure"),
+        );
+    }
+    let spec = TaskSpec {
+        keep_streams: true,
+        ..spec_of(record)?
+    };
+    serde_json::to_value(spec).map_err(|e| CoreError::new(ErrorCode::Internal, e.to_string()))
+}
+
+/// 原样保留时主文件的扩展名：下载到的流本来的容器。
+fn raw_ext(form: MediaForm, has_video: bool) -> &'static str {
+    match form {
+        MediaForm::Flv => "flv",
+        MediaForm::Mp4 => "mp4",
+        MediaForm::Dash | MediaForm::M4a if has_video => "mp4",
+        MediaForm::Dash | MediaForm::M4a => "m4a",
+    }
 }
 
 pub use bili23_domain::{CreateOptions, CreateReport};
@@ -164,6 +207,8 @@ struct Plan {
     has_video: bool,
     /// 视频是否 HEVC（MKV 要打 `hvc1` 标签）
     hevc: bool,
+    /// 主文件的扩展名
+    main_ext: &'static str,
     /// 音频单独成文件时的扩展名（纯音频，或不合并）
     audio_ext: &'static str,
     /// 流文件怎么留
@@ -218,7 +263,7 @@ impl AppPipeline {
     }
 }
 
-fn spec_of(record: &TaskRecord) -> Result<TaskSpec, CoreError> {
+pub(crate) fn spec_of(record: &TaskRecord) -> Result<TaskSpec, CoreError> {
     serde_json::from_value(record.spec.clone()).map_err(|e| {
         CoreError::new(ErrorCode::Internal, format!("bad task spec: {e}"))
             .with("task_id", record.id.to_string())
@@ -330,23 +375,6 @@ fn group_suffixes(
     arts.iter()
         .map(|a| file_name("x", a, &q).trim_start_matches('x').to_owned())
         .collect()
-}
-
-/// 条目所属的组（草案 03 §2）：番剧按季。其余的组（合集、课程）在 L2 补全。
-fn groups_of(spec: &TaskSpec) -> Vec<GroupRef> {
-    let v = &spec.naming.vars;
-    let mut out = Vec::new();
-    if let Some(NValue::Int(id)) = v.get("season_id") {
-        let title = match v.get("season_title").or_else(|| v.get("source_title")) {
-            Some(NValue::Text(t)) => t.clone(),
-            _ => String::new(),
-        };
-        out.push(GroupRef {
-            group_key: format!("bili:pgc:season:{id}"),
-            title,
-        });
-    }
-    out
 }
 
 /// 建任务时按偏好得到的变体（第 1 检查点用）：没有指定的字段为 `None`，与任何值都匹配。
@@ -723,21 +751,24 @@ impl TaskPipeline for AppPipeline {
                 &reserved_suffix(&cfg.naming.qualifiers),
             )?;
             let stem = join(&spec.output_dir, &segments);
-            let ext = if video.is_some() {
+            let ext = if spec.keep_streams && (video.is_some() || audio.is_some()) {
+                raw_ext(info.form, video.is_some())
+            } else if video.is_some() {
                 container_ext(spec.postprocess.container)
             } else if let Some(id) = audio {
                 audio_ext(&info, id, spec.postprocess.m4a_to_mp3)
             } else {
                 ""
             };
-            let audio_file_ext = audio.map_or("m4a", |id| {
+            let audio_file_ext = audio.filter(|_| !spec.keep_streams).map_or("m4a", |id| {
                 audio_ext(&info, id, spec.postprocess.m4a_to_mp3)
             });
-            let layout = stream_layout(
-                &spec.postprocess,
-                info.form,
-                video.is_some() && audio.is_some(),
-            );
+            let both = video.is_some() && audio.is_some();
+            let layout = if spec.keep_streams && both && info.form == MediaForm::Dash {
+                Streams::Separate
+            } else {
+                stream_layout(&spec.postprocess, info.form, both)
+            };
             let profile = VariantProfile {
                 kind: match (video.is_some(), audio.is_some()) {
                     (true, true) => VariantKind::Av,
@@ -755,13 +786,16 @@ impl TaskPipeline for AppPipeline {
                     .and_then(AudioQuality::from_id)
                     .map(|q| q.as_str().to_owned()),
                 // 没有合并的两个文件不算某个容器的成品：以后要合并的版本时不当成"已有"
-                container: (!ext.is_empty() && layout != Streams::Separate).then(|| ext.to_owned()),
-                original_files: layout != Streams::Merged,
+                container: (!ext.is_empty() && layout != Streams::Separate && !spec.keep_streams)
+                    .then(|| ext.to_owned()),
+                original_files: layout != Streams::Merged || spec.keep_streams,
+                inferred: false,
             };
-            // 查重第 2 检查点：按实际变体判定（草案 03 §6.1）。用户回答过时按回答执行
+            // 查重第 2 检查点：按实际变体判定（草案 03 §6.1）。用户回答过时按回答执行。
+            // "不合并，直接保留"不查重：用户已经明确要这些流，跳过会把它们丢在临时目录里；已有的版本也不覆盖
             let source_key = ctx.record.source_key.clone();
             let mut retire = None;
-            if !source_key.is_empty() {
+            if !source_key.is_empty() && !spec.keep_streams {
                 let mut variants = app.inner.library.dedup_variants(&source_key).await?;
                 let mut case = bili23_library::dedup::assess(&variants, &profile);
                 let policy =
@@ -844,6 +878,7 @@ impl TaskPipeline for AppPipeline {
                 form: info.form,
                 has_video: video.is_some(),
                 hevc,
+                main_ext: ext,
                 audio_ext: audio_file_ext,
                 streams: layout,
                 profile,
@@ -903,14 +938,7 @@ impl TaskPipeline for AppPipeline {
                     .find(|(f, _)| f.key == key)
                     .map(|(f, _)| f.part_path.clone())
             };
-            let ext = if plan.has_video {
-                match spec.postprocess.container {
-                    Container::Mp4 => "mp4",
-                    Container::Mkv => "mkv",
-                }
-            } else {
-                plan.audio_ext
-            };
+            let ext = plan.main_ext;
             let out_tmp = plan.temp.join(format!("out.{ext}"));
             let mkv = ext == "mkv";
             let source_key = ctx.record.source_key.clone();
@@ -977,7 +1005,7 @@ impl TaskPipeline for AppPipeline {
                 source_key: (!source_key.is_empty()).then(|| source_key.clone()),
                 ..bili23_media::ffmpeg::Extras::default()
             };
-            if let (Some(ex), true) = (&fetched, plan.has_video) {
+            if let (Some(ex), true) = (&fetched, plan.has_video && !spec.keep_streams) {
                 let embed_bytes = if !spec.extras.embed_cover {
                     None
                 } else if matches!(fetched_cover_ext(&spec.extras), "jpg" | "png") {
@@ -1089,7 +1117,21 @@ impl TaskPipeline for AppPipeline {
             }
             let mut jobs: Vec<Vec<std::ffi::OsString>> = Vec::with_capacity(2);
             let mut separate_audio: Option<PathBuf> = None;
+            // 原样保留时：主文件直接用下载到的流；分段的视频，其余各段放在旁边
+            let mut raw_main: Option<PathBuf> = None;
+            let mut raw_parts: Vec<PathBuf> = Vec::new();
             let main_job = match plan.form {
+                _ if spec.keep_streams => {
+                    if matches!(plan.form, MediaForm::Flv | MediaForm::Mp4) {
+                        let mut parts = files.files.iter().map(|(f, _)| f.part_path.clone());
+                        raw_main = parts.next();
+                        raw_parts = parts.collect();
+                    } else {
+                        raw_main = part("video").or_else(|| part("audio"));
+                        separate_audio = part("video").and_then(|_| part("audio"));
+                    }
+                    None
+                }
                 MediaForm::Flv | MediaForm::Mp4 => {
                     let parts: Vec<PathBuf> = files
                         .files
@@ -1100,7 +1142,9 @@ impl TaskPipeline for AppPipeline {
                     tokio::fs::write(&list, bili23_media::ffmpeg::concat_list(&parts))
                         .await
                         .map_err(|e| bili23_download::fetch::io_error(&e, &list))?;
-                    bili23_media::ffmpeg::merge_video_parts(&list, &out_tmp, &extras)
+                    Some(bili23_media::ffmpeg::merge_video_parts(
+                        &list, &out_tmp, &extras,
+                    ))
                 }
                 MediaForm::Dash | MediaForm::M4a => {
                     let audio_job = |a: &Path, out: &Path| {
@@ -1111,7 +1155,7 @@ impl TaskPipeline for AppPipeline {
                             bili23_media::ffmpeg::remux_audio_tagged(a, out, key)
                         }
                     };
-                    match (part("video"), part("audio")) {
+                    Some(match (part("video"), part("audio")) {
                         (Some(v), Some(a)) if plan.streams != Streams::Separate => {
                             bili23_media::ffmpeg::merge_video_audio(
                                 &v, &a, &out_tmp, &extras, plan.hevc,
@@ -1134,11 +1178,18 @@ impl TaskPipeline for AppPipeline {
                         }
                         (None, Some(a)) => audio_job(&a, &out_tmp),
                         (None, None) => return Ok(Vec::new()),
-                    }
+                    })
                 }
             };
-            jobs.insert(0, main_job);
-            let ffmpeg = app.ffmpeg()?;
+            if let Some(job) = main_job {
+                jobs.insert(0, job);
+            }
+            let ffmpeg = if jobs.is_empty() {
+                PathBuf::new()
+            } else {
+                app.ffmpeg().map_err(|e| e.with(CAN_KEEP_STREAMS, true))?
+            };
+            let out_tmp = raw_main.unwrap_or(out_tmp);
             for argv in &jobs {
                 match bili23_media::runner::run(
                     &ffmpeg,
@@ -1153,7 +1204,7 @@ impl TaskPipeline for AppPipeline {
                     Err(bili23_media::runner::RunError::Cancelled) => return Ok(Vec::new()),
                     Err(bili23_media::runner::RunError::Failed(e)) => {
                         tracing::info!(task_id = %ctx.record.id, code = %e.code, context = ?e.context, "ffmpeg failed");
-                        return Err(e);
+                        return Err(e.with(CAN_KEEP_STREAMS, true));
                     }
                 }
             }
@@ -1191,6 +1242,10 @@ impl TaskPipeline for AppPipeline {
                 // 视频文件已经就位：音频放不好就是任务失败，不能只当警告
                 let to = move_beside(from, &dest, plan.audio_ext).await?;
                 extra_files.push((to, FileRole::OriginalAudio, None));
+            }
+            for (i, from) in raw_parts.iter().enumerate() {
+                let to = move_beside(from, &dest, &format!("{}.{ext}", i + 2)).await?;
+                extra_files.push((to, FileRole::OriginalVideo, None));
             }
             if let Streams::MergedKeeping(video, audio) = plan.streams {
                 for (keep, key, ext, role) in [
@@ -1293,7 +1348,8 @@ impl TaskPipeline for AppPipeline {
                 source_key: ctx.record.source_key.clone(),
                 content_kind: ctx.record.content_kind,
                 title: ctx.record.title.clone(),
-                groups: groups_of(&spec),
+                groups: groups_of(ctx.record.content_kind, Source::of(&spec)),
+                meta: item_meta(ctx.record.content_kind, Source::of(&spec)),
                 profile: plan.profile.clone(),
                 embedded: plan.embedded.clone(),
                 completed_at_ms: jiff::Timestamp::now().as_millisecond(),
@@ -1345,7 +1401,7 @@ impl TaskPipeline for AppPipeline {
 }
 
 /// 把附加内容另存到成品旁边（草案 02 §6 的产物组：与主文件同一个基名），返回写出的文件与角色。
-/// 写不了的项记为警告（#488）。`tvshow.nfo` 已存在时不覆盖（它被同一季的条目共用）。
+/// 写不了的项记为警告（#488）。`tvshow.nfo`、`poster.jpg` 已存在时不覆盖（它们被同一季的条目共用）。
 #[allow(clippy::too_many_lines)] // 每种附加内容一段，按产物组的顺序排列
 async fn write_extras(
     app: &App,
@@ -1474,7 +1530,9 @@ async fn write_extras(
             tz: &tz,
         };
         if spec.extras.nfo {
-            let group = groups_of(spec).first().map(|g| g.group_key.clone());
+            let group = groups_of(ctx.record.content_kind, Source::of(spec))
+                .first()
+                .map(|g| g.group_key.clone());
             for f in bili23_media::metadata::to_nfo(&input) {
                 match f.kind {
                     bili23_media::metadata::NfoKind::Item => {
@@ -1490,6 +1548,10 @@ async fn write_extras(
                                 FileRole::TvshowNfo,
                                 group.clone(),
                             ));
+                        }
+                        if let Some(bytes) = poster(app, &dir, &meta, warnings).await {
+                            let name = bili23_naming::group::POSTER.to_owned();
+                            pending.push(write(name, bytes, FileRole::Poster, group.clone()));
                         }
                     }
                 }
@@ -1511,6 +1573,30 @@ async fn write_extras(
     out
 }
 
+/// `tvshow.nfo` 旁边的海报，供 Jellyfin、Kodi 使用。已有 `poster.jpg`（可能是用户自己放的）或没有海报地址时为 `None`；
+/// 取不到时记为警告。
+async fn poster(
+    app: &App,
+    dir: &Path,
+    meta: &Json,
+    warnings: &mut Vec<CoreError>,
+) -> Option<Vec<u8>> {
+    let url = meta.get("poster")?.as_str().filter(|u| !u.is_empty())?;
+    if tokio::fs::metadata(dir.join(bili23_naming::group::POSTER))
+        .await
+        .is_ok()
+    {
+        return None;
+    }
+    match bili23_api::extras::fetch_cover(&app.inner.api, url, "jpg").await {
+        Ok(bytes) => Some(bytes),
+        Err(e) => {
+            warnings.push(e.with("extra", "poster"));
+            None
+        }
+    }
+}
+
 /// 两份任务参数表达的是不是同一个意图：输出目录、流偏好、流选择、附加内容、后处理、查重策略、
 /// 命名规则的内容都相同。不比较命名变量（含建任务时间等）与是否交互。
 fn same_intent(a: &TaskSpec, b: &TaskSpec) -> bool {
@@ -1520,6 +1606,7 @@ fn same_intent(a: &TaskSpec, b: &TaskSpec) -> bool {
         && a.extras == b.extras
         && a.postprocess == b.postprocess
         && a.dedup == b.dedup
+        && a.keep_streams == b.keep_streams
         && a.naming.rule.template == b.naming.rule.template
         && a.naming.rule.options == b.naming.rule.options
 }
@@ -1611,6 +1698,10 @@ impl App {
     ///
     /// 找不到 FFmpeg（`MEDIA_FFMPEG_MISSING`）。
     pub fn ffmpeg(&self) -> Result<PathBuf, CoreError> {
+        self.locate_ffmpeg().map(|l| l.ffmpeg)
+    }
+
+    pub(crate) fn locate_ffmpeg(&self) -> Result<bili23_media::locate::Located, CoreError> {
         use bili23_media::locate::{Env, Source, locate};
         use bili23_store::config::FfmpegSource;
         let cfg = self.config();
@@ -1622,13 +1713,11 @@ impl App {
             }
         };
         let env = Env::current();
-        locate(&source, &env)
-            .or_else(|e| match source {
-                // 开发环境与从源码运行时没有随包的 FFmpeg：退回系统 PATH
-                Source::Bundled => locate(&Source::System, &env).map_err(|_| e),
-                _ => Err(e),
-            })
-            .map(|l| l.ffmpeg)
+        locate(&source, &env).or_else(|e| match source {
+            // 开发环境与从源码运行时没有随包的 FFmpeg：退回系统 PATH
+            Source::Bundled => locate(&Source::System, &env).map_err(|_| e),
+            _ => Err(e),
+        })
     }
 
     /// 启动任务服务（使用正式的流水线）并派发排队的任务，即 `ensure_tasks_mode(TaskMode::Run)`。重复调用无效果。
@@ -1758,6 +1847,7 @@ impl App {
                 item: Some(item.item.clone()),
                 dedup,
                 non_interactive: opts.non_interactive,
+                keep_streams: false,
             };
             // 同一来源键已有没有结束的任务：选项相同时复用它（沿用断点），不同时按这次的选项新建、替换掉旧任务
             let mut replaces = None;

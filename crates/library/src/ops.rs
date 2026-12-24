@@ -5,15 +5,17 @@ use std::path::{Path, PathBuf};
 
 use bili23_domain::{
     CheckScope, CoreError, ErrorCode, FileState, MediaItemId, RelocateReport, RemoveFiles,
+    RemovePreview,
 };
 pub use bili23_domain::{FindMovedReport, RemoveReport, RevealOutcome, RevealTarget};
-use bili23_store::sqlite::rusqlite::{OptionalExtension, params};
+use bili23_store::sqlite::rusqlite::{self, OptionalExtension, params};
 use tokio_util::sync::CancellationToken;
 
-use crate::check::{FileRec, Progress, items_of_files, load_files};
+use crate::check::{FileRec, Progress, check_file, items_of_files, load_files, load_files_where};
+use crate::works::item_exists;
 use crate::{
-    Changes, Library, PathHistory, err, i64_of, io_err, join_err, join_rel, load_roots, mtime_ms,
-    not_found, rel_of, root_containing,
+    Changes, Library, PathHistory, RootRow, err, i64_of, io_err, join_err, join_rel, load_roots,
+    mtime_ms, not_found, rel_of, root_containing,
 };
 
 /// 均匀抽样：从 `n` 个中取不超过 `k` 个下标。
@@ -22,6 +24,69 @@ fn sample_indices(n: usize, k: usize) -> Vec<usize> {
         return (0..n).collect();
     }
     (0..k).map(|i| i * n / k).collect()
+}
+
+fn path_of(roots: &[RootRow], f: &FileRec) -> Option<PathBuf> {
+    let root = roots.iter().find(|r| r.root_id == f.root_id)?;
+    Some(join_rel(&root.path, &f.rel))
+}
+
+/// 条目的全部文件：各版本的，以及所在组共用的。
+fn item_files(c: &rusqlite::Connection, item: MediaItemId) -> Result<Vec<FileRec>, CoreError> {
+    let item_ids = vec![item];
+    load_files(c, &CheckScope::Items { item_ids })
+}
+
+/// 分成只被 `removing` 中的条目使用的，和还有别的条目使用的（组级文件：组内的全部条目都在其中才算前者）。
+fn split_shared(
+    c: &rusqlite::Connection,
+    files: Vec<FileRec>,
+    removing: &BTreeSet<String>,
+) -> Result<(Vec<FileRec>, Vec<FileRec>), CoreError> {
+    // 使用者：变体所属的条目、组内的全部条目
+    let mut stmt = c
+        .prepare_cached(
+            "SELECT v.item_id FROM file_links l JOIN variants v ON v.variant_id = l.variant_id WHERE l.file_id = ?1
+             UNION
+             SELECT ig.item_id FROM file_links l JOIN item_groups ig ON ig.group_id = l.group_id WHERE l.file_id = ?1",
+        )
+        .map_err(|e| err(&e))?;
+    let mut own = Vec::new();
+    let mut shared = Vec::new();
+    for f in files {
+        let users: Vec<String> = stmt
+            .query_map([f.file_id], |r| r.get(0))
+            .and_then(Iterator::collect)
+            .map_err(|e| err(&e))?;
+        if users.iter().all(|u| removing.contains(u)) {
+            own.push(f);
+        } else {
+            shared.push(f);
+        }
+    }
+    Ok((own, shared))
+}
+
+fn changed(path: &Path) -> CoreError {
+    CoreError::new(
+        ErrorCode::LibFileChanged,
+        "the file differs from the record",
+    )
+    .with("path", path.to_string_lossy().into_owned())
+}
+
+/// 处于这种状态的文件不能删的原因；可以删（或者已经不在）时为 `None`。
+fn not_removable(roots: &[RootRow], f: &FileRec, state: FileState) -> Option<CoreError> {
+    let path = path_of(roots, f)?;
+    match state {
+        FileState::Changed => Some(changed(&path)),
+        FileState::Unreachable => Some(
+            CoreError::new(ErrorCode::LibRootUnreachable, "root is not reachable")
+                .with("path", path.to_string_lossy().into_owned())
+                .with("root_id", f.root_id),
+        ),
+        _ => None,
+    }
 }
 
 impl Library {
@@ -93,12 +158,17 @@ impl Library {
         root_id: i64,
         new: String,
         history: Vec<PathHistory>,
+        known: Option<crate::VolumeId>,
     ) -> Result<Changes, CoreError> {
-        let volume = self.ports.volume.clone();
-        let np = PathBuf::from(&new);
-        let vol = tokio::task::spawn_blocking(move || volume.volume_of(&np))
-            .await
-            .map_err(|e| join_err(&e))?;
+        let vol = if known.is_some() {
+            known
+        } else {
+            let volume = self.ports.volume.clone();
+            let np = PathBuf::from(&new);
+            tokio::task::spawn_blocking(move || volume.volume_of(&np))
+                .await
+                .map_err(|e| join_err(&e))?
+        };
         self.db
             .write_tx(move |tx| {
                 tx.execute(
@@ -144,19 +214,28 @@ impl Library {
             .await
     }
 
-    async fn history(&self, root_id: i64) -> Result<(String, Vec<PathHistory>), CoreError> {
+    /// 当前的路径与所在的卷，以及之前的记录。
+    async fn history(&self, root_id: i64) -> Result<(PathHistory, Vec<PathHistory>), CoreError> {
+        let at = self.now();
         self.db
             .read(move |c| {
-                let (path, hist): (String, String) = c
+                let (current, hist): (PathHistory, String) = c
                     .query_row(
-                        "SELECT path, path_history FROM roots WHERE root_id = ?1",
+                        "SELECT path, path_history, volume_id, volume_mount FROM roots WHERE root_id = ?1",
                         [root_id],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
+                        |r| {
+                            let volume = r
+                                .get::<_, Option<String>>(2)?
+                                .zip(r.get::<_, Option<String>>(3)?)
+                                .map(|(id, mount)| crate::VolumeId { id, mount });
+                            let path = r.get(0)?;
+                            Ok((PathHistory { path, at, volume }, r.get(1)?))
+                        },
                     )
                     .optional()
                     .map_err(|e| err(&e))?
                     .ok_or_else(|| not_found("root", root_id))?;
-                Ok((path, serde_json::from_str(&hist).unwrap_or_default()))
+                Ok((current, serde_json::from_str(&hist).unwrap_or_default()))
             })
             .await
     }
@@ -183,11 +262,8 @@ impl Library {
             .with("sampled", report.sampled));
         }
         let (old, mut hist) = self.history(root_id).await?;
-        hist.push(PathHistory {
-            path: old,
-            at: self.now(),
-        });
-        self.set_root_path(root_id, new_path.to_string_lossy().into_owned(), hist)
+        hist.push(old);
+        self.set_root_path(root_id, new_path.to_string_lossy().into_owned(), hist, None)
             .await
     }
 
@@ -201,7 +277,8 @@ impl Library {
         let prev = hist.pop().ok_or_else(|| {
             CoreError::new(ErrorCode::ArgInvalid, "nothing to undo").with("root_id", root_id)
         })?;
-        self.set_root_path(root_id, prev.path, hist).await
+        self.set_root_path(root_id, prev.path, hist, prev.volume)
+            .await
     }
 
     /// 在 `search_dir` 中查找状态为 Missing 的文件（`library.find_moved`）：按"大小 + 快速哈希"匹配，
@@ -336,136 +413,201 @@ impl Library {
             .await
     }
 
+    /// 移除之前的统计（`library.remove_preview`）：涉及几部作品、几个条目，以及只属于它们的文件有多少是完好的。
+    /// 不碰磁盘，按最近一次检查的状态算。
+    ///
+    /// # Errors
+    ///
+    /// 读库失败。
+    pub async fn remove_preview(
+        &self,
+        item_ids: Vec<MediaItemId>,
+    ) -> Result<RemovePreview, CoreError> {
+        self.db
+            .read(move |c| {
+                let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+                let ids = serde_json::to_string(&item_ids).unwrap_or_default();
+                let (items, works): (u32, u32) = c
+                    .query_row(
+                        "SELECT COUNT(*), COUNT(DISTINCT COALESCE('g:' || primary_group, item_id))
+                         FROM items WHERE item_id IN (SELECT value FROM json_each(?1))",
+                        [ids],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .map_err(|e| err(&e))?;
+                let removing = item_ids.iter().map(ToString::to_string).collect();
+                let files = load_files(c, &CheckScope::Items { item_ids })?;
+                let (own, _) = split_shared(c, files, &removing)?;
+                let intact = own
+                    .iter()
+                    .filter(|f| matches!(f.state, FileState::Present | FileState::Unknown));
+                Ok(RemovePreview {
+                    works,
+                    items,
+                    files: n(own.len()),
+                    files_intact: n(intact.count()),
+                })
+            })
+            .await
+    }
+
     /// 删除条目记录（`library.remove_records`，草案 03 §8）。默认只删记录；`Trash` 时先把文件移入回收站，
     /// **失败不降级为永久删除**，该条目的记录保留并报告原因；`Permanent` 时直接删除文件。
     /// 共享文件（还被其他条目的变体或组使用）一律保留。
     ///
+    /// 连同文件一起删除时先核对磁盘：所在的文件夹没有接入，或者那个位置现在是另一块盘（`LIB_ROOT_UNREACHABLE`），
+    /// 文件与登记时不一致（`LIB_FILE_CHANGED`），都不删这个条目的任何文件，记录也保留。被改过的文件由用户确认
+    /// （[`Library::accept_changed`]）之后才能删。
+    ///
     /// # Errors
     ///
-    /// 读写库失败（单个条目的文件删除失败体现在结果的 `failed` 中）。
-    #[allow(clippy::too_many_lines)] // 逐条目：找出可删文件 → 删文件 → 删记录，拆开反而难读
+    /// 读写库失败（单个条目没有移除的原因在结果的 `failed` 中）。
     pub async fn remove_records(
         &self,
         item_ids: Vec<MediaItemId>,
         files: RemoveFiles,
     ) -> Result<(RemoveReport, Changes), CoreError> {
         let mut report = RemoveReport::default();
-        let removing: BTreeSet<String> = item_ids.iter().map(ToString::to_string).collect();
-        for item in item_ids {
-            let id = item.to_string();
-            let removing = removing.clone();
-            // 本条目独占的文件、共享而保留的文件
-            let (own, shared): (Vec<(i64, PathBuf)>, Vec<PathBuf>) = self
+        let mut changes = Changes::default();
+        let mut removing: BTreeSet<String> = item_ids.iter().map(ToString::to_string).collect();
+        let mut blocked = HashMap::new();
+        if files != RemoveFiles::None {
+            // 先看一遍全部文件，状态记进库里，界面上看得到是哪个文件有问题
+            let scope = CheckScope::Items {
+                item_ids: item_ids.clone(),
+            };
+            changes = self
+                .check(scope, true, &CancellationToken::new(), &|_, _| {})
+                .await?;
+            let ids = item_ids.clone();
+            let all = removing.clone();
+            blocked = self
                 .db
                 .read(move |c| {
                     let roots = load_roots(c)?;
-                    let path_of = |root_id: i64, rel: &str| {
-                        roots
-                            .iter()
-                            .find(|r| r.root_id == root_id)
-                            .map(|r| join_rel(&r.path, rel))
-                    };
-                    let exists: bool = c
-                        .query_row("SELECT 1 FROM items WHERE item_id = ?1", [&id], |_| Ok(()))
-                        .optional()
-                        .map_err(|e| err(&e))?
-                        .is_some();
-                    if !exists {
-                        return Err(not_found("item", &id));
-                    }
-                    let mut stmt = c
-                        .prepare(
-                            "SELECT DISTINCT f.file_id, f.root_id, f.rel_path FROM files f
-                             JOIN file_links l ON l.file_id = f.file_id
-                             LEFT JOIN variants v ON v.variant_id = l.variant_id
-                             LEFT JOIN item_groups ig ON ig.group_id = l.group_id
-                             WHERE v.item_id = ?1 OR ig.item_id = ?1",
-                        )
-                        .map_err(|e| err(&e))?;
-                    let candidates: Vec<(i64, i64, String)> = stmt
-                        .query_map([&id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-                        .map_err(|e| err(&e))?
-                        .collect::<Result<_, _>>()
-                        .map_err(|e| err(&e))?;
-                    let mut own = Vec::new();
-                    let mut shared = Vec::new();
-                    for (fid, root_id, rel) in candidates {
-                        // 这个文件的使用者：变体所属条目、组内的全部条目
-                        let mut users_stmt = c
-                            .prepare_cached(
-                                "SELECT v.item_id FROM file_links l JOIN variants v ON v.variant_id = l.variant_id WHERE l.file_id = ?1
-                                 UNION
-                                 SELECT ig.item_id FROM file_links l JOIN item_groups ig ON ig.group_id = l.group_id WHERE l.file_id = ?1",
-                            )
-                            .map_err(|e| err(&e))?;
-                        let users: Vec<String> = users_stmt
-                            .query_map([fid], |r| r.get(0))
-                            .map_err(|e| err(&e))?
-                            .collect::<Result<_, _>>()
-                            .map_err(|e| err(&e))?;
-                        let Some(p) = path_of(root_id, &rel) else { continue };
-                        // 所有使用者都在这次删除中（组级文件：组内的全部条目都被删除）才可以删
-                        if users.iter().all(|u| removing.contains(u)) {
-                            own.push((fid, p));
-                        } else {
-                            shared.push(p);
+                    let mut out = HashMap::new();
+                    for id in ids {
+                        let (own, _) = split_shared(c, item_files(c, id)?, &all)?;
+                        if let Some(e) = own.iter().find_map(|f| not_removable(&roots, f, f.state))
+                        {
+                            out.insert(id, e);
                         }
                     }
-                    Ok((own, shared))
+                    Ok(out)
                 })
                 .await?;
-            report
-                .kept_shared
-                .extend(shared.iter().map(|p| p.to_string_lossy().into_owned()));
-            if files != RemoveFiles::None {
-                let trash = self.ports.trash.clone();
-                let targets = own.clone();
-                let result = tokio::task::spawn_blocking(move || {
-                    let mut done = Vec::new();
-                    for (_, p) in &targets {
-                        if p.symlink_metadata().is_err() {
-                            continue; // 已经不在了
-                        }
-                        let r = match files {
-                            RemoveFiles::Trash => trash.trash(p),
-                            _ => std::fs::remove_file(p).map_err(|e| io_err(&e, p)),
-                        };
-                        match r {
-                            Ok(()) => done.push(p.to_string_lossy().into_owned()),
-                            Err(e) => return (done, Some(e)),
-                        }
-                    }
-                    (done, None)
-                })
-                .await
-                .map_err(|e| join_err(&e))?;
-                report.deleted_files.extend(result.0);
-                if let Some(e) = result.1 {
-                    report.failed.push((item, e));
-                    continue;
-                }
+            // 留下来的条目仍然在用它们的共享文件
+            for id in blocked.keys() {
+                removing.remove(&id.to_string());
             }
-            let id = item.to_string();
-            self.db
-                .write_tx(move |tx| {
-                    tx.execute("DELETE FROM items WHERE item_id = ?1", [&id])
-                        .map_err(|e| err(&e))?;
-                    // 没有任何关联的文件记录一并删除（共享文件仍有其他关联，保留）
-                    tx.execute(
-                        "DELETE FROM files WHERE file_id NOT IN (SELECT file_id FROM file_links)",
-                        [],
-                    )
-                    .map_err(|e| err(&e))?;
-                    Ok(())
-                })
-                .await?;
-            report.removed.push(item);
         }
-        let changes = Changes {
-            items: report.removed.clone(),
-            ..Changes::default()
-        };
+        for item in item_ids {
+            if let Some(e) = blocked.remove(&item) {
+                report.failed.push((item, e));
+                continue;
+            }
+            match self.remove_one(item, files, &removing, &mut report).await? {
+                None => report.removed.push(item),
+                Some(e) => report.failed.push((item, e)),
+            }
+        }
+        changes.items.extend(&report.removed);
+        changes.items.sort_unstable();
+        changes.items.dedup();
         Ok((report, changes))
+    }
+
+    /// 移除一个条目，返回没有移除的原因。
+    async fn remove_one(
+        &self,
+        item: MediaItemId,
+        files: RemoveFiles,
+        removing: &BTreeSet<String>,
+        report: &mut RemoveReport,
+    ) -> Result<Option<CoreError>, CoreError> {
+        let users = removing.clone();
+        let found = self
+            .db
+            .read(move |c| {
+                if !item_exists(c, &item.to_string())? {
+                    return Ok(None);
+                }
+                let (own, shared) = split_shared(c, item_files(c, item)?, &users)?;
+                Ok(Some((own, shared, load_roots(c)?)))
+            })
+            .await?;
+        let Some((own, shared, roots)) = found else {
+            return Ok(Some(not_found("item", item)));
+        };
+        report.kept_shared.extend(
+            shared
+                .iter()
+                .filter_map(|f| path_of(&roots, f))
+                .map(|p| p.to_string_lossy().into_owned()),
+        );
+        if files != RemoveFiles::None {
+            // 一批可能要处理很久，中途盘可能换掉：动手之前再看一次
+            if let Some(e) = self.unreachable_root(&roots, &own).await {
+                return Ok(Some(e));
+            }
+            let trash = self.ports.trash.clone();
+            let (done, failed) = tokio::task::spawn_blocking(move || {
+                let mut done = Vec::new();
+                for f in &own {
+                    let Some(p) = path_of(&roots, f) else {
+                        continue;
+                    };
+                    let r = match check_file(&p, f).0 {
+                        FileState::Missing => continue, // 已经不在了
+                        state if state != FileState::Present => {
+                            Err(not_removable(&roots, f, state).unwrap_or_else(|| changed(&p)))
+                        }
+                        _ if files == RemoveFiles::Trash => trash.trash(&p),
+                        _ => std::fs::remove_file(&p).map_err(|e| io_err(&e, &p)),
+                    };
+                    match r {
+                        Ok(()) => done.push(p.to_string_lossy().into_owned()),
+                        Err(e) => return (done, Some(e)),
+                    }
+                }
+                (done, None)
+            })
+            .await
+            .map_err(|e| join_err(&e))?;
+            report.deleted_files.extend(done);
+            if failed.is_some() {
+                return Ok(failed);
+            }
+        }
+        self.db
+            .write_tx(move |tx| {
+                tx.execute("DELETE FROM items WHERE item_id = ?1", [item.to_string()])
+                    .map_err(|e| err(&e))?;
+                // 没有任何关联的文件记录一并删除（共享文件仍有其他关联，保留）
+                // 空了的组也不留：否则最后一个条目删除后，组级文件的记录会一直挂在它名下
+                tx.execute_batch(
+                    "DELETE FROM groups WHERE group_id NOT IN (SELECT group_id FROM item_groups);
+                     DELETE FROM files WHERE file_id NOT IN (SELECT file_id FROM file_links);",
+                )
+                .map_err(|e| err(&e))?;
+                Ok(())
+            })
+            .await?;
+        Ok(None)
+    }
+
+    /// 这些文件所在的根目录中有没有接入、或者被另一块盘占了位置的；有就返回错误。
+    async fn unreachable_root(&self, roots: &[RootRow], files: &[FileRec]) -> Option<CoreError> {
+        let mut seen = BTreeSet::new();
+        for f in files {
+            if seen.insert(f.root_id)
+                && let Some(root) = roots.iter().find(|r| r.root_id == f.root_id)
+                && !self.root_reachable(root).await
+            {
+                return not_removable(roots, f, FileState::Unreachable);
+            }
+        }
+        None
     }
 
     /// 退役变体（查重的"覆盖""替换"，草案 03 §6.2；P4 清单 Q5）：把这些变体**独占**的文件移入回收站，
@@ -476,7 +618,8 @@ impl Library {
     ///
     /// # Errors
     ///
-    /// 移入回收站失败（`IO_TRASH_UNSUPPORTED` 等，`context.path`）、读写库失败。
+    /// 所在的文件夹没有接入（`LIB_ROOT_UNREACHABLE`，什么都不动）、移入回收站失败（`IO_TRASH_UNSUPPORTED` 等，
+    /// `context.path`）、读写库失败。
     pub async fn retire_variants(
         &self,
         variant_ids: Vec<i64>,
@@ -485,7 +628,7 @@ impl Library {
             return Ok((Vec::new(), Changes::default()));
         }
         let ids = variant_ids.clone();
-        let (own, items): (Vec<PathBuf>, Vec<MediaItemId>) = self
+        let (own, items, roots): (Vec<FileRec>, Vec<MediaItemId>, Vec<RootRow>) = self
             .db
             .read(move |c| {
                 let roots = load_roots(c)?;
@@ -503,40 +646,36 @@ impl Library {
                     if let Ok(id) = item.parse::<MediaItemId>() {
                         items.insert(id);
                     }
-                    let mut stmt = c
-                        .prepare_cached(
-                            "SELECT f.file_id, f.root_id, f.rel_path FROM files f
-                             JOIN file_links l ON l.file_id = f.file_id WHERE l.variant_id = ?1",
-                        )
-                        .map_err(|e| err(&e))?;
-                    let files: Vec<(i64, i64, String)> = stmt
-                        .query_map([vid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-                        .map_err(|e| err(&e))?
-                        .collect::<Result<_, _>>()
-                        .map_err(|e| err(&e))?;
-                    for (fid, root_id, rel) in files {
+                    let files = load_files_where(
+                        c,
+                        "JOIN file_links l ON l.file_id = f.file_id WHERE l.variant_id = ?1",
+                        [vid],
+                    )?;
+                    for f in files {
                         // 这个文件的其他使用者：别的变体、组
                         let others: i64 = c
                             .query_row(
                                 "SELECT COUNT(*) FROM file_links WHERE file_id = ?1
                                  AND (group_id IS NOT NULL OR variant_id NOT IN (SELECT value FROM json_each(?2)))",
-                                params![fid, serde_json::to_string(&wanted).unwrap_or_default()],
+                                params![f.file_id, serde_json::to_string(&wanted).unwrap_or_default()],
                                 |r| r.get(0),
                             )
                             .map_err(|e| err(&e))?;
-                        if others > 0 {
-                            continue;
-                        }
-                        if let Some(r) = roots.iter().find(|r| r.root_id == root_id) {
-                            own.push(join_rel(&r.path, &rel));
+                        if others == 0 {
+                            own.push(f);
                         }
                     }
                 }
-                own.sort();
-                own.dedup();
-                Ok((own, items.into_iter().collect()))
+                Ok((own, items.into_iter().collect(), roots))
             })
             .await?;
+        // 盘没有接入，或者那个位置现在是另一块盘：不能删。内容改过的照样移走——覆盖是用户对这个文件的明确选择
+        if let Some(e) = self.unreachable_root(&roots, &own).await {
+            return Err(e);
+        }
+        let mut own: Vec<PathBuf> = own.iter().filter_map(|f| path_of(&roots, f)).collect();
+        own.sort();
+        own.dedup();
         let trash = self.ports.trash.clone();
         let targets = own.clone();
         tokio::task::spawn_blocking(move || {

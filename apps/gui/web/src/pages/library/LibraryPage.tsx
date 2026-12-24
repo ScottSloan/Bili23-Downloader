@@ -1,27 +1,24 @@
 /**
- * 媒体库（草案 03，L1）：海报墙 / 列表两种视图，条目状态（部分下载 / 文件缺失 / 未接入）、各版本与文件、
- * 媒体库文件夹未找到时的提示与重新指定位置；检查文件、查找移走的文件、收编已有下载、移除记录都交给 core。
- * L1 的条目是单个来源键，没有作品层级与封面（L2 的海报墙与元数据刷新在 P6）。
+ * 媒体库（草案 03）：作品海报墙 / 列表、搜索、筛选、排序，作品详情在抽屉里；多选后一起检查、刷新、移除。
+ * 归并、查询、检查、刷新、收编都由 core 完成，这里只显示和发起。
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Badge,
   Button,
-  DrawerBody,
-  DrawerHeader,
-  DrawerHeaderTitle,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  MessageBarTitle,
   Menu,
+  MenuDivider,
+  MenuGroup,
+  MenuGroupHeader,
+  MenuItem,
   MenuItemRadio,
   MenuList,
   MenuPopover,
   MenuTrigger,
-  OverlayDrawer,
+  MessageBar,
+  MessageBarActions,
+  MessageBarBody,
+  ProgressBar,
   SearchBox,
-  Spinner,
   Text,
   Tooltip,
   makeStyles,
@@ -31,37 +28,38 @@ import {
 } from "@fluentui/react-components";
 import {
   Add20Regular,
+  ArrowSortDown20Regular,
+  ArrowSortUp20Regular,
   ArrowSync20Regular,
-  Dismiss24Regular,
-  DocumentDismiss16Regular,
+  Delete20Regular,
+  Dismiss20Regular,
+  DocumentSync20Regular,
   Filter20Regular,
-  FolderOpen20Regular,
+  Folder20Regular,
   Grid20Regular,
   Library24Regular,
-  PlugDisconnected16Regular,
+  MoreHorizontal20Regular,
   Search24Regular,
+  SelectAllOn20Regular,
   TextBulletListTree20Regular,
-  ArrowRouting20Regular,
-  Delete20Regular,
 } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { library as libApi } from "../../core/api";
 import { errorText } from "../../core/errors";
-import type { CheckScope, FileState, ItemDetail, ItemStatus, LibraryListItem, RevealTarget, RootView, VariantView } from "../../core/types.gen";
-import { VIDEO_QUALITY_LABEL } from "../../model/quality";
-import { fmtBytes, fmtTime, fmtWhen } from "../../util/format";
+import type { CheckScope, ContentKind, ItemStatus, LibraryWork, MediaItemId, WorkSort } from "../../core/types.gen";
 import { pickDirectory } from "../../components/DirPicker";
-import { useNotify } from "../../components/notify";
-import { useLibrary } from "../../store/library";
-import { RelocateDialog } from "./RelocateDialog";
-import { Cover } from "../../components/Cover";
 import { EmptyHint } from "../../components/EmptyHint";
+import { useNotify } from "../../components/notify";
+import { PAGE_PAD, PageTitle } from "../../components/PageTitle";
 import { ViewSwitch } from "../../components/ViewSwitch";
-import { useSurfaceMotion } from "../../theme/context";
-import { enter } from "../../theme/motion";
-import { PAGE_PAD, PageTitle, SCROLL_PAD_RIGHT } from "../../components/PageTitle";
 import { useUi } from "../../store";
+import { selectedCount, useLibrary, type LibraryFilter, type LibraryOpKind } from "../../store/library";
+import { BAD_STATES, CONTENT_LABEL, SORT_LABEL, STATE_LABEL } from "./labels";
+import { RelocateDialog } from "./RelocateDialog";
+import { RemoveDialog, type RemoveTarget } from "./RemoveDialog";
+import { ReportDialog, type Report } from "./ReportDialog";
+import { OfflineRoot, RootsDialog, type Relocating } from "./RootsDialog";
+import { WorkDrawer, type WorkActions } from "./WorkDrawer";
+import { WorkGrid } from "./WorkGrid";
 import { tr } from "../../i18n";
 
 const useStyles = makeStyles({
@@ -71,265 +69,376 @@ const useStyles = makeStyles({
   heading: { display: "flex", alignItems: "baseline", gap: "12px", whiteSpace: "nowrap" },
   tools: { marginLeft: "auto", display: "flex", alignItems: "center", gap: "8px" },
   search: { width: "clamp(120px, 16vw, 200px)" },
-  iconGroup: { display: "flex", gap: "2px" },
+  iconGroup: { display: "flex", alignItems: "center", gap: "2px" },
   filterOn: {
     backgroundColor: "var(--b23-brand-soft)",
     color: "var(--b23-brand-fg)",
     ":hover": { backgroundColor: "var(--b23-brand-soft)", color: "var(--b23-brand-fg)" },
   },
-  notice: { padding: `0 ${PAGE_PAD.x}px 10px` },
-  scroll: { flex: 1, overflow: "auto", scrollbarGutter: "stable", padding: `4px ${SCROLL_PAD_RIGHT}px 24px ${PAGE_PAD.x}px` },
-  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "18px 16px" },
-  poster: { cursor: "pointer", display: "grid", gap: "6px", background: "transparent", border: "none", padding: 0, textAlign: "left", color: "inherit", fontFamily: "inherit" },
-  posterImg: { aspectRatio: "3 / 4", borderRadius: "var(--b23-r-l)", overflow: "hidden", boxShadow: "var(--b23-shadow)", position: "relative" },
-  posterTitle: { fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   muted: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
-  stateDot: { position: "absolute", top: "8px", right: "8px" },
-  table: { width: "100%", borderCollapse: "separate", borderSpacing: "0 4px", fontSize: tokens.fontSizeBase300 },
-  tr: { background: "var(--b23-card)", cursor: "pointer", ":hover": { background: "var(--b23-card-hover)" } },
-  td: { padding: "8px 10px", ":first-child": { borderRadius: "var(--b23-r-m) 0 0 var(--b23-r-m)" }, ":last-child": { borderRadius: "0 var(--b23-r-m) var(--b23-r-m) 0" } },
-  rowHead: { display: "flex", alignItems: "center", gap: "10px" },
-  thumb: { width: "30px", height: "40px", borderRadius: "var(--b23-r-s)", overflow: "hidden", flexShrink: 0 },
-  // 整行都能点；标题是按钮，键盘从这里打开
-  rowTitle: {
-    padding: 0,
-    border: "none",
-    background: "transparent",
-    color: "inherit",
-    fontFamily: "inherit",
-    fontSize: "inherit",
-    fontWeight: tokens.fontWeightSemibold,
-    textAlign: "left",
-    cursor: "pointer",
-    borderRadius: "var(--b23-r-s)",
-    ":focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: "2px" },
-  },
-  badge: { flexShrink: 0, whiteSpace: "nowrap" },
-  work: { display: "flex", gap: "16px", marginBottom: "16px" },
-  workCover: { alignSelf: "flex-start", width: "120px", aspectRatio: "3 / 4", borderRadius: "var(--b23-r-l)", overflow: "hidden", flexShrink: 0 },
-  workInfo: { flex: 1, minWidth: 0, display: "grid", gap: "6px", alignContent: "start", justifyItems: "start" },
-  workActions: { display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "6px" },
-  path: { overflowWrap: "anywhere" },
-  file: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  entry: { display: "grid", gap: "4px", padding: "10px 0", borderBottom: "1px solid var(--b23-stroke)" },
-  variant: { display: "flex", alignItems: "center", gap: "8px", fontSize: tokens.fontSizeBase200 },
+  picked: { whiteSpace: "nowrap", marginRight: "4px" },
+  notice: { padding: `0 ${PAGE_PAD.x}px 10px` },
+  op: { display: "flex", alignItems: "center", gap: "12px", padding: `0 ${PAGE_PAD.x}px 10px`, fontSize: tokens.fontSizeBase200, whiteSpace: "nowrap" },
+  body: { flex: 1, minHeight: 0 },
 });
 
-/** 条目与文件状态在界面上的四种：完整、部分、文件缺失、磁盘未接入 */
-type BadState = Exclude<ItemStatus, "complete">;
-
-const STATE_LABEL: Record<ItemStatus, string> = {
-  complete: tr`完整`,
-  partial: tr`部分下载`,
-  missing: tr`文件缺失`,
-  unreachable: tr`未接入`,
+const OP_LABEL: Record<LibraryOpKind, string> = {
+  check: tr`正在检查文件`,
+  refresh: tr`正在刷新信息`,
+  adopt: tr`正在读取文件夹`,
+  find: tr`正在查找文件`,
 };
-const FILE_STATE_LABEL: Record<FileState, string> = {
-  present: tr`存在`,
-  changed: tr`已改动`,
-  missing: tr`文件缺失`,
-  unreachable: tr`未接入`,
-  unknown: tr`未检查`,
-};
-const CONTENT_LABEL: Record<string, string> = { ugc: tr`视频`, pgc: tr`番剧`, cheese: tr`课程`, lesson: tr`课程`, audio: tr`音频` };
+// 课堂与会员购课程都写作"课程"，用同一项筛选不了两种，分开列出
+const KINDS: [ContentKind, string][] = [
+  ["ugc", CONTENT_LABEL.ugc],
+  ["pgc", CONTENT_LABEL.pgc],
+  ["cheese", CONTENT_LABEL.cheese],
+  ["lesson", tr`会员购课程`],
+  ["audio", CONTENT_LABEL.audio],
+];
+/** 超过这么多条目时，刷新前先确认：要逐个向 B 站请求 */
+const CONFIRM_REFRESH = 200;
 
-// 图标与解析页的库内状态一致
-const STATE_BADGE: Record<BadState, { color: "warning" | "informative" | "subtle"; icon?: React.ReactElement }> = {
-  missing: { color: "warning", icon: <DocumentDismiss16Regular style={{ width: 12, height: 12 }} /> },
-  unreachable: { color: "informative", icon: <PlugDisconnected16Regular style={{ width: 12, height: 12 }} /> },
-  partial: { color: "subtle" },
-};
-
-/** 状态徽标：只标不正常的，完整时不显示 */
-function StateBadge({ state, text }: { state: ItemStatus; text?: string }) {
+/** 正在进行的操作：很快结束的不显示，免得闪一下 */
+function OpBar() {
   const s = useStyles();
-  if (state === "complete") return null;
+  const op = useLibrary((x) => x.op);
+  const running = op !== null;
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!running) return;
+    const id = setTimeout(() => setShown(true), 400);
+    return () => {
+      clearTimeout(id);
+      setShown(false);
+    };
+  }, [running]);
+  if (!op || !shown) return null;
   return (
-    <Badge className={s.badge} appearance="filled" color={STATE_BADGE[state].color} icon={STATE_BADGE[state].icon} size="small" shape="rounded">
-      {text ?? STATE_LABEL[state]}
-    </Badge>
+    <div className={s.op} role="status">
+      <span>{op.total ? tr`${OP_LABEL[op.kind]} ${op.done} / ${op.total}` : OP_LABEL[op.kind]}</span>
+      <ProgressBar value={op.total ? op.done / op.total : undefined} aria-label={OP_LABEL[op.kind]} />
+      <Button size="small" disabledFocusable={!op.id || op.cancelling} onClick={() => void useLibrary.getState().cancelOp()}>
+        {op.cancelling ? tr`正在取消…` : tr`取消`}
+      </Button>
+    </div>
   );
 }
 
-function variantLabel(v: VariantView): string {
-  const p = v.profile;
-  const q = p.video_quality ? (VIDEO_QUALITY_LABEL[p.video_quality as keyof typeof VIDEO_QUALITY_LABEL] ?? p.video_quality) : undefined;
-  return [q, p.video_codec, p.audio_quality, p.container?.toUpperCase(), p.kind === "attachments_only" ? tr`仅附加内容` : undefined].filter(Boolean).join(" · ") || tr`默认`;
+function ToolButton({ label, icon, disabled, onClick }: { label: string; icon: React.ReactElement; disabled?: boolean; onClick: () => void }) {
+  return (
+    <Tooltip content={label} relationship="label">
+      <Button size="small" appearance="subtle" icon={icon} disabledFocusable={disabled} onClick={onClick} />
+    </Tooltip>
+  );
 }
 
 export function LibraryPage() {
   const s = useStyles();
-  const items = useLibrary((x) => x.items);
+  const total = useLibrary((x) => x.works.length);
+  const libraryItems = useLibrary((x) => x.libraryItems);
+  const counts = useLibrary((x) => x.counts);
   const roots = useLibrary((x) => x.roots);
+  const query = useLibrary((x) => x.query);
+  const loaded = useLibrary((x) => x.loaded);
   const loadError = useLibrary((x) => x.loadError);
-  const checking = useLibrary((x) => x.checking);
+  const op = useLibrary((x) => x.op);
+  const selection = useLibrary((x) => x.selection);
+  const { setQuery, clearSelection, selectAll } = useLibrary.getState();
+  const { view } = useUi((x) => x.libraryView);
+  const setLibraryView = useUi((x) => x.setLibraryView);
   const notify = useNotify();
-  const [view, setView] = useState<"wall" | "list">("wall");
-  const [filter, setFilter] = useState<"all" | BadState>("all");
-  const [q, setQ] = useState("");
-  // 抽屉里的条目在关闭后仍保留，离场动画期间内容不会先消失
-  const [item, setItem] = useState<LibraryListItem | null>(null);
-  const [detail, setDetail] = useState<ItemDetail | null>(null);
+  const [q, setQ] = useState(query.text ?? "");
+  const searchBox = useRef<HTMLInputElement>(null);
+  // 抽屉里的作品在关闭后仍保留，离场动画期间内容不会先消失
+  const [work, setWork] = useState<{ id: string; listed: LibraryWork | null } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [relocating, setRelocating] = useState<RootView | null>(null);
-  const surfaceMotion = useSurfaceMotion();
-  // 抽屉关闭后，焦点回到打开它的条目
-  const returnFocus = useRestoreFocusTarget();
-  useEffect(() => useLibrary.getState().init(), []);
-  const loadDetail = useCallback(
-    (id: string) =>
-      void libApi
-        .item(id)
-        .then(setDetail)
-        .catch((e: unknown) => notify.error(e, tr`读取条目详情失败`)),
-    [notify],
-  );
-  const show = useCallback(
-    (w: LibraryListItem) => {
-      setItem(w);
-      setDetail(null);
-      setDrawerOpen(true);
-    },
-    [],
-  );
-  // 列表刷新后（检查文件、查找文件等结束），打开着的详情也重读
-  const openId = drawerOpen ? item?.item_id : undefined;
+  const [rootsOpen, setRootsOpen] = useState(false);
+  const [relocating, setRelocating] = useState<Relocating | null>(null);
+  const [removing, setRemoving] = useState<RemoveTarget | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
+  // 抽屉关闭后，焦点回到打开它的作品
+  const focusTarget = useRestoreFocusTarget();
+  useEffect(() => useLibrary.getState().enter(), []);
+
+  const change = (patch: Partial<LibraryFilter>) => {
+    setQuery(patch);
+    const { flat = false, sort = "added", reverse = false } = useLibrary.getState().query;
+    setLibraryView({ flat, sort, reverse });
+  };
+  const text = q.trim() || null;
+  // 边输入边查：停顿一下再请 core 查
   useEffect(() => {
-    if (openId) loadDetail(openId);
-  }, [items, openId, loadDetail]);
-  // 海报只在进入页面时错峰进场；之后因搜索、筛选、切换视图重新出现时直接显示
-  const [entered, setEntered] = useState(false);
-  useEffect(() => {
-    const id = setTimeout(() => setEntered(true), 600);
+    if (text === (useLibrary.getState().query.text ?? null)) return;
+    const id = setTimeout(() => setQuery({ text }), 200);
     return () => clearTimeout(id);
+  }, [text, setQuery]);
+
+  const open = useCallback((w: LibraryWork) => {
+    setWork({ id: w.work_id, listed: w });
+    setDrawerOpen(true);
   }, []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+
   const searchFocus = useUi((x) => x.searchFocus);
   const setSearchFocus = useUi((x) => x.setSearchFocus);
-  // 全局搜索选中某个条目：直接打开它的详情
+  // 从全局搜索选中某部作品：打开它的详情；从设置页来：打开文件夹管理
   useEffect(() => {
+    if (searchFocus?.kind === "libraryRoots") {
+      setSearchFocus(null);
+      setRootsOpen(true);
+    }
     if (searchFocus?.kind !== "library") return;
-    const w = items.find((x) => x.item_id === searchFocus.id);
-    if (!w) return;
     setSearchFocus(null);
-    show(w);
-  }, [searchFocus, setSearchFocus, items, show]);
-  const ql = q.trim().toLowerCase();
-  const searchBox = useRef<HTMLInputElement>(null);
-  // 换了搜索词、筛选或视图就是另一份列表，从头看起
-  const scroller = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = 0;
-  }, [ql, filter, view]);
-  const shown = useMemo(() => items.filter((w) => (filter === "all" || w.status === filter) && w.title.toLowerCase().includes(ql)), [items, filter, ql]);
-  const count = (st: BadState) => items.filter((w) => w.status === st).length;
-  const offlineRoots = roots.filter((r) => r.reachable === false);
+    setWork({ id: searchFocus.id, listed: null });
+    setDrawerOpen(true);
+  }, [searchFocus, setSearchFocus]);
 
-  const run = (p: Promise<unknown>, what: string) => void p.catch((e: unknown) => notify.error(e, what));
-  const check = (scope: CheckScope = { scope: "all" }) => run(useLibrary.getState().check(scope), tr`检查文件失败`);
-  const adopt = async () => {
+  const check = useCallback(
+    (scope: CheckScope) =>
+      void useLibrary
+        .getState()
+        .check(scope)
+        .catch((e: unknown) => notify.error(e, tr`检查文件失败`)),
+    [notify],
+  );
+  const refresh = useCallback(
+    async (scope: CheckScope) => {
+      const n = scope.scope === "items" ? scope.item_ids.length : useLibrary.getState().libraryItems;
+      if (
+        n > CONFIRM_REFRESH &&
+        !(await ask(tr`将为 ${n} 个条目重新获取标题、封面、简介等信息。为了不触发风控，会间隔一段时间请求一次，可能要很久；随时可以取消，已经更新的保留。`, {
+          title: tr`刷新信息`,
+          okLabel: tr`开始`,
+          cancelLabel: tr`取消`,
+        }))
+      )
+        return;
+      try {
+        const r = await useLibrary.getState().refresh(scope);
+        if (r.failed || r.stopped || r.cancelled || r.files_skipped.length || r.files_failed.length) setReport({ kind: "refresh", r });
+        else notify.info(tr`已更新 ${r.refreshed} 个条目的信息`, undefined, "success");
+      } catch (e) {
+        notify.error(e, tr`刷新信息失败`);
+      }
+    },
+    [notify],
+  );
+  const findMoved = useCallback(
+    async (scope: CheckScope) => {
+      const dir = await pickDirectory(tr`在哪个文件夹里查找移走的文件？`);
+      if (!dir) return;
+      try {
+        const r = await useLibrary.getState().findMoved(scope, dir);
+        notify.info(tr`找到 ${r.found.length} 个文件`, r.still_missing ? tr`还有 ${r.still_missing} 个没有找到` : undefined, r.still_missing ? "warning" : "success");
+      } catch (e) {
+        notify.error(e, tr`查找文件失败`);
+      }
+    },
+    [notify],
+  );
+  const adopt = useCallback(async () => {
     const dir = await pickDirectory(tr`选择已有下载所在的文件夹`);
     if (!dir) return;
-    run(
-      useLibrary
-        .getState()
-        .adopt(dir)
-        .then(() => notify.info(tr`已收编文件夹里的下载`, dir, "success")),
-      tr`收编文件夹失败`,
-    );
-  };
-  const findMoved = async (w: LibraryListItem) => {
-    const dir = await pickDirectory(tr`在哪个文件夹里查找移走的文件？`);
-    if (dir) run(useLibrary.getState().findMoved({ scope: "items", item_ids: [w.item_id] }, dir), tr`查找文件失败`);
-  };
-  const reveal = (target: RevealTarget) => run(libApi.reveal(target), tr`无法打开所在文件夹`);
-  const removeRecord = async (w: LibraryListItem) => {
-    const ok = await ask(tr`从媒体库中移除“${w.title}”的记录？已下载的文件会保留。`, { title: tr`移除记录`, kind: "warning", okLabel: tr`移除`, cancelLabel: tr`取消` });
-    if (!ok) return;
-    run(
-      libApi.removeRecords([w.item_id], "none").then(() => {
-        setDrawerOpen(false);
-        return useLibrary.getState().reload();
-      }),
-      tr`移除记录失败`,
-    );
-  };
-  const checkIcon = <ArrowSync20Regular className={checking ? "b23-spin" : undefined} />;
+    setRootsOpen(false);
+    try {
+      setReport({ kind: "adopt", dir, r: await useLibrary.getState().adopt(dir) });
+    } catch (e) {
+      notify.error(e, tr`收编文件夹失败`);
+    }
+  }, [notify]);
+  const relocate = useCallback(
+    (rootIds: number[]) => {
+      const found = roots.filter((r) => rootIds.includes(r.root_id));
+      // 只有一个访问不了的文件夹时直接指定；有几个时到列表里选
+      if (found.length === 1) setRelocating({ root: found[0] });
+      else setRootsOpen(true);
+    },
+    [roots],
+  );
+  const actions: WorkActions = { check, refresh: (x) => void refresh(x), findMoved: (x) => void findMoved(x), remove: setRemoving, relocate };
+
+  /** 对勾选的作品里的全部条目做一件事 */
+  const onSelected = (act: (ids: MediaItemId[]) => void) =>
+    void useLibrary
+      .getState()
+      .selectedItems()
+      .then(act)
+      .catch((e: unknown) => notify.error(e, tr`操作失败`));
+
+  const picked = selectedCount(selection, total);
+  const filters = [query.status && STATE_LABEL[query.status], query.content_kind && KINDS.find(([k]) => k === query.content_kind)?.[1]].filter(Boolean) as string[];
+  const { sort = "added", reverse = false, flat = false } = query;
+  // 默认方向：时间从新到旧，文字按字典序
+  const ascending = (sort === "title" || sort === "uploader") !== reverse;
+  const narrowed = !!text || filters.length > 0;
 
   return (
     <div className={s.root}>
       <div className={s.head}>
         <div className={s.heading}>
           <PageTitle>{tr`媒体库`}</PageTitle>
-          <span className={s.muted}>
-            {tr`${items.length} 个条目 · ${roots.length} 个文件夹`}
-          </span>
+          {loaded && <span className={s.muted}>{flat ? tr`${libraryItems} 个条目` : tr`${total} 部作品 · 媒体库共 ${libraryItems} 个条目`}</span>}
         </div>
         <div className={s.tools}>
+          {picked > 0 ? (
+            <div key="picked" className={s.iconGroup}>
+              <Text size={200} className={s.picked}>
+                {tr`已选 ${picked} 项`}
+              </Text>
+              <ToolButton label={tr`全选`} icon={<SelectAllOn20Regular />} disabled={picked === total} onClick={selectAll} />
+              <ToolButton label={tr`检查所选的文件`} icon={<ArrowSync20Regular />} disabled={op !== null} onClick={() => onSelected((ids) => check({ scope: "items", item_ids: ids }))} />
+              <ToolButton label={tr`刷新所选的信息`} icon={<DocumentSync20Regular />} disabled={op !== null} onClick={() => onSelected((ids) => void refresh({ scope: "items", item_ids: ids }))} />
+              <ToolButton label={tr`移除所选…`} icon={<Delete20Regular />} onClick={() => onSelected((ids) => setRemoving({ ids, status: flat ? null : query.status }))} />
+              <ToolButton label={tr`取消选择`} icon={<Dismiss20Regular />} onClick={clearSelection} />
+            </div>
+          ) : null}
           <SearchBox
             ref={searchBox}
             size="small"
             className={s.search}
             value={q}
             onChange={(_, d) => setQ(d.value)}
-            placeholder={tr`搜索条目`}
-            aria-label={tr`搜索条目`}
+            placeholder={tr`搜索标题、UP 主`}
+            aria-label={tr`搜索媒体库`}
             dismiss={{ "aria-label": tr`清空` }}
           />
           <div className={s.iconGroup}>
-            {/* 按状态筛选：只有图标；正在筛选时按钮变为强调色，悬停提示写明当前条件 */}
-            <Menu checkedValues={{ state: [filter] }} onCheckedValueChange={(_, d) => setFilter((d.checkedItems[0] ?? "all") as typeof filter)} positioning={{ align: "end" }}>
+            {/* 筛选：只有图标；正在筛选时按钮变为强调色，悬停提示写明当前条件 */}
+            <Menu
+              checkedValues={{ status: [query.status ?? "all"], kind: [query.content_kind ?? "all"] }}
+              onCheckedValueChange={(_, d) => {
+                const v = d.checkedItems[0];
+                change(d.name === "status" ? { status: v === "all" ? null : (v as ItemStatus) } : { content_kind: v === "all" ? null : (v as ContentKind) });
+              }}
+              positioning={{ align: "end" }}
+            >
               <MenuTrigger disableButtonEnhancement>
-                <Tooltip content={filter === "all" ? tr`筛选` : tr`筛选：${STATE_LABEL[filter]}`} relationship="label">
-                  <Button size="small" appearance="subtle" className={filter === "all" ? undefined : s.filterOn} icon={<Filter20Regular />} />
+                <Tooltip content={filters.length ? tr`筛选：${filters.join(tr`、`)}` : tr`筛选`} relationship="label">
+                  <Button size="small" appearance="subtle" className={mergeClasses(filters.length > 0 && s.filterOn)} icon={<Filter20Regular />} />
                 </Tooltip>
               </MenuTrigger>
               <MenuPopover>
                 <MenuList>
-                  <MenuItemRadio name="state" value="all" secondaryContent={items.length}>
-                    {tr`全部`}
-                  </MenuItemRadio>
-                  {(["partial", "missing", "unreachable"] as const).map((st) => (
-                    <MenuItemRadio key={st} name="state" value={st} secondaryContent={count(st)}>
-                      {STATE_LABEL[st]}
+                  <MenuGroup>
+                    <MenuGroupHeader>{tr`状态`}</MenuGroupHeader>
+                    <MenuItemRadio name="status" value="all" secondaryContent={counts.all}>
+                      {tr`全部`}
                     </MenuItemRadio>
-                  ))}
+                    {(["complete", ...BAD_STATES] as const).map((st) => (
+                      <MenuItemRadio key={st} name="status" value={st} secondaryContent={counts[st]}>
+                        {STATE_LABEL[st]}
+                      </MenuItemRadio>
+                    ))}
+                  </MenuGroup>
+                  <MenuDivider />
+                  <MenuGroup>
+                    <MenuGroupHeader>{tr`内容类型`}</MenuGroupHeader>
+                    <MenuItemRadio name="kind" value="all">
+                      {tr`全部`}
+                    </MenuItemRadio>
+                    {KINDS.map(([k, label]) => (
+                      <MenuItemRadio key={k} name="kind" value={k}>
+                        {label}
+                      </MenuItemRadio>
+                    ))}
+                  </MenuGroup>
                 </MenuList>
               </MenuPopover>
             </Menu>
-            <Tooltip content={checking ? tr`正在检查文件…` : tr`检查文件`} relationship="label">
-              <Button size="small" appearance="subtle" icon={checkIcon} aria-busy={checking} onClick={() => check()} />
-            </Tooltip>
+            <Menu
+              checkedValues={{ sort: [sort], dir: [ascending ? "asc" : "desc"], group: [flat ? "none" : "work"] }}
+              onCheckedValueChange={(_, d) => {
+                const v = d.checkedItems[0];
+                if (d.name === "group") change({ flat: v === "none" });
+                else if (d.name === "sort") change({ sort: v as WorkSort, reverse: false });
+                else change({ reverse: (v === "asc") !== (sort === "title" || sort === "uploader") });
+              }}
+              positioning={{ align: "end" }}
+            >
+              <MenuTrigger disableButtonEnhancement>
+                <Tooltip content={tr`排序：${SORT_LABEL[sort]}，${ascending ? tr`升序` : tr`降序`}`} relationship="label">
+                  <Button size="small" appearance="subtle" icon={ascending ? <ArrowSortUp20Regular /> : <ArrowSortDown20Regular />} />
+                </Tooltip>
+              </MenuTrigger>
+              <MenuPopover>
+                <MenuList>
+                  <MenuGroup>
+                    <MenuGroupHeader>{tr`显示`}</MenuGroupHeader>
+                    <MenuItemRadio name="group" value="work" subText={tr`番剧、合集、多P视频、课程各成一项`}>
+                      {tr`按作品`}
+                    </MenuItemRadio>
+                    <MenuItemRadio name="group" value="none" subText={tr`每一集、每个分P各成一项`}>
+                      {tr`按单个条目`}
+                    </MenuItemRadio>
+                  </MenuGroup>
+                  <MenuDivider />
+                  <MenuGroup>
+                    <MenuGroupHeader>{tr`排序依据`}</MenuGroupHeader>
+                    {(Object.keys(SORT_LABEL) as WorkSort[]).map((k) => (
+                      <MenuItemRadio key={k} name="sort" value={k}>
+                        {SORT_LABEL[k]}
+                      </MenuItemRadio>
+                    ))}
+                  </MenuGroup>
+                  <MenuDivider />
+                  <MenuItemRadio name="dir" value="desc">
+                    {tr`降序`}
+                  </MenuItemRadio>
+                  <MenuItemRadio name="dir" value="asc">
+                    {tr`升序`}
+                  </MenuItemRadio>
+                </MenuList>
+              </MenuPopover>
+            </Menu>
+            <Menu positioning={{ align: "end" }}>
+              <MenuTrigger disableButtonEnhancement>
+                <Tooltip content={tr`更多`} relationship="label">
+                  <Button size="small" appearance="subtle" icon={<MoreHorizontal20Regular />} />
+                </Tooltip>
+              </MenuTrigger>
+              <MenuPopover>
+                <MenuList>
+                  <MenuItem icon={<ArrowSync20Regular />} disabled={op !== null || !libraryItems} subText={tr`文件还在不在、有没有改动`} onClick={() => check({ scope: "all" })}>
+                    {tr`检查全部文件`}
+                  </MenuItem>
+                  <MenuItem icon={<DocumentSync20Regular />} disabled={op !== null || !libraryItems} subText={tr`从 B 站重新获取标题、封面、简介`} onClick={() => void refresh({ scope: "all" })}>
+                    {tr`刷新全部信息`}
+                  </MenuItem>
+                  <MenuItem icon={<SelectAllOn20Regular />} disabled={!total} onClick={selectAll}>
+                    {tr`全选`}
+                  </MenuItem>
+                  <MenuDivider />
+                  <MenuItem icon={<Folder20Regular />} onClick={() => setRootsOpen(true)}>
+                    {tr`媒体库文件夹…`}
+                  </MenuItem>
+                </MenuList>
+              </MenuPopover>
+            </Menu>
           </div>
           <ViewSwitch
             value={view}
-            onChange={setView}
+            onChange={(v) => setLibraryView({ view: v })}
             options={[
               { value: "wall", label: tr`海报墙`, icon: <Grid20Regular /> },
               { value: "list", label: tr`列表`, icon: <TextBulletListTree20Regular /> },
             ]}
           />
           <Tooltip content={tr`把一个文件夹里已有的下载收编进媒体库`} relationship="description">
-            <Button size="small" appearance="primary" icon={<Add20Regular />} onClick={() => void adopt()}>
+            <Button size="small" appearance="primary" icon={<Add20Regular />} disabledFocusable={op !== null} onClick={() => void adopt()}>
               {tr`添加文件夹`}
             </Button>
           </Tooltip>
         </div>
       </div>
-      {offlineRoots.map((r) => (
-        <div key={r.root_id} className={s.notice}>
-          <MessageBar intent="warning">
-            <MessageBarBody>
-              <MessageBarTitle>{r.label ?? r.path}</MessageBarTitle>
-              {tr`未找到，请检查磁盘是否接入，或重新指定位置。`}
-            </MessageBarBody>
-            <MessageBarActions>
-              <Button size="small" icon={<ArrowRouting20Regular />} onClick={() => setRelocating(r)}>
-                {tr`重新指定位置`}
-              </Button>
-            </MessageBarActions>
-          </MessageBar>
-        </div>
-      ))}
+      <OpBar />
+      {roots
+        .filter((r) => r.reachable === false)
+        .map((r) => (
+          <div key={r.root_id} className={s.notice}>
+            <OfflineRoot root={r} onRelocate={setRelocating} />
+          </div>
+        ))}
       {loadError ? (
         <div className={s.notice}>
           <MessageBar intent="error">
@@ -342,202 +451,65 @@ export function LibraryPage() {
           </MessageBar>
         </div>
       ) : null}
-      <div ref={scroller} className={s.scroll}>
-        {shown.length === 0 ? (
-          ql || filter !== "all" ? (
-            <EmptyHint
-              icon={<Search24Regular />}
-              text={tr`没有找到匹配的条目`}
-              action={
-                <Button
-                  onClick={() => {
-                    setQ("");
-                    setFilter("all");
-                    // 这个按钮随提示一起消失，焦点放到搜索框上
-                    searchBox.current?.focus();
-                  }}
-                >
-                  {tr`清除搜索和筛选`}
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyHint
-              icon={<Library24Regular />}
-              text={tr`媒体库还是空的：下载完成的内容会登记在这里`}
-              action={
-                <Button appearance="primary" icon={<Add20Regular />} onClick={() => void adopt()}>
-                  {tr`添加已有的下载`}
-                </Button>
-              }
-            />
-          )
-        ) : view === "wall" ? (
-          <div className={s.grid}>
-            {shown.map((w, i) => (
-              <motion.button
-                key={w.item_id}
-                className={s.poster}
-                onClick={() => show(w)}
-                {...returnFocus}
-                initial={entered ? false : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0, transition: { ...enter, delay: entered ? 0 : Math.min(i, 16) * 0.02 } }}
-                whileHover={{ y: -4 }}
+      <div className={s.body}>
+        {total > 0 ? (
+          <WorkGrid view={view} onOpen={open} focusTarget={focusTarget} />
+        ) : !loaded ? null : narrowed ? (
+          <EmptyHint
+            icon={<Search24Regular />}
+            text={tr`没有找到匹配的作品`}
+            action={
+              <Button
+                onClick={() => {
+                  setQ("");
+                  change({ text: null, status: null, content_kind: null });
+                  // 这个按钮随提示一起消失，焦点放到搜索框上
+                  searchBox.current?.focus();
+                }}
               >
-                <div className={s.posterImg}>
-                  {/* L1 没有封面（L2 的海报在 P6） */}
-                  <Cover ratio="poster" dim={w.status === "unreachable"} />
-                  <span className={s.stateDot}>
-                    <StateBadge state={w.status} />
-                  </span>
-                </div>
-                <div className={s.posterTitle} title={w.title}>
-                  {w.title}
-                </div>
-                <div className={s.muted}>{[CONTENT_LABEL[w.content_kind], w.variant_count > 1 && tr`${w.variant_count} 个版本`, fmtWhen(w.first_added_at_ms)].filter(Boolean).join(" · ")}</div>
-              </motion.button>
-            ))}
-          </div>
+                {tr`清除搜索和筛选`}
+              </Button>
+            }
+          />
         ) : (
-          <table className={s.table}>
-            <thead>
-              <tr className={s.muted} style={{ textAlign: "left" }}>
-                <th scope="col" className={s.td}>
-                  {tr`条目`}
-                </th>
-                <th scope="col" className={s.td}>
-                  {tr`类型`}
-                </th>
-                <th scope="col" className={s.td}>
-                  {tr`版本`}
-                </th>
-                <th scope="col" className={s.td}>
-                  {tr`加入时间`}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((w) => (
-                <tr key={w.item_id} className={s.tr} onClick={() => show(w)}>
-                  <td className={s.td}>
-                    <span className={s.rowHead}>
-                      <span className={s.thumb}>
-                        <Cover ratio="poster" dim={w.status === "unreachable"} />
-                      </span>
-                      <button
-                        type="button"
-                        className={s.rowTitle}
-                        {...returnFocus}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          show(w);
-                        }}
-                      >
-                        {w.title}
-                      </button>
-                      <StateBadge state={w.status} />
-                    </span>
-                  </td>
-                  <td className={s.td}>{CONTENT_LABEL[w.content_kind]}</td>
-                  <td className={s.td}>{w.variant_count}</td>
-                  <td className={s.td}>
-                    <span className={s.muted}>{fmtTime(w.first_added_at_ms)}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <EmptyHint
+            icon={<Library24Regular />}
+            text={tr`媒体库还是空的：下载完成的内容会登记在这里`}
+            action={
+              <Button appearance="primary" icon={<Add20Regular />} disabledFocusable={op !== null} onClick={() => void adopt()}>
+                {tr`添加已有的下载`}
+              </Button>
+            }
+          />
         )}
       </div>
 
-      {relocating && <RelocateDialog root={relocating} onClose={() => setRelocating(null)} onDone={() => void useLibrary.getState().reload()} />}
-
-      <OverlayDrawer open={drawerOpen} onOpenChange={(_, d) => setDrawerOpen(d.open)} position="end" size="medium" {...surfaceMotion}>
-        {item && (
-          <>
-            <DrawerHeader>
-              <DrawerHeaderTitle action={<Button appearance="subtle" icon={<Dismiss24Regular />} onClick={() => setDrawerOpen(false)} aria-label={tr`关闭`} />}>{item.title}</DrawerHeaderTitle>
-            </DrawerHeader>
-            <DrawerBody>
-              <div className={s.work}>
-                <div className={s.workCover}>
-                  <Cover ratio="poster" dim={item.status === "unreachable"} />
-                </div>
-                <div className={s.workInfo}>
-                  <Text>
-                    {tr`${CONTENT_LABEL[item.content_kind]} · ${fmtTime(item.first_added_at_ms)} 加入`}
-                  </Text>
-                  <span className={mergeClasses(s.muted, s.path)}>{item.source_key}</span>
-                  <StateBadge state={item.status} />
-                  {/* 只给当前状态下用得上的操作 */}
-                  <div className={s.workActions}>
-                    {item.status === "unreachable" &&
-                      roots
-                        .filter((r) => detail?.variants.some((v) => v.files.some((f) => f.root_id === r.root_id)))
-                        .map((r) => (
-                          <Button key={r.root_id} size="small" icon={<ArrowRouting20Regular />} onClick={() => setRelocating(r)}>
-                            {tr`重新指定位置`}
-                          </Button>
-                        ))}
-                    <Button size="small" icon={<FolderOpen20Regular />} disabled={item.status === "unreachable"} onClick={() => reveal({ target: "item", item_id: item.item_id })}>
-                      {tr`打开文件夹`}
-                    </Button>
-                    <Button size="small" icon={checkIcon} aria-busy={checking} onClick={() => check({ scope: "items", item_ids: [item.item_id] })}>
-                      {tr`检查文件`}
-                    </Button>
-                    {item.status === "missing" && (
-                      <Button size="small" onClick={() => void findMoved(item)}>
-                        {tr`查找文件`}
-                      </Button>
-                    )}
-                    <Button size="small" appearance="subtle" icon={<Delete20Regular />} onClick={() => void removeRecord(item)}>
-                      {tr`移除记录`}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-              {!detail ? (
-                <Spinner size="tiny" label={tr`正在读取…`} labelPosition="after" style={{ marginTop: 12 }} />
-              ) : (
-                detail.variants.map((v) => (
-                  <div key={v.variant_id} className={s.entry}>
-                    <span className={s.variant}>
-                      <Badge className={s.badge} appearance="outline" color="informative" size="small" shape="rounded">
-                        {variantLabel(v)}
-                      </Badge>
-                      <StateBadge state={v.status} />
-                      <span className={s.muted}>{tr`${fmtWhen(v.completed_at_ms)} 完成`}</span>
-                    </span>
-                    {v.files.map((f) => (
-                      <div key={f.file_id} className={s.variant}>
-                        {f.state !== "present" && (
-                          <Badge className={s.badge} appearance="tint" color={f.state === "missing" ? "warning" : "subtle"} size="small" shape="rounded">
-                            {FILE_STATE_LABEL[f.state]}
-                          </Badge>
-                        )}
-                        <span className={mergeClasses(s.muted, s.badge)}>{fmtBytes(f.size)}</span>
-                        <span className={mergeClasses(s.muted, s.file)} title={f.path}>
-                          {f.rel_path}
-                        </span>
-                        {f.state === "present" && (
-                          <Tooltip content={tr`在文件夹中显示`} relationship="label">
-                            <Button size="small" appearance="subtle" icon={<FolderOpen20Regular />} onClick={() => reveal({ target: "file", file_id: f.file_id })} />
-                          </Tooltip>
-                        )}
-                        {f.state === "changed" && (
-                          <Button size="small" appearance="subtle" onClick={() => run(libApi.acceptChanged([f.file_id]).then(() => loadDetail(item.item_id)), tr`操作失败`)}>
-                            {tr`接受改动`}
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ))
-              )}
-            </DrawerBody>
-          </>
-        )}
-      </OverlayDrawer>
+      <WorkDrawer
+        work={work?.listed ?? null}
+        workId={work?.id ?? null}
+        open={drawerOpen}
+        onClose={closeDrawer}
+        onUploader={(name) => {
+          closeDrawer();
+          setQ(name);
+        }}
+        actions={actions}
+      />
+      {rootsOpen && <RootsDialog onClose={() => setRootsOpen(false)} onRelocate={setRelocating} onCheck={check} onAdopt={() => void adopt()} />}
+      {relocating && (
+        <RelocateDialog root={relocating.root} initial={relocating.report} onClose={() => setRelocating(null)} onDone={() => void useLibrary.getState().reload()} />
+      )}
+      {removing && (
+        <RemoveDialog
+          target={removing}
+          onClose={() => setRemoving(null)}
+          onDone={() => {
+            clearSelection();
+            void useLibrary.getState().reload();
+          }}
+        />
+      )}
+      {report && <ReportDialog report={report} onClose={() => setReport(null)} />}
     </div>
   );
 }

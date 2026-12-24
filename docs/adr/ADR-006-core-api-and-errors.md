@@ -396,3 +396,24 @@ CoreError {
 3. **合并**：收件箱中已有同一个 `group_key` 的通知时合并成一条，ID 不变、`count` 加一。
 4. **移除**：新增事件 `notice.dismissed`（状态迁移类，负载 `{"notice_ids": […]}`）。用户关闭与 core 撤回都发这个事件；风控暂停解除时撤回 `RISK_412`。
 5. **环境检查** `App::check_environment`：检查 FFmpeg 与默认保存位置，有问题时发 `error` 级的 sticky 通知，恢复后撤回；结果没有变化时不重复通知。由长期运行的宿主（GUI）启动后调用，之后 `config.set / reset` 改到相关的键时自动再查对应的一项。CLI 不调用，行为不变。
+
+## P6 落地的细节（2026-12-23，媒体库 L2）
+
+> 本节不改动上文已接受的结论；以本节与对应源码为准。行为见草案 03 文末"P6 补全的部分"。
+
+1. **按作品查询**：`library.works`（分组、搜索、筛选、排序、分页都在 core）、`library.work`（一部作品的条目与共用文件）、`library.select`（把选中的作品或整个查询换成条目 ID，批量操作之前用）。`work_id` 是组的键；不属于任何组的条目，`work_id` 就是条目 ID。
+2. **元数据**：`library.refresh`（长操作，结果 `RefreshReport`：已更新、重写与跳过的文件、没有取到的条目及原因、提前停止的原因）。来源经 `MetadataProvider`（`crates/library/src/metadata.rs`）接入，B 站是第一个实现。遇到 `RISK_*` 立即停止，连续 3 次连不上网络也停止，已完成的保留。
+3. **媒体信息**：`library.media_info`（有缓存时不重读）。读取经 `MediaProbe` 接入；单个文件的错误放在它自己的 `error` 里，没有 ffprobe 时为 `MEDIA_FFMPEG_MISSING`，其他文件照常返回。
+4. **文件夹**：`library.check_roots`（只看是否接入，变化由事件发出）、`library.remove_root`（只能移除没有文件记录的）。`RootView` 增加 `moved_to`（换盘符后的位置）。
+5. **收编**：`AdoptReport` 增加 `damaged`（可能损坏的文件）与 `cancelled`；`library.adopt` 可以取消，已经读完的照常登记。
+6. **任务**：`task.keep_streams`，合并失败的任务直接保留已下载的视频和音频。
+7. **配置**：`library.watch`（默认 `true`）、`library.background_check`（默认 `false`），只由长期运行的宿主（GUI）执行，CLI 不启用。
+8. **事件**：没有新增种类。监听与后台检查的结果照常以 `library.item_changed`、`library.file_state_changed`、`library.root_reachability_changed` 发出，`operation_id` 为空。
+
+### P6 审查后修复（2026-12-24）
+
+1. **移除时核对文件**：`library.remove_records` 带文件一起移除时，先检查文件夹是否接入、文件是否还是登记的那一个。不能删的条目连同记录一起保留，记在 `RemoveReport.failed`：没有接入，或者那个位置现在是另一块盘，为 `LIB_ROOT_UNREACHABLE`；内容不一致为新增的 `LIB_FILE_CHANGED`（`context.path`，退出码 1）。已经不在库中的条目也记在 `failed`（`LIB_NOT_FOUND`），不再让整个调用失败。
+2. **新增用例**：`library.remove_preview`（作品数、条目数、文件数、其中完好的文件数，不碰磁盘）、`library.still_listed`（一组作品中哪些还符合查询条件，用来核对勾选）。`library.select` 跳过已经不在库中的作品。
+3. **刷新元数据**：`RefreshReport` 增加 `files_failed`（没能写入的 NFO、JSON）；单个文件写不进去时继续，磁盘已满时停下，`stopped` 为 `DL_DISK_FULL`。风控暂停期间只有刷新的第一个请求照常发出、成功后解除暂停；之后每次请求前都检查，已暂停就停下，`stopped` 为 `RISK_412`。
+4. **`task.keep_streams` 不查重**：不会跳过、询问，也不覆盖已有的版本。
+5. **CLI**：`task resume / retry / keep-streams` 只输出一个 JSON 文档，被拒绝的任务在 `rejected` 中。

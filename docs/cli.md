@@ -173,8 +173,9 @@ bili23 download <合集链接> --select all -j 3
 | `task list [--state <S>]… [--limit N] [--after <游标>]` | 列出任务：ID、状态、创建日期、进度或大小、标题；路径见 `task get`。上一个 `bili23` 被强行结束（没有经过 Ctrl-C 的落盘）时，残留的"下载中"等状态显示为 `queued（中断）`，用 `task run` 续传（状态：`queued`、`downloading`、`awaiting_decision`、`completed`、`completed_with_warnings`、`failed`、`skipped`、`paused`、`cancelled` 等） |
 | `task get <ID>` | 一个任务的详情（含最终路径、失败原因、跳过原因、待回答的问题） |
 | `task run [-j N]` | 运行库中全部排队的任务直到结束；同时解除风控暂停。`-j` 同 `download` |
-| `task resume <ID…> \| --all` | 继续已暂停的任务，并在前台运行到结束 |
+| `task resume <ID…> \| --all` | 继续已暂停的任务，并在前台运行到结束。`resume`、`retry`、`keep-streams` 中被拒绝的任务写在同一份结果的 `rejected` 里（只在有拒绝时出现），退出码按失败算：全部被拒绝为 1，部分被拒绝一般为 6 |
 | `task retry <ID…> \| --all` | 重试失败的任务，并在前台运行到结束 |
+| `task keep-streams <ID…> \| --all` | 合并失败的任务不再合并：把已下载的视频流、音频流原样放到保存位置并登记到媒体库，不运行 FFmpeg、不重新下载（会重新取一次播放地址）。文件里没有来源标签，也没有嵌入封面、章节等。不是合并失败的任务会被拒绝；`--all` 只选合并失败的。不再查重：库里已有别的版本时照样保留，也不覆盖它 |
 | `task pause / cancel <ID…> \| --all` | 暂停 / 取消（只改状态） |
 | `task remove <ID…> \| --all` | 删除任务记录，**不删除任何文件** |
 | `task resolve <ID…> \| --all --choice <A>` | 回答查重问题：`skip` / `keep_both` / `replace`（按各任务的情形换成具体动作，同 `--on-exists`；也接受 `download_anyway` / `new_variant` / `overwrite`）；回答后用 `task run` 运行 |
@@ -210,6 +211,7 @@ bili23 download <合集链接> --select all -j 3
 | `extras.danmaku_style.*`、`extras.subtitle_style.*` | ASS 弹幕、字幕（包括嵌入的）的样式：字体、字号、描边、颜色、画面大小等，全部键见 `config schema` |
 | `network.proxy.mode` / `network.proxy.url` | `system` / `disabled` / `manual`；manual 时先设 url 再设 mode |
 | `library.dedup.same_variant` / `other_variant` / `missing` / `unreachable` | 查重的默认策略 |
+| `library.watch` / `library.background_check` | 监听本地磁盘上的媒体库文件夹（默认开）、空闲时后台检查全部文件（默认关）。只在图形界面运行时有效，命令行不监听、不做后台检查 |
 
 改了 `network.*` 等少数键要重启才生效，输出中会提示。
 
@@ -222,7 +224,11 @@ bili23 download <合集链接> --select all -j 3
 | `library lookup <来源键…>` | 库内状态：`complete` / `partial` / `missing` / `unreachable` / 不在库中 |
 | `library item <条目 ID 或来源键>` | 条目详情：各版本与文件、文件状态 |
 | `library list [--limit N] [--after <游标>]` | 条目列表：ID、状态、首次登记日期、版本数、标题 |
-| `library roots` | 根目录（下载时的输出目录会自动登记为根目录） |
+| `library remove-root <根目录 ID>` | 移除没有文件记录的根目录，不删除磁盘上的文件夹 |
+| `library works [--search <文字>] [--kind …] [--status …] [--sort added\|title\|uploader\|pubtime] [--reverse] [--offset N] [--limit N]` | 按作品列出：番剧的一季、合集、多P稿件、课程各为一项，其余条目单独成项 |
+| `library refresh [--root <ID> \| --item <ID>… \| --work <作品 ID>…]` | 刷新元数据（标题、封面、简介、UP 主、分组），默认全部。同一稿件、同一季只请求一次；触发风控、连不上网络或磁盘已满时停下（退出码 1），已经更新的保留；某个文件写不进去时继续其余的，最后列出（退出码 1）。磁盘上只重写本程序写出、之后没有改过的 NFO 与 JSON，跳过的会列出；不改视频和文件名，不新增文件。取不到的条目保留原有信息 |
+| `library probe <条目 ID 或来源键>` | 主文件的分辨率、编码、动态范围、帧率、码率、音轨、时长；内容不完整的标为可能损坏。需要 ffprobe（随包提供），找不到时退出码 7 |
+| `library roots` | 根目录（下载时的输出目录会自动登记为根目录）。检查过后访问不了、而它所在的磁盘接在别的盘符时，提示现在的位置与更新命令；不自动更新 |
 | `library check [--root <ID> \| --item <ID>…] [--force]` | 检查文件是否还在、能否访问 |
 | `library verify [--root … \| --item …]` | 完整校验（读全部内容，较慢） |
 | `library relocate <根目录 ID> <新位置> [--yes] [--force]` | 整个根目录搬家后重新指定；先抽样验证，非交互时要 `--yes` |
@@ -230,9 +236,9 @@ bili23 download <合集链接> --select all -j 3
 | `library rename-root <根目录 ID> [名字]` | 给根目录起名 |
 | `library find-moved <目录> [范围]` | 在目录中找回移动过的文件 |
 | `library accept-changed <文件 ID…>` | 接受"已变更"文件的新内容 |
-| `library remove <条目 ID…> [--files none\|trash\|permanent] [--yes]` | 删除记录；默认只删记录，`trash` 移入回收站，`permanent` 要 `--yes` |
+| `library remove <条目 ID…> [--files none\|trash\|permanent] [--yes]` | 删除记录；默认只删记录，`trash` 移入回收站，`permanent` 要 `--yes`。连同文件一起删时先核对：所在的文件夹没有接入、那个盘符现在是另一块盘，或者文件与登记时不一致，都不删文件，也保留记录，并写出原因（退出码 1）；确认是同一个文件后先 `library accept-changed` |
 | `library reveal --item <ID> \| --file <ID>` | 在资源管理器中显示 |
-| `library adopt <目录>` | 接管目录中已有的文件（只读扫描，不改动文件）：按同名的 JSON 元数据 / NFO 识别（3.x 写的 SourceKey、2.x 的 JSON 元数据、NFO 的 bvid 加弹幕 XML 的 cid），识别不了的计数报告 |
+| `library adopt <目录>` | 接管目录中已有的文件（只读扫描，不改动文件）：按同名的 JSON 元数据 / NFO 识别（3.x 写的 SourceKey、2.x 的 JSON 元数据、NFO 的 bvid 加弹幕 XML 的 cid）；没有附加文件的 3.x 产物按视频里记的来源键识别。画质与编码由文件内容推断，1080P 与 1080P 高码率分不出，记为 1080P。报告新登记、已在库中、没有认出、分P未确定的数量与可能损坏的文件 |
 
 ### 3.7 诊断与其他
 
@@ -273,7 +279,7 @@ bili23 download <合集链接> --select all -j 3
 | 4 | 需要登录 / 非交互时的扫码登录 |
 | 5 | 被风控拦截（412 等） |
 | 6 | 一批任务中部分失败 |
-| 7 | 找不到 FFmpeg（建任务之前检查），或后处理（FFmpeg）失败 |
+| 7 | 找不到 FFmpeg 或 ffprobe（建任务之前、`library probe` 时检查），或后处理（FFmpeg）失败 |
 | 8 | 资源不可用（下架、地区限制、付费、大会员专享） |
 | 9 | 库中已有、已跳过，且没有给 `--on-exists` |
 | 130 | 被中断（Ctrl-C） |

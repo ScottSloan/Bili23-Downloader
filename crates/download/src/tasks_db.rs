@@ -519,6 +519,25 @@ impl TaskStore {
             .await
     }
 
+    /// 替换任务参数（"不合并，直接保留"在重试前修改；其余时候参数建任务后不变）。
+    ///
+    /// # Errors
+    ///
+    /// 写入失败时为 `IO_DATABASE`。
+    pub async fn set_spec(&self, id: TaskId, spec: &Value) -> Result<(), CoreError> {
+        let spec = spec.to_string();
+        self.db
+            .write(move |conn| {
+                conn.execute(
+                    "UPDATE tasks SET spec = ?2 WHERE task_id = ?1",
+                    rusqlite::params![id.to_string(), spec],
+                )
+                .map(|_| ())
+                .map_err(|e| db_err(DB_NAME, &e))
+            })
+            .await
+    }
+
     /// 标记已登记到媒体库。
     ///
     /// # Errors

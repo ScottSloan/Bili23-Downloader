@@ -2,8 +2,9 @@
 
 use bili23_app::{App, Filter};
 use bili23_domain::{
-    CheckScope, CoreError, ErrorCode, EventKind, LibraryListQuery, MediaItemId, OperationId,
-    RemoveFiles, RevealTarget,
+    AdoptReport, CheckScope, ContentKind, CoreError, ErrorCode, EventKind, FileView, ItemStatus,
+    LibraryListQuery, LibraryWorksQuery, MediaInfo, MediaItemId, OperationId, RefreshReport,
+    RemoveFiles, RevealTarget, WorkSelection, WorkSort,
 };
 use serde_json::{Value, json};
 
@@ -72,6 +73,115 @@ fn show(ctx: &Ctx, v: &Value) {
     ctx.result(v, |c| {
         c.out(&serde_json::to_string_pretty(v).unwrap_or_default());
     });
+}
+
+fn adopted(c: &Ctx, r: &AdoptReport) {
+    c.out(&t!(
+        c.lang,
+        "新登记 {0} 组，已在库中 {1} 组，没有认出 {2} 组",
+        r.registered,
+        r.already_known,
+        r.unrecognized
+    ));
+    if r.part_unresolved > 0 {
+        c.out(&t!(
+            c.lang,
+            "其中 {0} 组只认出稿件，不确定是哪个分P",
+            r.part_unresolved
+        ));
+    }
+    if r.cancelled {
+        c.note(t!(c.lang, "已取消，其余的没有处理"));
+    }
+    if !r.damaged.is_empty() {
+        c.note(t!(c.lang, "以下文件可能损坏："));
+        for p in &r.damaged {
+            c.note(&format!("  {p}"));
+        }
+    }
+}
+
+fn refreshed(c: &Ctx, r: &RefreshReport) {
+    c.out(&t!(
+        c.lang,
+        "共 {0} 个条目，已更新 {1} 个，没有成功 {2} 个；重写 {3} 个 NFO 或 JSON 文件",
+        r.total,
+        r.refreshed,
+        r.failed,
+        r.files_written
+    ));
+    for p in &r.problems {
+        c.note(&format!(
+            "  {}",
+            t!(c.lang, "{0}：{1}", p.title, msg::message(c.lang, &p.error))
+        ));
+    }
+    if !r.files_failed.is_empty() {
+        c.note(t!(c.lang, "以下文件没能写入："));
+        for e in &r.files_failed {
+            c.note(&format!("  {}", msg::message(c.lang, e)));
+        }
+    }
+    if !r.files_skipped.is_empty() {
+        c.note(t!(c.lang, "以下文件被改过或不是本程序写的，没有改动："));
+        for p in &r.files_skipped {
+            c.note(&format!("  {p}"));
+        }
+    }
+    if let Some(e) = &r.stopped {
+        c.note(&t!(
+            c.lang,
+            "提前停止：{0}。已经更新的保留",
+            msg::message(c.lang, e)
+        ));
+    }
+    if r.cancelled {
+        c.note(t!(c.lang, "已取消，其余的没有处理"));
+    }
+}
+
+/// 路径写成命令行参数：加引号，但不能以反斜杠结尾——`"F:\"` 中的 `\"` 会被当成引号字符。
+/// 盘符根目录去掉反斜杠就变成"这个盘的当前目录"了，所以不加引号。
+fn path_arg(p: &str) -> String {
+    let b = p.as_bytes();
+    if b.len() == 3 && b[1] == b':' && b[2] == b'\\' {
+        return p.to_owned();
+    }
+    format!("\"{}\"", p.trim_end_matches('\\'))
+}
+
+fn media_info(c: &Ctx, i: &MediaInfo) {
+    if i.damaged {
+        c.out(&format!("  {}", t!(c.lang, "文件可能损坏")));
+    }
+    for v in &i.video {
+        c.out(&format!(
+            "  {} {}  {}×{}  {} fps  {}  {} kbps",
+            v.codec,
+            v.profile,
+            v.width,
+            v.height,
+            v.frame_rate,
+            v.dynamic_range.as_str(),
+            v.bit_rate / 1000
+        ));
+    }
+    for a in &i.audio {
+        c.out(&format!(
+            "  {}{}  {} Hz  {}  {} kbps",
+            a.codec,
+            if a.atmos { " Atmos" } else { "" },
+            a.sample_rate,
+            t!(c.lang, "{0} 声道", a.channels),
+            a.bit_rate / 1000
+        ));
+    }
+    if i.duration_ms > 0 {
+        c.out(&format!(
+            "  {}",
+            t!(c.lang, "时长 {0} 秒", i.duration_ms / 1000)
+        ));
+    }
 }
 
 #[allow(clippy::too_many_lines)] // 每个子命令一段，按草案 03 §10 的顺序排列
@@ -143,6 +253,100 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                 }
             });
         }
+        LibraryCmd::Works {
+            search,
+            kind,
+            status,
+            sort,
+            reverse,
+            offset,
+            limit,
+        } => {
+            let p = app
+                .library_works(LibraryWorksQuery {
+                    text: search,
+                    content_kind: kind.as_deref().and_then(ContentKind::from_code),
+                    status: status.as_deref().and_then(ItemStatus::from_code),
+                    sort: WorkSort::from_code(&sort).unwrap_or(WorkSort::Added),
+                    reverse,
+                    offset,
+                    limit: limit.clamp(1, 1000),
+                    ..LibraryWorksQuery::default()
+                })
+                .await?;
+            ctx.result(&p, |c| {
+                for w in &p.works {
+                    c.out(&format!(
+                        "{}  {:<11}  {}  {}{}",
+                        w.work_id,
+                        w.status.as_str(),
+                        t!(c.lang, "{0} 个条目", w.item_count),
+                        w.title,
+                        if w.uploader.is_empty() {
+                            String::new()
+                        } else {
+                            format!("  {}", w.uploader)
+                        }
+                    ));
+                }
+                let shown = offset + u32::try_from(p.works.len()).unwrap_or(u32::MAX);
+                if shown < p.total {
+                    c.note(&t!(
+                        c.lang,
+                        "共 {0} 项，继续列出：--offset {1}",
+                        p.total,
+                        shown
+                    ));
+                }
+            });
+        }
+        LibraryCmd::Refresh { scope: s, work } => {
+            let sc = if work.is_empty() {
+                scope(&s)?
+            } else {
+                // 批量选择会跳过不存在的作品；这里是用户写出来的 ID，写错了要告诉用户
+                for w in &work {
+                    app.library_work(w).await?;
+                }
+                CheckScope::Items {
+                    item_ids: app
+                        .library_select(WorkSelection::Works { work_ids: work })
+                        .await?,
+                }
+            };
+            let v = wait_op(ctx, &app, || app.library_refresh(sc)).await?;
+            let r: RefreshReport = serde_json::from_value(v.clone()).unwrap_or_default();
+            ctx.result(&v, |c| refreshed(c, &r));
+            if r.stopped.is_some() || !r.files_failed.is_empty() {
+                return Ok(exit::ERROR);
+            }
+        }
+        LibraryCmd::Probe { id } => {
+            let d = app.library_item(&id).await?;
+            let files: Vec<&FileView> = d
+                .variants
+                .iter()
+                .flat_map(|v| &v.files)
+                .filter(|f| f.role.is_main())
+                .collect();
+            let r = app
+                .library_media_info(files.iter().map(|f| f.file_id).collect())
+                .await?;
+            ctx.result(&r, |c| {
+                for (f, e) in files.iter().zip(&r) {
+                    c.out(&f.path);
+                    match (&e.info, &e.error) {
+                        (Some(i), _) => media_info(c, i),
+                        (None, Some(e)) => c.out(&format!("  {}", msg::message(c.lang, e))),
+                        (None, None) => {}
+                    }
+                }
+            });
+            let errors: Vec<&CoreError> = r.iter().filter_map(|e| e.error.as_ref()).collect();
+            if !errors.is_empty() {
+                return Ok(exit::for_errors(&errors));
+            }
+        }
         LibraryCmd::Roots => {
             let r = app.library_roots().await?;
             ctx.result(&r, |c| {
@@ -156,6 +360,15 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
                         },
                         t!(c.lang, "{0} 个文件", x.file_count)
                     ));
+                    if let Some(to) = &x.moved_to {
+                        c.note(&t!(
+                            c.lang,
+                            "这个文件夹所在的磁盘现在的位置是 {0}，更新位置：bili23 library relocate {1} {2}",
+                            to,
+                            x.root_id,
+                            path_arg(to)
+                        ));
+                    }
                 }
             });
         }
@@ -179,7 +392,8 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
         }
         LibraryCmd::Adopt { dir } => {
             let v = wait_op(ctx, &app, || app.library_adopt(dir)).await?;
-            show(ctx, &v);
+            let r: AdoptReport = serde_json::from_value(v.clone()).unwrap_or_default();
+            ctx.result(&v, |c| adopted(c, &r));
         }
         LibraryCmd::Relocate {
             root_id,
@@ -236,6 +450,12 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
             app.library_rename_root(root_id, label.clone()).await?;
             ctx.result(&json!({"root_id": root_id, "label": label}), |c| {
                 c.out(t!(c.lang, "已更新"));
+            });
+        }
+        LibraryCmd::RemoveRoot { root_id } => {
+            app.library_remove_root(root_id).await?;
+            ctx.result(&json!({"root_id": root_id}), |c| {
+                c.out(t!(c.lang, "已移除"));
             });
         }
         LibraryCmd::AcceptChanged { file_ids } => {
@@ -315,4 +535,21 @@ pub async fn run(ctx: &mut Ctx, c: LibraryCmd) -> Result<u8, CoreError> {
         }
     }
     Ok(exit::OK)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::path_arg;
+
+    #[test]
+    fn path_as_an_argument() {
+        for (p, want) in [
+            ("F:\\", "F:\\"),
+            ("F:\\我的 视频", "\"F:\\我的 视频\""),
+            ("C:\\mnt\\my disk\\", "\"C:\\mnt\\my disk\""),
+            ("/Volumes/My Disk", "\"/Volumes/My Disk\""),
+        ] {
+            assert_eq!(path_arg(p), want);
+        }
+    }
 }

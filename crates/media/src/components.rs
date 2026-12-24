@@ -4,7 +4,6 @@
 //! 用来发现"用户指定的 FFmpeg 缺组件"这类问题（#476 的教训）。阻塞调用，app 中放进 `spawn_blocking`。
 
 use std::path::Path;
-use std::process::Command;
 
 use bili23_domain::{CoreError, ErrorCode};
 
@@ -190,7 +189,8 @@ pub fn find_missing(reqs: &[Requirement], mut query: impl FnMut(&str) -> String)
 
 /// 运行 `ffmpeg -hide_banner <参数>`，返回 stdout（去掉 `\r`）。
 pub fn query_blocking(ffmpeg: &Path, arg: &str) -> String {
-    Command::new(ffmpeg)
+    crate::spawn::command(ffmpeg)
+        .as_std_mut()
         .args(["-hide_banner", arg])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).replace('\r', ""))

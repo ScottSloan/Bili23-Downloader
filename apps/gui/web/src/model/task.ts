@@ -83,6 +83,8 @@ export interface Task {
   question?: DedupQuestion;
   /** 上次运行被中断（启动时恢复为排队） */
   interrupted?: boolean;
+  /** 合并失败，但视频和音频都已下载好：可以不合并，直接保留 */
+  canKeepStreams?: boolean;
   finalPath?: string;
   /** 封面地址（B 站图床，建任务时的快照） */
   cover?: string;
@@ -152,6 +154,7 @@ export function taskOf(t: TaskSummary): Task {
     skipReason: reason ? (SKIP_TEXT[str(reason.kind) ?? ""] ?? tr`已跳过`) : t.state === "skipped" ? tr`已跳过` : undefined,
     question: t.state === "awaiting_decision" ? (obj(o.question) as DedupQuestion | undefined) : undefined,
     interrupted: o.interrupted === true || undefined,
+    canKeepStreams: (t.state === "failed" && err?.context?.can_keep_streams === true) || undefined,
     finalPath: t.final_path ?? undefined,
     cover: t.cover ?? undefined,
     uploader: t.uploader ?? undefined,

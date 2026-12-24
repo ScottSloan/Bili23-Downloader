@@ -204,16 +204,17 @@ Options:
 Usage: task [OPTIONS] <COMMAND>
 
 Commands:
-  list     列出任务（ID、状态、创建时间、进度或大小、标题；路径见 task get）
-  get      查看任务详情
-  run      在前台运行全部排队的任务直到结束；解除风控暂停
-  pause    暂停
-  resume   继续（并在前台运行到结束）
-  cancel   取消
-  retry    重试失败的任务（并在前台运行到结束）
-  remove   删除任务记录（不删除任何文件）
-  resolve  回答查重问题（等待决定的任务）
-  help     Print this message or the help of the given subcommand(s)
+  list          列出任务（ID、状态、创建时间、进度或大小、标题；路径见 task get）
+  get           查看任务详情
+  run           在前台运行全部排队的任务直到结束；解除风控暂停
+  pause         暂停
+  resume        继续（并在前台运行到结束）
+  cancel        取消
+  retry         重试失败的任务（并在前台运行到结束）
+  keep-streams  合并失败的任务不再合并，直接保留已下载的视频和音频（并在前台运行到结束）
+  remove        删除任务记录（不删除任何文件）
+  resolve       回答查重问题（等待决定的任务）
+  help          Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help
@@ -256,12 +257,16 @@ Commands:
   lookup          按来源键查询库内状态
   item            条目详情（按条目 ID 或来源键）
   list            列出条目
+  works           按作品列出：番剧的一季、合集、多P稿件、课程各为一项
+  refresh         刷新元数据：标题、封面、简介、分组，以及没有改过的 NFO 与 JSON
+  probe           读取视频、音频文件的分辨率、编码、音轨等信息
   roots           列出根目录
   check           检查文件状态（存在 / 缺失 / 无法访问）
   verify          完整校验（读全部内容算哈希，较慢）
   relocate        根目录整体搬家后重新指定位置（先抽样验证）
   undo-relocate   撤销上一次重新指定位置
   rename-root     给根目录起名
+  remove-root     移除没有文件记录的根目录（不删除磁盘上的文件夹）
   find-moved      在一个目录中查找移动过的文件
   accept-changed  接受"已变更"文件的新状态
   remove          删除条目记录；文件按 --files 处理（默认保留）

@@ -13,6 +13,19 @@ expression: "sorted(serde_json::Value::Object(all))"
         "minimum": 0,
         "type": "integer"
       },
+      "cancelled": {
+        "default": false,
+        "description": "中途取消：已经读完的照常登记，其余的没有处理",
+        "type": "boolean"
+      },
+      "damaged": {
+        "default": [],
+        "description": "新登记的主文件中可能损坏的（完整路径）",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "part_unresolved": {
         "description": "只确定到稿件、分P未确定的",
         "format": "uint32",
@@ -612,6 +625,11 @@ expression: "sorted(serde_json::Value::Object(all))"
           {
             "const": "LIB_NOT_FOUND",
             "description": "媒体库中没有这个条目、文件或根目录。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
             "type": "string"
           },
           {
@@ -1693,6 +1711,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "type": "string"
           },
           {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
+            "type": "string"
+          },
+          {
             "const": "CFG_INVALID",
             "description": "配置无效",
             "type": "string"
@@ -2509,10 +2532,118 @@ expression: "sorted(serde_json::Value::Object(all))"
           }
         ]
       },
+      "LessonIds": {
+        "description": "会员购课程的定位信息（该类课程没有 aid / cid / `ep_id`）。",
+        "properties": {
+          "course_id": {
+            "description": "`courseId`",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "item_id": {
+            "description": "`itemId`",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lesson_id": {
+            "description": "`lessonId`",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "section_id": {
+            "description": "`sectionId`",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "course_id",
+          "lesson_id",
+          "item_id",
+          "section_id"
+        ],
+        "type": "object"
+      },
       "MediaItemId": {
         "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
         "pattern": "^med_[0-9a-f]{32}$",
         "type": "string"
+      },
+      "MediaMeta": {
+        "description": "条目与作品共用的元数据快照（草案 03 §2 `meta_ref`，L2）。文字为空、数字为 0 都表示未知。",
+        "properties": {
+          "cover": {
+            "default": "",
+            "description": "封面地址（番剧、课程的作品级为竖版海报，其余为横版封面）",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "description": "简介",
+            "type": "string"
+          },
+          "duration": {
+            "default": 0,
+            "description": "时长（秒）",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lesson": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LessonIds"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "会员购课程的定位信息（来源键里没有 `lesson_id`、`item_id`，刷新元数据时要用）"
+          },
+          "pubtime": {
+            "default": 0,
+            "description": "发布时间（Unix 秒）",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sort_no": {
+            "default": 0,
+            "description": "作品内的序号：番剧、课程的集号，多P稿件的分P号",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tags": {
+            "default": [],
+            "description": "标签、番剧的风格",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "uploader": {
+            "default": "",
+            "description": "UP 主",
+            "type": "string"
+          },
+          "uploader_uid": {
+            "default": 0,
+            "description": "UP 主 uid",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "url": {
+            "default": "",
+            "description": "页面地址",
+            "type": "string"
+          }
+        },
+        "type": "object"
       },
       "TaskId": {
         "description": "带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）",
@@ -2560,6 +2691,10 @@ expression: "sorted(serde_json::Value::Object(all))"
               "string",
               "null"
             ]
+          },
+          "inferred": {
+            "description": "画质、编码、音质由文件内容推断（收编的文件），不是下载时选定的：分不出的档位按较低的一档记",
+            "type": "boolean"
           },
           "kind": {
             "$ref": "#/$defs/VariantKind",
@@ -2671,6 +2806,21 @@ expression: "sorted(serde_json::Value::Object(all))"
         "$ref": "#/$defs/MediaItemId",
         "description": "条目 ID"
       },
+      "meta": {
+        "$ref": "#/$defs/MediaMeta",
+        "default": {
+          "cover": "",
+          "description": "",
+          "duration": 0,
+          "pubtime": 0,
+          "sort_no": 0,
+          "tags": [],
+          "uploader": "",
+          "uploader_uid": 0,
+          "url": ""
+        },
+        "description": "元数据快照；没有记录时各字段都是未知"
+      },
       "source_key": {
         "description": "来源键",
         "type": "string"
@@ -2689,6 +2839,11 @@ expression: "sorted(serde_json::Value::Object(all))"
           "$ref": "#/$defs/VariantView"
         },
         "type": "array"
+      },
+      "work_id": {
+        "default": "",
+        "description": "所属作品的 ID（`library.work` 的参数）；不属于任何组时就是条目自己",
+        "type": "string"
       }
     },
     "required": [
@@ -2836,9 +2991,28 @@ expression: "sorted(serde_json::Value::Object(all))"
       "LibraryListItem": {
         "description": "`library.list` 的一项。",
         "properties": {
+          "archive_title": {
+            "description": "所属的多P稿件的标题（条目是其中一个分P时）",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "content_kind": {
             "$ref": "#/$defs/ContentKind",
             "description": "内容类型"
+          },
+          "cover": {
+            "default": "",
+            "description": "封面地址，未知时为空",
+            "type": "string"
+          },
+          "duration": {
+            "default": 0,
+            "description": "时长（秒），未知时为 0",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           },
           "first_added_at_ms": {
             "description": "首次登记时间",
@@ -2848,6 +3022,19 @@ expression: "sorted(serde_json::Value::Object(all))"
           "item_id": {
             "$ref": "#/$defs/MediaItemId",
             "description": "条目 ID"
+          },
+          "pubtime": {
+            "default": 0,
+            "description": "发布时间（Unix 秒），未知时为 0",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sort_no": {
+            "default": 0,
+            "description": "作品内的序号，未知时为 0",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           },
           "source_key": {
             "description": "来源键",
@@ -2859,6 +3046,11 @@ expression: "sorted(serde_json::Value::Object(all))"
           },
           "title": {
             "description": "标题",
+            "type": "string"
+          },
+          "uploader": {
+            "default": "",
+            "description": "UP 主，未知时为空",
             "type": "string"
           },
           "variant_count": {
@@ -2982,6 +3174,10 @@ expression: "sorted(serde_json::Value::Object(all))"
               "string",
               "null"
             ]
+          },
+          "inferred": {
+            "description": "画质、编码、音质由文件内容推断（收编的文件），不是下载时选定的：分不出的档位按较低的一档记",
+            "type": "boolean"
           },
           "kind": {
             "$ref": "#/$defs/VariantKind",
@@ -3313,6 +3509,11 @@ expression: "sorted(serde_json::Value::Object(all))"
           {
             "const": "LIB_NOT_FOUND",
             "description": "媒体库中没有这个条目、文件或根目录。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
             "type": "string"
           },
           {
@@ -3976,6 +4177,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "type": "string"
           },
           {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
+            "type": "string"
+          },
+          {
             "const": "CFG_INVALID",
             "description": "配置无效",
             "type": "string"
@@ -4059,7 +4265,7 @@ expression: "sorted(serde_json::Value::Object(all))"
         "type": "array"
       },
       "failed": {
-        "description": "删除文件失败、因此保留了记录的条目与原因",
+        "description": "没有移除的条目与原因：所在的文件夹没有接入、文件与登记时不一致、删除文件失败（记录都保留），\n或者条目已经不在库中",
         "items": {
           "maxItems": 2,
           "minItems": 2,
@@ -4215,6 +4421,13 @@ expression: "sorted(serde_json::Value::Object(all))"
         "format": "int64",
         "type": [
           "integer",
+          "null"
+        ]
+      },
+      "moved_to": {
+        "description": "文件夹不能访问，但它所在的磁盘接在别的位置（换了盘符）：文件夹现在的路径，可以直接用来重新指定位置",
+        "type": [
+          "string",
           "null"
         ]
       },
@@ -4866,6 +5079,11 @@ expression: "sorted(serde_json::Value::Object(all))"
           {
             "const": "LIB_NOT_FOUND",
             "description": "媒体库中没有这个条目、文件或根目录。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
             "type": "string"
           },
           {
@@ -6623,6 +6841,11 @@ expression: "sorted(serde_json::Value::Object(all))"
             "type": "string"
           },
           {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
+            "type": "string"
+          },
+          {
             "const": "CFG_INVALID",
             "description": "配置无效",
             "type": "string"
@@ -7966,6 +8189,11 @@ expression: "sorted(serde_json::Value::Object(all))"
           {
             "const": "LIB_NOT_FOUND",
             "description": "媒体库中没有这个条目、文件或根目录。P3 新增",
+            "type": "string"
+          },
+          {
+            "const": "LIB_FILE_CHANGED",
+            "description": "文件与登记时不一致，没有删除（`context.path`）：可能被改过，也可能是同名的别的文件。P6 新增",
             "type": "string"
           },
           {

@@ -82,9 +82,20 @@ type Handler<K extends EventKind> = (payload: EventPayloads[K], event: CoreEvent
 const handlers = new Map<EventKind, Set<Handler<EventKind>>>();
 let started: Promise<UnlistenFn> | null = null;
 
+type Finished = EventPayloads["operation.finished"];
+/** 最近结束的操作：很快做完的操作，结束事件可能比命令的返回先到，`waitOperation` 据此补上 */
+const recentlyFinished = new Map<string, Finished>();
+const KEEP_FINISHED = 64;
+
 function ensureListening() {
   if (started || !inTauri) return;
   started = listen<CoreEvent>("core://event", ({ payload: event }) => {
+    if (event.kind === "operation.finished") {
+      const p = event.payload as Finished;
+      recentlyFinished.set(p.operation_id, p);
+      const oldest = recentlyFinished.keys().next();
+      if (recentlyFinished.size > KEEP_FINISHED && !oldest.done) recentlyFinished.delete(oldest.value);
+    }
     const set = handlers.get(event.kind);
     if (!set) return;
     for (const h of set) {
@@ -99,15 +110,20 @@ function ensureListening() {
 
 /**
  * 等一个异步操作（`OperationId`）结束：`operation.finished` 的 `ok` 为假时以 core 的错误拒绝。
- * 要在发起操作之前调用不了（拿不到 ID），所以 core 应当保证结束事件在调用返回之后才发出（事件经宿主转发，总是晚于命令的返回）。
+ * 拿到 ID 之前就已经结束的也等得到，前提是发起之前已经开始监听事件（订阅过任何一种事件）。
  */
 export function waitOperation(operationId: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
+    const settle = (p: Finished) => {
+      if (p.ok) resolve(p.result);
+      else reject(new CoreFailure(p.error ?? ({ code: "INTERNAL", message: "operation failed" } as unknown as CoreError)));
+    };
+    const past = recentlyFinished.get(operationId);
+    if (past) return settle(past);
     const off = onEvent("operation.finished", (p) => {
       if (p.operation_id !== operationId) return;
       off();
-      if (p.ok) resolve(p.result);
-      else reject(new CoreFailure(p.error ?? ({ code: "INTERNAL", message: "operation failed" } as unknown as CoreError)));
+      settle(p);
     });
   });
 }

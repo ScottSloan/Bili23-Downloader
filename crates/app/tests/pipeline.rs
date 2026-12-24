@@ -15,6 +15,7 @@ use bili23_app::tasks::ConflictDecision;
 use bili23_app::{App, AppOptions, Filter};
 use bili23_domain::{EventKind, ExpandPolicy, ItemStatus, Projection, TaskState};
 use bili23_platform::secret::MemoryStore;
+use bili23_store::sqlite::rusqlite;
 use bili23_testkit::fake_cdn::FakeCdn;
 use serde_json::Value;
 
@@ -36,6 +37,15 @@ impl Transport for Rewriting {
         Box::pin(async move {
             if req.url.contains("/x/player/wbi/playurl") {
                 return Ok(WireResponse::ok(Payload::Json(self.playurl.clone())));
+            }
+            if req.url.contains("/pgc/player/web/playurl") {
+                let mut v = self.playurl.clone();
+                v["result"] = v["data"].take();
+                return Ok(WireResponse::ok(Payload::Json(v)));
+            }
+            // 番剧的海报
+            if req.url.contains("/bfs/bangumi/") {
+                return Ok(WireResponse::ok(Payload::Bytes(b"poster".to_vec())));
             }
             // 没有录制的请求（附加内容的接口、封面图片）按接口的"资源不存在"作答，附加内容据此降级
             match self.replay.execute(req).await {
@@ -537,5 +547,147 @@ cover = true
     let detail = app.library_item(&task.source_key).await.unwrap();
     let files = &detail.variants[0].files;
     assert!(files.len() >= 5, "{files:?}");
+    // 元数据快照随登记写入
+    let m = detail.meta.clone();
+    assert!(
+        !m.cover.is_empty() && !m.uploader.is_empty() && m.uploader_uid > 0 && m.pubtime > 0,
+        "{m:?}"
+    );
+    // v1 时登记的条目没有快照：从任务记录补录，结果相同；补过之后不再重复
+    assert_eq!(app.library_backfill().await.unwrap(), 0);
+    rusqlite::Connection::open(Path::new(&app.paths().data).join("library.db"))
+        .unwrap()
+        .execute_batch("DELETE FROM item_meta; UPDATE items SET cover = '', uploader = '';")
+        .unwrap();
+    assert_eq!(app.library_backfill().await.unwrap(), 1);
+    assert_eq!(app.library_item(&task.source_key).await.unwrap().meta, m);
+    let page = app
+        .library_works(bili23_domain::LibraryWorksQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(page.works[0].cover, m.cover);
+
+    // 只剩视频、没有附加文件的产物也能收编：按文件里记的来源键识别，画质按内容推断；能读出媒体信息
+    let lone = dir.join("lone");
+    std::fs::create_dir_all(&lone).unwrap();
+    std::fs::copy(out.join(format!("{stem}.mp4")), lone.join("改过名.mp4")).unwrap();
+    let op = app.library_adopt(lone).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(30), app.wait_operation(op))
+        .await
+        .unwrap();
+    let detail = app.library_item(&task.source_key).await.unwrap();
+    let adopted = detail
+        .variants
+        .iter()
+        .find(|v| v.task_id.is_none())
+        .unwrap();
+    assert!(
+        adopted.profile.inferred && adopted.profile.video_quality.is_some(),
+        "{adopted:?}"
+    );
+    let info = app
+        .library_media_info(vec![adopted.files[0].file_id])
+        .await
+        .unwrap()
+        .remove(0)
+        .info
+        .unwrap();
+    assert!(!info.damaged && info.duration_ms > 0 && info.audio.len() == 1);
+    assert_eq!(info.source_key.as_deref(), Some(task.source_key.as_str()));
     app.shutdown(Duration::from_secs(2)).await;
+}
+
+/// 番剧开了 NFO：`tvshow.nfo` 旁边写 `poster.jpg`，都登记到这一季；下一集不覆盖用户换过的海报。
+#[tokio::test(flavor = "multi_thread")]
+async fn season_poster() {
+    bili23_testkit::require_fixtures!("api/anon");
+    if !ffmpeg_available() {
+        eprintln!("跳过：没有 FFmpeg");
+        return;
+    }
+    let cdn = FakeCdn::start(&["a", "b"]).await;
+    for (name, file) in [("v.m4s", "v_avc.m4s"), ("a.m4s", "a_aac.m4s")] {
+        cdn.put(name, std::fs::read(inputs().join(file)).unwrap(), None);
+    }
+    let replay_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/api/anon");
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    std::fs::create_dir_all(dir.join("config")).unwrap();
+    std::fs::write(
+        dir.join("config").join("config.toml"),
+        "schema_version = 1\n[download]\ncdn_mirrors = []\n[extras]\nnfo = true\n",
+    )
+    .unwrap();
+    let app = App::start(AppOptions {
+        data_dir: Some(dir.to_path_buf()),
+        locale: "zh-CN".into(),
+        secrets: Some(Arc::new(MemoryStore::default())),
+        transport: Some(Arc::new(Rewriting {
+            replay: ReplayTransport::open(&replay_root).unwrap(),
+            playurl: recorded_playurl(&cdn),
+        })),
+        ..AppOptions::default()
+    })
+    .unwrap();
+    let s = app.open_session(None, ExpandPolicy::Natural).await;
+    let (op, _) = app
+        .add_sources(
+            s,
+            vec!["https://www.bilibili.com/bangumi/play/ss28324".into()],
+        )
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(30), app.wait_operation(op))
+        .await
+        .unwrap();
+    let snap = app
+        .session_snapshot(s, Projection::Items, None)
+        .await
+        .unwrap();
+    let nodes: Vec<_> = snap
+        .nodes
+        .iter()
+        .filter(|n| n.item.is_some())
+        .map(|n| n.node_id)
+        .take(2)
+        .collect();
+    // 可选的"媒体服务器"规则：文件名带 Kodi 认得的季号、集号
+    let named = app
+        .naming_preview_nodes(s, &nodes[..1], Some("builtin.media_server"))
+        .await
+        .unwrap();
+    assert_eq!(named[0].segments[0], "犬夜叉");
+    assert!(
+        named[0].segments[1].starts_with("S01E01 第1话"),
+        "{:?}",
+        named[0].segments
+    );
+    let mut changed = app.subscribe(
+        Filter {
+            kinds: vec![EventKind::TaskStateChanged],
+            ..Filter::default()
+        },
+        None,
+    );
+    let mut poster = PathBuf::new();
+    for (i, node) in nodes.into_iter().enumerate() {
+        let options = CreateOptions {
+            output_dir: Some(dir.join("downloads")),
+            ..CreateOptions::default()
+        };
+        let id = app.task_create(s, vec![node], options).await.unwrap().tasks[0];
+        wait_state(&mut changed, id, TaskState::Completed).await;
+        let key = app.task_get(id).await.unwrap().unwrap().source_key;
+        let item = app.library_item(&key).await.unwrap();
+        let shared = app.library_work(&item.work_id).await.unwrap().files;
+        let roles: Vec<String> = shared.iter().map(|f| f.role.to_string()).collect();
+        assert_eq!(roles, ["tvshow_nfo", "poster"], "{shared:?}");
+        if i == 0 {
+            poster = PathBuf::from(&shared[1].path);
+            assert_eq!(std::fs::read(&poster).unwrap(), b"poster");
+            assert_eq!(poster.file_name().unwrap(), "poster.jpg");
+            std::fs::write(&poster, b"mine").unwrap();
+        }
+    }
+    assert_eq!(std::fs::read(&poster).unwrap(), b"mine");
 }

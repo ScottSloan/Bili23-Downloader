@@ -19,6 +19,7 @@ dirs.workspace = true
 # 读取系统时区（W3）。这些 feature 会做 IO，只允许在 platform 中开启（D2）
 jiff = { workspace = true, features = ["tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 keyring-core.workspace = true
+notify.workspace = true
 sys-locale.workspace = true
 thiserror.workspace = true
 trash.workspace = true
@@ -26,9 +27,10 @@ trash.workspace = true
 # 凭据库的各平台实现（P1 执行清单 Q7）：Linux 用纯 Rust 的 Secret Service（zbus），保证静态 musl 构建
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store.workspace = true
-# 卷识别（GetVolumePathNameW / GetVolumeNameForVolumeMountPointW / GetVolumeInformationW）；
+# 卷识别（GetVolumePathNameW / GetVolumeNameForVolumeMountPointW / GetVolumeInformationW / GetLogicalDrives；
+# 总线类型用 IOCTL_STORAGE_QUERY_PROPERTY）；
 # 在资源管理器中选中文件（SHOpenFolderAndSelectItems，见 reveal.rs）
-windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
 # 系统版本号（云母效果只有 Windows 11 支持）
 windows-version.workspace = true
 

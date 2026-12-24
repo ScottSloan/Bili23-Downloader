@@ -197,15 +197,28 @@ pub fn build(data: &Value, page: u32) -> Result<ParsedSource, CoreError> {
         return Err(schema("P17", "meta has neither title nor name"));
     };
     let mut c = Counter::default();
+    // 系列没有 season_id：它和合集不是一回事，编号也各自独立，不按合集归组
+    let collection_id = u(meta, "season_id");
     let items = arr(data, "archives")
         .iter()
-        .map(|v| item(v, &mut c))
+        .map(|v| ParsedItem {
+            collection_id,
+            ..item(v, &mut c)
+        })
         .collect();
+    let mut snapshot = json!({"collection_title": title});
+    if collection_id > 0 {
+        snapshot["collection"] = super::video::collection_meta(
+            collection_id,
+            &s(meta, "cover"),
+            &s(meta, "description"),
+        );
+    }
     let total = data.get("page").map(|p| u(p, "total"));
     Ok(Flat {
         link_kind: LinkKind::List,
         category: CATEGORY,
-        meta: json!({"collection_title": title}),
+        meta: snapshot,
         node_title: title,
         items,
         page,

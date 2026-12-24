@@ -5,6 +5,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { DesktopPrefs, LinkKind } from "../core/types.gen";
+import type { WorkSort } from "../core/types.gen";
 import type { CardStyle, ColorMode, DirectionId } from "../theme/directions";
 import { uiPrefsStorage } from "./uiPrefsStorage";
 
@@ -15,6 +16,7 @@ export type MotionPref = "system" | "reduce" | "full";
 export type SearchFocus =
   | { kind: "setting"; section: string; label: string }
   | { kind: "library"; id: string }
+  | { kind: "libraryRoots" }
   | { kind: "task"; id: string }
   | { kind: "parseItem"; sessionId: string; itemId: string };
 /** auto = 跟随主题风格（晴空展开、放映厅窄栏） */
@@ -56,6 +58,14 @@ export interface RecentParse {
 const HISTORY_MAX = 300;
 
 /** 下载列表的排序依据 */
+/** 媒体库页的显示方式 */
+export interface LibraryView {
+  view: "wall" | "list";
+  /** 不归并为作品，每个条目各成一项 */
+  flat: boolean;
+  sort: WorkSort;
+  reverse: boolean;
+}
 export type DownloadSort = { key: "created" | "title" | "size" | "progress"; dir: "asc" | "desc" };
 
 export type SortState = { key: TreeColumnKey; dir: "asc" | "desc" } | null;
@@ -86,6 +96,7 @@ interface UiState {
   /** 界面缩放（2.x 的 display_scaling），1 为系统的大小 */
   zoom: number;
   downloadSort: DownloadSort;
+  libraryView: LibraryView;
   /** 点"下载"时先弹出下载选项（2.x 的习惯；可以在对话框或设置里关掉） */
   askDownloadOptions: boolean;
   /** 回到窗口时识别剪贴板中的链接并解析（2.x 的 monitor_clipboard，默认关闭） */
@@ -123,6 +134,7 @@ interface UiState {
   setKeepHistory: (v: boolean) => void;
   setZoom: (v: number) => void;
   setDownloadSort: (v: Partial<DownloadSort>) => void;
+  setLibraryView: (v: Partial<LibraryView>) => void;
   setAskDownloadOptions: (v: boolean) => void;
   setClipboardWatch: (v: boolean) => void;
   setClipboardOptions: (v: boolean) => void;
@@ -153,6 +165,7 @@ export const useUi = create<UiState>()(
       keepHistory: true,
       zoom: 1,
       downloadSort: { key: "created", dir: "desc" },
+      libraryView: { view: "wall", flat: false, sort: "added", reverse: false },
       askDownloadOptions: true,
       clipboardWatch: false,
       clipboardOptions: false,
@@ -182,6 +195,7 @@ export const useUi = create<UiState>()(
       setKeepHistory: (keepHistory) => set(keepHistory ? { keepHistory } : { keepHistory, recentParses: [] }),
       setZoom: (zoom) => set({ zoom }),
       setDownloadSort: (v) => set((s) => ({ downloadSort: { ...s.downloadSort, ...v } })),
+      setLibraryView: (v) => set((s) => ({ libraryView: { ...s.libraryView, ...v } })),
       clearRecentParses: () => set({ recentParses: [] }),
       setAskDownloadOptions: (askDownloadOptions) => set({ askDownloadOptions }),
       setClipboardWatch: (clipboardWatch) => set({ clipboardWatch }),
@@ -213,6 +227,7 @@ export const useUi = create<UiState>()(
         keepHistory: s.keepHistory,
         zoom: s.zoom,
         downloadSort: s.downloadSort,
+        libraryView: s.libraryView,
         askDownloadOptions: s.askDownloadOptions,
         clipboardWatch: s.clipboardWatch,
         clipboardOptions: s.clipboardOptions,

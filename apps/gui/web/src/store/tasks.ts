@@ -24,6 +24,8 @@ interface TasksState {
   resume: (ids: string[]) => Promise<TaskRejection[]>;
   retry: (ids: string[]) => Promise<TaskRejection[]>;
   cancel: (ids: string[]) => Promise<TaskRejection[]>;
+  /** 合并失败的任务：不合并，直接保留已下载的视频和音频 */
+  keepStreams: (ids: string[]) => Promise<TaskRejection[]>;
   remove: (ids: string[]) => Promise<TaskRejection[]>;
   resolveConflicts: (decisions: ConflictDecision[]) => Promise<TaskRejection[]>;
   /** 暂停全部正在下载、排队的任务 */
@@ -110,6 +112,7 @@ export const useDownloads = create<TasksState>((set, get) => {
     resume: (ids) => taskApi.resume(ids),
     retry: (ids) => taskApi.retry(ids),
     cancel: (ids) => taskApi.cancel(ids),
+    keepStreams: (ids) => taskApi.keepStreams(ids),
     remove: (ids) => taskApi.remove(ids),
     resolveConflicts: (decisions) => taskApi.resolveConflicts(decisions),
     pauseAll: () => {

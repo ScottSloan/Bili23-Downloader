@@ -15,6 +15,7 @@
 #![allow(clippy::unused_async, clippy::unused_async_trait_impl)]
 
 pub mod background;
+mod bilibili_metadata;
 pub mod bundle;
 pub mod config_ops;
 pub mod cover_cache;
@@ -24,7 +25,10 @@ pub mod events;
 pub mod ids;
 pub mod interactive_ops;
 pub mod item_states;
+pub mod library_meta;
 pub mod library_ops;
+pub mod library_refresh;
+pub mod library_watch;
 pub mod logging;
 pub mod login;
 pub mod media_ops;
@@ -161,6 +165,8 @@ pub(crate) struct Inner {
     /// 检查更新用的传输层（测试注入）
     pub update_transport: Option<Arc<dyn Transport>>,
     pub library: bili23_library::Library,
+    /// 媒体库或配置有变化：监听要重新核对文件夹（[`library_watch`]）
+    pub library_wake: tokio::sync::Notify,
     /// 修改命名规则文件时持有（读、改、写是一个整体）
     pub naming_rules: Mutex<()>,
     /// 本次运行同时下载的任务数（`AppOptions::max_concurrent_tasks`）
@@ -212,6 +218,7 @@ impl App {
     /// 只在需要读凭据时）、HTTP 客户端初始化失败。
     #[allow(clippy::too_many_lines)] // 按顺序组装各适配器
     pub fn start(mut opts: AppOptions) -> Result<Self, CoreError> {
+        bili23_media::spawn::configure(bili23_platform::process::hide_window);
         if opts.locale.is_empty() {
             opts.locale = bili23_platform::locale::system_locale().unwrap_or_default();
         }
@@ -317,6 +324,7 @@ impl App {
             locale: opts.locale.clone(),
             update_transport: opts.update_transport,
             library,
+            library_wake: tokio::sync::Notify::new(),
             naming_rules: Mutex::new(()),
             jobs,
             proxy_override: Mutex::new(proxy_override),

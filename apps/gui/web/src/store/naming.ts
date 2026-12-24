@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { naming } from "../core/api";
 import type { NamingContext, RuleBook, VariableView } from "../core/types.gen";
-import { builtinContext, ruleName, segId, toTemplate, type EditorRule } from "../pages/naming/rules";
+import { MEDIA_SERVER_RULE, builtinContext, ruleName, segId, toTemplate, type EditorRule } from "../pages/naming/rules";
 
 interface NamingState {
   book: RuleBook | null;
@@ -71,7 +71,8 @@ export const useNaming = create<NamingState>((set, get) => ({
 export const boundContexts = (book: RuleBook, id: string): NamingContext[] =>
   (Object.entries(book.bindings) as [NamingContext, string][]).filter(([, r]) => r === id).map(([c]) => c);
 
-/** 预览、判断变量能不能用时默认按哪个类型 */
-export const defaultContext = (book: RuleBook, id: string): NamingContext => builtinContext(id) ?? boundContexts(book, id)[0] ?? "normal";
+/** 预览、判断变量能不能用时默认按哪个类型（"媒体服务器"规则主要给番剧用） */
+export const defaultContext = (book: RuleBook, id: string): NamingContext =>
+  builtinContext(id) ?? boundContexts(book, id)[0] ?? (id === MEDIA_SERVER_RULE ? "bangumi" : "normal");
 
 export const savedRuleName = (book: RuleBook, id: string): string => ruleName(id, book.rules.find((r) => r.rule.id === id)?.rule.name ?? id);

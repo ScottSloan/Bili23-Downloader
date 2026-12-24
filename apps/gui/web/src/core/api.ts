@@ -31,8 +31,13 @@ import type {
   LegacyInstall,
   LibraryListQuery,
   LibraryPage,
+  LibraryWorkDetail,
+  LibraryWorksPage,
+  LibraryWorksQuery,
   LookupEntry,
   MediaItemId,
+  MediaInfoEntry,
+  WorkSelection,
   NamingContext,
   NamingPreview,
   NodeDetail,
@@ -47,6 +52,7 @@ import type {
   QrStart,
   RelocateReport,
   RemoveFiles,
+  RemovePreview,
   RemoveReport,
   RevealOutcome,
   RevealTarget,
@@ -247,6 +253,7 @@ export const task = {
   resume: (ids: TaskId[]) => call<TaskRejection[]>("task_resume", { ids }),
   cancel: (ids: TaskId[]) => call<TaskRejection[]>("task_cancel", { ids }),
   retry: (ids: TaskId[]) => call<TaskRejection[]>("task_retry", { ids }),
+  keepStreams: (ids: TaskId[]) => call<TaskRejection[]>("task_keep_streams", { ids }),
   remove: (ids: TaskId[]) => call<TaskRejection[]>("task_remove", { ids }),
   resolveConflicts: (decisions: ConflictDecision[]) => call<TaskRejection[]>("task_resolve_conflicts", { decisions }),
   defaultOutputDir: () => call<string | null>("task_default_output_dir"),
@@ -257,10 +264,23 @@ export const library = {
   dedupCases: () => call<DedupChoice[]>("library_dedup_cases"),
   item: (id_or_key: string) => call<ItemDetail>("library_item", { id_or_key }),
   list: (query: Partial<LibraryListQuery>) => call<LibraryPage>("library_list", { query }),
+  works: (query: Partial<LibraryWorksQuery>) =>
+    call<LibraryWorksPage>("library_works", { query }),
+  work: (work_id: string) => call<LibraryWorkDetail>("library_work", { work_id }),
+  /** 作品或筛选结果中的全部条目 */
+  select: (works: WorkSelection) => call<MediaItemId[]>("library_select", { selection: works }),
+  /** `work_ids` 中仍然符合条件的作品 */
+  stillListed: (query: Partial<LibraryWorksQuery>, work_ids: string[]) => call<string[]>("library_still_listed", { query, work_ids }),
+  refresh: (scope: CheckScope) => call<OperationId>("library_refresh", { scope }),
+  mediaInfo: (file_ids: number[]) => call<MediaInfoEntry[]>("library_media_info", { file_ids }),
   check: (scope: CheckScope, force = false) => call<OperationId>("library_check", { scope, force }),
   verifyFull: (scope: CheckScope) => call<OperationId>("library_verify_full", { scope }),
+  /** 看各文件夹是否接入；变化由事件发出 */
+  checkRoots: () => call<void>("library_check_roots"),
   roots: () => call<RootView[]>("library_roots"),
   renameRoot: (root_id: number, label: string | null) => call<void>("library_rename_root", { root_id, label }),
+  /** 只能移除没有文件记录的；不碰磁盘上的文件夹 */
+  removeRoot: (root_id: number) => call<void>("library_remove_root", { root_id }),
   relocatePreview: (root_id: number, new_path: string) =>
     call<RelocateReport>("library_relocate_preview", { root_id, new_path }),
   relocateCommit: (root_id: number, new_path: string, force = false) =>
@@ -268,6 +288,8 @@ export const library = {
   undoRelocate: (root_id: number) => call<void>("library_undo_relocate", { root_id }),
   findMoved: (scope: CheckScope, search_dir: string) => call<OperationId>("library_find_moved", { scope, search_dir }),
   acceptChanged: (file_ids: number[]) => call<void>("library_accept_changed", { file_ids }),
+  /** 移除之前的统计：不碰磁盘 */
+  removePreview: (item_ids: MediaItemId[]) => call<RemovePreview>("library_remove_preview", { item_ids }),
   removeRecords: (item_ids: MediaItemId[], files: RemoveFiles) =>
     call<RemoveReport>("library_remove_records", { item_ids, files }),
   reveal: (target: RevealTarget) => call<RevealOutcome>("library_reveal", { target }),

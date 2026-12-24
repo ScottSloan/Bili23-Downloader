@@ -785,11 +785,25 @@ pub struct Update {
 }
 
 /// 媒体库（草案 03 §11）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Library {
     /// 下载前查重的策略（草案 03 §6.2；取值为 `DedupAction` 的代码，各情形允许的取值见 `DedupCase::allowed_actions`）
     pub dedup: bili23_domain::DedupPolicy,
+    /// 监听本地磁盘上的媒体库文件夹，文件改名、移走、删除后及时更新状态。只在图形界面运行时有效
+    pub watch: bool,
+    /// 空闲时在后台轮流检查全部文件。只在图形界面运行时有效
+    pub background_check: bool,
+}
+
+impl Default for Library {
+    fn default() -> Self {
+        Self {
+            dedup: bili23_domain::DedupPolicy::default(),
+            watch: true,
+            background_check: false,
+        }
+    }
 }
 
 /// 配置的取值错误（键路径与原因）。

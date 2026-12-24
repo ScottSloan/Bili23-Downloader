@@ -34,7 +34,7 @@ export type ErrorCategory = ("ARG" | "NET" | "AUTH" | "RISK" | "RES" | "PARSE" |
  * This interface was referenced by `CoreTypes`'s JSON-Schema
  * via the `definition` "ErrorCode".
  */
-export type ErrorCode = ("ARG_INVALID_URL" | "ARG_BAD_SELECTION" | "ARG_INVALID_NAMING_RULE" | "ARG_INVALID" | "NET_TIMEOUT" | "NET_CONNECT" | "NET_PROXY_TUNNEL" | "NET_TLS" | "NET_HTTP_STATUS" | "NET_PROXY_CONNECT" | "NET_PROXY_AUTH" | "NET_DNS" | "NET_REDIRECT_BLOCKED" | "NET_SIGNING_KEYS_UNAVAILABLE" | "NET_API_CODE" | "AUTH_REQUIRED" | "AUTH_EXPIRED" | "AUTH_PERMISSION" | "RISK_412" | "RISK_352" | "RISK_509" | "RISK_CAPTCHA_REQUIRED" | "RES_NOT_FOUND" | "RES_REGION_LOCKED" | "RES_PAID_ONLY" | "RES_VIP_ONLY" | "RES_DRM_PROTECTED" | "PARSE_UNSUPPORTED" | "PARSE_SCHEMA_CHANGED" | "PARSE_SHORT_LINK_INVALID" | "DL_ALL_CDN_FAILED" | "DL_INTEGRITY" | "DL_DISK_FULL" | "DL_PARTIAL_FAILURE" | "MEDIA_FFMPEG_MISSING" | "MEDIA_FFMPEG_FAILED" | "MEDIA_WATCHDOG" | "MEDIA_COMPONENT_MISSING" | "MEDIA_DANMAKU_DECODE" | "MEDIA_SUBTITLE_FORMAT" | "LIB_ROOT_UNREACHABLE" | "LIB_DUPLICATE" | "LIB_RELOCATE_MISMATCH" | "LIB_NOT_FOUND" | "CFG_INVALID" | "CFG_VERSION_TOO_NEW" | "CFG_MIGRATION_FAILED" | "IO_PERMISSION" | "IO_NOT_FOUND" | "IO_SECRET_UNAVAILABLE" | "IO_OTHER" | "IO_TRASH_UNSUPPORTED" | "IO_DATABASE" | "IO_DB_VERSION_TOO_NEW" | "IO_ENGINE_BUSY" | "POLICY_BLOCKED" | "INTERNAL")
+export type ErrorCode = ("ARG_INVALID_URL" | "ARG_BAD_SELECTION" | "ARG_INVALID_NAMING_RULE" | "ARG_INVALID" | "NET_TIMEOUT" | "NET_CONNECT" | "NET_PROXY_TUNNEL" | "NET_TLS" | "NET_HTTP_STATUS" | "NET_PROXY_CONNECT" | "NET_PROXY_AUTH" | "NET_DNS" | "NET_REDIRECT_BLOCKED" | "NET_SIGNING_KEYS_UNAVAILABLE" | "NET_API_CODE" | "AUTH_REQUIRED" | "AUTH_EXPIRED" | "AUTH_PERMISSION" | "RISK_412" | "RISK_352" | "RISK_509" | "RISK_CAPTCHA_REQUIRED" | "RES_NOT_FOUND" | "RES_REGION_LOCKED" | "RES_PAID_ONLY" | "RES_VIP_ONLY" | "RES_DRM_PROTECTED" | "PARSE_UNSUPPORTED" | "PARSE_SCHEMA_CHANGED" | "PARSE_SHORT_LINK_INVALID" | "DL_ALL_CDN_FAILED" | "DL_INTEGRITY" | "DL_DISK_FULL" | "DL_PARTIAL_FAILURE" | "MEDIA_FFMPEG_MISSING" | "MEDIA_FFMPEG_FAILED" | "MEDIA_WATCHDOG" | "MEDIA_COMPONENT_MISSING" | "MEDIA_DANMAKU_DECODE" | "MEDIA_SUBTITLE_FORMAT" | "LIB_ROOT_UNREACHABLE" | "LIB_DUPLICATE" | "LIB_RELOCATE_MISMATCH" | "LIB_NOT_FOUND" | "LIB_FILE_CHANGED" | "CFG_INVALID" | "CFG_VERSION_TOO_NEW" | "CFG_MIGRATION_FAILED" | "IO_PERMISSION" | "IO_NOT_FOUND" | "IO_SECRET_UNAVAILABLE" | "IO_OTHER" | "IO_TRASH_UNSUPPORTED" | "IO_DATABASE" | "IO_DB_VERSION_TOO_NEW" | "IO_ENGINE_BUSY" | "POLICY_BLOCKED" | "INTERNAL")
 /**
  * 带类型前缀的 ID：`<前缀>_<32 位小写十六进制>`（ADR-006 §3）
  * 
@@ -456,6 +456,27 @@ export type ItemStatus = ("complete" | "partial" | "missing" | "unreachable")
  */
 export type VariantKind = ("av" | "audio_only" | "video_only" | "attachments_only")
 /**
+ * 作品的种类：媒体库的海报墙一部作品显示为一张海报。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "WorkKind".
+ */
+export type WorkKind = ("season" | "collection" | "archive" | "course" | "single")
+/**
+ * 作品的排序依据。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "WorkSort".
+ */
+export type WorkSort = ("added" | "title" | "uploader" | "pubtime")
+/**
+ * 视频的动态范围。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "DynamicRange".
+ */
+export type DynamicRange = ("sdr" | "hdr10" | "hlg" | "dolby_vision")
+/**
  * 命名上下文：沿用 2.x 的 11 类，加上音频共 12 个（草案 02 §4.3）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -682,7 +703,7 @@ state: "unresolvable"
  * This interface was referenced by `CoreTypes`'s JSON-Schema
  * via the `definition` "SizeClass".
  */
-export type SizeClass = ("small" | "medium" | "large" | "original")
+export type SizeClass = ("small" | "medium" | "large" | "poster" | "original")
 /**
  * 音频编码。
  * 
@@ -806,6 +827,25 @@ export type VarGroup = ("common" | "title" | "index" | "time" | "id" | "source" 
  * via the `definition` "VarType".
  */
 export type VarType = ("text" | "int" | "time")
+/**
+ * 选中的作品（`library.select`）：换成其中的全部条目，用于批量检查、刷新、移除。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "WorkSelection".
+ */
+export type WorkSelection = ({
+select: "works"
+/**
+ * 作品
+ */
+work_ids: string[]
+} | {
+/**
+ * 查询条件
+ */
+query: LibraryWorksQuery
+select: "query"
+})
 
 /**
  * 由 apps/gui/src-tauri/src/schema.rs 生成，请勿手改
@@ -849,7 +889,11 @@ ItemDetail?: ItemDetail
 LegacyInstall?: LegacyInstall
 LibraryListQuery?: LibraryListQuery
 LibraryPage?: LibraryPage
+LibraryWorkDetail?: LibraryWorkDetail
+LibraryWorksPage?: LibraryWorksPage
+LibraryWorksQuery?: LibraryWorksQuery
 LookupEntry?: LookupEntry
+MediaInfoEntry?: MediaInfoEntry
 NamingContext?: NamingContext
 NamingPreview?: NamingPreview
 NodeDetail?: NodeDetail
@@ -860,8 +904,10 @@ Notice?: Notice
 PathsView?: PathsView
 Projection?: Projection
 QrStart?: QrStart
+RefreshReport?: RefreshReport
 RelocateReport?: RelocateReport
 RemoveFiles?: RemoveFiles
+RemovePreview?: RemovePreview
 RemoveReport?: RemoveReport
 RevealOutcome?: RevealOutcome
 RevealTarget?: RevealTarget
@@ -891,6 +937,7 @@ Template?: Template
 UpdateInfo?: UpdateInfo
 VariableView?: VariableView
 VersionInfo?: VersionInfo
+WorkSelection?: WorkSelection
 }
 /**
  * `parse.add_sources` 的结果。
@@ -913,6 +960,14 @@ export interface AdoptReport {
  * 已经在库中的（跳过）
  */
 already_known: number
+/**
+ * 中途取消：已经读完的照常登记，其余的没有处理
+ */
+cancelled?: boolean
+/**
+ * 新登记的主文件中可能损坏的（完整路径）
+ */
+damaged?: string[]
 /**
  * 只确定到稿件、分P未确定的
  */
@@ -1661,6 +1716,10 @@ group_files: FileView[]
  */
 item_id: MediaItemId
 /**
+ * 元数据快照；没有记录时各字段都是未知
+ */
+meta?: MediaMeta
+/**
  * 来源键
  */
 source_key: string
@@ -1676,6 +1735,10 @@ title: string
  * 变体
  */
 variants: VariantView[]
+/**
+ * 所属作品的 ID（`library.work` 的参数）；不属于任何组时就是条目自己
+ */
+work_id?: string
 }
 /**
  * 一个文件。
@@ -1716,6 +1779,78 @@ size: number
  * 状态
  */
 state: FileState
+}
+/**
+ * 条目与作品共用的元数据快照（草案 03 §2 `meta_ref`，L2）。文字为空、数字为 0 都表示未知。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "MediaMeta".
+ */
+export interface MediaMeta {
+/**
+ * 封面地址（番剧、课程的作品级为竖版海报，其余为横版封面）
+ */
+cover?: string
+/**
+ * 简介
+ */
+description?: string
+/**
+ * 时长（秒）
+ */
+duration?: number
+/**
+ * 会员购课程的定位信息（来源键里没有 `lesson_id`、`item_id`，刷新元数据时要用）
+ */
+lesson?: (LessonIds | null)
+/**
+ * 发布时间（Unix 秒）
+ */
+pubtime?: number
+/**
+ * 作品内的序号：番剧、课程的集号，多P稿件的分P号
+ */
+sort_no?: number
+/**
+ * 标签、番剧的风格
+ */
+tags?: string[]
+/**
+ * UP 主
+ */
+uploader?: string
+/**
+ * UP 主 uid
+ */
+uploader_uid?: number
+/**
+ * 页面地址
+ */
+url?: string
+}
+/**
+ * 会员购课程的定位信息（该类课程没有 aid / cid / `ep_id`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "LessonIds".
+ */
+export interface LessonIds {
+/**
+ * `courseId`
+ */
+course_id: number
+/**
+ * `itemId`
+ */
+item_id: number
+/**
+ * `lessonId`
+ */
+lesson_id: number
+/**
+ * `sectionId`
+ */
+section_id: number
 }
 /**
  * 一个变体。
@@ -1769,6 +1904,10 @@ audio_quality?: (string | null)
  * 容器（`mp4` / `mkv` / `m4a` / `mp3` / `flv`）
  */
 container?: (string | null)
+/**
+ * 画质、编码、音质由文件内容推断（收编的文件），不是下载时选定的：分不出的档位按较低的一档记
+ */
+inferred?: boolean
 /**
  * 种类
  */
@@ -1858,9 +1997,21 @@ next?: (string | null)
  */
 export interface LibraryListItem {
 /**
+ * 所属的多P稿件的标题（条目是其中一个分P时）
+ */
+archive_title?: (string | null)
+/**
  * 内容类型
  */
 content_kind: ContentKind
+/**
+ * 封面地址，未知时为空
+ */
+cover?: string
+/**
+ * 时长（秒），未知时为 0
+ */
+duration?: number
 /**
  * 首次登记时间
  */
@@ -1869,6 +2020,14 @@ first_added_at_ms: number
  * 条目 ID
  */
 item_id: MediaItemId
+/**
+ * 发布时间（Unix 秒），未知时为 0
+ */
+pubtime?: number
+/**
+ * 作品内的序号，未知时为 0
+ */
+sort_no?: number
 /**
  * 来源键
  */
@@ -1882,9 +2041,197 @@ status: ItemStatus
  */
 title: string
 /**
+ * UP 主，未知时为空
+ */
+uploader?: string
+/**
  * 变体数
  */
 variant_count: number
+}
+/**
+ * 作品详情（`library.work`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "LibraryWorkDetail".
+ */
+export interface LibraryWorkDetail {
+/**
+ * 作品共用的文件（`tvshow.nfo`、海报）
+ */
+files: FileView[]
+/**
+ * 条目，按作品内的顺序
+ */
+items: LibraryListItem[]
+/**
+ * 作品级的元数据
+ */
+meta: MediaMeta
+/**
+ * 作品
+ */
+work: LibraryWork
+}
+/**
+ * 一部作品。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "LibraryWork".
+ */
+export interface LibraryWork {
+/**
+ * 内容类型
+ */
+content_kind: ContentKind
+/**
+ * 封面地址，未知时为空
+ */
+cover: string
+/**
+ * 库中的条目数
+ */
+item_count: number
+/**
+ * 单个条目时，条目的 ID
+ */
+item_id?: (MediaItemId | null)
+/**
+ * 种类
+ */
+kind: WorkKind
+/**
+ * 最近一个条目加入的时间
+ */
+last_added_at_ms: number
+/**
+ * 其中文件缺失的条目数
+ */
+missing_count: number
+/**
+ * 其中部分下载的条目数
+ */
+partial_count: number
+/**
+ * 发布时间（Unix 秒），未知时为 0
+ */
+pubtime: number
+/**
+ * 汇总状态：各条目状态相同时就是它，否则为 `partial`
+ */
+status: ItemStatus
+/**
+ * 标题
+ */
+title: string
+/**
+ * 其中无法访问的条目数
+ */
+unreachable_count: number
+/**
+ * UP 主，未知时为空
+ */
+uploader: string
+/**
+ * UP 主 uid，未知时为 0
+ */
+uploader_uid: number
+/**
+ * 作品 ID：组为 `g:{组 ID}`，单个条目为 `i:{条目 ID}`；只用于后续操作，不长期承诺
+ */
+work_id: string
+}
+/**
+ * `library.works` 的一页。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "LibraryWorksPage".
+ */
+export interface LibraryWorksPage {
+/**
+ * 各状态的作品数
+ */
+counts: WorkCounts
+/**
+ * 库中的条目总数（不受条件影响）
+ */
+library_items: number
+/**
+ * 符合条件的作品总数
+ */
+total: number
+/**
+ * 作品
+ */
+works: LibraryWork[]
+}
+/**
+ * 各状态的作品数（按当前的文字、类型条件，不受状态条件影响），筛选菜单用。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "WorkCounts".
+ */
+export interface WorkCounts {
+/**
+ * 全部
+ */
+all: number
+/**
+ * 全部条目都完整的
+ */
+complete: number
+/**
+ * 含有文件缺失的条目的
+ */
+missing: number
+/**
+ * 含有部分下载的条目的
+ */
+partial: number
+/**
+ * 含有无法访问的条目的
+ */
+unreachable: number
+}
+/**
+ * `library.works` 的查询。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "LibraryWorksQuery".
+ */
+export interface LibraryWorksQuery {
+/**
+ * 内容类型
+ */
+content_kind?: (ContentKind | null)
+/**
+ * 不归并为作品，每个条目各成一项
+ */
+flat?: boolean
+/**
+ * 最多返回几项（1～1000）
+ */
+limit?: number
+/**
+ * 跳过前几项
+ */
+offset?: number
+/**
+ * 反向排序。默认方向：时间从新到旧，文字按字典序
+ */
+reverse?: boolean
+/**
+ * 排序依据
+ */
+sort?: (WorkSort & string)
+/**
+ * 只要含有这种状态的条目的作品；`complete` 表示全部条目都完整
+ */
+status?: (ItemStatus | null)
+/**
+ * 作品标题、条目标题或 UP 主包含的文字，不区分大小写
+ */
+text?: (string | null)
 }
 /**
  * `library.lookup` 的一项。
@@ -1933,6 +2280,170 @@ status: ItemStatus
  * 变体 ID
  */
 variant_id: number
+}
+/**
+ * `library.media_info` 的一项：读到了信息，或者说明为什么读不到。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "MediaInfoEntry".
+ */
+export interface MediaInfoEntry {
+/**
+ * 读不到的原因（文件不在、没有 ffprobe……）
+ */
+error?: (CoreError | null)
+/**
+ * 文件
+ */
+file_id: number
+/**
+ * 媒体信息
+ */
+info?: (MediaInfo | null)
+}
+/**
+ * 一个主文件的媒体信息（`library.media_info`），由 ffprobe 读出。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "MediaInfo".
+ */
+export interface MediaInfo {
+/**
+ * 音频流
+ */
+audio?: AudioTrack[]
+/**
+ * 总码率（bit/s），未知时为 0
+ */
+bit_rate?: number
+/**
+ * 章节数
+ */
+chapters?: number
+/**
+ * 文件可能损坏：读不出内容，或者内容比标明的时长短很多
+ */
+damaged?: boolean
+/**
+ * 时长（毫秒），未知时为 0
+ */
+duration_ms?: number
+/**
+ * 容器（ffprobe 的名字）
+ */
+format?: string
+/**
+ * 内嵌封面
+ */
+has_cover?: boolean
+/**
+ * 文件里记的来源键（3.x 的产物才有）
+ */
+source_key?: (string | null)
+/**
+ * 内嵌字幕
+ */
+subtitles?: SubtitleTrackInfo[]
+/**
+ * 视频流
+ */
+video?: VideoTrack[]
+}
+/**
+ * 媒体信息中的音频流。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "AudioTrack".
+ */
+export interface AudioTrack {
+/**
+ * 杜比全景声
+ */
+atmos: boolean
+/**
+ * 码率（bit/s），未知时为 0
+ */
+bit_rate: number
+/**
+ * 声道数
+ */
+channels: number
+/**
+ * 编码（`aac`、`flac`、`eac3`、`mp3`……）
+ */
+codec: string
+/**
+ * 语言，未知时为空
+ */
+language: string
+/**
+ * 采样率
+ */
+sample_rate: number
+/**
+ * 标题，没有时为空
+ */
+title: string
+}
+/**
+ * 内嵌的字幕（含弹幕轨）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "SubtitleTrackInfo".
+ */
+export interface SubtitleTrackInfo {
+/**
+ * 格式（`ass`、`subrip`……）
+ */
+codec: string
+/**
+ * 语言，未知时为空
+ */
+language: string
+/**
+ * 标题，没有时为空
+ */
+title: string
+}
+/**
+ * 媒体信息中的视频流。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "VideoTrack".
+ */
+export interface VideoTrack {
+/**
+ * 位深，未知时为 0
+ */
+bit_depth: number
+/**
+ * 码率（bit/s），未知时为 0
+ */
+bit_rate: number
+/**
+ * 编码（ffprobe 的名字：`h264`、`hevc`、`av1`……）
+ */
+codec: string
+/**
+ * 动态范围
+ */
+dynamic_range: DynamicRange
+/**
+ * 帧率，未知时为 0
+ */
+frame_rate: number
+/**
+ * 高
+ */
+height: number
+/**
+ * 编码档次（`High`、`Main 10`……），未知时为空
+ */
+profile: string
+/**
+ * 宽
+ */
+width: number
 }
 /**
  * `naming.preview` 的结果。
@@ -2256,30 +2767,6 @@ url: string
 viewtime: number
 }
 /**
- * 会员购课程的定位信息（该类课程没有 aid / cid / `ep_id`）。
- * 
- * This interface was referenced by `CoreTypes`'s JSON-Schema
- * via the `definition` "LessonIds".
- */
-export interface LessonIds {
-/**
- * `courseId`
- */
-course_id: number
-/**
- * `itemId`
- */
-item_id: number
-/**
- * `lessonId`
- */
-lesson_id: number
-/**
- * `sectionId`
- */
-section_id: number
-}
-/**
  * 条目的库内状态（草案 03 §6.3）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -2488,6 +2975,70 @@ login_id: LoginId
 url: string
 }
 /**
+ * `library.refresh` 的结果（`operation.finished` 的 `result`）。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "RefreshReport".
+ */
+export interface RefreshReport {
+/**
+ * 用户取消。已经完成的保留
+ */
+cancelled: boolean
+/**
+ * 没有成功的条目数
+ */
+failed: number
+/**
+ * 没能写入的 NFO 与 JSON（最多列出 200 个；`context.path` 是完整路径）
+ */
+files_failed: CoreError[]
+/**
+ * 跳过的 NFO 与 JSON：被改过，或者不是本程序写的（完整路径，最多列出 200 个）
+ */
+files_skipped: string[]
+/**
+ * 内容有变化、已经重写的 NFO 与 JSON 文件数
+ */
+files_written: number
+/**
+ * 没有成功的条目（最多列出 200 个）
+ */
+problems: RefreshProblem[]
+/**
+ * 已更新的条目数
+ */
+refreshed: number
+/**
+ * 提前停下的原因：触发风控、连不上网络、磁盘已满。已经完成的保留
+ */
+stopped?: (CoreError | null)
+/**
+ * 范围内的条目数
+ */
+total: number
+}
+/**
+ * 刷新元数据时没有成功的一个条目：原有的信息保持不变。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "RefreshProblem".
+ */
+export interface RefreshProblem {
+/**
+ * 原因：稿件已失效（`RES_NOT_FOUND`）、不支持刷新（`PARSE_UNSUPPORTED`）、需要登录……
+ */
+error: CoreError
+/**
+ * 条目
+ */
+item_id: MediaItemId
+/**
+ * 标题
+ */
+title: string
+}
+/**
  * 重定位的抽样验证报告（草案 03 §5.3）。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -2520,6 +3071,30 @@ root_id: number
 sampled: number
 }
 /**
+ * 移除之前的统计（`library.remove_preview`）：让用户在确认之前看到会涉及多少内容。
+ * 
+ * This interface was referenced by `CoreTypes`'s JSON-Schema
+ * via the `definition` "RemovePreview".
+ */
+export interface RemovePreview {
+/**
+ * 只属于这些条目的文件数（连同文件一起移除时会处理的）
+ */
+files: number
+/**
+ * 其中没有发现问题的文件数（按最近一次检查）
+ */
+files_intact: number
+/**
+ * 条目数
+ */
+items: number
+/**
+ * 涉及的作品数
+ */
+works: number
+}
+/**
  * `library.remove_records` 的结果。
  * 
  * This interface was referenced by `CoreTypes`'s JSON-Schema
@@ -2531,7 +3106,8 @@ export interface RemoveReport {
  */
 deleted_files: string[]
 /**
- * 删除文件失败、因此保留了记录的条目与原因
+ * 没有移除的条目与原因：所在的文件夹没有接入、文件与登记时不一致、删除文件失败（记录都保留），
+ * 或者条目已经不在库中
  */
 failed: [MediaItemId, CoreError][]
 /**
@@ -2562,6 +3138,10 @@ label?: (string | null)
  * 上次确认可达的时间（Unix 毫秒）
  */
 last_reachable_at_ms?: (number | null)
+/**
+ * 文件夹不能访问，但它所在的磁盘接在别的位置（换了盘符）：文件夹现在的路径，可以直接用来重新指定位置
+ */
+moved_to?: (string | null)
 /**
  * 当前路径
  */

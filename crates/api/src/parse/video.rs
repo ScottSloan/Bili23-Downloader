@@ -110,7 +110,12 @@ pub fn build(
     page: Option<u64>,
     target_bvid: Option<&str>,
 ) -> Result<ParsedSource, CoreError> {
-    let meta = video_meta(data)?;
+    let mut meta = video_meta(data)?;
+    // 3.x 新增：合集自己的封面与简介，供媒体库按作品显示（与 2.x 的比对去掉这个键）
+    if let Some(season) = data.get("ugc_season").filter(|v| v.is_object()) {
+        meta["collection"] =
+            collection_meta(u(season, "id"), &s(season, "cover"), &s(season, "intro"));
+    }
     let mut counter = Counter::default();
     let root = match data.get("ugc_season") {
         Some(season) if !season.is_null() => ugc_season(season, &mut counter, target_bvid),
@@ -159,6 +164,11 @@ pub fn video_meta(data: &Value) -> Result<Value, CoreError> {
         "uploader_uid": u(owner, "mid"),
         "uploader_face": s(owner, "face"),
     }))
+}
+
+/// 合集自己的元数据（放在稿件级元数据的 `collection` 键下）。
+pub(crate) fn collection_meta(id: u64, cover: &str, description: &str) -> Value {
+    json!({"id": id, "cover": cover, "description": description})
 }
 
 /// 所有条目都引用同一份稿件级元数据（2.x 同一次解析共用一个 `episode_id`）。
@@ -263,6 +273,7 @@ fn episode_flags(ep: &Value) -> ItemFlags {
 
 fn ugc_season(season: &Value, c: &mut Counter, target_bvid: Option<&str>) -> ParsedGroup {
     let collection = s(season, "title");
+    let collection_id = u(season, "id");
     let mut root = ParsedGroup::new(NodeKind::Collection, collection.clone());
     let sections = arr(season, "sections");
     let multi = sections.len() > 1;
@@ -302,6 +313,7 @@ fn ugc_season(season: &Value, c: &mut Counter, target_bvid: Option<&str>) -> Par
                             url: video_url(&bvid, Some(u(p, "page"))),
                             content: ContentKind::Ugc,
                             in_collection: true,
+                            collection_id,
                             ..ParsedItem::default()
                         })));
                 }
@@ -325,6 +337,7 @@ fn ugc_season(season: &Value, c: &mut Counter, target_bvid: Option<&str>) -> Par
                     bvid,
                     content: ContentKind::Ugc,
                     in_collection: true,
+                    collection_id,
                     ..ParsedItem::default()
                 }))
             };

@@ -41,7 +41,7 @@ import { COVER_FORMATS, DANMAKU_FORMATS, SUBTITLE_FORMATS } from "../../model/ex
 import { fmtBytes } from "../../util/format";
 import { savedRuleName, useConfig, useConfigValue, useDefaultOutputDir, useNaming, useParse, useUi } from "../../store";
 import { useSurfaceMotion } from "../../theme/context";
-import { SINGLE_VIDEO_RULE, localizePlaceholders, ruleName } from "../naming/rules";
+import { OPTIONAL_RULES, localizePlaceholders, ruleName } from "../naming/rules";
 import { Cover } from "../../components/Cover";
 import { SubtitleLanguages } from "./SubtitleLanguages";
 import { DirPicker } from "../../components/DirPicker";
@@ -531,7 +531,7 @@ export function DownloadOptionsDialog({
             >
               <Option value="auto">{tr`按设置`}</Option>
               {book?.rules
-                .filter((r) => !r.builtin || r.rule.id === SINGLE_VIDEO_RULE)
+                .filter((r) => !r.builtin || OPTIONAL_RULES.includes(r.rule.id))
                 .map((r) => (
                   <Option key={r.rule.id} value={r.rule.id}>
                     {ruleName(r.rule.id, r.rule.name)}

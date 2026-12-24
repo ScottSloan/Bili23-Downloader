@@ -56,7 +56,7 @@ fn put(vars: &mut BTreeMap<String, Value>, name: &str, v: Option<Value>) {
 }
 
 /// 元数据快照中的一个键转成变量值：数字 → Int，非空字符串 → Text（形如整数的字符串转成 Int，例如 `space_owner_id`，D21）。
-fn from_json(v: &Json) -> Option<Value> {
+pub(crate) fn from_json(v: &Json) -> Option<Value> {
     match v {
         Json::Number(n) => n.as_i64().filter(|i| *i > 0).map(Value::Int),
         Json::String(s) => match s.trim().parse::<i64>() {

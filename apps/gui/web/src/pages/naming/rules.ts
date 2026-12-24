@@ -114,13 +114,17 @@ export const CONTEXTS: [NamingContext, string][] = [
 export const contextLabel = (c: NamingContext) => CONTEXTS.find(([v]) => v === c)?.[1] ?? c;
 
 export const SINGLE_VIDEO_RULE = "builtin.single_video";
+export const MEDIA_SERVER_RULE = "builtin.media_server";
+/** 不属于某个内容类型、要用户自己选用的内置规则 */
+export const OPTIONAL_RULES = [MEDIA_SERVER_RULE, SINGLE_VIDEO_RULE];
 
-/** 内置规则对应的命名上下文；自定义规则与"只用标题"没有 */
+/** 内置规则对应的命名上下文；自定义规则与 OPTIONAL_RULES 没有 */
 export const builtinContext = (id: string): NamingContext | undefined => CONTEXTS.find(([c]) => id === `builtin.${c}`)?.[0];
 
 /** 规则在界面上的名字 */
 export function ruleName(id: string, name: string): string {
   if (id === SINGLE_VIDEO_RULE) return tr`只用标题`;
+  if (id === MEDIA_SERVER_RULE) return tr`媒体服务器（S01E01）`;
   const c = builtinContext(id);
   return c ? tr`默认 · ${contextLabel(c)}` : name.trim() || tr`未命名`;
 }

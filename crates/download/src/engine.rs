@@ -173,7 +173,8 @@ enum Cmd {
     Pause(Vec<TaskId>, oneshot::Sender<Rejected>),
     Resume(Vec<TaskId>, oneshot::Sender<Rejected>),
     Cancel(Vec<TaskId>, oneshot::Sender<Rejected>),
-    Retry(Vec<TaskId>, oneshot::Sender<Rejected>),
+    /// 任务，以及重试前要换上的任务参数（`None` 为不变）
+    Retry(Vec<(TaskId, Option<Value>)>, oneshot::Sender<Rejected>),
     Remove(Vec<TaskId>, oneshot::Sender<Result<Rejected, CoreError>>),
     Decide(Vec<Decision>, oneshot::Sender<Rejected>),
     SetLimits(Option<usize>, Option<usize>),
@@ -455,6 +456,17 @@ impl Engine {
     ///
     /// 调度器已关闭。
     pub async fn retry(&self, ids: Vec<TaskId>) -> Result<Rejected, CoreError> {
+        let ids = ids.into_iter().map(|id| (id, None)).collect();
+        self.call(|tx| Cmd::Retry(ids, tx)).await
+    }
+
+    /// 换上新的任务参数再重试。只对失败的任务生效；被拒绝的任务参数不变。已经下载的部分照常续传。
+    ///
+    /// # Errors
+    ///
+    /// 调度器已关闭。
+    pub async fn retry_with(&self, tasks: Vec<(TaskId, Value)>) -> Result<Rejected, CoreError> {
+        let ids = tasks.into_iter().map(|(id, s)| (id, Some(s))).collect();
         self.call(|tx| Cmd::Retry(ids, tx)).await
     }
 
@@ -705,7 +717,7 @@ impl Actor {
             }
             Cmd::Retry(ids, reply) => {
                 let mut rejected = Vec::new();
-                for id in ids {
+                for (id, spec) in ids {
                     let in_memory = self.tasks.contains_key(&id);
                     if !in_memory {
                         // 失败的任务不常驻内存：从库中取回
@@ -735,6 +747,15 @@ impl Actor {
                     }
                     match self.state_of(id) {
                         Some(TaskState::Failed) => {
+                            if let Some(spec) = spec {
+                                if let Err(e) = self.deps.store.set_spec(id, &spec).await {
+                                    rejected.push((id, e));
+                                    continue;
+                                }
+                                if let Some(rt) = self.tasks.get_mut(&id) {
+                                    rt.record.spec = spec;
+                                }
+                            }
                             self.bump(id);
                             if let Some(rt) = self.tasks.get_mut(&id) {
                                 rt.attempts = 0;
