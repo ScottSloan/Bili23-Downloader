@@ -249,6 +249,34 @@ bili23 download <合集链接> --select all -j 3
 | `bili23 version [--check]` | 版本；`--check` 检查更新（只发版本号与语言，不带 Cookie） |
 | `bili23 completions <shell>` | 生成补全脚本（`bash` / `zsh` / `fish` / `powershell` / `elvish`），例如 `bili23 completions powershell >> $PROFILE` |
 
+### 3.8 AI 客户端：`bili23 mcp`（实验性）
+
+`bili23 mcp` 是一个 [MCP](https://modelcontextprotocol.io/) 服务器，由 Claude Desktop、Claude Code、Cursor 等 AI 客户端启动，通过标准输入输出通信，不用手动运行。设计依据见 [ADR-010](adr/ADR-010-mcp-server.md)。
+
+在客户端的 MCP 设置中，命令填 `bili23` 的完整路径，参数填 `mcp`。多数客户端使用这样的配置：
+
+```json
+{
+  "mcpServers": {
+    "bili23": {
+      "command": "C:\\路径\\bili23.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+| 选项 | 作用 |
+|---|---|
+| `--read-only` | 只提供查看类工具，不能创建或改动下载任务。也可以在配置中打开：`bili23 config set mcp.read_only true` |
+
+- **能做什么**：解析链接、列出条目与可选清晰度、创建下载、暂停 / 继续 / 重试 / 取消任务、查询登录状态与媒体库，共 13 个工具。
+- **不能做什么**：登录、改设置、指定保存位置、覆盖或删除已有文件。保存位置与命名沿用你的设置；库中已有的内容默认跳过。
+- **历史记录与稍后再看**默认不允许读取；需要时运行 `bili23 config set mcp.allow_history true`。
+- **隐私**：解析结果、任务列表和文件路径会发给你使用的 AI 服务。登录凭据与播放地址不会发出。
+- **下载在这个进程里进行**：AI 客户端退出时进程随之结束，没有下完的任务保存进度，之后用 `bili23 task run` 或界面继续。界面或另一个 `bili23` 正在管理下载时，解析与查询照常，下载类工具会报错（`IO_ENGINE_BUSY`）。
+- 日志写标准错误，级别仍由 `-v`、`-q` 决定。
+
 ## 4. 选择表达式（`--select`）
 
 多个子句用**空格**分隔，表示取交集；`!子句` 表示排除；只有排除子句时从"已加载的全部"开始排除。

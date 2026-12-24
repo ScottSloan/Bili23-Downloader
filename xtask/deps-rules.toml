@@ -33,8 +33,13 @@ forbidden = [
   "clap", "clap_*", "indicatif", "dialoguer", "console", "ratatui", "crossterm",
 ]
 
-# D4：apps/ 下的 crate 只能直接依赖以下内部 crate
+# D4：apps/ 下的 crate 只能直接依赖以下内部 crate（bili23-rpc：MCP 服务器，CLI 与 GUI 共用，ADR-010）
 [apps]
+allowed_internal = ["bili23-app", "bili23-domain", "bili23-rpc"]
+
+# D7：传输层 crate 只能直接依赖以下内部 crate（含 dev 依赖以外的全部依赖）：业务逻辑留在 bili23-app（ADR-010 §5）
+[transport]
+crates = ["bili23-rpc"]
 allowed_internal = ["bili23-app", "bili23-domain"]
 
 # D5：适配器 crate 之间（含 dev 依赖）不得成环；适配器之间的直接依赖只允许 allowed_edges 中登记的

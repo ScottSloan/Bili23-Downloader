@@ -17,6 +17,7 @@ Commands:
   library      管理媒体库
   doctor       诊断：FFmpeg、目录、凭据库、代理、网络、更新
   version      显示版本
+  mcp          供 AI 客户端调用的 MCP 服务器（实验性）：由客户端启动，通过标准输入输出通信
   completions  生成命令补全脚本
   help         Print this message or the help of the given subcommand(s)
 

@@ -4,6 +4,7 @@ pub mod account;
 pub mod config;
 pub mod download;
 pub mod library;
+pub mod mcp;
 pub mod parse;
 pub mod system;
 pub mod task;

@@ -1,6 +1,6 @@
 //! 工程辅助命令（ADR-004）。通过 `cargo xtask <命令>` 调用。
 //!
-//! - `check-deps`：依赖规则 D1～D6
+//! - `check-deps`：依赖规则 D1～D7
 //! - `check-compliance`：合规禁用关键字门禁（R5 §7）
 //! - `check-endpoints`：端点只能定义在 `bili23-api` 的接口目录中（ADR-000、R5 §5）
 //! - `diff <2.x 目录> <3.x 目录>`：2.22 与 3.x 解析结果的规范化树差分（P2）

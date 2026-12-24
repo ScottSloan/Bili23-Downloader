@@ -1,0 +1,2937 @@
+---
+source: crates/rpc/tests/tools.rs
+expression: text
+---
+[
+  {
+    "name": "parse_url",
+    "title": "Parse a Bilibili link",
+    "description": "Parse a Bilibili link and list what it contains. Returns a session_id that the other tools need, and the first 50 items. Large lists are loaded page by page: if a source has has_more_pages, load more with get_items. Up to 8 sessions are kept open; the least recently used one is closed first.",
+    "read_only": true,
+    "destructive": false,
+    "idempotent": false,
+    "open_world": true,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "A Bilibili link (video, bangumi, course, favorites folder, collection, user space, audio, short link), a BV/av/ep/ss ID, or share text that contains links. At most 10 links."
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "description": "Session ID. Pass it to the other tools."
+        },
+        "status": {
+          "type": "string",
+          "description": "`ready`, or `in_progress` when loading takes longer than one call may wait. In that case loading continues in the background: call `get_items` with the same session to go on."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "required": [
+              "source_id",
+              "input",
+              "title",
+              "state",
+              "loaded_items",
+              "has_more_pages"
+            ],
+            "type": "object",
+            "properties": {
+              "source_id": {
+                "description": "Source ID, for `get_items`.",
+                "type": "string"
+              },
+              "input": {
+                "description": "The link this source came from.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title of the video, season, folder and so on.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "Kind of link: `video`, `bangumi`, `cheese`, `list`, `favlist`, `space` and so on.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "uploader": {
+                "description": "Uploader of the source.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "`pending`, `loading`, `loaded`, `failed` or `paused` (by risk control).",
+                "type": "string"
+              },
+              "error": {
+                "description": "Why the source failed.",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "code": {
+                    "description": "Stable error code, for example `AUTH_REQUIRED`.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "What went wrong.",
+                    "type": "string"
+                  },
+                  "retryable": {
+                    "description": "Whether trying again later may help.",
+                    "type": "boolean"
+                  },
+                  "details": {
+                    "description": "Structured details.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "hint": {
+                    "description": "What to do about it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "message",
+                  "retryable"
+                ]
+              },
+              "loaded_items": {
+                "description": "Number of items loaded so far.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_items": {
+                "description": "Number of items in total, when Bilibili reports it.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "has_more_pages": {
+                "description": "There are further pages; load them with `load_pages` of `get_items`.",
+                "type": "boolean"
+              },
+              "interactive_video": {
+                "description": "An interactive video. Its branches can only be explored in the application window.",
+                "type": "boolean"
+              }
+            }
+          },
+          "description": "The parsed links."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "required": [
+              "item_id",
+              "index",
+              "title",
+              "access"
+            ],
+            "type": "object",
+            "properties": {
+              "item_id": {
+                "description": "Item ID, valid while the session is open.",
+                "type": "string"
+              },
+              "index": {
+                "description": "Position within its source, starting at 1. Use it in selection expressions.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "group": {
+                "description": "Title of the group the item belongs to (section, collection or multi-part video).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "duration_secs": {
+                "description": "Duration in seconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "published": {
+                "description": "Date of publication, `YYYY-MM-DD`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "Page address.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "badge": {
+                "description": "Badge shown by Bilibili, in Chinese.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "access": {
+                "description": "`allowed`, `restricted` (the account may lack permission) or `invalid` (taken down).",
+                "type": "string"
+              },
+              "unexpanded": {
+                "description": "The parts of this video are not known yet. They are looked up when you use the item.",
+                "type": "boolean"
+              },
+              "library_status": {
+                "description": "State in the library when it was downloaded before: `complete`, `partial`, `missing` or `unreachable`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "task_id": {
+                "description": "Unfinished download task of this item.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "task_state": {
+                "description": "State of that task.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "The items of this page."
+        },
+        "total": {
+          "type": "integer",
+          "description": "Number of matching items that are loaded.",
+          "minimum": 0
+        },
+        "next_offset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "`offset` of the next page of results. Absent on the last page.",
+          "minimum": 0
+        },
+        "load_error": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code, for example `AUTH_REQUIRED`."
+            },
+            "message": {
+              "type": "string",
+              "description": "What went wrong."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether trying again later may help."
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Structured details."
+            },
+            "hint": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What to do about it."
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "description": "Why loading further pages stopped early."
+        }
+      },
+      "required": [
+        "session_id",
+        "status",
+        "sources",
+        "items",
+        "total"
+      ]
+    }
+  },
+  {
+    "name": "get_items",
+    "title": "List parsed items",
+    "description": "List the items of a session, optionally filtered with a selection expression, and load further pages of long lists. Also use it to continue after a result with the status in_progress.",
+    "read_only": true,
+    "destructive": false,
+    "idempotent": false,
+    "open_world": true,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "pattern": "^ses_[0-9a-f]{32}$",
+          "description": "Session returned by `parse_url`."
+        },
+        "select": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Which items to list, as space-separated clauses that are combined with AND. Clauses: `all`, `loaded`, `target` (what the link points to), `1,3-5,8-` (item indexes), `main` (main episodes of a bangumi), `section:2` or `section:\"title\"`, `page:1-3`, `source:2`, `available`, `not-in-library`. Prefix a clause with `!` to exclude it. Default: `loaded`."
+        },
+        "load_pages": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "description": "Load up to this many further pages before listing, for sources whose `has_more_pages` is true. Default 0: list only what is already loaded.",
+          "maximum": 20
+        },
+        "source_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^src_[0-9a-f]{32}$",
+          "description": "Only load further pages of this source. Default: every source in the session."
+        },
+        "offset": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "description": "Skip this many matching items. Default 0."
+        },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "maximum": 100,
+          "minimum": 1,
+          "description": "Return at most this many items. Default 50."
+        }
+      },
+      "required": [
+        "session_id"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "description": "Session ID. Pass it to the other tools."
+        },
+        "status": {
+          "type": "string",
+          "description": "`ready`, or `in_progress` when loading takes longer than one call may wait. In that case loading continues in the background: call `get_items` with the same session to go on."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "required": [
+              "source_id",
+              "input",
+              "title",
+              "state",
+              "loaded_items",
+              "has_more_pages"
+            ],
+            "type": "object",
+            "properties": {
+              "source_id": {
+                "description": "Source ID, for `get_items`.",
+                "type": "string"
+              },
+              "input": {
+                "description": "The link this source came from.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title of the video, season, folder and so on.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "Kind of link: `video`, `bangumi`, `cheese`, `list`, `favlist`, `space` and so on.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "uploader": {
+                "description": "Uploader of the source.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "`pending`, `loading`, `loaded`, `failed` or `paused` (by risk control).",
+                "type": "string"
+              },
+              "error": {
+                "description": "Why the source failed.",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "code": {
+                    "description": "Stable error code, for example `AUTH_REQUIRED`.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "What went wrong.",
+                    "type": "string"
+                  },
+                  "retryable": {
+                    "description": "Whether trying again later may help.",
+                    "type": "boolean"
+                  },
+                  "details": {
+                    "description": "Structured details.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "hint": {
+                    "description": "What to do about it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "message",
+                  "retryable"
+                ]
+              },
+              "loaded_items": {
+                "description": "Number of items loaded so far.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_items": {
+                "description": "Number of items in total, when Bilibili reports it.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "has_more_pages": {
+                "description": "There are further pages; load them with `load_pages` of `get_items`.",
+                "type": "boolean"
+              },
+              "interactive_video": {
+                "description": "An interactive video. Its branches can only be explored in the application window.",
+                "type": "boolean"
+              }
+            }
+          },
+          "description": "The parsed links."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "required": [
+              "item_id",
+              "index",
+              "title",
+              "access"
+            ],
+            "type": "object",
+            "properties": {
+              "item_id": {
+                "description": "Item ID, valid while the session is open.",
+                "type": "string"
+              },
+              "index": {
+                "description": "Position within its source, starting at 1. Use it in selection expressions.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "group": {
+                "description": "Title of the group the item belongs to (section, collection or multi-part video).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "duration_secs": {
+                "description": "Duration in seconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "published": {
+                "description": "Date of publication, `YYYY-MM-DD`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "Page address.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "badge": {
+                "description": "Badge shown by Bilibili, in Chinese.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "access": {
+                "description": "`allowed`, `restricted` (the account may lack permission) or `invalid` (taken down).",
+                "type": "string"
+              },
+              "unexpanded": {
+                "description": "The parts of this video are not known yet. They are looked up when you use the item.",
+                "type": "boolean"
+              },
+              "library_status": {
+                "description": "State in the library when it was downloaded before: `complete`, `partial`, `missing` or `unreachable`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "task_id": {
+                "description": "Unfinished download task of this item.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "task_state": {
+                "description": "State of that task.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "The items of this page."
+        },
+        "total": {
+          "type": "integer",
+          "description": "Number of matching items that are loaded.",
+          "minimum": 0
+        },
+        "next_offset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "`offset` of the next page of results. Absent on the last page.",
+          "minimum": 0
+        },
+        "load_error": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code, for example `AUTH_REQUIRED`."
+            },
+            "message": {
+              "type": "string",
+              "description": "What went wrong."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether trying again later may help."
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Structured details."
+            },
+            "hint": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What to do about it."
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "description": "Why loading further pages stopped early."
+        }
+      },
+      "required": [
+        "session_id",
+        "status",
+        "sources",
+        "items",
+        "total"
+      ]
+    }
+  },
+  {
+    "name": "get_stream_options",
+    "title": "Get available qualities",
+    "description": "Look up the video qualities, codecs, audio qualities and, on request, subtitle languages that are available for up to 4 items. Only needed when the user asks for a particular quality; create_download follows the user's settings by default.",
+    "read_only": true,
+    "destructive": false,
+    "idempotent": false,
+    "open_world": true,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "pattern": "^ses_[0-9a-f]{32}$",
+          "description": "Session returned by `parse_url`."
+        },
+        "item_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^nod_[0-9a-f]{32}$"
+          },
+          "description": "Items to query, 1 to 4 IDs from `parse_url` or `get_items`.",
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "include_subtitles": {
+          "type": "boolean",
+          "description": "Also list the available subtitle languages. Default false.",
+          "default": false
+        }
+      },
+      "required": [
+        "session_id",
+        "item_ids"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "description": "`ready` or `in_progress`; when in progress, call the tool again with the same arguments."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "required": [
+              "item_id",
+              "title",
+              "video_qualities",
+              "audio_qualities",
+              "video_streams"
+            ],
+            "type": "object",
+            "properties": {
+              "item_id": {
+                "description": "Item ID. For a multi-part video this is the ID of one of its parts.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "video_qualities": {
+                "description": "Video qualities available to the current account, best first.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "audio_qualities": {
+                "description": "Audio qualities available to the current account, best first.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "video_streams": {
+                "description": "The individual video streams.",
+                "type": "array",
+                "items": {
+                  "required": [
+                    "quality",
+                    "codec"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "quality": {
+                      "description": "Quality, as accepted by `create_download`.",
+                      "type": "string"
+                    },
+                    "codec": {
+                      "description": "Codec, as accepted by `create_download`.",
+                      "type": "string"
+                    },
+                    "width": {
+                      "description": "Width in pixels.",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "height": {
+                      "description": "Height in pixels.",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "frame_rate": {
+                      "description": "Frame rate.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "size": {
+                      "description": "Size in bytes, when known.",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    }
+                  }
+                }
+              },
+              "estimated_bytes": {
+                "description": "Estimated size in bytes with the user's settings.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "preview_only": {
+                "description": "Only a preview is available to the current account.",
+                "type": "boolean"
+              },
+              "subtitles": {
+                "description": "Subtitle languages, when `include_subtitles` was set.",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "required": [
+                    "language",
+                    "name",
+                    "ai_generated"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "language": {
+                      "description": "Language code, as accepted by `create_download`.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "Name of the language.",
+                      "type": "string"
+                    },
+                    "ai_generated": {
+                      "description": "Generated automatically.",
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "error": {
+                "description": "Why this item could not be queried.",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "code": {
+                    "description": "Stable error code, for example `AUTH_REQUIRED`.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "What went wrong.",
+                    "type": "string"
+                  },
+                  "retryable": {
+                    "description": "Whether trying again later may help.",
+                    "type": "boolean"
+                  },
+                  "details": {
+                    "description": "Structured details.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "hint": {
+                    "description": "What to do about it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "message",
+                  "retryable"
+                ]
+              }
+            }
+          },
+          "description": "One entry per item."
+        },
+        "not_queried": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Further parts of multi-part videos that were left out: one call covers at most 4 items."
+        }
+      },
+      "required": [
+        "status",
+        "items"
+      ]
+    }
+  },
+  {
+    "name": "create_download",
+    "title": "Download items",
+    "description": "Create download tasks for up to 200 items and return without waiting for them to finish. Files are saved where the user's settings say. Items that are already in the library are skipped by default. If an item already has an unfinished task with other options, that task is kept and listed in kept_existing.",
+    "read_only": false,
+    "destructive": false,
+    "idempotent": false,
+    "open_world": true,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "pattern": "^ses_[0-9a-f]{32}$",
+          "description": "Session returned by `parse_url`."
+        },
+        "item_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "pattern": "^nod_[0-9a-f]{32}$"
+          },
+          "description": "Items to download, up to 200 IDs from `parse_url` or `get_items`. A multi-part video stands for all its parts. Give either this or `select`.",
+          "maxItems": 200
+        },
+        "select": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Items to download as a selection expression, with the same syntax as in `get_items`. Must match at most 200 items. Give either this or `item_ids`."
+        },
+        "video_quality": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "8K",
+            "DOLBY_VISION",
+            "HDR",
+            "4K_SDR",
+            "4K",
+            "1080P60",
+            "1080P+",
+            "AI",
+            "1080P",
+            "720P",
+            "480P",
+            "360P",
+            null
+          ],
+          "description": "Preferred video quality. If an item does not have it, the next lower one is used. Default: the user's settings."
+        },
+        "video_codec": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "AVC",
+            "HEVC",
+            "AV1",
+            null
+          ],
+          "description": "Preferred video codec. Default: the user's settings."
+        },
+        "audio_quality": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "HI_RES",
+            "DOLBY_ATMOS",
+            "192K",
+            "132K",
+            "64K",
+            null
+          ],
+          "description": "Preferred audio quality. Default: the user's settings."
+        },
+        "streams": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "av",
+                  "description": "Video and audio"
+                },
+                {
+                  "type": "string",
+                  "const": "video_only",
+                  "description": "Video only"
+                },
+                {
+                  "type": "string",
+                  "const": "audio_only",
+                  "description": "Audio only"
+                },
+                {
+                  "type": "string",
+                  "const": "none",
+                  "description": "No media, only the extras"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which streams to download. Default: the user's settings."
+        },
+        "extras": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "danmaku_formats": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "enum": [
+                  "xml",
+                  "json",
+                  "ass"
+                ],
+                "type": "string"
+              },
+              "description": "Danmaku (bullet comments) files to save. An empty list turns them off."
+            },
+            "subtitles": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Save subtitles."
+            },
+            "subtitle_format": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "srt",
+                "ass",
+                "lrc",
+                "txt",
+                "json",
+                null
+              ],
+              "description": "Subtitle file format."
+            },
+            "subtitle_languages": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "Only these subtitle languages, as listed by `get_stream_options`. An empty list means all."
+            },
+            "cover": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Save the cover image as a file."
+            },
+            "cover_format": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "jpg",
+                "png",
+                "webp",
+                "avif",
+                null
+              ],
+              "description": "Cover image format."
+            },
+            "nfo": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Save an NFO file for media servers."
+            },
+            "json_metadata": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Save the metadata as a JSON file."
+            },
+            "chapters": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Embed chapters into the media file."
+            }
+          },
+          "description": "Extra files to save. Anything left out follows the user's settings."
+        },
+        "on_exists": {
+          "oneOf": [
+            {
+              "type": "string",
+              "const": "skip",
+              "description": "Do not download again"
+            },
+            {
+              "type": "string",
+              "const": "keep_both",
+              "description": "Download again and keep both files"
+            }
+          ],
+          "description": "What to do with items that are already in the library. Default `skip`."
+        }
+      },
+      "required": [
+        "session_id"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "description": "`created`, or `in_progress` when looking up the items takes longer than one call may wait. In that case nothing has been created yet: call the tool again with the same arguments."
+        },
+        "created": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "state",
+              "title",
+              "done_bytes",
+              "created_at_ms"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "state": {
+                "description": "`queued`, `resolving`, `awaiting_decision` (needs the user, in the application), `downloading`, `paused`, `post_processing`, `registering`, `completed`, `completed_with_warnings`, `failed`, `cancelled` or `skipped`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "Page address.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_bytes": {
+                "description": "Bytes downloaded.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_bytes": {
+                "description": "Total bytes, once known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "percent": {
+                "description": "Progress in percent, once the size is known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "created_at_ms": {
+                "description": "Creation time, Unix milliseconds.",
+                "type": "integer"
+              },
+              "completed_at_ms": {
+                "description": "Completion time, Unix milliseconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "New tasks. They download in the background; check them with `get_task` or `list_tasks`."
+        },
+        "continued": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "state",
+              "title",
+              "done_bytes",
+              "created_at_ms"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "state": {
+                "description": "`queued`, `resolving`, `awaiting_decision` (needs the user, in the application), `downloading`, `paused`, `post_processing`, `registering`, `completed`, `completed_with_warnings`, `failed`, `cancelled` or `skipped`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "Page address.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_bytes": {
+                "description": "Bytes downloaded.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_bytes": {
+                "description": "Total bytes, once known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "percent": {
+                "description": "Progress in percent, once the size is known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "created_at_ms": {
+                "description": "Creation time, Unix milliseconds.",
+                "type": "integer"
+              },
+              "completed_at_ms": {
+                "description": "Completion time, Unix milliseconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "Unfinished tasks that already existed with the same options. They were continued."
+        },
+        "kept_existing": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "state",
+              "title",
+              "done_bytes",
+              "created_at_ms"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "state": {
+                "description": "`queued`, `resolving`, `awaiting_decision` (needs the user, in the application), `downloading`, `paused`, `post_processing`, `registering`, `completed`, `completed_with_warnings`, `failed`, `cancelled` or `skipped`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "Page address.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_bytes": {
+                "description": "Bytes downloaded.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_bytes": {
+                "description": "Total bytes, once known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "percent": {
+                "description": "Progress in percent, once the size is known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "created_at_ms": {
+                "description": "Creation time, Unix milliseconds.",
+                "type": "integer"
+              },
+              "completed_at_ms": {
+                "description": "Completion time, Unix milliseconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "Unfinished tasks that already existed with other options. They were left unchanged and no new task was created. To use the new options, cancel the old task first."
+        },
+        "already_downloaded": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "state",
+              "title",
+              "done_bytes",
+              "created_at_ms"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "state": {
+                "description": "`queued`, `resolving`, `awaiting_decision` (needs the user, in the application), `downloading`, `paused`, `post_processing`, `registering`, `completed`, `completed_with_warnings`, `failed`, `cancelled` or `skipped`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "Page address.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_bytes": {
+                "description": "Bytes downloaded.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_bytes": {
+                "description": "Total bytes, once known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "percent": {
+                "description": "Progress in percent, once the size is known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "created_at_ms": {
+                "description": "Creation time, Unix milliseconds.",
+                "type": "integer"
+              },
+              "completed_at_ms": {
+                "description": "Completion time, Unix milliseconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "Items that are already in the library and were skipped. Use `on_exists: keep_both` only if the user wants a second copy."
+        },
+        "duplicate_item_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Items that occurred twice in the request."
+        },
+        "failed_item_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Items that could not be looked up. No task was created for them."
+        },
+        "lookup_error": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code, for example `AUTH_REQUIRED`."
+            },
+            "message": {
+              "type": "string",
+              "description": "What went wrong."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether trying again later may help."
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Structured details."
+            },
+            "hint": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What to do about it."
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "description": "Why they could not be looked up."
+        }
+      },
+      "required": [
+        "status",
+        "created"
+      ]
+    }
+  },
+  {
+    "name": "pause_tasks",
+    "title": "Pause downloads",
+    "description": "Pause download tasks. The progress is kept; continue with resume_tasks.",
+    "read_only": false,
+    "destructive": false,
+    "idempotent": false,
+    "open_world": true,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^tsk_[0-9a-f]{32}$"
+          },
+          "description": "1 to 200 task IDs from `create_download` or `list_tasks`.",
+          "minItems": 1,
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "task_ids"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "state",
+              "title",
+              "done_bytes",
+              "created_at_ms"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "state": {
+                "description": "`queued`, `resolving`, `awaiting_decision` (needs the user, in the application), `downloading`, `paused`, `post_processing`, `registering`, `completed`, `completed_with_warnings`, `failed`, `cancelled` or `skipped`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "Page address.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_bytes": {
+                "description": "Bytes downloaded.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_bytes": {
+                "description": "Total bytes, once known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "percent": {
+                "description": "Progress in percent, once the size is known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "created_at_ms": {
+                "description": "Creation time, Unix milliseconds.",
+                "type": "integer"
+              },
+              "completed_at_ms": {
+                "description": "Completion time, Unix milliseconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "The tasks the operation applied to, with their new state."
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "error"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "error": {
+                "description": "Why the operation does not apply, usually because of the state of the task.",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "description": "Stable error code, for example `AUTH_REQUIRED`.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "What went wrong.",
+                    "type": "string"
+                  },
+                  "retryable": {
+                    "description": "Whether trying again later may help.",
+                    "type": "boolean"
+                  },
+                  "details": {
+                    "description": "Structured details.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "hint": {
+                    "description": "What to do about it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "message",
+                  "retryable"
+                ]
+              }
+            }
+          },
+          "description": "The tasks it did not apply to."
+        }
+      },
+      "required": [
+        "tasks"
+      ]
+    }
+  },
+  {
+    "name": "resume_tasks",
+    "title": "Resume downloads",
+    "description": "Resume paused download tasks from where they stopped.",
+    "read_only": false,
+    "destructive": false,
+    "idempotent": false,
+    "open_world": true,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^tsk_[0-9a-f]{32}$"
+          },
+          "description": "1 to 200 task IDs from `create_download` or `list_tasks`.",
+          "minItems": 1,
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "task_ids"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "state",
+              "title",
+              "done_bytes",
+              "created_at_ms"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "state": {
+                "description": "`queued`, `resolving`, `awaiting_decision` (needs the user, in the application), `downloading`, `paused`, `post_processing`, `registering`, `completed`, `completed_with_warnings`, `failed`, `cancelled` or `skipped`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "Page address.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_bytes": {
+                "description": "Bytes downloaded.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_bytes": {
+                "description": "Total bytes, once known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "percent": {
+                "description": "Progress in percent, once the size is known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "created_at_ms": {
+                "description": "Creation time, Unix milliseconds.",
+                "type": "integer"
+              },
+              "completed_at_ms": {
+                "description": "Completion time, Unix milliseconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "The tasks the operation applied to, with their new state."
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "error"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "error": {
+                "description": "Why the operation does not apply, usually because of the state of the task.",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "description": "Stable error code, for example `AUTH_REQUIRED`.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "What went wrong.",
+                    "type": "string"
+                  },
+                  "retryable": {
+                    "description": "Whether trying again later may help.",
+                    "type": "boolean"
+                  },
+                  "details": {
+                    "description": "Structured details.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "hint": {
+                    "description": "What to do about it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "message",
+                  "retryable"
+                ]
+              }
+            }
+          },
+          "description": "The tasks it did not apply to."
+        }
+      },
+      "required": [
+        "tasks"
+      ]
+    }
+  },
+  {
+    "name": "cancel_tasks",
+    "title": "Cancel downloads",
+    "description": "Cancel download tasks that have not finished. Partially downloaded data is discarded. Finished files are never deleted. To stop only for now, use pause_tasks.",
+    "read_only": false,
+    "destructive": true,
+    "idempotent": true,
+    "open_world": false,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^tsk_[0-9a-f]{32}$"
+          },
+          "description": "1 to 200 task IDs from `create_download` or `list_tasks`.",
+          "minItems": 1,
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "task_ids"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "state",
+              "title",
+              "done_bytes",
+              "created_at_ms"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "state": {
+                "description": "`queued`, `resolving`, `awaiting_decision` (needs the user, in the application), `downloading`, `paused`, `post_processing`, `registering`, `completed`, `completed_with_warnings`, `failed`, `cancelled` or `skipped`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "Page address.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_bytes": {
+                "description": "Bytes downloaded.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_bytes": {
+                "description": "Total bytes, once known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "percent": {
+                "description": "Progress in percent, once the size is known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "created_at_ms": {
+                "description": "Creation time, Unix milliseconds.",
+                "type": "integer"
+              },
+              "completed_at_ms": {
+                "description": "Completion time, Unix milliseconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "The tasks the operation applied to, with their new state."
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "error"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "error": {
+                "description": "Why the operation does not apply, usually because of the state of the task.",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "description": "Stable error code, for example `AUTH_REQUIRED`.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "What went wrong.",
+                    "type": "string"
+                  },
+                  "retryable": {
+                    "description": "Whether trying again later may help.",
+                    "type": "boolean"
+                  },
+                  "details": {
+                    "description": "Structured details.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "hint": {
+                    "description": "What to do about it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "message",
+                  "retryable"
+                ]
+              }
+            }
+          },
+          "description": "The tasks it did not apply to."
+        }
+      },
+      "required": [
+        "tasks"
+      ]
+    }
+  },
+  {
+    "name": "retry_tasks",
+    "title": "Retry failed downloads",
+    "description": "Retry failed download tasks. Look at the error with get_task first: some errors, such as missing permission, do not go away by retrying.",
+    "read_only": false,
+    "destructive": false,
+    "idempotent": false,
+    "open_world": true,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^tsk_[0-9a-f]{32}$"
+          },
+          "description": "1 to 200 task IDs from `create_download` or `list_tasks`.",
+          "minItems": 1,
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "task_ids"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "state",
+              "title",
+              "done_bytes",
+              "created_at_ms"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "state": {
+                "description": "`queued`, `resolving`, `awaiting_decision` (needs the user, in the application), `downloading`, `paused`, `post_processing`, `registering`, `completed`, `completed_with_warnings`, `failed`, `cancelled` or `skipped`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "Page address.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_bytes": {
+                "description": "Bytes downloaded.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_bytes": {
+                "description": "Total bytes, once known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "percent": {
+                "description": "Progress in percent, once the size is known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "created_at_ms": {
+                "description": "Creation time, Unix milliseconds.",
+                "type": "integer"
+              },
+              "completed_at_ms": {
+                "description": "Completion time, Unix milliseconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "The tasks the operation applied to, with their new state."
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "error"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "error": {
+                "description": "Why the operation does not apply, usually because of the state of the task.",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "description": "Stable error code, for example `AUTH_REQUIRED`.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "What went wrong.",
+                    "type": "string"
+                  },
+                  "retryable": {
+                    "description": "Whether trying again later may help.",
+                    "type": "boolean"
+                  },
+                  "details": {
+                    "description": "Structured details.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "hint": {
+                    "description": "What to do about it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "message",
+                  "retryable"
+                ]
+              }
+            }
+          },
+          "description": "The tasks it did not apply to."
+        }
+      },
+      "required": [
+        "tasks"
+      ]
+    }
+  },
+  {
+    "name": "list_tasks",
+    "title": "List downloads",
+    "description": "List download tasks with their state and progress, newest first, and the number of tasks in each state.",
+    "read_only": true,
+    "destructive": false,
+    "idempotent": true,
+    "open_world": false,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "resolving",
+              "awaiting_decision",
+              "downloading",
+              "paused",
+              "post_processing",
+              "registering",
+              "completed",
+              "completed_with_warnings",
+              "failed",
+              "cancelled",
+              "skipped"
+            ]
+          },
+          "description": "Only tasks in these states. Default: all."
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Only tasks whose title contains this text."
+        },
+        "sort": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "created",
+            "completed",
+            "title",
+            null
+          ],
+          "description": "Sort key. Default `created`."
+        },
+        "ascending": {
+          "type": "boolean",
+          "description": "Sort in ascending order. Default false: newest first.",
+          "default": false
+        },
+        "cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`next_cursor` of the previous page."
+        },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "maximum": 100,
+          "minimum": 1,
+          "description": "Return at most this many tasks. Default 20."
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "required": [
+              "task_id",
+              "state",
+              "title",
+              "done_bytes",
+              "created_at_ms"
+            ],
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "description": "Task ID.",
+                "type": "string"
+              },
+              "state": {
+                "description": "`queued`, `resolving`, `awaiting_decision` (needs the user, in the application), `downloading`, `paused`, `post_processing`, `registering`, `completed`, `completed_with_warnings`, `failed`, `cancelled` or `skipped`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "Page address.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_bytes": {
+                "description": "Bytes downloaded.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_bytes": {
+                "description": "Total bytes, once known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "percent": {
+                "description": "Progress in percent, once the size is known.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "created_at_ms": {
+                "description": "Creation time, Unix milliseconds.",
+                "type": "integer"
+              },
+              "completed_at_ms": {
+                "description": "Completion time, Unix milliseconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "The tasks of this page."
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Pass it as `cursor` to get the next page. Absent on the last page."
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Number of tasks in each state, over the whole list."
+        },
+        "held_by_risk_control": {
+          "type": "boolean",
+          "description": "New downloads are held back because Bilibili is limiting requests."
+        }
+      },
+      "required": [
+        "tasks",
+        "counts"
+      ]
+    }
+  },
+  {
+    "name": "get_task",
+    "title": "Get a download",
+    "description": "Get one download task: progress, the streams that were selected, the file path, and the reason if it failed.",
+    "read_only": true,
+    "destructive": false,
+    "idempotent": true,
+    "open_world": false,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "type": "string",
+          "pattern": "^tsk_[0-9a-f]{32}$",
+          "description": "Task ID from `create_download` or `list_tasks`."
+        }
+      },
+      "required": [
+        "task_id"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "string",
+          "description": "Task ID."
+        },
+        "state": {
+          "type": "string",
+          "description": "`queued`, `resolving`, `awaiting_decision` (needs the user, in the application), `downloading`, `paused`, `post_processing`, `registering`, `completed`, `completed_with_warnings`, `failed`, `cancelled` or `skipped`."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title."
+        },
+        "uploader": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Uploader."
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Page address."
+        },
+        "done_bytes": {
+          "type": "integer",
+          "description": "Bytes downloaded.",
+          "minimum": 0
+        },
+        "total_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Total bytes, once known.",
+          "minimum": 0
+        },
+        "percent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Progress in percent, once the size is known.",
+          "minimum": 0
+        },
+        "created_at_ms": {
+          "type": "integer",
+          "description": "Creation time, Unix milliseconds."
+        },
+        "completed_at_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Completion time, Unix milliseconds."
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where the file is saved, without the extension. Known once the download has started."
+        },
+        "selected": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true,
+          "description": "The streams that were actually selected: `video_quality`, `video_codec`, `width`, `height`, `frame_rate`, `audio_quality`, `container`, `estimated_bytes`."
+        },
+        "error": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code, for example `AUTH_REQUIRED`."
+            },
+            "message": {
+              "type": "string",
+              "description": "What went wrong."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether trying again later may help."
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Structured details."
+            },
+            "hint": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What to do about it."
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "description": "Why the task failed."
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "type": "object",
+            "properties": {
+              "code": {
+                "description": "Stable error code, for example `AUTH_REQUIRED`.",
+                "type": "string"
+              },
+              "message": {
+                "description": "What went wrong.",
+                "type": "string"
+              },
+              "retryable": {
+                "description": "Whether trying again later may help.",
+                "type": "boolean"
+              },
+              "details": {
+                "description": "Structured details.",
+                "type": "object",
+                "additionalProperties": true
+              },
+              "hint": {
+                "description": "What to do about it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "description": "Problems that did not stop the download, such as missing subtitles."
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Further explanation of the state."
+        }
+      },
+      "required": [
+        "task_id",
+        "state",
+        "title",
+        "done_bytes",
+        "created_at_ms"
+      ]
+    }
+  },
+  {
+    "name": "get_login_status",
+    "title": "Get login status",
+    "description": "Check whether the user is logged in to Bilibili and has a premium membership. This decides which qualities are available.",
+    "read_only": true,
+    "destructive": false,
+    "idempotent": false,
+    "open_world": true,
+    "input": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "logged_in": {
+          "type": "boolean",
+          "description": "Whether an account is logged in. Without login only low qualities are available."
+        },
+        "nickname": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Nickname of the account."
+        },
+        "vip": {
+          "type": "boolean",
+          "description": "Whether the account has an active premium membership."
+        }
+      },
+      "required": [
+        "logged_in",
+        "vip"
+      ]
+    }
+  },
+  {
+    "name": "search_library",
+    "title": "Search the library",
+    "description": "Search the works that were already downloaded, by title or uploader.",
+    "read_only": true,
+    "destructive": false,
+    "idempotent": true,
+    "open_world": false,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Text contained in a work title, an item title or the uploader name. Default: everything."
+        },
+        "content_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "ugc",
+            "pgc",
+            "cheese",
+            "lesson",
+            "audio",
+            null
+          ],
+          "description": "Only this kind of content."
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "complete",
+            "partial",
+            "missing",
+            "unreachable",
+            null
+          ],
+          "description": "Only works that contain items in this state. `complete` means every item is complete."
+        },
+        "sort": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "added",
+            "title",
+            "uploader",
+            "pubtime",
+            null
+          ],
+          "description": "Sort key. Default `added`, newest first."
+        },
+        "reverse": {
+          "type": "boolean",
+          "description": "Reverse the sort order.",
+          "default": false
+        },
+        "offset": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "description": "Skip this many works. Default 0."
+        },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "maximum": 100,
+          "minimum": 1,
+          "description": "Return at most this many works. Default 20."
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "works": {
+          "type": "array",
+          "items": {
+            "required": [
+              "work_id",
+              "kind",
+              "content_kind",
+              "title",
+              "item_count",
+              "status"
+            ],
+            "type": "object",
+            "properties": {
+              "work_id": {
+                "description": "Work ID, for `get_library_work`.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "`season`, `collection`, `archive` (multi-part video), `course` or `single`.",
+                "type": "string"
+              },
+              "content_kind": {
+                "description": "`ugc` (video), `pgc` (bangumi, film), `cheese`, `lesson` or `audio`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "uploader": {
+                "description": "Uploader.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "published": {
+                "description": "Date of publication, `YYYY-MM-DD`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "item_count": {
+                "description": "Number of items in the library.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "status": {
+                "description": "`complete`, `partial`, `missing` (files are gone) or `unreachable` (drive not connected).",
+                "type": "string"
+              }
+            }
+          },
+          "description": "The works of this page."
+        },
+        "total": {
+          "type": "integer",
+          "description": "Number of matching works.",
+          "minimum": 0
+        },
+        "next_offset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "`offset` of the next page. Absent on the last page.",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "works",
+        "total"
+      ]
+    }
+  },
+  {
+    "name": "get_library_work",
+    "title": "Get a library work",
+    "description": "List the items of a downloaded work and where their files are.",
+    "read_only": true,
+    "destructive": false,
+    "idempotent": true,
+    "open_world": false,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "work_id": {
+          "type": "string",
+          "description": "`work_id` returned by `search_library`."
+        },
+        "offset": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "description": "Skip this many items of the work. Default 0."
+        },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "maximum": 100,
+          "minimum": 1,
+          "description": "Return at most this many items. Default 50."
+        }
+      },
+      "required": [
+        "work_id"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "work_id": {
+          "type": "string",
+          "description": "Work ID, for `get_library_work`."
+        },
+        "kind": {
+          "type": "string",
+          "description": "`season`, `collection`, `archive` (multi-part video), `course` or `single`."
+        },
+        "content_kind": {
+          "type": "string",
+          "description": "`ugc` (video), `pgc` (bangumi, film), `cheese`, `lesson` or `audio`."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title."
+        },
+        "uploader": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Uploader."
+        },
+        "published": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Date of publication, `YYYY-MM-DD`."
+        },
+        "item_count": {
+          "type": "integer",
+          "description": "Number of items in the library.",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "description": "`complete`, `partial`, `missing` (files are gone) or `unreachable` (drive not connected)."
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Page address."
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Description written by the uploader, shortened to 500 characters."
+        },
+        "shared_files": {
+          "type": "array",
+          "items": {
+            "required": [
+              "path",
+              "role",
+              "size",
+              "state"
+            ],
+            "type": "object",
+            "properties": {
+              "path": {
+                "description": "Full path.",
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "size": {
+                "description": "Size in bytes.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "state": {
+                "description": "`present`, `changed`, `missing`, `unreachable` or `unknown`.",
+                "type": "string"
+              }
+            }
+          },
+          "description": "Files shared by all items, such as the poster."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "required": [
+              "title",
+              "status",
+              "versions"
+            ],
+            "type": "object",
+            "properties": {
+              "title": {
+                "description": "Title.",
+                "type": "string"
+              },
+              "number": {
+                "description": "Episode or part number.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "duration_secs": {
+                "description": "Duration in seconds.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "status": {
+                "description": "`complete`, `partial`, `missing` or `unreachable`.",
+                "type": "string"
+              },
+              "versions": {
+                "description": "The downloaded versions with their files.",
+                "type": "array",
+                "items": {
+                  "required": [
+                    "status",
+                    "files"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "video_quality": {
+                      "description": "Video quality.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "video_codec": {
+                      "description": "Video codec.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "audio_quality": {
+                      "description": "Audio quality.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "Status of this version.",
+                      "type": "string"
+                    },
+                    "files": {
+                      "description": "Its files.",
+                      "type": "array",
+                      "items": {
+                        "required": [
+                          "path",
+                          "role",
+                          "size",
+                          "state"
+                        ],
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "description": "Full path.",
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "description": "Size in bytes.",
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "state": {
+                            "description": "`present`, `changed`, `missing`, `unreachable` or `unknown`.",
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "description": "The items of this page."
+        },
+        "next_offset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "`offset` of the next page of items. Absent on the last page.",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "work_id",
+        "kind",
+        "content_kind",
+        "title",
+        "item_count",
+        "status",
+        "items"
+      ]
+    }
+  }
+]

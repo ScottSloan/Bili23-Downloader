@@ -1,4 +1,4 @@
-//! `cargo xtask check-deps`：按 `xtask/deps-rules.toml` 检查 ADR-004 的依赖规则 D1～D6，
+//! `cargo xtask check-deps`：按 `xtask/deps-rules.toml` 检查 ADR-004 的依赖规则 D1～D6、ADR-010 的 D7，
 //! 以及测试辅助 crate 的规则 T1（P1 执行清单第 1 项）。
 //!
 //! cargo-deny 的 `bans` 只能全局禁用某个 crate，做不到"按 crate 区分"，所以这些规则由本模块实现。
@@ -19,6 +19,8 @@ pub struct Rules {
     pure: PureRules,
     frontend: FrontendRules,
     apps: AppsRules,
+    #[serde(default)]
+    transport: TransportRules,
     adapters: AdapterRules,
     platform_cfg: PlatformCfgRules,
     #[serde(default)]
@@ -54,6 +56,12 @@ struct FrontendRules {
 
 #[derive(Debug, Deserialize)]
 struct AppsRules {
+    allowed_internal: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct TransportRules {
+    crates: Vec<String>,
     allowed_internal: Vec<String>,
 }
 
@@ -207,6 +215,7 @@ pub fn check_graph(model: &Model, rules: &Rules) -> Vec<Violation> {
     check_pure(model, rules, &mut out);
     check_frontend(model, rules, &mut out);
     check_apps(model, rules, &mut out);
+    check_transport(model, rules, &mut out);
     check_adapters(model, rules, &mut out);
     check_dev_only(model, rules, &mut out);
     out.sort();
@@ -289,6 +298,29 @@ fn check_apps(model: &Model, rules: &Rules, out: &mut Vec<Violation>) {
                         "前端 `{}` 直接依赖了实现层 crate `{dep}`；前端只能依赖 {}",
                         m.name,
                         rules.apps.allowed_internal.join("、")
+                    ),
+                });
+            }
+        }
+    }
+}
+
+fn check_transport(model: &Model, rules: &Rules, out: &mut Vec<Violation>) {
+    for m in model
+        .members
+        .iter()
+        .filter(|m| rules.transport.crates.contains(&m.name))
+    {
+        for e in model.direct(&m.id, NON_DEV) {
+            let dep = model.name(&e.to);
+            if model.is_member(&e.to) && !rules.transport.allowed_internal.iter().any(|n| n == dep)
+            {
+                out.push(Violation {
+                    rule: "D7".into(),
+                    message: format!(
+                        "传输层 `{}` 直接依赖了 `{dep}`；它只能依赖 {}",
+                        m.name,
+                        rules.transport.allowed_internal.join("、")
                     ),
                 });
             }
@@ -506,7 +538,7 @@ pub fn run(root: &Path) -> Result<bool> {
     violations.extend(check_platform_cfg(root, &model, &rules)?);
     if violations.is_empty() {
         println!(
-            "check-deps：{} 个 workspace 成员全部符合 D1～D6、T1",
+            "check-deps：{} 个 workspace 成员全部符合 D1～D7、T1",
             model.members.len()
         );
         return Ok(true);
@@ -622,6 +654,19 @@ mod tests {
             .dep("bili23-cli", "bili23-store", Kind::Normal)
             .rules_hit();
         assert_eq!(hits, ["D4"]);
+    }
+
+    #[test]
+    fn d7_transport_only_depends_on_app_layer() {
+        let hits = Builder::new()
+            .member("bili23-rpc", "crates/rpc")
+            .member("bili23-app", "crates/app")
+            .member("bili23-store", "crates/store")
+            .dep("bili23-rpc", "bili23-app", Kind::Normal)
+            .dep("bili23-rpc", "rmcp", Kind::Normal)
+            .dep("bili23-rpc", "bili23-store", Kind::Normal)
+            .rules_hit();
+        assert_eq!(hits, ["D7"]);
     }
 
     #[test]

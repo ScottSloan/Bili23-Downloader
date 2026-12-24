@@ -23,6 +23,7 @@ bili23-api = { path = "crates/api" }
 bili23-app = { path = "crates/app" }
 bili23-download = { path = "crates/download" }
 bili23-library = { path = "crates/library" }
+bili23-rpc = { path = "crates/rpc" }
 # 测试辅助，只作 dev-dependency（规则 T1）
 bili23-testkit = { path = "crates/testkit" }
 
@@ -100,6 +101,10 @@ tracing-appender = "0.2"
 
 # 诊断包（P5-17）：只写 deflate，不要加密与其他压缩算法
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+# bili23-rpc（ADR-010）：官方 MCP SDK，只在 bili23-rpc 中使用。发布频繁，由 Cargo.lock 锁定；
+# 不得低于 3.9（GHSA-c9f9-cp8h-jcj5 的修复版本）
+rmcp = { version = "3.17", default-features = false, features = ["server"] }
 
 # bili23-cli
 clap = { version = "4", features = ["derive"] }

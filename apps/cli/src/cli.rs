@@ -174,6 +174,13 @@ pub enum Cmd {
         #[arg(long)]
         check: bool,
     },
+    /// 供 AI 客户端调用的 MCP 服务器（实验性）：由客户端启动，通过标准输入输出通信
+    #[command(after_help = MCP_HELP)]
+    Mcp {
+        /// 只提供查看类工具，不能创建或改动下载任务
+        #[arg(long)]
+        read_only: bool,
+    },
     /// 生成命令补全脚本
     Completions {
         /// 目标 shell
@@ -201,6 +208,11 @@ pub const EXIT_CODES: &str = "退出码：
   130  被中断（重新运行同一条命令续传）
 
 完整说明见 docs/cli.md。";
+
+const MCP_HELP: &str = "在 AI 客户端的 MCP 设置中，命令填 bili23 的完整路径，参数填 mcp。
+解析结果、任务列表和文件路径会发给你使用的 AI 服务。
+
+说明见 docs/cli.md。";
 
 const PARSE_EXAMPLES: &str = "示例：
   bili23 parse https://www.bilibili.com/video/BV1GJ411x7h7

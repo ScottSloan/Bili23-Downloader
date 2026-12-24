@@ -40,7 +40,7 @@ jobs:
       - name: 格式检查
         run: cargo fmt --all --check
 
-      - name: 依赖规则 D1～D6（ADR-004）
+      - name: 依赖规则 D1～D7（ADR-004、ADR-010）
         run: cargo xtask check-deps
 
       - name: 合规禁用关键字（R5 §7、ADR-000）

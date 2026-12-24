@@ -81,6 +81,7 @@ async fn dispatch(ctx: &mut Ctx, cmd: Cmd) -> u8 {
             bundle: Some(path),
         } => cmd::system::doctor_bundle(ctx, path, offline).await,
         Cmd::Version { check } => cmd::system::version(ctx, check).await,
+        Cmd::Mcp { read_only } => cmd::mcp::run(ctx, read_only).await,
         Cmd::Completions { shell } => cmd::system::completions(ctx, shell),
         #[cfg(feature = "dev")]
         Cmd::Dev(_) => Ok(exit::USAGE),
