@@ -239,7 +239,7 @@ pub struct Extras {
     pub subtitle_format: String,
     /// 只要这些语言的字幕（接口的语言代码，例如 `zh-CN`、`ai-zh`，不区分大小写）；空表示全部
     pub subtitle_languages: Vec<String>,
-    /// 输出 MKV 时把字幕嵌入为字幕轨（另存的字幕文件照常生成）
+    /// 把字幕嵌入视频（MKV 保留 ASS，MP4 使用文本字幕，另存字幕文件的设置独立生效）
     pub embed_subtitles: bool,
     /// 字幕存成 ASS 或嵌入时的样式
     pub subtitle_style: SubtitleStyle,

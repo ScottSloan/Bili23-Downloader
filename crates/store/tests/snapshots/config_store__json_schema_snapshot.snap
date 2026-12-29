@@ -336,7 +336,7 @@ expression: config_schema()
         },
         "embed_subtitles": {
           "default": false,
-          "description": "输出 MKV 时把字幕嵌入为字幕轨（另存的字幕文件照常生成）",
+          "description": "把字幕嵌入视频（MKV 保留 ASS，MP4 使用文本字幕，另存字幕文件的设置独立生效）",
           "type": "boolean"
         },
         "json_metadata": {
