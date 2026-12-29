@@ -480,7 +480,7 @@ async fn subtitle_languages() {
     env.app.shutdown(Duration::from_secs(2)).await;
 }
 
-/// 弹幕与字幕的样式取自配置；弹幕可以嵌入 MKV（排在字幕轨之后），不另存文件；输出 MP4 时不嵌入。
+/// MKV 按配置嵌入带样式的字幕和弹幕。MP4 只嵌入文本字幕，编码器缺失时保留视频并报告警告。
 #[tokio::test(flavor = "multi_thread")]
 async fn embedded_danmaku_and_styles() {
     if !ffmpeg_available() {
@@ -541,8 +541,30 @@ async fn embedded_danmaku_and_styles() {
         .await
         .unwrap();
     let (done, files) = env.download("c", CreateOptions::default()).await;
-    assert_eq!(done["to"], "completed", "{done}");
+    assert_eq!(
+        files,
+        [file(FileRole::Main, "v1.5 标题.mp4")],
+        "只嵌入，不另存"
+    );
     let bytes = std::fs::read(env.out.join("c").join(&files[0].1)).unwrap();
     assert!(find(&bytes, "弹幕字体").is_none(), "MP4 不嵌入弹幕");
+    let encoders =
+        bili23_media::components::query_blocking(&env.app.ffmpeg().unwrap(), "-encoders");
+    if encoders.contains(" mov_text ") {
+        assert_eq!(done["to"], "completed", "{done}");
+        assert_eq!(bytes.windows(4).filter(|w| *w == b"tx3g").count(), 2);
+        for text in ["中文（简体）", "英语（自动生成）", "你好"] {
+            assert!(find(&bytes, text).is_some(), "MP4 缺少 {text}");
+        }
+    } else {
+        assert_eq!(done["to"], "completed_with_warnings", "{done}");
+        let warning = &done["detail"]["warnings"][0];
+        assert_eq!(warning["code"], "MEDIA_COMPONENT_MISSING");
+        assert_eq!(
+            warning["context"]["missing"]["encoder"],
+            json!(["mov_text"])
+        );
+        assert!(find(&bytes, "tx3g").is_none());
+    }
     env.app.shutdown(Duration::from_secs(2)).await;
 }

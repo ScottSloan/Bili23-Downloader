@@ -941,6 +941,11 @@ impl TaskPipeline for AppPipeline {
             let ext = plan.main_ext;
             let out_tmp = plan.temp.join(format!("out.{ext}"));
             let mkv = ext == "mkv";
+            let embed_subtitles = spec.extras.embed_subtitles
+                && plan.has_video
+                && !spec.keep_streams
+                && !attachments_only
+                && matches!(ext, "mp4" | "mkv");
             let source_key = ctx.record.source_key.clone();
             // 附加内容：先取回来，要嵌入的写进临时目录（#488：任何一项失败都只降级）
             let mut warnings: Vec<CoreError> = Vec::new();
@@ -948,7 +953,7 @@ impl TaskPipeline for AppPipeline {
                 (Some(item), true) => {
                     let meta = spec.meta.clone().unwrap_or(Json::Null);
                     let target = bili23_api::extras::ExtrasTarget::from_item(item, &meta);
-                    let want_subs = spec.extras.subtitles || (spec.extras.embed_subtitles && mkv);
+                    let want_subs = spec.extras.subtitles || embed_subtitles;
                     let xplan = bili23_api::extras::ExtrasPlan {
                         danmaku: !spec.extras.danmaku_formats.is_empty()
                             || (spec.extras.embed_danmaku && mkv),
@@ -1000,6 +1005,11 @@ impl TaskPipeline for AppPipeline {
                 remove_temp(&plan.temp).await;
                 return Ok(warnings);
             }
+            let ffmpeg = if spec.keep_streams {
+                PathBuf::new()
+            } else {
+                app.ffmpeg().map_err(|e| e.with(CAN_KEEP_STREAMS, true))?
+            };
             let mut embedded: Vec<String> = Vec::new();
             let mut extras = bili23_media::ffmpeg::Extras {
                 source_key: (!source_key.is_empty()).then(|| source_key.clone()),
@@ -1056,7 +1066,21 @@ impl TaskPipeline for AppPipeline {
                         ),
                     }
                 }
-                if spec.extras.embed_subtitles && mkv {
+                // 旧版随包 FFmpeg 缺少 mov_text，跳过字幕并提示，避免整个视频合并失败。
+                if embed_subtitles
+                    && !mkv
+                    && !ex.subtitles.is_empty()
+                    && !has_mov_text(&ffmpeg).await
+                {
+                    warnings.push(
+                        CoreError::new(
+                            ErrorCode::MediaComponentMissing,
+                            "FFmpeg 缺少 mov_text 编码器，未能嵌入 MP4 字幕",
+                        )
+                        .with("extra", "subtitle")
+                        .with("missing", serde_json::json!({"encoder": ["mov_text"]})),
+                    );
+                } else if embed_subtitles {
                     for (i, sub) in ex.subtitles.iter().enumerate() {
                         let f = plan.temp.join(format!("sub.{i}.ass"));
                         let ass = bili23_media::subtitle::to_ass(
@@ -1184,11 +1208,6 @@ impl TaskPipeline for AppPipeline {
             if let Some(job) = main_job {
                 jobs.insert(0, job);
             }
-            let ffmpeg = if jobs.is_empty() {
-                PathBuf::new()
-            } else {
-                app.ffmpeg().map_err(|e| e.with(CAN_KEEP_STREAMS, true))?
-            };
             let out_tmp = raw_main.unwrap_or(out_tmp);
             for argv in &jobs {
                 match bili23_media::runner::run(
@@ -2023,6 +2042,19 @@ fn danmaku_style(
         width: s.width,
         height: s.height,
     }
+}
+
+async fn has_mov_text(ffmpeg: &Path) -> bool {
+    use bili23_media::components::{parse_format_list, query_blocking};
+
+    let ffmpeg = ffmpeg.to_owned();
+    tokio::task::spawn_blocking(move || {
+        parse_format_list(&query_blocking(&ffmpeg, "-encoders"))
+            .iter()
+            .any(|codec| codec == "mov_text")
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// 配置中的字幕样式换成生成 ASS 用的样式。

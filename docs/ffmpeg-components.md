@@ -28,6 +28,7 @@ protocol file pipe concat
 
 ## 已知限制
 
+- 随包的 `v9.0.1-1` 缺少 `mov_text` 编码器。启用 MP4 内嵌字幕时会保留视频并提示跳过字幕。使用带此编码器的 FFmpeg 即可嵌入文本字幕，MKV 的 ASS 字幕不受影响。
 - 构建中没有 AV1 软件解码器，把 avif 图片嵌入 MP4 会失败（MKV 附件不需要解码，不受影响）。2.x 也一样。3.x 自 #564 起嵌入主文件只用 jpg / png，另存格式为 webp / avif 时按 jpg 再取一次，不会遇到这个限制（推迟事项 DONE-33）。
 - 没有 lavfi 与任何视频编码器，所以产物比对的输入不能现场合成，改为入库的小文件（`fixtures/ffmpeg-inputs/`，P3 清单 Q9）。
 - 直播录制（3.0 之后）如果要支持 HLS-TS，需要加入 `mpegts` 解复用器与 `aac_adtstoasc`（R3 §6.5）。

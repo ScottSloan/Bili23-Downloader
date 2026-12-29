@@ -590,11 +590,11 @@ export function SettingsPage() {
         >
           <Switch disabled={!configLoaded} checked={subtitles} onChange={(_, d) => save("extras.subtitles", d.checked)} />
         </Item>
-        <Item label={tr`把字幕嵌入视频文件`} desc={tr`只在输出 MKV 时生效；不需要另外保存字幕文件`}>
+        <Item label={tr`把字幕嵌入视频文件`} desc={tr`MP4 嵌入文本字幕，MKV 保留 ASS 样式，无需另存字幕文件`}>
           <Switch disabled={!configLoaded} checked={embedSubtitles} onChange={(_, d) => save("extras.embed_subtitles", d.checked)} />
         </Item>
         <ListItem configKey="extras.subtitle_languages" label={tr`字幕语言`} desc={tr`语言代码，用逗号分隔，例如 zh-CN, ai-zh；留空保存全部语言`} placeholder={tr`全部`} onSave={save} />
-        <Item label={tr`字幕样式`} desc={tr`用于 ASS 格式和嵌入的字幕`}>
+        <Item label={tr`字幕样式`} desc={tr`用于 ASS 文件和嵌入 MKV 的字幕`}>
           <AssStyleButton kind="subtitle" />
         </Item>
         <Item

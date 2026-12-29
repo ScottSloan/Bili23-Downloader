@@ -31,7 +31,7 @@ fn is_matroska(p: &Path) -> bool {
     ext_lower(p) == "mkv"
 }
 
-/// 要嵌入的字幕轨（只有 MKV 支持）。
+/// 要嵌入的字幕轨。MKV 保留 ASS，MP4 转为 `mov_text`。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubtitleTrack {
     /// ASS 文件
@@ -122,12 +122,13 @@ impl Command {
         }
     }
 
-    fn subtitles(&mut self, subs: &[SubtitleTrack]) {
+    fn subtitles(&mut self, subs: &[SubtitleTrack], matroska: bool) {
+        let title_key = if matroska { "title" } else { "handler_name" };
         for (i, s) in subs.iter().enumerate() {
             let index = self.input(&s.file, &[]);
             self.param(&["-map", &format!("{index}:s:0")]);
             if let Some(t) = s.title.as_deref().filter(|t| !t.is_empty()) {
-                self.param(&[&format!("-metadata:s:s:{i}"), &format!("title={t}")]);
+                self.param(&[&format!("-metadata:s:s:{i}"), &format!("{title_key}={t}")]);
             }
             if let Some(l) = s.language.as_deref().filter(|l| !l.is_empty()) {
                 self.param(&[&format!("-metadata:s:s:{i}"), &format!("language={l}")]);
@@ -138,7 +139,7 @@ impl Command {
                 if s.default { "default" } else { "0" },
             ]);
         }
-        self.param(&["-c:s", "copy"]);
+        self.param(&["-c:s", if matroska { "copy" } else { "mov_text" }]);
     }
 
     fn chapter(&mut self, chapter: &Path) {
@@ -170,7 +171,7 @@ impl Command {
             self.map(maps);
         }
         if !extras.subtitles.is_empty() {
-            self.subtitles(&extras.subtitles);
+            self.subtitles(&extras.subtitles, matroska);
         }
         if let Some(ch) = &extras.chapter {
             self.chapter(ch);
@@ -326,6 +327,35 @@ mod tests {
     }
 
     #[test]
+    fn mp4_subtitles_keep_stream_mapping_and_language() {
+        let ex = Extras {
+            subtitles: vec![SubtitleTrack {
+                file: "s.ass".into(),
+                title: Some("中文".into()),
+                language: Some("chi".into()),
+                default: true,
+            }],
+            ..Extras::default()
+        };
+        let mp4 = Path::new("o.mp4");
+        for args in [
+            merge_video_audio(Path::new("v.m4s"), Path::new("a.m4s"), mp4, &ex, false),
+            merge_video_parts(Path::new("list.txt"), mp4, &ex),
+        ] {
+            let argv = s(&args);
+            for pair in [
+                ["-map", "0:v:0"],
+                ["-metadata:s:s:0", "handler_name=中文"],
+                ["-metadata:s:s:0", "language=chi"],
+                ["-disposition:s:0", "default"],
+                ["-c:s", "mov_text"],
+            ] {
+                assert!(argv.windows(2).any(|w| w == pair), "{argv:?}");
+            }
+        }
+    }
+
+    #[test]
     fn subtitle_without_title_or_language() {
         let ex = Extras {
             subtitles: vec![SubtitleTrack {
@@ -343,6 +373,7 @@ mod tests {
         ));
         assert!(!a.iter().any(|x| x.starts_with("-metadata:s:s:")));
         assert!(a.windows(2).any(|w| w == ["-map", "0:a?"]));
+        assert!(a.windows(2).any(|w| w == ["-c:s", "copy"]));
     }
 
     #[test]

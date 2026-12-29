@@ -206,7 +206,7 @@ const SETTINGS: { section: string; sectionTitle: string; label: string; desc?: s
   { section: "extras", sectionTitle: tr`附加内容`, label: tr`把弹幕嵌入视频文件`, desc: tr`只在输出 MKV 时生效`, keys: [tr`字幕轨`] },
   { section: "extras", sectionTitle: tr`附加内容`, label: tr`弹幕样式`, desc: tr`字体、描边、显示区域、不透明度`, keys: ["ASS"] },
   { section: "extras", sectionTitle: tr`附加内容`, label: tr`字幕`, desc: tr`格式与语言`, keys: [tr`字幕语言`, "subtitle", "SRT"] },
-  { section: "extras", sectionTitle: tr`附加内容`, label: tr`把字幕嵌入视频文件`, desc: tr`只在输出 MKV 时生效`, keys: [tr`内嵌`, tr`字幕轨`] },
+  { section: "extras", sectionTitle: tr`附加内容`, label: tr`把字幕嵌入视频文件`, desc: tr`MP4 嵌入文本字幕，MKV 保留 ASS 样式，无需另存字幕文件`, keys: [tr`内嵌`, tr`字幕轨`] },
   { section: "extras", sectionTitle: tr`附加内容`, label: tr`字幕语言`, keys: ["zh-CN", tr`中文`] },
   { section: "extras", sectionTitle: tr`附加内容`, label: tr`字幕样式`, desc: tr`字体、颜色、位置`, keys: ["ASS"] },
   { section: "extras", sectionTitle: tr`附加内容`, label: tr`封面图片`, keys: ["cover"] },
