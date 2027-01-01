@@ -4,6 +4,7 @@ from ..config import config
 from threading import Lock
 from pathlib import Path
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,20 @@ def safe_rename(cwd: str | Path, original_file_name: str, new_file_name: str) ->
         raise FileNotFoundError(f"原始文件不存在: {original_path}")
 
     with _rename_lock:
+        if (
+            new_path.exists()
+            and os.path.samefile(original_path, new_path)
+            and os.path.normcase(str(original_path.resolve())) == os.path.normcase(str(new_path.resolve()))
+        ):
+            if original_path.name == new_path.name and original_path.parent.resolve() == new_path.parent.resolve():
+                return original_path
+            try:
+                original_path.rename(new_path)
+                return new_path
+            except Exception as e:
+                logger.exception("重命名文件失败: %s -> %s", original_path, new_path)
+                raise e
+
         new_path = __resolve_conflict(original_path, new_path)
         
         try:
@@ -63,8 +78,9 @@ class File:
     @staticmethod
     def preallocate_file(path: str, size: int):
         with open(path, "wb") as f:
-            f.seek(size - 1)
-            f.write(b"\0")
+            if size > 0:
+                f.seek(size - 1)
+                f.write(b"\0")
 
     @staticmethod
     def create_placeholder(path: str):
