@@ -1,5 +1,6 @@
 from ...common.enum import ParserType
 from ...network.request import SyncNetWorkRequest
+from ..filter_url import extract_filter
 from ..episode.space import SpaceEpisodeParser
 from .base import ParserBase
 
@@ -29,6 +30,8 @@ class SpaceParser(ParserBase):
 
         self.mid = self.get_mid()
         self.keyword = self.get_url_keyword()
+        # 筛选条件随链接传递，未指定时使用接口默认值
+        self.filters = extract_filter(url)
 
         self.get_search_arc_info()
         self.get_uname()
@@ -45,9 +48,9 @@ class SpaceParser(ParserBase):
         params = {
             "pn": self.pn,
             "ps": self.ps,
-            "tid": 0,
+            "tid": int(self.filters.get("tid", 0)),
             "special_type": "",
-            "order": "pubdate",
+            "order": self.filters.get("order", "pubdate"),
             "mid": self.mid,
             "index": 0,
             "keyword": self.keyword,

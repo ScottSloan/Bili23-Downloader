@@ -1,5 +1,6 @@
 from ...common.enum import ParserType
 from ...network.request import SyncNetWorkRequest
+from ..filter_url import extract_filter
 from ..episode.favlist import FavlistEpisodeParser
 from .base import ParserBase
 
@@ -26,6 +27,8 @@ class FavlistParser(ParserBase):
 
         self.media_id = self.get_media_id()
         self.keyword = self.get_url_keyword()
+        # 筛选条件随链接传递，未指定时使用接口默认值
+        self.filters = extract_filter(url)
 
         self.get_favlist()
 
@@ -43,9 +46,9 @@ class FavlistParser(ParserBase):
             "pn": self.pn,
             "ps": self.ps,
             "keyword": self.keyword,
-            "order": "mtime",
-            "type": 0,
-            "tid": 0,
+            "order": self.filters.get("order", "mtime"),
+            "type": int(self.filters.get("type", 0)),
+            "tid": int(self.filters.get("tid", 0)),
             "platform": "web",
             "web_location": "333.1387",
         }

@@ -1,5 +1,6 @@
 from ...common.enum import ParserType
 from ...network.request import SyncNetWorkRequest
+from ..filter_url import extract_filter
 from ..episode.history import HistoryEpisodeParser
 from .base import ParserBase
 
@@ -17,6 +18,8 @@ class HistoryParser(ParserBase):
         self.pn = pn
 
         self.keyword = self.get_url_keyword()
+        # 筛选条件随链接传递，未指定时使用接口默认值（0 表示不限）
+        self.filters = extract_filter(url)
 
         self.check_login()
 
@@ -34,11 +37,11 @@ class HistoryParser(ParserBase):
         params = {
             "pn": self.pn,
             "keyword": self.keyword,
-            "business": "archive",
-            "add_time_start": 0,
-            "add_time_end": 0,
-            "arc_max_duration": 0,
-            "arc_min_duration": 0,
+            "business": self.filters.get("business", "archive"),
+            "add_time_start": int(self.filters.get("add_time_start", 0)),
+            "add_time_end": int(self.filters.get("add_time_end", 0)),
+            "arc_max_duration": int(self.filters.get("arc_max_duration", 0)),
+            "arc_min_duration": int(self.filters.get("arc_min_duration", 0)),
             "device_type": 0,
             "web_location": "333.1391"
         }
