@@ -1,5 +1,6 @@
 from ...common.enum import ParserType
 from ...network.request import SyncNetWorkRequest
+from ..filter_url import extract_filter
 from ..episode.watch_later import WatchLaterEpisodeParser
 from .base import ParserBase
 
@@ -16,6 +17,8 @@ class WatchLaterParser(ParserBase):
         self.pn = pn
 
         self.keyword = self.get_url_keyword()
+        # 筛选条件随链接传递，未指定时使用接口默认值
+        self.filters = extract_filter(url)
 
         self.check_login()
 
@@ -43,10 +46,10 @@ class WatchLaterParser(ParserBase):
         params = {
             "pn": self.pn,
             "ps": self.ps,
-            "viewed": 0,
+            "viewed": self.filters.get("viewed", 0),
             # 稍后再看接口的关键词参数名为 key，与其他接口的 keyword 不同
             "key": self.keyword,
-            "asc": False,
+            "asc": self.filters.get("asc", False),
             "need_split": True,
             "web_location": "333.881"
         }
